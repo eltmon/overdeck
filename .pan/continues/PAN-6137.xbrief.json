@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6137",
   "created": "2026-12-05T22:39:16.160Z",
-  "updated": "2026-12-05T22:44:18.542Z",
+  "updated": "2026-12-05T22:44:26.052Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "exclude-health-probe.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "docs-testing-probe-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6137",
+      "claimedAt": "2026-12-05T22:44:26.052Z"
     }
   }
 }
