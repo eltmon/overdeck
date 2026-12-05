@@ -5,17 +5,24 @@ import { useMoneyFormat } from '../../lib/displayCurrency';
 import { useCostStream, type CostEvent } from '../../hooks/useCostStream';
 import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
 import {
+  agentActivityByIssue,
+  agentPhaseVerb,
   comparePipelineIssues,
   derivedForIssue,
   firstAgentByIssueId,
   getPipelineIssuePhase,
   hasActualPendingQuestion,
+  hasReleasedLabel,
   isAgentRunningStatus,
   isOutsidePipeline,
   issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
   reviewPhaseVerb,
+  workAgentByIssue,
+  type AgentPhaseFacts,
+  type IssueAgentActivity,
   type PipelineIssuePhase,
+  type WorkAgentRecord,
 } from '../../lib/pipeline-state';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { cn } from '../../lib/utils';
@@ -162,11 +169,10 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean) {
+function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
   if (phase === 'ship') return <VerbBadge variant="READY TO MERGE" />;
   if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
-  if (phase === 'work') return <VerbBadge variant="WORK RUNNING" />;
-  if (phase === 'plan') return <VerbBadge variant="PLANNING" />;
+  if (phase === 'work' || phase === 'plan') return <VerbBadge variant={agentPhaseVerb(phase, agentFacts)} />;
   if (phase === 'ready') return <VerbBadge variant="READY" />;
   return <VerbBadge variant="QUEUED FOR PLAN" />;
 }
@@ -189,9 +195,11 @@ type PipelineIssueRowProps = {
   focused?: boolean;
   derived?: DerivedIssueState;
   reviewerLive: boolean;
+  activity?: IssueAgentActivity;
+  workAgent?: WorkAgentRecord;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive, activity, workAgent }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
@@ -200,9 +208,10 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
       : undefined,
     cost: costSum > 0 ? <Money usd={costSum} mode="compact" /> : undefined,
   };
+  const agentFacts: AgentPhaseFacts = { activity, workAgent, planComplete: issue.planningComplete === true, released: hasReleasedLabel(issue) };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive);
+  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive, agentFacts);
 
   return (
     <IssueRow
@@ -245,6 +254,9 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const { eventsByIssue } = useCostStream({ limit: 500 });
   const now = useSharedTick(30000);
+  // PAN-6067: plain consts, like liveReviewerIssueIds above — React Compiler memoizes.
+  const agentActivity = agentActivityByIssue(Object.values(backendPanesById));
+  const workAgents = workAgentByIssue(agents, now.getTime());
   const phaseRefs = useRef<Record<PipelineIssuePhase, HTMLElement | null>>({
     ship: null,
     review: null,
@@ -593,6 +605,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
                 onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
                 derived={derivedForIssue(derivedByIssueId, issue)}
                 reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
+                activity={agentActivity.get(issue.identifier.toUpperCase())}
+                workAgent={workAgents.get(issue.identifier.toUpperCase())}
               />
             ))}
           </section>
