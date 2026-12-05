@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T03:12:23.368Z",
+  "updated": "2026-12-05T03:13:18.142Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -468,6 +468,11 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T03:12:23.368Z"
+    },
+    "upstream-ledger": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:13:18.141Z"
     }
   }
 }
