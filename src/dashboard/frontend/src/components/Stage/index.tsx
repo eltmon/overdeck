@@ -516,9 +516,10 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     })
     actions.push({
       key: 'web',
-      label: 'Web page',
+      label: 'Browser',
       icon: Globe,
-      onSelect: () => openPane({ paneType: 'browser', label: 'Web' }),
+      // PAN-6038 D-13: the Stage "+" menu opens a floating browser tab.
+      onSelect: () => openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } }),
     })
     return actions
   }, [onCreateConversation, openOrFocusAgentPane, setTerminalOpen, deckKey, openPane, openDock, deckProject, activeId])
