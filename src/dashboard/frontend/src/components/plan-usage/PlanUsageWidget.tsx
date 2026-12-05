@@ -184,6 +184,54 @@ function DetailRow({ provider, unit, nowMs }: { provider: PlanUsageProvider; uni
   );
 }
 
+const RING_C = 2 * Math.PI * 9;
+
+/** WI-14: one ring per visible provider in the 48 px rail. */
+function RailRing({ provider, unit, nowMs, open, onToggle }: {
+  provider: PlanUsageProvider; unit: UsageUnit; nowMs: number; open: boolean; onToggle: () => void;
+}) {
+  const account = activeAccount(provider);
+  const top = headline(account);
+  const button = 'list-row relative inline-flex h-[30px] w-8 items-center justify-center rounded-md';
+  const logo = (
+    <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+      <PlanUsageLogo providerId={provider.id} name={provider.name} size={10} />
+    </span>
+  );
+  if (!account || !top) {
+    const tip = account?.status === 'fetching' ? `${provider.name}: loading usage…` : `${provider.name}: ${account?.error ?? 'no usage reported'}`;
+    return (
+      <button type="button" className={button} title={tip} aria-label={tip} aria-expanded={open} onClick={onToggle} data-testid={`plan-usage-ring-${provider.id}`}>
+        <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden>
+          <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" strokeDasharray="2 2" className="stroke-muted" data-ring="dashed" />
+        </svg>
+        {logo}
+        {account?.status === 'error' && (
+          <span className="absolute right-px top-px h-[11px] w-[11px] rounded-sm border border-border bg-card text-center text-[8px] font-medium leading-[9px] text-muted-foreground">!</span>
+        )}
+      </button>
+    );
+  }
+  const value = shownPercent(top.usedPercent, unit);
+  const exhausted = health(top.usedPercent, top.limitReached) === 'exhausted';
+  const toReset = minutesToReset(top.resetsAt, nowMs);
+  const tip = `${provider.name} · ${value}% ${unitWord(unit)} · ${top.label}${toReset === null ? '' : ` resets in ${formatDuration(toReset)}`}`;
+  return (
+    <button type="button" className={button} title={tip} aria-label={tip} aria-expanded={open} onClick={onToggle} data-testid={`plan-usage-ring-${provider.id}`}>
+      <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden>
+        <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" className="stroke-muted" />
+        <circle
+          cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" strokeLinecap="round"
+          strokeDasharray={`${(RING_C * value) / 100} ${RING_C}`}
+          transform="rotate(-90 12 12)"
+          className={exhausted ? 'stroke-warning-foreground' : 'stroke-muted-foreground'}
+        />
+      </svg>
+      {logo}
+    </button>
+  );
+}
+
 /** Refresh on mount and whenever the tab becomes visible again. */
 function useRefreshOnView(): void {
   useEffect(() => {
@@ -227,7 +275,17 @@ export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
   const rowWidth = useRowWidth(rowRef);
   useRefreshOnView();
 
-  if (!snapshot || providers.length === 0 || collapsed) return null;
+  if (!snapshot || providers.length === 0) return null;
+
+  if (collapsed) {
+    return (
+      <div data-testid="plan-usage-widget-rail" className="flex shrink-0 flex-col items-center gap-0.5 border-t border-border py-1.5">
+        {providers.map((provider) => (
+          <RailRing key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} open={open} onToggle={() => setOpen((v) => !v)} />
+        ))}
+      </div>
+    );
+  }
 
   const chips = providers.map((provider) => chipModel(provider, prefs.unit, nowMs)).filter((chip): chip is ChipModel => chip !== null);
   const fit = fitChips(chips, rowWidth);

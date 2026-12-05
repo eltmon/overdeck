@@ -121,4 +121,26 @@ describe('PlanUsageWidget (PAN-6054)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('renders a ring per provider in the 48 px rail with a readable label', () => {
+    useDashboardStore.setState({ planUsage: mixedSnapshot() });
+    render(<PlanUsageWidget collapsed />);
+    const rail = screen.getByTestId('plan-usage-widget-rail');
+    expect(rail.querySelectorAll('button')).toHaveLength(2);
+    expect(screen.getByTestId('plan-usage-ring-claude')).toHaveAttribute('aria-label', 'Claude · 42% used · 5-hour resets in 3h 54m');
+    expect(screen.queryByTestId('plan-usage-widget')).toBeNull();
+  });
+
+  it('marks an errored account with a dashed ring and !, and a ring click opens the popover', () => {
+    useDashboardStore.setState({ planUsage: snapshot([
+      provider('claude', [account({ key: 'claude:native', status: 'error', error: 'HTTP 500 from provider', windows: [] })]),
+    ]) });
+    render(<PlanUsageWidget collapsed />);
+    const ring = screen.getByTestId('plan-usage-ring-claude');
+    expect(ring.querySelector('[data-ring="dashed"]')).not.toBeNull();
+    expect(ring).toHaveTextContent('!');
+    expect(ring).toHaveAttribute('aria-expanded', 'false');
+    act(() => { ring.click(); });
+    expect(ring).toHaveAttribute('aria-expanded', 'true');
+  });
 });
