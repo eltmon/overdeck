@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { readNewestRolloutRateLimits } from '../../../../lib/plan-usage/codex.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PlanUsageAccount, PlanUsageSnapshot } from '@overdeck/contracts';
 import type { PoolSnapshot } from '../../../../lib/cliproxy-pool.js';
 import {
   PLAN_USAGE_TICK_MS,
   getPlanUsageSnapshot,
+  listLiveDropsIn,
+  writeClaudeNativeCache,
+  type LiveDrop,
   redactSnapshotEmails,
   refreshPlanUsage,
   resetPlanUsageServiceForTests,
@@ -31,6 +38,15 @@ const CODEX_BODY = {
     secondary_window: { used_percent: 34, limit_window_seconds: 604800, reset_at: Date.parse(FAR) / 1000 },
   },
 };
+
+let home: string;
+/** In-memory live drops: file I/O would not settle under fake timers. */
+const drops = new Map<string, LiveDrop>();
+
+/** Put a live drop stamped with the (fake) current time. */
+function writeDrop(name: string, payload: unknown): void {
+  drops.set(name, { name, mtimeMs: Date.now(), read: async () => payload });
+}
 
 const NO_POOL: PoolSnapshot = { checkedAt: new Date(T0).toISOString(), managementAvailable: false, accounts: [] };
 
@@ -66,6 +82,9 @@ function harness(overrides: Partial<PlanUsageServiceDeps> = {}): Harness {
     applyPoolRouting: async (snapshot) => snapshot,
     setPoolSnapshot: () => {},
     hasActiveWork: async () => true,
+    readLiveRollouts: async () => null,
+    listLiveDrops: async () => [...drops.values()],
+    writeClaudeCache: vi.fn(async () => {}),
     fixturePath: () => undefined,
     readFile: async () => '',
     ...overrides,
@@ -85,6 +104,8 @@ function callTimes(times: number[]): () => void {
 }
 
 beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-6054-plan-usage-'));
+  drops.clear();
   vi.useFakeTimers();
   vi.setSystemTime(T0);
   resetPlanUsageServiceForTests();
@@ -93,6 +114,7 @@ beforeEach(() => {
 afterEach(() => {
   resetPlanUsageServiceForTests();
   vi.useRealTimers();
+  rmSync(home, { recursive: true, force: true });
 });
 
 describe('start and first tick', () => {
@@ -360,6 +382,163 @@ describe('login changes', () => {
     expect(hasActiveWork).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(MIN);
     expect(hasActiveWork).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sources', () => {
+  it('reports a 401 as an expired sign-in and keeps the last good windows stale', async () => {
+    let calls = 0;
+    const h = harness({
+      fetchClaude: vi.fn(async () => {
+        calls += 1;
+        return calls === 1 ? ok(claudeBody()) : { status: 401, retryAfterSec: null, body: null };
+      }),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(5 * MIN + 1);
+    const failed = account(getPlanUsageSnapshot(), 'claude:native');
+    expect(failed).toMatchObject({ status: 'error', error: 'Sign-in expired — open Claude Code to refresh it', stale: true });
+    expect(failed.windows.length).toBe(2);
+  });
+
+  it('with Claude polling off, makes no Anthropic request and fills the account from the statusline drop', async () => {
+    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5 }) });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.fetchClaude).not.toHaveBeenCalled();
+    expect(account(getPlanUsageSnapshot(), 'claude:native')).toMatchObject({ status: 'unavailable', error: 'Claude polling is off' });
+    expect(getPlanUsageSnapshot()!.claudePolling).toBe(false);
+
+    const resetsAt = Math.floor(Date.parse(FAR) / 1000);
+    writeDrop('claude-statusline.json', { five_hour: { used_percentage: 61, resets_at: resetsAt } });
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+    const filled = account(getPlanUsageSnapshot(), 'claude:native');
+    expect(filled).toMatchObject({ status: 'ok', source: 'statusline', error: null });
+    expect(filled.windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 61]]);
+
+    const settled = h.emitted.length;
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+    writeDrop('claude-statusline.json', { five_hour: { used_percentage: 61, resets_at: resetsAt } });
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+    expect(h.emitted.length).toBe(settled);
+
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(h.fetchClaude).not.toHaveBeenCalled();
+    expect(account(getPlanUsageSnapshot(), 'claude:native').source).toBe('statusline');
+  });
+
+  it('hands the raw Claude usage body to the cache writer after a successful read', async () => {
+    const body = claudeBody();
+    const writeClaudeCache = vi.fn(async () => {});
+    const h = harness({ fetchClaude: vi.fn(async () => ok(body)), writeClaudeCache });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeClaudeCache).toHaveBeenCalledWith(body);
+  });
+
+  it('merges codex-primary.json into codex:native and routes the same-tick reading', async () => {
+    const usage = { windows: [], credits: null, breakdown: [] };
+    const base = { authIndex: 'x', provider: 'codex', email: null, plan: 'pro', disabled: false, windows: [], weeklyResetsAt: null, exhausted: false, usage, error: null, usageRead: true };
+    const reading: PoolSnapshot = {
+      checkedAt: new Date(T0).toISOString(),
+      managementAvailable: true,
+      accounts: [{ ...base, name: 'codex-primary.json', priority: 20 }, { ...base, name: 'work.json', priority: 10 }],
+    };
+    const routed: PoolSnapshot[] = [];
+    const h = harness({
+      readPool: vi.fn(async () => reading),
+      applyPoolRouting: async (snapshot) => { routed.push(snapshot); return snapshot; },
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(routed[0]).toBe(reading);
+    const keys = getPlanUsageSnapshot()!.providers[1]!.accounts.map((a) => a.key);
+    expect(keys).toEqual(['codex:native', 'codex:pool:work.json']);
+    expect(account(getPlanUsageSnapshot(), 'codex:native').routingRank).toBe(1);
+    expect(account(getPlanUsageSnapshot(), 'codex:pool:work.json').routingRank).toBe(2);
+  });
+
+  it('merges a Codex app-server drop carrying only primary and keeps the weekly window', async () => {
+    const h = harness();
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+
+    writeDrop('codex-agent-1.json', { primary: { usedPercent: 72, windowDurationMins: 300, resetsAt: Date.parse(FAR) / 1000 } });
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+
+    const codex = account(getPlanUsageSnapshot(), 'codex:native');
+    expect(codex.source).toBe('app-server');
+    expect(codex.windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 72], ['weekly', 34]]);
+  });
+
+  it('merges newer live-rollout rate limits into codex:native', async () => {
+    const resetsAt = Date.parse(FAR) / 1000;
+    const rollout = {
+      observedAt: new Date(T0 + 90_000).toISOString(),
+      reading: {
+        windows: [
+          { id: 'session', kind: 'session' as const, label: '5-hour', shortLabel: '5h', usedPercent: 5, resetsAt: new Date(resetsAt * 1000).toISOString(), windowMinutes: 300, modelScope: null, limitReached: false },
+          { id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 70, resetsAt: new Date(resetsAt * 1000).toISOString(), windowMinutes: 10080, modelScope: null, limitReached: false },
+        ],
+        credits: null,
+        plan: 'Plus',
+        limitReached: false,
+      },
+    };
+    const h = harness({ readLiveRollouts: async () => rollout });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(75_000);
+
+    const codex = account(getPlanUsageSnapshot(), 'codex:native');
+    expect(codex.source).toBe('rollout');
+    expect(codex.plan).toBe('Plus');
+    expect(codex.windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 5], ['weekly', 70]]);
+  });
+});
+
+describe('file-backed defaults (real timers)', () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('writes claude-native.json atomically with the upstream body and no token', async () => {
+    const body = claudeBody();
+    const dir = join(home, 'cache', 'plan-usage');
+    await writeClaudeNativeCache(dir, body);
+    const text = readFileSync(join(dir, 'claude-native.json'), 'utf8');
+    expect(JSON.parse(text)).toEqual(body);
+    expect(text).not.toContain('Bearer');
+    expect(text).not.toContain('test-token');
+  });
+
+  it('lists live drops with mtimes and reads their JSON', async () => {
+    const dir = join(home, 'live');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'claude-statusline.json'), JSON.stringify({ five_hour: { used_percentage: 3 } }));
+    writeFileSync(join(dir, 'codex-a.json'), '{not json');
+    writeFileSync(join(dir, 'notes.txt'), 'ignored');
+    utimesSync(join(dir, 'claude-statusline.json'), 1_800_000_000, 1_800_000_000);
+
+    const listed = await listLiveDropsIn(dir);
+    expect(listed.map((drop) => drop.name).sort()).toEqual(['claude-statusline.json', 'codex-a.json']);
+    const statusline = listed.find((drop) => drop.name === 'claude-statusline.json')!;
+    expect(statusline.mtimeMs).toBe(1_800_000_000_000);
+    expect(await statusline.read()).toEqual({ five_hour: { used_percentage: 3 } });
+    expect(await listed.find((drop) => drop.name === 'codex-a.json')!.read()).toBeNull();
+    expect(await listLiveDropsIn(join(home, 'missing'))).toEqual([]);
+  });
+
+  it('reads rollout rate limits through the shared rollout reader', async () => {
+    const rollout = join(home, 'rollout.jsonl');
+    writeFileSync(rollout, `${JSON.stringify({
+      timestamp: '2026-12-05T12:01:30.000Z',
+      type: 'event_msg',
+      payload: { type: 'token_count', rate_limits: { primary: { used_percent: 5, window_minutes: 300, resets_at: 1800000000 }, plan_type: 'plus' } },
+    })}\n`);
+    const newest = await readNewestRolloutRateLimits([rollout]);
+    expect(newest?.observedAt).toBe('2026-12-05T12:01:30.000Z');
+    expect(newest?.reading.plan).toBe('Plus');
   });
 });
 

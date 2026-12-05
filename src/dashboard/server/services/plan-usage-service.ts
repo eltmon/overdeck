@@ -27,7 +27,8 @@
  * and makes no upstream call. The snapshot lives in memory only.
  */
 
-import { readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Effect, Schema } from 'effect';
 import {
   PlanUsageSnapshot as PlanUsageSnapshotSchema,
@@ -45,14 +46,22 @@ import { readPool, type PoolAccount, type PoolSnapshot } from '../../../lib/clip
 import { applyPoolRouting, setPoolSnapshot } from '../../../lib/cliproxy-routing.js';
 import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
 import { listConversations } from '../../../lib/overdeck/conversations.js';
-import { claudePlanLabel, fetchClaudeUsage, parseClaudeOAuthUsage } from '../../../lib/plan-usage/claude.js';
+import { resolveCodexRolloutPath } from '../../../lib/agents/transcript-resolver.js';
+import { listLiveCodexSessionIds } from '../../../lib/codex/auth-failure-scan.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
+import { claudePlanLabel, fetchClaudeUsage, parseClaudeOAuthUsage, parseClaudeStatuslineDrop } from '../../../lib/plan-usage/claude.js';
 import {
   codexPlanLabel,
   fetchCodexUsage,
+  mergeCodexReading,
+  parseCodexRateLimitSnapshot,
   parseCodexWhamUsage,
   readNativeCodexToken,
+  readNewestRolloutRateLimits,
+  type CodexUsageReading,
   type NativeCodexToken,
 } from '../../../lib/plan-usage/codex.js';
+import { liveDropDir } from '../../../lib/plan-usage/live-drop.js';
 import { readPlanUsageConfig, type PlanUsageConfig } from '../../../lib/plan-usage/config.js';
 import { PLAN_USAGE_PROVIDERS } from '../../../lib/plan-usage/plan-capacity.js';
 import { getEventStore } from '../event-store.js';
@@ -66,10 +75,77 @@ export const PLAN_USAGE_KEEP_GOOD_MS = 30 * 60_000;
 export const PLAN_USAGE_KEEP_GOOD_AFTER_429_MS = 24 * 60 * 60_000;
 export const PLAN_USAGE_INTEREST_TTL_MS = 30 * 60_000;
 export const PLAN_USAGE_LIVE_MAX_AGE_MS = 15 * 60_000;
+/** Live Codex rollouts are scanned at most this often (the session list reads every agent state). */
+export const PLAN_USAGE_ROLLOUT_SCAN_MS = 60_000;
+
+/** The statusline live drop; `codex-<agentId>.json` drops come from the Codex app-server host. */
+export const CLAUDE_STATUSLINE_DROP = 'claude-statusline.json';
+/** The cache file statusline.sh reads instead of polling Anthropic itself (FR-9). */
+export const CLAUDE_NATIVE_CACHE_FILE = 'claude-native.json';
+/** The CLIProxy pool copy of the native Codex login; merged into codex:native, never listed. */
+export const CODEX_PRIMARY_POOL_FILE = 'codex-primary.json';
 
 export const PLAN_USAGE_FIXTURE_ENV = 'OVERDECK_PLAN_USAGE_FIXTURE';
 
 type UsageResponse = { status: number; retryAfterSec: number | null; body: unknown };
+
+/** One live-drop file: its name, mtime and a reader for its JSON (null when unreadable). */
+export interface LiveDrop {
+  name: string;
+  mtimeMs: number;
+  read: () => Promise<unknown>;
+}
+
+/** List the live drops in `dir` (missing directory → none). */
+export async function listLiveDropsIn(dir: string): Promise<LiveDrop[]> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return [];
+  }
+  const drops: LiveDrop[] = [];
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const path = join(dir, name);
+    try {
+      const { mtimeMs } = await stat(path);
+      drops.push({
+        name,
+        mtimeMs,
+        read: async () => {
+          try {
+            return JSON.parse(await readFile(path, 'utf8')) as unknown;
+          } catch {
+            return null;
+          }
+        },
+      });
+    } catch {
+      // Removed between readdir and stat.
+    }
+  }
+  return drops;
+}
+
+/** Write the raw OAuth usage body to `<dir>/claude-native.json` atomically. Best-effort. */
+export async function writeClaudeNativeCache(dir: string, body: unknown): Promise<void> {
+  const target = join(dir, CLAUDE_NATIVE_CACHE_FILE);
+  const tmp = `${target}.tmp`;
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(tmp, JSON.stringify(body), 'utf8');
+    await rename(tmp, target);
+  } catch {
+    await rm(tmp, { force: true }).catch(() => undefined);
+  }
+}
+
+async function liveCodexRolloutPaths(): Promise<string[]> {
+  const ids = (await listLiveCodexSessionIds()).slice(0, 64);
+  const paths = await Promise.all(ids.map((id) => resolveCodexRolloutPath(id).catch(() => null)));
+  return paths.filter((path): path is string => path !== null);
+}
 
 export interface PlanUsageServiceDeps {
   now: () => number;
@@ -85,6 +161,12 @@ export interface PlanUsageServiceDeps {
   setPoolSnapshot: (snapshot: PoolSnapshot) => void;
   /** A running agent or an active conversation exists (D-8). */
   hasActiveWork: () => Promise<boolean>;
+  /** The newest rate-limit reading across live Codex rollouts. */
+  readLiveRollouts: () => Promise<{ reading: CodexUsageReading; observedAt: string } | null>;
+  /** The files in the live-drop directory. */
+  listLiveDrops: () => Promise<LiveDrop[]>;
+  /** Write the raw Claude OAuth usage body to claude-native.json for statusline.sh. */
+  writeClaudeCache: (body: unknown) => Promise<void>;
   /** Absolute path of the fixture snapshot, when fixture mode is on (D-9). */
   fixturePath: () => string | undefined;
   readFile: (path: string) => Promise<string>;
@@ -113,6 +195,9 @@ const defaultDeps: PlanUsageServiceDeps = {
     const states = await listAgentStatesAsync({ skip: (name) => name.startsWith('conv-') || name.startsWith('ext-') });
     return states.some((state) => state.status === 'running');
   },
+  readLiveRollouts: async () => readNewestRolloutRateLimits(await liveCodexRolloutPaths()),
+  listLiveDrops: () => listLiveDropsIn(liveDropDir()),
+  writeClaudeCache: (body) => writeClaudeNativeCache(join(getOverdeckHome(), 'cache', 'plan-usage'), body),
   fixturePath: () => process.env[PLAN_USAGE_FIXTURE_ENV] || undefined,
   readFile: (path) => readFile(path, 'utf8'),
 };
@@ -164,6 +249,9 @@ let lastInterestAt = Number.NEGATIVE_INFINITY;
 let fixtureMode = false;
 let published: PlanUsageSnapshot | null = null;
 let publishedKey: string | null = null;
+let lastRolloutScanAt = Number.NEGATIVE_INFINITY;
+/** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
+const seenDrops = new Map<string, number>();
 
 const units = new Map<UnitId, UnitState>();
 let claudeNative: AccountRecord = nativeRecord('claude');
@@ -201,6 +289,8 @@ function resetState(): void {
   fixtureMode = false;
   published = null;
   publishedKey = null;
+  lastRolloutScanAt = Number.NEGATIVE_INFINITY;
+  seenDrops.clear();
 }
 resetState();
 
@@ -395,11 +485,19 @@ async function pollClaude(): Promise<UnitOutcome> {
     return { ok: true };
   }
   record.plan = claudePlanLabel(token.subscriptionType, token.rateLimitTier).plan;
+  if (!deps.readConfig().claudePolling) {
+    // Polling off: no Anthropic request. Only statusline drops fill the account.
+    if (record.source !== 'statusline') setNoUsage(record, 'unavailable', 'Claude polling is off');
+    return { ok: true };
+  }
   try {
     const response = await withTimeout((signal) => deps.fetchClaude(token.accessToken, signal));
     const nowMs = deps.now();
     const outcome = applyResponse(record, response, (body) => parseClaudeOAuthUsage(body, nowMs), nowMs);
-    if (outcome.ok) record.email = await deps.readClaudeEmail();
+    if (outcome.ok) {
+      record.email = await deps.readClaudeEmail();
+      await deps.writeClaudeCache(response.body);
+    }
     return outcome;
   } catch (err) {
     failAccount(record, requestError(err));
@@ -489,9 +587,12 @@ async function pollPool(): Promise<UnitOutcome> {
   deps.setPoolSnapshot(snapshot);
   const nowMs = deps.now();
   const ranks = routingRanks(snapshot.accounts);
+  // codex-primary.json is a copy of the native Codex login: it lends codex:native its rank.
+  codexNative.routingRank = ranks.get(CODEX_PRIMARY_POOL_FILE) ?? null;
   const next = new Map<string, AccountRecord>();
   for (const account of snapshot.accounts) {
     if (account.provider !== 'claude' && account.provider !== 'codex') continue;
+    if (account.provider === 'codex' && account.name === CODEX_PRIMARY_POOL_FILE) continue;
     const key = `${account.provider}:pool:${account.name}`;
     next.set(key, poolRecord(account, ranks.get(account.name) ?? null, nowMs, poolAccounts.get(key)));
   }
@@ -530,6 +631,115 @@ async function runUnit(id: UnitId): Promise<void> {
   if (!stopped) publish();
 }
 
+// ─── Local sources: cache file, live drops, rollouts ──────────────────────────
+
+function resetMs(window: PlanUsageWindow): number | null {
+  if (window.resetsAt === null) return null;
+  const at = Date.parse(window.resetsAt);
+  return Number.isNaN(at) ? null : at;
+}
+
+/** D-19: does `next` change any window in `prev`? Reset times compare as instants, not strings. */
+function windowsChanged(prev: readonly PlanUsageWindow[], next: readonly PlanUsageWindow[]): boolean {
+  return next.some((window) => {
+    const before = prev.find((entry) => entry.id === window.id);
+    return !before || before.usedPercent !== window.usedPercent || resetMs(before) !== resetMs(window);
+  });
+}
+
+/**
+ * Merge a live reading into a native account. Windows in `windows` replace
+ * the same ids and every other window is kept. `checkedAt` advances (so the
+ * snapshot changes) only when a window changed (D-19).
+ */
+function mergeLive(
+  record: AccountRecord,
+  windows: readonly PlanUsageWindow[],
+  credits: PlanUsageCredits | null,
+  source: PlanUsageSource,
+  observedAt: number,
+): void {
+  const prev = record.good?.windows ?? [];
+  if (record.good !== null && !windowsChanged(prev, windows)) return;
+  const byId = new Map(prev.map((window) => [window.id, window] as const));
+  for (const window of windows) byId.set(window.id, window);
+  record.good = {
+    windows: [...byId.values()],
+    credits: credits ?? record.good?.credits ?? null,
+    breakdown: record.good?.breakdown ?? [],
+    at: observedAt,
+  };
+  record.status = 'ok';
+  record.error = null;
+  record.source = source;
+  record.checkedAt = observedAt;
+}
+
+function codexReadingOf(record: AccountRecord): CodexUsageReading | null {
+  if (record.good === null) return null;
+  return { windows: [...record.good.windows], credits: record.good.credits, plan: record.plan, limitReached: false };
+}
+
+/** A Codex live reading counts only for a native OAuth login (agents share its auth.json). */
+function codexAcceptsLive(): boolean {
+  return codexNative.status !== 'not_configured' && codexNative.status !== 'unavailable';
+}
+
+function mergeCodexLive(reading: CodexUsageReading, source: PlanUsageSource, observedAt: number): void {
+  const merged = mergeCodexReading(codexReadingOf(codexNative), reading);
+  if (merged.plan !== null) codexNative.plan = merged.plan;
+  mergeLive(codexNative, merged.windows, merged.credits, source, observedAt);
+}
+
+/** Ingest fresh live drops: the Claude statusline drop and the newest Codex app-server drop. */
+async function ingestLiveDrops(nowMs: number): Promise<void> {
+  let drops: LiveDrop[];
+  try {
+    drops = await deps.listLiveDrops();
+  } catch {
+    return;
+  }
+  const fresh = drops.filter((drop) => nowMs - drop.mtimeMs <= PLAN_USAGE_LIVE_MAX_AGE_MS && seenDrops.get(drop.name) !== drop.mtimeMs);
+
+  const statusline = fresh.find((drop) => drop.name === CLAUDE_STATUSLINE_DROP);
+  if (statusline) {
+    seenDrops.set(statusline.name, statusline.mtimeMs);
+    const reading = parseClaudeStatuslineDrop(await statusline.read());
+    // A drop never refills a login that is gone; the next poll would clear it again.
+    const accepts = claudeNative.status !== 'not_configured';
+    if (reading && accepts && statusline.mtimeMs > (claudeNative.checkedAt ?? Number.NEGATIVE_INFINITY)) {
+      mergeLive(claudeNative, reading.windows, reading.credits, 'statusline', statusline.mtimeMs);
+    }
+  }
+
+  const codex = fresh
+    .filter((drop) => drop.name.startsWith('codex-'))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
+  if (codex) {
+    seenDrops.set(codex.name, codex.mtimeMs);
+    const reading = parseCodexRateLimitSnapshot(await codex.read());
+    if (reading && codexAcceptsLive() && codex.mtimeMs > (codexNative.checkedAt ?? Number.NEGATIVE_INFINITY)) {
+      mergeCodexLive(reading, 'app-server', codex.mtimeMs);
+    }
+  }
+}
+
+/** Merge the newest live-rollout rate limits into codex:native, at most once a minute. */
+async function ingestRollouts(nowMs: number): Promise<void> {
+  if (nowMs - lastRolloutScanAt < PLAN_USAGE_ROLLOUT_SCAN_MS) return;
+  lastRolloutScanAt = nowMs;
+  if (!codexAcceptsLive()) return;
+  try {
+    const newest = await deps.readLiveRollouts();
+    if (!newest) return;
+    const observedAt = Date.parse(newest.observedAt);
+    if (Number.isNaN(observedAt) || observedAt <= (codexNative.checkedAt ?? Number.NEGATIVE_INFINITY)) return;
+    mergeCodexLive(newest.reading, 'rollout', observedAt);
+  } catch {
+    // A rollout scan is best-effort; the next scan retries.
+  }
+}
+
 // ─── Scheduler ───────────────────────────────────────────────────────────────
 
 async function isIdle(nowMs: number): Promise<boolean> {
@@ -543,6 +753,8 @@ async function isIdle(nowMs: number): Promise<boolean> {
 
 async function tickOnce(): Promise<void> {
   const nowMs = deps.now();
+  await ingestLiveDrops(nowMs);
+  await ingestRollouts(nowMs);
   const due = UNITS.filter((id) => units.get(id)!.nextDueAt <= nowMs);
   // The idle check reads every agent state, so it runs only when a unit is due.
   const idle = due.length > 0 && firstTickDone ? await isIdle(nowMs) : false;
