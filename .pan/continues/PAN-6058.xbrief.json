@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T13:31:09.595Z",
+  "updated": "2026-12-05T13:36:56.339Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,30 @@
       "doneAt": "2026-12-05T13:28:18.836Z"
     },
     "codex-reset-credits-read": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6058",
-      "claimedAt": "2026-12-05T13:31:09.594Z"
+      "claimedAt": "2026-12-05T13:31:09.594Z",
+      "doneAt": "2026-12-05T13:36:56.339Z"
+    },
+    "codex-reset-credits-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:36:56.339Z"
+    },
+    "codex-reset-credits-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:36:56.339Z"
+    },
+    "codex-reset-credits-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:36:56.339Z"
+    },
+    "codex-reset-credits-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:36:56.339Z"
+    },
+    "codex-reset-credits-read.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:36:56.339Z"
     }
   }
 }
