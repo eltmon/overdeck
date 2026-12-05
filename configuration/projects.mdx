@@ -270,7 +270,7 @@ projects:
 | `workspace_remove_command` | No | Custom workspace cleanup script |
 | `workspace` | No | Polyrepo/progressive workspace configuration |
 | `workspace.env.template` | No | Inline `.env` content (placeholders accepted) rendered to `<workspace>/.env` at workspace creation. |
-| `workspace.env.load` | No | When `true`, loads the rendered `<workspace>/.env` into agent launcher shells and host quality gates. Default `false`. See [dbt and data projects](#dbt-and-data-projects). |
+| `workspace.env.load` | No | When `true`, loads the rendered `<workspace>/.env` into agent launcher shells and host quality gates. Default `false`. An isolated agent's launcher never exports it; an isolated Claude Code agent gets it in its sandboxed Bash only ([agent isolation](/configuration/agent-isolation)). See [dbt and data projects](#dbt-and-data-projects). |
 | `release` | No | Coordinated post-merge release configuration |
 | `auto_merge_default` | No | `auto` or `hold`: the auto-merge default for this project's issues that have no per-issue setting. Unset uses the global setting. See [Auto-Merge](/configuration/auto-merge#per-project-default). |
 | `merge_train` | No | `disabled` turns the merge train off for this project only; `enabled` or unset follows the global `merge_train.enabled` switch. |

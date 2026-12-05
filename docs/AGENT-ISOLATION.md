@@ -63,13 +63,15 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   `bwrap` (and a `PATH` socat, only where the managed copy is unavailable) is the first one on `PATH` that passes
   `untrustedReason`: its real path is outside every `allowWrite` root, and it and each directory above it are
   owned by root or this user and not writable by others (a group-writable directory of this user's primary
-  group, and a root-owned sticky directory above it, are allowed). Both prepended directories, Overdeck's socat
+  group is allowed, which on a shared primary group such as gid 100 also admits that group's other members; a
+  root-owned sticky directory above it is allowed too). Both prepended directories, Overdeck's socat
   directory and the owner's `sandbox-bin` (which keeps only its links), must pass the same check, or the launch
   is refused, pointing at `pan install`. `finishIsolatedLaunch` then mints the token and writes the settings.
   `readAgentIsolationConfig` drops an `allow_write` entry that covers the Overdeck home or lies in its `bin` or
   `isolation` directory. The launcher (`agent-isolation/launcher-lines.ts`, and `launcher-generator.ts` right
   after the shebang) first drops from `PATH` every empty, relative, unresolvable or agent-writable entry
-  (`pathFilterLines`, shell builtins only). It then creates the masked socket dirs, exports
+  (`pathFilterLines`, every command called through `builtin`). An isolated launcher never exports the workspace
+  `.env`; an isolated Claude Code agent gets it in `CLAUDE_ENV_FILE`, which only sandboxed Bash sources. It then creates the masked socket dirs, exports
   `OVERDECK_AGENT_TOKEN_FILE`, `OVERDECK_DASHBOARD_SOCKET`, `OVERDECK_ISOLATED=1` and `NODE_USE_ENV_PROXY=1`,
   prepends to `PATH` the owner's `sandbox-bin` (links to the binaries taken from `PATH`) and
   `~/.overdeck/bin/isolation`, never appending; unsets `OVERDECK_INTERNAL_TOKEN`,

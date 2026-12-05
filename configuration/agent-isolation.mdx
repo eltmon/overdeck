@@ -160,7 +160,9 @@ its hooks and its MCP servers run outside the sandbox, so none of them runs a pr
 launch puts the sandbox binaries at the front: Overdeck's socat, and a link to the first `bwrap` on `PATH` that
 neither the agent nor another user can change. A binary is refused, and so is either directory put at the front
 of `PATH`, when it or any directory above it is in a root the agent can write, is owned by another user, or is
-writable by other users (a directory writable by your own primary group is allowed). So an Overdeck home inside a
+writable by other users. A directory writable by your own primary group is allowed: on a system where every user
+shares one primary group (such as `users`, gid 100) that lets the other members of that group write it too, so keep
+`~/.overdeck`, and the directories above the binaries, at mode 755 or stricter there. So an Overdeck home inside a
 workspace or under `/tmp` refuses every isolated Claude Code launch.
 
 Without usable binaries an isolated Claude Code launch is **refused** before any pane starts, with a message
@@ -235,6 +237,10 @@ Agent isolation does not cover these. Each needs its own fix.
   still add other new files at the top of the repository's shared git directory (a deny on a missing name would
   make it unreadable inside the sandbox and break git there), and it can write the shared object store. Tracked
   in [#6002](https://github.com/eltmon/overdeck/issues/6002) and [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+
+The workspace `.env` (`workspace.env.load`) is never exported by an isolated launcher, because the agent can write
+it: an isolated Claude Code agent gets its values in sandboxed Bash only, and its tools see them there. Host quality
+gates still load it outside the sandbox; that is part of [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
 
 Three narrower gaps are also still open:
 
