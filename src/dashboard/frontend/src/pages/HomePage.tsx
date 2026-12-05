@@ -137,13 +137,13 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
 
         {fresh ? (
           <>
-            <div className="mt-10">{projectsGrid}</div>
+            {projectsGrid}
             <HomeSection title="Pipeline" bare>
               <div className="rounded-[10px] border border-dashed border-border px-4 py-3.5 text-[12.5px] text-muted-foreground">
                 Needs you, Ready, Working and Finished appear here once an issue is moving.
               </div>
             </HomeSection>
-            <div className="mt-10">{memoryActivity}</div>
+            {memoryActivity}
           </>
         ) : (
           <>
@@ -160,7 +160,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
               now={nowMs}
             />
             <AdvancedFinishedSection finished={buckets.finished} />
-            <div className="mt-10 grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
               {projectsGrid}
               {memoryActivity}
             </div>

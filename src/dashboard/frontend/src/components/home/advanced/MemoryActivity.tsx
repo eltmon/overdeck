@@ -70,7 +70,7 @@ export function MemoryActivity({ observations, now }: { observations: ActionObse
 
   return (
     <div data-testid="home-memory-activity">
-      <HomeSection title="Memory activity" count={observations.length > 0 ? observations.length : undefined} className="mt-0">
+      <HomeSection title="Memory activity" count={observations.length > 0 ? observations.length : undefined}>
         {observations.length === 0 ? (
           <div className="px-4 py-3.5 text-[13px] text-muted-foreground">
             <p className="font-medium text-foreground">No actionable observations yet.</p>

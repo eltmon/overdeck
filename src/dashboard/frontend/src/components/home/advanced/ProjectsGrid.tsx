@@ -48,7 +48,7 @@ export function ProjectsGrid({
 
   return (
     <div data-testid="home-projects">
-      <HomeSection title="Projects" count={projects.length > 0 ? projects.length : undefined} bare className="mt-0">
+      <HomeSection title="Projects" count={projects.length > 0 ? projects.length : undefined} bare>
         <div className="-mt-1 mb-3 flex flex-wrap gap-2">
           {onNewProject && (
             <RowButton testId="home-new-project" onClick={onNewProject}>New project</RowButton>
