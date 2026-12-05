@@ -28,6 +28,7 @@ import { ServerBrowserContexts } from '../server-browser-contexts.js';
 import type { SiteDisplayValue } from '../site-store.js';
 import { EMPTY_TAB_STORE } from '../stored-tabs.js';
 import { layer as tabManagerLayer } from '../tab-manager.js';
+import { memorySitePermissions } from './browser-host-fakes.js';
 
 /** A page whose title reports what its first script saw. */
 const REPORT = () =>
@@ -40,6 +41,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
   let port: number;
   let config: NormalizedBrowserConfig;
   const display = new Map<string, SiteDisplayValue>();
+  const permissions = memorySitePermissions();
   const contexts: BrowserContext[] = [];
   let built: Promise<ServerBrowser['Service']> | null = null;
   const host = () => (built ??= buildHost());
@@ -72,6 +74,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     resolveProfile: async () => 'default',
     profileExists: async () => true,
     siteDisplay: async (_profileId, site) => display.get(site) ?? null,
+    sitePermissions: permissions,
   });
 
   const buildHost = () =>
@@ -89,6 +92,19 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     return { url: status.url, ...(JSON.parse(status.title) as { dark: boolean; brands: string[] }) };
   };
   /** What the tab's page reports now (after its first scripts). */
+  const pageOf = async (tabId: string) => {
+    const tab = await tabOf(await host(), tabId);
+    const url = tab.navStatus._tag === 'Idle' ? '' : tab.navStatus.url;
+    return contexts.flatMap((context) => context.pages()).find((candidate) => candidate.url() === url)!;
+  };
+  const pendingRequest = async (tabId: string) => {
+    let request: BrowserTabSnapshot['permissionRequest'];
+    await vi.waitFor(async () => {
+      request = (await tabOf(await host(), tabId)).permissionRequest;
+      expect(request).toBeDefined();
+    }, { timeout: 10_000, interval: 50 });
+    return request!;
+  };
   const darkNow = async (tabId: string) => {
     const tab = await tabOf(await host(), tabId);
     const url = tab.navStatus._tag === 'Idle' ? '' : tab.navStatus.url;
@@ -111,6 +127,12 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
           .end(`<!doctype html><title>link</title><a id="go" href="http://localhost:${port}/report">go</a><script>addEventListener('load', () => document.getElementById('go').click())</script>`);
       }
       if (url === '/report') return void response.writeHead(200, { 'content-type': 'text/html' }).end(REPORT());
+      if (url === '/perm') {
+        return void response
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end('<!doctype html><title>perm</title><iframe id="child" src="/frame"></iframe>');
+      }
+      if (url === '/frame') return void response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><p>frame</p>');
       response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Plain</title><p>plain</p>');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -170,5 +192,43 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
       expect((await reportOf(browser, chrome.tabId))?.brands).toContain('Google Chrome');
     }, { timeout: 20_000, interval: 100 });
     config = { ...config, identity: 'standard' };
+  }, 90_000);
+
+  it('permission shim asks the host and applies the answer (CP-B)', async () => {
+    const browser = await host();
+    const owner = { kind: 'issue', issueId: 'PAN-6044' } as const;
+    const opened = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/perm`, force: true }));
+    await vi.waitFor(async () => {
+      expect((await tabOf(browser, opened.tabId)).navStatus).toMatchObject({ _tag: 'Success', title: 'perm' });
+    }, { timeout: 20_000, interval: 100 });
+    const page = await pageOf(opened.tabId);
+
+    // Allowed notifications resolve 'granted'.
+    const allowed = page.evaluate(() => Notification.requestPermission());
+    const request = await pendingRequest(opened.tabId);
+    expect(request).toMatchObject({ origin: `http://localhost:${port}`, permission: 'notifications' });
+    await Effect.runPromise(browser.answerPermission(opened.tabId, request.requestId, 'allow', false));
+    expect(await allowed).toBe('granted');
+
+    // A blocked request resolves 'denied' (no grant; headless answers natively).
+    const blocked = page.evaluate(() => navigator.permissions.query({ name: 'geolocation' }).then(() =>
+      new Promise((resolve) => navigator.geolocation.getCurrentPosition(() => resolve('granted'), (error) => resolve(`denied:${error.code}`)))));
+    const geo = await pendingRequest(opened.tabId);
+    expect(geo.permission).toBe('geolocation');
+    await Effect.runPromise(browser.answerPermission(opened.tabId, geo.requestId, 'block', false));
+    expect(await blocked).toBe('denied:1');
+
+    // The shim also runs in a same-origin iframe.
+    const frame = page.frames().find((candidate) => candidate.url().endsWith('/frame'))!;
+    const fromFrame = frame.evaluate(() => navigator.clipboard.readText().then(() => 'read', (error: Error) => error.name));
+    const clipboard = await pendingRequest(opened.tabId);
+    expect(clipboard).toMatchObject({ origin: `http://localhost:${port}`, permission: 'clipboard-read' });
+    await Effect.runPromise(browser.answerPermission(opened.tabId, clipboard.requestId, 'dismiss', false));
+    await fromFrame;
+
+    // Screen capture always rejects with NotAllowedError.
+    expect(await page.evaluate(() => navigator.mediaDevices.getDisplayMedia().then(() => 'ok', (error: Error) => error.name))).toBe(
+      'NotAllowedError',
+    );
   }, 90_000);
 });

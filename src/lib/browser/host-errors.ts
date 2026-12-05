@@ -76,6 +76,16 @@ export class BrowserOperationError extends Schema.TaggedErrorClass<BrowserOperat
   }
 }
 
+/** PAN-6044: no permission request with that id waits on the tab (route → 409). */
+export class BrowserRequestNotPendingError extends Schema.TaggedErrorClass<BrowserRequestNotPendingError>()(
+  'BrowserRequestNotPendingError',
+  { tabId: Schema.String, requestId: Schema.String },
+) {
+  override get message() {
+    return 'That permission request is no longer waiting for an answer.';
+  }
+}
+
 export type ServerBrowserError =
   | BrowserTabNotFoundError
   | BrowserInvalidUrlError
@@ -84,6 +94,7 @@ export type ServerBrowserError =
   | BrowserUnavailableError
   | BrowserNoHistoryError
   | BrowserProfileNotFoundError
+  | BrowserRequestNotPendingError
   | BrowserOperationError;
 
 export const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
@@ -94,6 +105,7 @@ export const isServerBrowserError = (cause: unknown): cause is ServerBrowserErro
   cause instanceof BrowserUnavailableError ||
   cause instanceof BrowserNoHistoryError ||
   cause instanceof BrowserProfileNotFoundError ||
+  cause instanceof BrowserRequestNotPendingError ||
   cause instanceof BrowserOperationError;
 
 export const toServerBrowserError = (cause: unknown): ServerBrowserError => {

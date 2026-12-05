@@ -68,7 +68,8 @@ import {
   type BrowserTabSiteStateInput,
 } from './tab-manager.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
-import { installTabGuards } from './tab-guards.js';
+import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
+import { installTabGuards, type SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 
@@ -79,12 +80,14 @@ import {
   BrowserOperationError,
   BrowserOwnerNotFoundError,
   BrowserProfileNotFoundError,
+  BrowserRequestNotPendingError,
   BrowserTabLimitError,
   toServerBrowserError,
   type ServerBrowserError,
 } from './host-errors.js';
 
 export {
+  BrowserRequestNotPendingError,
   BrowserNoHistoryError,
   BrowserOperationError,
   BrowserOwnerNotFoundError,
@@ -141,6 +144,13 @@ export class ServerBrowser extends Context.Service<
     readonly closeProfileTabs: (profileId: string) => Effect.Effect<number>;
     readonly tabsForProfile: (profileId: string) => Effect.Effect<readonly BrowserTabSnapshot[]>;
     readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
+    /** Answers the tab's pending permission request (§5.9); BrowserRequestNotPendingError when none matches. */
+    readonly answerPermission: (
+      tabId: string,
+      requestId: string,
+      decision: 'allow' | 'block' | 'dismiss',
+      remember: boolean,
+    ) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
   }
 >()('overdeck/browser/ServerBrowser') {}
 
@@ -180,6 +190,8 @@ export interface ServerBrowserDeps {
   readonly profileExists: (profileId: string) => Promise<boolean>;
   /** PAN-6044: the stored display (zoom, appearance) of a site in a profile, for the navigation gate. */
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
+  /** PAN-6044: stored site permission decisions, for the permission shim and partition grants. */
+  readonly sitePermissions: SitePermissionStore;
 }
 
 export async function defaultConversationExists(name: string): Promise<boolean> {
@@ -188,6 +200,7 @@ export async function defaultConversationExists(name: string): Promise<boolean> 
 }
 
 export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> = {}): ServerBrowserDeps {
+  const sites = createSqliteSiteStore();
   return {
     readConfig: readBrowserConfig,
     engineDeps: (config) => defaultEngineDeps(config),
@@ -203,7 +216,8 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     host: { platform: process.platform, arch: process.arch },
     resolveProfile: (owner) => resolveProfileForOwner(owner),
     profileExists: (profileId) => profileExists(profileId),
-    siteDisplay: (profileId, site) => createSqliteSiteStore().getDisplay(profileId, site),
+    siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
+    sitePermissions: sites,
     ...overrides,
   };
 }
@@ -255,6 +269,12 @@ export const make = (deps: ServerBrowserDeps) =>
     const deliberate = new WeakSet<BrowserContext>();
     const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
       const context = await contexts.contextFor(profileId);
+      // §5.9: a new partition context gets the profile's remembered permission grants.
+      if (!contextProfiles.has(context)) {
+        await applyPartitionPermissions(context, profileId, deps.sitePermissions).catch((error: unknown) =>
+          deps.warn('[browser] could not apply site permissions:', error),
+        );
+      }
       contextProfiles.set(context, profileId);
       profileContexts.set(profileId, context);
       partitions.touch(profileId);
@@ -282,6 +302,7 @@ export const make = (deps: ServerBrowserDeps) =>
       if (tabs.get(tab.tabId) !== tab) return;
       tabs.delete(tab.tabId);
       tab.closing = true;
+      tab.guards?.dispose();
       hooks.onTabGone(tab, options.closeTab);
       // A crashed page never answers `beforeunload`; no P1 tab handles dialogs, so none is run.
       if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
@@ -415,7 +436,12 @@ export const make = (deps: ServerBrowserDeps) =>
         await installTabGuards(tab, {
           siteDisplay: deps.siteDisplay,
           identityMode: () => deps.readConfig().identity,
+          sitePermissions: deps.sitePermissions,
+          publishPermissionRequest: async (tabId, permissionRequest) => {
+            await run(manager.setSiteState({ tabId, permissionRequest })).catch(() => undefined);
+          },
           host: deps.host,
+          now: deps.now,
           warn: deps.warn,
         });
         wirePage(internals, hooks, tab);
@@ -546,6 +572,7 @@ export const make = (deps: ServerBrowserDeps) =>
       if (!pool || !context) return;
       deliberate.add(context);
       // Unload its tabs first: the context's own close event may come turns after its pages'.
+      clearSessionDecisions(profileId);
       partitions.onPartitionClosed(profileId);
       recovery.onPartitionClosed(context);
       profileContexts.delete(profileId);
@@ -569,6 +596,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const profileId = contextProfiles.get(context);
       if (profileId !== undefined && profileContexts.get(profileId) === context) profileContexts.delete(profileId);
       if (profileId !== undefined && (deliberate.has(context) || profileId !== DEFAULT_PROFILE_ID)) {
+        clearSessionDecisions(profileId);
         partitions.onPartitionClosed(profileId);
         recovery.onPartitionClosed(context);
         return;
@@ -576,6 +604,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const lost = pool;
       pool = null;
       engine = null;
+      clearAllSessionDecisions();
       // Other partitions run their own Chromium; close them so none outlives the lost engine.
       for (const [otherProfileId, other] of profileContexts) {
         if (other === context) continue;
@@ -926,6 +955,14 @@ export const make = (deps: ServerBrowserDeps) =>
         }),
       tabsForProfile: (profileId) => Effect.promise(() => listedTabs(profileId)),
       setSiteState: (input) => manager.setSiteState(input),
+      answerPermission: (tabId, requestId, decision, remember) =>
+        attempt(async () => {
+          await run(manager.get(tabId));
+          if (!(await tabs.get(tabId)?.guards?.answerPermission(requestId, decision, remember))) {
+            throw new BrowserRequestNotPendingError({ tabId, requestId });
+          }
+          return run(manager.get(tabId));
+        }),
     });
   });
 

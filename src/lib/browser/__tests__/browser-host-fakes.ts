@@ -20,6 +20,7 @@ import {
   type ServerBrowserDeps,
 } from '../server-browser.js';
 import { EMPTY_TAB_STORE } from '../stored-tabs.js';
+import type { SitePermissionStore } from '../tab-guards.js';
 import { layer as tabManagerLayer } from '../tab-manager.js';
 
 export class FakeRequest {
@@ -165,6 +166,14 @@ export class FakeContext extends EventEmitter {
   pages() {
     return this.pagesOpened.filter((page) => !page.closed) as unknown as Page[];
   }
+  /** PAN-6044: grants applied to the context, in order (`clear` marks a clearPermissions). */
+  readonly grants: Array<{ permissions: string[]; origin?: string } | 'clear'> = [];
+  async clearPermissions() {
+    this.grants.push('clear');
+  }
+  async grantPermissions(permissions: string[], options: { origin?: string } = {}) {
+    this.grants.push({ permissions, ...(options.origin === undefined ? {} : { origin: options.origin }) });
+  }
   /** PAN-6044: the context's cookies, for counts and clearing. */
   cookieJar: Array<{ name: string; domain: string }> = [];
   async cookies() {
@@ -228,6 +237,24 @@ export function memoryLockDeps(): HostLockDeps {
     kill: () => {
       throw new Error('test lock must not signal');
     },
+  };
+}
+
+/** PAN-6044: an in-memory site-permission store. */
+export function memorySitePermissions(): SitePermissionStore & { readonly rows: Map<string, string> } {
+  const rows = new Map<string, string>();
+  const key = (profileId: string, origin: string, permission: string) => `${profileId}|${origin}|${permission}`;
+  return {
+    rows,
+    listPermissions: async (profileId) =>
+      [...rows.entries()]
+        .filter(([entry]) => entry.startsWith(`${profileId}|`))
+        .map(([entry, decision]) => {
+          const [, origin, permission] = entry.split('|') as [string, string, string];
+          return { origin, permission: permission as never, decision: decision as never, updatedAt: '2026-12-05T00:00:00.000Z' };
+        }),
+    getPermission: async (profileId, origin, permission) => (rows.get(key(profileId, origin, permission)) as never) ?? null,
+    setPermission: async (profileId, origin, permission, decision) => void rows.set(key(profileId, origin, permission), decision),
   };
 }
 
@@ -307,6 +334,7 @@ export function hostHarness(
     resolveProfile: async () => 'default',
     profileExists: async () => true,
     siteDisplay: async () => null,
+    sitePermissions: memorySitePermissions(),
     ...options.deps,
   };
   // One host per harness; built lazily so a test can adjust deps first.

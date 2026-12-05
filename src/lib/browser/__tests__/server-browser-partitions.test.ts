@@ -4,9 +4,10 @@ import type { BrowserContext } from 'playwright-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PARTITION_IDLE_CLOSE_MS } from '../partition-lifecycle.js';
-import { BrowserProfileNotFoundError } from '../server-browser.js';
+import { PERMISSION_BINDING } from '../permission-shim.js';
+import { BrowserProfileNotFoundError, BrowserRequestNotPendingError } from '../server-browser.js';
 import { EMPTY_TAB_STORE } from '../stored-tabs.js';
-import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
+import { hostHarness, memorySitePermissions, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
 
 // PAN-6044 WI-5: one partition per profile, D-4 close semantics, idle and incognito closes.
 
@@ -235,5 +236,44 @@ describe('browser partitions in the host (PAN-6044, D-3/D-4)', () => {
     expect(set.certificateError).toBeUndefined();
     const cleared = await Effect.runPromise(host.setSiteState({ tabId: tab.tabId, permissionRequest: null }));
     expect(cleared).not.toHaveProperty('permissionRequest');
+  });
+
+  it('applies remembered permissions when a partition context opens (§5.9)', async () => {
+    const sitePermissions = memorySitePermissions();
+    await sitePermissions.setPermission('p-1', 'https://meet.test', 'camera', 'allow');
+    const harness = hostHarness({ deps: { sitePermissions } });
+    await openIn(harness, 'p-1');
+    expect(harness.contexts.get('p-1')!.grants).toEqual([
+      'clear',
+      { permissions: ['clipboard-write'] },
+      { permissions: ['camera'], origin: 'https://meet.test' },
+    ]);
+  });
+
+  it('answers a pending permission request through the tab guards and grants it', async () => {
+    const sitePermissions = memorySitePermissions();
+    const harness = hostHarness({ deps: { sitePermissions } });
+    const tab = await openIn(harness, 'p-1');
+    const page = harness.contexts.get('p-1')!.pagesOpened[0]!;
+    page.load('https://meet.test/room');
+    await settle();
+    const cdp = harness.contexts.get('p-1')!.cdps.get(page)!;
+    cdp.emit('Runtime.bindingCalled', {
+      name: PERMISSION_BINDING,
+      payload: JSON.stringify({ id: 'w1', permission: 'camera' }),
+      executionContextId: 4,
+    });
+    await settle();
+    const host = await harness.host();
+    const pending = (await Effect.runPromise(host.getTab(tab.tabId))).permissionRequest!;
+    expect(pending).toMatchObject({ origin: 'https://meet.test', permission: 'camera' });
+
+    const missing = await Effect.runPromise(Effect.flip(host.answerPermission(tab.tabId, 'nope', 'allow', true)));
+    expect(missing).toBeInstanceOf(BrowserRequestNotPendingError);
+
+    const answered = await Effect.runPromise(host.answerPermission(tab.tabId, pending.requestId, 'allow', true));
+    expect(answered.permissionRequest).toBeUndefined();
+    expect(sitePermissions.rows.get('p-1|https://meet.test|camera')).toBe('allow');
+    expect(harness.contexts.get('p-1')!.grants.at(-1)).toEqual({ permissions: ['camera'], origin: 'https://meet.test' });
   });
 });

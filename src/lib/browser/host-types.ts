@@ -74,6 +74,10 @@ export interface TabGuards {
   readonly prepare: (url: string) => Promise<void>;
   /** Applies the stored display of the page's site again (after a settings change). */
   readonly refreshDisplay: () => Promise<void>;
+  /** Answers a pending permission request; false when none with that id is pending. */
+  readonly answerPermission: (requestId: string, decision: 'allow' | 'block' | 'dismiss', remember: boolean) => Promise<boolean>;
+  /** Stops the guards' timers (the tab's page went away). */
+  readonly dispose: () => void;
 }
 
 /** What the page wiring and the recovery, popup and Memory Saver modules may do to the host. */

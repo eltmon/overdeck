@@ -74,6 +74,7 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
       resolveProfile: async () => 'default',
       profileExists: async () => true,
       siteDisplay: async () => null,
+      sitePermissions: { listPermissions: async () => [], getPermission: async () => null, setPermission: async () => undefined },
     };
   };
 
