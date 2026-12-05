@@ -4,17 +4,17 @@
     "created": "2026-12-05T10:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6066: Deacon-lite patrol takes ~45 min per pass: the closed-issue reaper starves deferred-start retries and other recovery routines",
-    "updated": "2026-12-05T10:47:40.351Z"
+    "updated": "2026-12-05T10:49:09.318Z"
   },
   "plan": {
     "id": "pan-6066",
     "title": "Deacon-lite patrol takes ~45 min per pass: the closed-issue reaper starves deferred-start retries and other recovery routines",
-    "status": "proposed",
+    "status": "running",
     "uid": "318f9334-6413-4f2d-8758-8e1671bc5f6e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T10:55:00Z",
-    "updated": "2026-12-05T10:47:40.351Z",
+    "updated": "2026-12-05T10:49:09.318Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6066",
@@ -614,5 +614,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
