@@ -140,6 +140,12 @@ function deps(): Partial<UsageLimitHoldDeps> {
     },
     readAgentTranscriptLimit: async (agentId) => world.agentTranscripts.get(agentId) ?? null,
     readConversationTranscriptLimit: async () => null,
+    // PAN-6057: the PAN-5856 cases keep conversations operator-resumed and never touch ~/.overdeck.
+    autoContinueConversations: () => false,
+    notifyNewHold: async () => {},
+    snoozeLimited: () => false,
+    loadCancelled: async () => new Map(),
+    saveCancelled: async () => {},
     isFrozen: () => world.frozen,
     pressureBand: async () => world.band,
     issuePaused: (issueId) => world.paused.has(issueId),

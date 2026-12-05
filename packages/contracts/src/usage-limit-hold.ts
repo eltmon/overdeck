@@ -1,5 +1,5 @@
-// Usage-limit hold (PAN-5856): the Claude Code sessions stopped at the
-// usage-limit menu, and the state of the run that answers that menu and
+// Usage-limit hold (PAN-5856, every harness since PAN-6057): the sessions
+// stopped on a plan usage limit, and the state of the run that answers that menu and
 // continues them after the limit resets (automatically at the reset time, or
 // when the operator presses Resume all).
 //
@@ -16,6 +16,24 @@ export type UsageLimitWindow = "weekly" | "session" | "other"
 export type UsageLimitHoldResumeMode = "auto" | "operator"
 
 export type UsageLimitHoldEntryState = "blocked" | "answering" | "message-owed" | "failed"
+
+// How the hold found the limit (PAN-6057): Claude Code's usage-limit menu on
+// screen, the newest settled turn in the transcript, or an error line in the
+// pane (Kimi Code prints API errors to the terminal only).
+export type UsageLimitDetectionKind = "pane-menu" | "transcript" | "pane-text"
+
+// Where the reset time came from (PAN-6057 FR-2): Claude's quotaLimits record,
+// the Codex rollout's rate_limits window at 100 %, the plan-usage snapshot,
+// the error text, or the pane text.
+export type UsageLimitResetSource =
+  | "quota-limits"
+  | "rollout-rate-limits"
+  | "snapshot"
+  | "message-text"
+  | "pane-text"
+
+// ChatGPT caps that need an admin or credits rather than a wait.
+export type UsageLimitVariant = "workspace-cap" | "credits-depleted"
 
 export interface UsageLimitHoldEntry {
   // Agent id, or conversation name.
@@ -35,11 +53,20 @@ export interface UsageLimitHoldEntry {
   // ISO time the limit resets; null when unknown.
   readonly resetsAt: string | null
   readonly resetsAtText: string | null
-  readonly resetSource: "quota-limits" | "message-text" | "pane-text" | null
+  readonly resetSource: UsageLimitResetSource | null
   // ISO time the hold first saw this session at the menu.
   readonly since: string
   readonly state: UsageLimitHoldEntryState
   readonly lastError?: string | null
+  // PAN-6057: optional so older producers (and the pane-menu path) stay valid.
+  readonly detection?: UsageLimitDetectionKind
+  readonly harness?: string | null
+  readonly provider?: "claude" | "codex" | null
+  // The provider's error text for Copy error, at most 300 characters.
+  readonly message?: string | null
+  readonly variant?: UsageLimitVariant | null
+  // The operator turned auto-continue off for this entry.
+  readonly autoContinueCancelled?: boolean
 }
 
 export type UsageLimitHoldOutcome =

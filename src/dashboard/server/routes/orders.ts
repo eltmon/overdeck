@@ -30,6 +30,7 @@ import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { flywheelHeadroomWarnings } from './flywheel.js';
 
 interface RouteResult {
   status: number;
@@ -50,6 +51,8 @@ export interface OrdersRouteDeps {
   actor?: () => string;
   startOrderBook?: (book: OrderBook) => Promise<StartOrderBookResult>;
   backfillIssues?: (books: readonly OrderBook[]) => Promise<void>;
+  /** PAN-6057: near-limit lines for the providers the Flywheel routes to. */
+  headroomWarnings?: () => Promise<string[]>;
 }
 
 interface OrdersReadSnapshot {
@@ -537,11 +540,12 @@ export async function postOrderStartPayload(
       if (!resolved.projectConfig) throw new Error(`No configured project contains ${process.cwd()}`);
       result = await defaultStartOrderBook(book, resolved.projectConfig);
     }
+    const headroom = await (deps.headroomWarnings ?? (() => flywheelHeadroomWarnings()))().catch(() => []);
     return {
       ok: true,
       runId: result.runId,
       ...(result.delivered ? { delivered: result.delivered } : {}),
-      warnings: validation.warns,
+      warnings: [...validation.warns, ...headroom.map((message) => ({ code: 'headroom' as const, issue: '', message }))],
     };
   }).then((result) => {
     if (

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   getUsageLimitHoldSnapshot: vi.fn(),
   startUsageLimitResumeAll: vi.fn(),
   stopUsageLimitResumeAll: vi.fn(),
+  setHoldAutoContinue: vi.fn(),
+  resumeHoldEntryNow: vi.fn(),
   validateOrigin: vi.fn(),
 }));
 
@@ -19,6 +21,8 @@ vi.mock('../../services/usage-limit-hold.js', () => ({
   getUsageLimitHoldSnapshot: mocks.getUsageLimitHoldSnapshot,
   startUsageLimitResumeAll: mocks.startUsageLimitResumeAll,
   stopUsageLimitResumeAll: mocks.stopUsageLimitResumeAll,
+  setHoldAutoContinue: mocks.setHoldAutoContinue,
+  resumeHoldEntryNow: mocks.resumeHoldEntryNow,
 }));
 vi.mock('../origin-validation.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../origin-validation.js')>()),
@@ -28,8 +32,8 @@ vi.mock('../origin-validation.js', async (importOriginal) => ({
 import { usageLimitHoldRouteLayer } from '../usage-limit-hold.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 
-async function call(method: 'GET' | 'POST', path: string) {
-  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method }));
+async function call(method: 'GET' | 'POST', path: string, body?: string) {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method, ...(body === undefined ? {} : { body }) }));
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
     HttpRouter.toHttpEffect(usageLimitHoldRouteLayer),
     (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request),
@@ -122,7 +126,48 @@ describe('POST /api/usage-limit-hold/stop', () => {
   });
 });
 
+describe('POST /api/usage-limit-hold/:id/auto-continue (PAN-6057)', () => {
+  it('turns one entry\'s auto-continue off', async () => {
+    mocks.setHoldAutoContinue.mockReturnValue(true);
+    const res = await call('POST', '/api/usage-limit-hold/conv-a/auto-continue', JSON.stringify({ enabled: false }));
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true });
+    expect(mocks.setHoldAutoContinue).toHaveBeenCalledWith('conv-a', false);
+  });
+
+  it('answers 404 for an unknown id and 400 for a bad body', async () => {
+    mocks.setHoldAutoContinue.mockReturnValue(false);
+    expect((await call('POST', '/api/usage-limit-hold/nope/auto-continue', JSON.stringify({ enabled: true }))).status).toBe(404);
+    expect((await call('POST', '/api/usage-limit-hold/a/auto-continue', JSON.stringify({ enabled: 'no' }))).status).toBe(400);
+    expect((await call('POST', '/api/usage-limit-hold/a/auto-continue', 'not json')).status).toBe(400);
+  });
+});
+
+describe('POST /api/usage-limit-hold/:id/resume (PAN-6057)', () => {
+  it('starts an operator run for that one entry and answers 202', async () => {
+    mocks.resumeHoldEntryNow.mockReturnValue({ started: true, count: 1 });
+    const res = await call('POST', '/api/usage-limit-hold/conv-a/resume');
+    expect(res.status).toBe(202);
+    expect(res.json).toEqual({ started: true, count: 1 });
+    expect(mocks.resumeHoldEntryNow).toHaveBeenCalledWith('conv-a');
+  });
+
+  it('answers 404 unknown and 409 running', async () => {
+    mocks.resumeHoldEntryNow.mockReturnValue({ started: false, reason: 'unknown' });
+    expect((await call('POST', '/api/usage-limit-hold/nope/resume')).status).toBe(404);
+    mocks.resumeHoldEntryNow.mockReturnValue({ started: false, reason: 'running' });
+    const res = await call('POST', '/api/usage-limit-hold/a/resume');
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: 'running' });
+  });
+});
+
 describe('usage-limit hold route scopes', () => {
+  it('acts on one entry with operate (PAN-6057)', () => {
+    expect(requiredScopeFor('POST', '/api/usage-limit-hold/conv-a/auto-continue')).toBe('operate');
+    expect(requiredScopeFor('POST', '/api/usage-limit-hold/conv-a/resume')).toBe('operate');
+  });
+
   it('reads with read:conversations and acts with operate', () => {
     expect(requiredScopeFor('GET', '/api/usage-limit-hold')).toBe('read:conversations');
     expect(requiredScopeFor('POST', '/api/usage-limit-hold/resume-all')).toBe('operate');

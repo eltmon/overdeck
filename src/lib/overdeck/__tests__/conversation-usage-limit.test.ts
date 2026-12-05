@@ -4,11 +4,15 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { fileURLToPath } from 'node:url';
+
 import {
   conversationSupportsScheduledMessages,
   deliveryOutcomeFromTranscriptTail,
+  harnessHasUsageLimitReader,
   readConversationUsageLimit,
   readDeliveryOutcome,
+  usageLimitDetectionFor,
   type UsageLimitDeps,
 } from '../conversation-usage-limit.js';
 import type { LegacyConversation } from '../conversations.js';
@@ -78,13 +82,56 @@ describe('readConversationUsageLimit', () => {
     expect(await readConversationUsageLimit(conv(), deps(normal, RESET_MS))).toBeNull();
   });
 
-  it('returns null for a codex conversation without reading its transcript', async () => {
+  it('returns null for a harness without detection, and for Kimi Code, without reading a transcript', async () => {
     let reads = 0;
     const counting: UsageLimitDeps = { ...deps(tail, RESET_MS), readTail: async () => { reads += 1; return { text: tail, cutFirstLine: false }; } };
-    expect(await readConversationUsageLimit(conv({ harness: 'codex' }), counting)).toBeNull();
+    expect(await readConversationUsageLimit(conv({ harness: 'pi' }), counting)).toBeNull();
+    expect(await readConversationUsageLimit(conv({ harness: 'kimi-code' }), counting)).toBeNull();
+    expect(await readConversationUsageLimit(conv({ origin: 'vault' }), counting)).toBeNull();
     expect(reads).toBe(0);
   });
 
+  // PAN-6057 reader-registry.ac3
+  it('reads a Codex conversation from its rollout', async () => {
+    const fixture = fileURLToPath(new URL('./fixtures/codex-usage-limit-rollout.jsonl', import.meta.url));
+    const codexDeps: UsageLimitDeps = { resolveSessionFile: async () => fixture, now: () => Date.parse('2026-09-02T14:00:00.000Z') };
+    expect(await readConversationUsageLimit(conv({ harness: 'codex' }), codexDeps)).toEqual({
+      limited: true,
+      resetsAt: new Date(1788374899 * 1000).toISOString(),
+      window: 'five_hour',
+      source: 'rollout-rate-limits',
+      errorAt: '2026-09-02T13:58:53.815Z',
+    });
+  });
+
+  // PAN-6057 reader-registry.ac4
+  it('reads an ACP conversation ending in a limit prompt_failed', async () => {
+    const acpTail = jsonl([
+      { timestamp: '2026-09-02T09:00:00.000Z', role: 'user', content: 'hi', event: 'prompt_queued' },
+      { timestamp: '2026-09-02T09:00:05.000Z', role: 'system', content: 'Usage limit reached for this plan.', event: 'prompt_failed' },
+    ]);
+    expect(await readConversationUsageLimit(conv({ harness: 'opencode' }), deps(acpTail, RESET_MS))).toEqual({
+      limited: true,
+      resetsAt: null,
+      window: null,
+      source: null,
+      errorAt: '2026-09-02T09:00:05.000Z',
+    });
+  });
+
+  // PAN-6057 reader-registry.ac1
+  it('maps harnesses to their detection kind', () => {
+    expect(usageLimitDetectionFor('claude-code')).toBe('claude');
+    expect(usageLimitDetectionFor('codex')).toBe('codex');
+    expect(usageLimitDetectionFor('opencode')).toBe('acp');
+    expect(usageLimitDetectionFor('grok')).toBe('acp');
+    expect(usageLimitDetectionFor('kimi-code')).toBe('kimi-pane');
+    expect(usageLimitDetectionFor('pi')).toBeNull();
+    expect(harnessHasUsageLimitReader('codex')).toBe(true);
+    expect(harnessHasUsageLimitReader('pi')).toBe(false);
+  });
+
+  // PAN-6057 reader-registry.ac2
   it('refuses scheduling for codex conversations and vault browse copies', () => {
     expect(conversationSupportsScheduledMessages(conv())).toBe(true);
     expect(conversationSupportsScheduledMessages(conv({ harness: 'codex' }))).toBe(false);

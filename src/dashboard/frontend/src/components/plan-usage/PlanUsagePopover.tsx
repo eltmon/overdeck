@@ -47,6 +47,8 @@ export interface PlanUsagePopoverProps {
   /** The left column is the narrow-window drawer. */
   drawer: boolean;
   onClose: (restoreFocus: boolean) => void;
+  /** PAN-6057 D-14: open on this provider's drill-in (the composer readout's "Open usage"). */
+  initialProvider?: string | null;
 }
 
 const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
@@ -245,10 +247,10 @@ function position(anchor: HTMLElement | null, drawer: boolean): CSSProperties {
   return { left: rect.right + 8, bottom: Math.max(8, window.innerHeight - rect.bottom) };
 }
 
-export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }: PlanUsagePopoverProps) {
+export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose, initialProvider = null }: PlanUsagePopoverProps) {
   const [prefs, setPrefs] = usePlanUsagePrefs();
   const [style, setStyle] = useState<CSSProperties>({ left: 8, bottom: 8 });
-  const [drill, setDrill] = useState<string | null>(null);
+  const [drill, setDrill] = useState<string | null>(initialProvider);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {

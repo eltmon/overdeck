@@ -15,7 +15,7 @@ export interface ScheduledMessage {
   text: string;
   status: ScheduledMessageStatus;
   notBefore: string;
-  resetSource: 'quota-limits' | 'message-text' | 'fallback' | null;
+  resetSource: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | null;
   limitWindow: string | null;
   attempts: number;
   lastError: string | null;
@@ -30,7 +30,7 @@ export interface ConversationLimitState {
   limited: boolean;
   resetsAt: string | null;
   window: string | null;
-  source: 'quota-limits' | 'message-text' | null;
+  source: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | null;
   errorAt: string;
 }
 

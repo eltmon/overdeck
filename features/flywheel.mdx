@@ -66,6 +66,8 @@ A **Run config** footer shows the Harness, Model, Effort, Max agents and Scope t
 
 `pan orders start <book-id>` opens the same flywheel conversation bound to that book; see [Order books](/configuration/order-books) for how that compares to `pan flywheel start --orders`.
 
+After the start, `pan flywheel start` prints a headroom warning for each plan the Flywheel routes to (its own model and the work model) that is at or above `usage.warn_percent`, and the dashboard's Start shows the same lines as toasts. The Flywheel still starts; the warning never blocks it ([Plan usage](/features/usage#before-a-run-starts)).
+
 Open the page from the left column's **Flywheel** entry, the command palette's **Open Flywheel** action, or directly at `/flywheel`.
 
 ## What the loop picks up

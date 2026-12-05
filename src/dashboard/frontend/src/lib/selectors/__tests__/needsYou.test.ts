@@ -358,4 +358,18 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     expect(window.location.pathname).toBe('/activity')
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
   })
+
+  // PAN-6057: a near-limit row has no subject; Open shows the provider's usage details.
+  it('opens the plan-usage details for a near-limit row instead of a subject', () => {
+    const events: unknown[] = []
+    const listener = (event: Event) => void events.push((event as CustomEvent).detail)
+    window.addEventListener('overdeck:open-plan-usage', listener)
+    const window_ = { id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 84, resetsAt: null, windowMinutes: 10080, modelScope: null, limitReached: false }
+    const [item] = buildNeedsYouItems(sources({ decisions: [decision('plan-usage-near:claude:native:weekly:none', { kinds: ['planUsageAlert'], blocking: false, planUsageAlert: { provider: 'claude', providerName: 'Claude', window: window_ } })] }))
+    item!.open()
+    window.removeEventListener('overdeck:open-plan-usage', listener)
+    expect(events).toEqual([{ provider: 'claude' }])
+    expect(navigateToDecisionSubject).not.toHaveBeenCalled()
+    expect(item!.ask).toBe('Plan near its usage limit')
+  })
 })

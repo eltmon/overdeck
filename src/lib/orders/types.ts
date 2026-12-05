@@ -72,7 +72,9 @@ export type OrderBookFindingCode =
   | 'unresolved-prerequisite'
   | 'prerequisite-cycle'
   | 'missing-prd'
-  | 'issue-store-unavailable';
+  | 'issue-store-unavailable'
+  // PAN-6057: a start-time note that a routed plan is near its usage limit (never blocks).
+  | 'headroom';
 
 export interface OrderBookFinding {
   code: OrderBookFindingCode;
