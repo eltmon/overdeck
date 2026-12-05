@@ -20,6 +20,8 @@ import {
   usageLimitDetectionFor,
   type TranscriptUsageLimitDetection,
   type UsageLimitDetection,
+  type UsageLimitHoldEntry,
+  type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 import { acpProviderErrorFromTail } from './acp-usage-limit.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
@@ -68,6 +70,37 @@ export type { TranscriptUsageLimitDetection, UsageLimitDetection };
 export function conversationSupportsScheduledMessages(conv: Conversation): boolean {
   if (isVaultBrowseConversation(conv)) return false;
   return harnessSupportsScheduledMessages(conv.harness);
+}
+
+function holdSource(source: UsageLimitHoldEntry['resetSource']): ConversationUsageLimit['source'] {
+  if (source === 'quota-limits' || source === 'rollout-rate-limits') return source;
+  if (source === 'message-text' || source === 'pane-text') return 'message-text';
+  return null;
+}
+
+/**
+ * PAN-6034 FR-19: the account's Claude limit as the usage-limit hold sees it,
+ * for a conversation whose own transcript has no limit record yet (a brand-new
+ * one). Pure. Entries whose reset has passed are ignored, as in
+ * `readConversationUsageLimit`; so are other providers' entries (a held Codex
+ * session says nothing about the Claude plan). The latest future reset wins;
+ * with only unknown resets the state is limited with `resetsAt: null`; with no
+ * entry left, null.
+ */
+export function accountLimitFromHold(snapshot: UsageLimitHoldSnapshot, now: number): ConversationLimitState | null {
+  const held = snapshot.entries.filter((entry) => {
+    // A pane-menu entry (no detection field) is always Claude Code's menu.
+    const provider = entry.provider ?? (entry.detection === undefined ? 'claude' : null);
+    return provider === 'claude' && (entry.resetsAt === null || Date.parse(entry.resetsAt) > now);
+  });
+  if (held.length === 0) return null;
+  const timed = held.filter((entry) => entry.resetsAt !== null);
+  if (timed.length > 0) {
+    const latest = timed.reduce((a, b) => (Date.parse(b.resetsAt!) > Date.parse(a.resetsAt!) ? b : a));
+    return { limited: true, resetsAt: latest.resetsAt, window: latest.window, source: holdSource(latest.resetSource), errorAt: latest.since };
+  }
+  const newest = held.reduce((a, b) => (b.since > a.since ? b : a));
+  return { limited: true, resetsAt: null, window: null, source: null, errorAt: newest.since };
 }
 
 export type TranscriptUsageLimit = ConversationUsageLimit & {
