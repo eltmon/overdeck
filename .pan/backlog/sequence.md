@@ -1,17 +1,18 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T21:09:41Z · model: claude-opus-5-5 · open: 760_
+_Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6109 | M | high | ok |  |  | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
+| 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
 | 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
+| 8 | PAN-6133 | S | critical | ok |  |  | Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -796,6 +797,10 @@ New issue. Phones (iOS, Android) and the connector cannot reach the machine at a
 
 New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.
 
+### PAN-6133 (rank 8)
+
+New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.
+
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
@@ -1084,10 +1089,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
 
-### PAN-4708 (rank 30)
-
-New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1095,10 +1096,10 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T21:09:41Z",
+  "generatedAt": "2026-12-05T21:16:53Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 760,
+  "openCount": 761,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1120,7 +1121,9 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6133"
+      ],
       "why": "In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086.",
       "rationale": "New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.",
       "gate": "auto",
@@ -1188,6 +1191,19 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "dependsOn": [],
       "why": "Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver.",
       "rationale": "New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6133",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands.",
+      "rationale": "New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12133,6 +12149,20 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
+    },
+    {
+      "from": "PAN-6133",
+      "to": "PAN-6109",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6133",
+      "to": "PAN-6131",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
