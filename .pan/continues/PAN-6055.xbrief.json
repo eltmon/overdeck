@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T11:43:15.319Z",
+  "updated": "2026-12-05T12:05:36.015Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,9 +118,30 @@
       "doneAt": "2026-12-05T11:40:46.518Z"
     },
     "collector-kimi": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6055",
-      "claimedAt": "2026-12-05T11:43:15.318Z"
+      "claimedAt": "2026-12-05T11:43:15.318Z",
+      "doneAt": "2026-12-05T12:05:36.015Z"
+    },
+    "collector-kimi.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:36.015Z"
+    },
+    "collector-kimi.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:36.015Z"
+    },
+    "collector-kimi.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:36.015Z"
+    },
+    "collector-kimi.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:36.015Z"
+    },
+    "collector-kimi.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:36.015Z"
     }
   }
 }
