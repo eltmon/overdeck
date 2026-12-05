@@ -1,42 +1,155 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { BrowserPane } from './BrowserPane'
-import type { StageContext } from '../types'
-import type { WorkspacePane } from '../../../lib/panesStore'
+import { act, render, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const ctx: StageContext = { workspaceId: 'PAN-1549', openPane: () => {} }
-const pane = (over: Partial<WorkspacePane> = {}): WorkspacePane => ({
-  paneId: 'b',
-  paneType: 'browser',
-  label: 'Web',
-  createdAt: 1,
-  ...over,
+import { usePanesStore, type WorkspacePane } from '../../../lib/panesStore'
+import type { StageContext } from '../types'
+import { BrowserPane } from './BrowserPane'
+
+// PAN-6038 (WI-14): the pane binds to a server tab (D-11) and streams it; no iframe.
+
+vi.mock('../../../lib/wsTransport', () => ({
+  ensureDashboardSession: vi.fn(async () => {}),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' })),
+}))
+
+class FakeWebSocket {
+  static readonly OPEN = 1
+  static urls: string[] = []
+  readyState = 0
+  binaryType = 'blob'
+  constructor(readonly url: string) {
+    FakeWebSocket.urls.push(url)
+  }
+  addEventListener() {}
+  send() {}
+  close() {}
+}
+
+const DECK = 'deck-browser'
+const ctx: StageContext = { workspaceId: DECK, openPane: () => {} }
+
+const snapshot = (tabId: string, updatedAt: string) => ({
+  tabId,
+  owner: { kind: 'conversation', name: 'conv-a' },
+  profileId: 'default',
+  navStatus: { _tag: 'Idle' },
+  lifecycle: { _tag: 'Live' },
+  canGoBack: false,
+  canGoForward: false,
+  viewport: { width: 1280, height: 800 },
+  hidden: false,
+  createdAt: '2026-12-05T00:00:00.000Z',
+  updatedAt,
 })
 
+interface Call {
+  readonly method: string
+  readonly url: string
+  readonly body: unknown
+}
+let calls: Call[]
+let routes: (call: Call) => { status: number; body?: unknown }
+
+const json = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
+
+beforeEach(() => {
+  calls = []
+  FakeWebSocket.urls = []
+  vi.stubGlobal('WebSocket', FakeWebSocket)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init: RequestInit = {}) => {
+      const call = { method: init.method ?? 'GET', url: input, body: init.body ? JSON.parse(String(init.body)) : undefined }
+      calls.push(call)
+      const answer = routes(call)
+      return json(answer.status, answer.body)
+    }),
+  )
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}),
+  })
+  usePanesStore.setState({ panesByWorkspace: { [DECK]: [] }, activePaneByWorkspace: {} })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const addPane = (spec: Partial<WorkspacePane>): WorkspacePane => {
+  const paneId = usePanesStore.getState().addPane(DECK, { paneType: 'browser', label: 'Browser', ...spec })
+  return usePanesStore.getState().panesByWorkspace[DECK]!.find((pane) => pane.paneId === paneId)!
+}
+const storedPane = (paneId: string) => usePanesStore.getState().panesByWorkspace[DECK]!.find((pane) => pane.paneId === paneId)
+
 describe('BrowserPane', () => {
-  it('renders an iframe to the pane browserInitialUrl', () => {
-    const host = document.createElement('div')
-    const { container } = render(
-      <BrowserPane pane={pane({ browserInitialUrl: 'https://example.com/x' })} ctx={ctx} />,
-      { container: host },
-    )
-    const iframe = container.querySelector('iframe')
-    expect(iframe).not.toBeNull()
-    expect(iframe).toHaveAttribute('src', 'https://example.com/x')
-    // Sandbox must not allow same-origin access to the dashboard DOM.
-    expect(iframe?.getAttribute('sandbox')).not.toContain('allow-same-origin')
-  })
-
-  it('renders a neutral empty state when no URL is set', () => {
-    const { container } = render(<BrowserPane pane={pane()} ctx={ctx} />)
+  it('connects to /ws/browser for a stored tab that still exists and renders no iframe', async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-7' ? { status: 200, body: snapshot('tab-7', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserOwner: { kind: 'floating' }, browserTabId: 'tab-7' })
+    const { container } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('/ws/browser?tabId=tab-7'))).toBe(true))
     expect(container.querySelector('iframe')).toBeNull()
-    expect(screen.getByText(/no web page/i)).toBeTruthy()
+    expect(container.querySelector('canvas')).not.toBeNull()
   })
 
-  it('rejects non-http(s) URLs (javascript:, data:)', () => {
-    for (const bad of ['javascript:alert(1)', 'data:text/html,<script>1</script>', 'not a url']) {
-      const { container } = render(<BrowserPane pane={pane({ browserInitialUrl: bad })} ctx={ctx} />)
-      expect(container.querySelector('iframe')).toBeNull()
-    }
+  it("attaches a conversation's newest tab and writes its id back to the pane", async () => {
+    routes = (call) =>
+      call.url === '/api/browser/tabs?conversation=conv-a'
+        ? { status: 200, body: { tabs: [snapshot('old', '2026-12-05T01:00:00.000Z'), snapshot('new', '2026-12-05T02:00:00.000Z')], serverEpoch: 'e', revision: 1 } }
+        : { status: 404, body: {} }
+    const pane = addPane({ browserOwner: { kind: 'conversation', name: 'conv-a' } })
+    render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).toBe('new'))
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=new'))).toBe(true))
+  })
+
+  it('opens a tab for a conversation that has none', async () => {
+    routes = (call) =>
+      call.method === 'POST' ? { status: 201, body: snapshot('fresh', 'x') } : { status: 200, body: { tabs: [], serverEpoch: 'e', revision: 0 } }
+    const pane = addPane({ browserOwner: { kind: 'conversation', name: 'conv-a' } })
+    render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).toBe('fresh'))
+    expect(calls.find((call) => call.method === 'POST')).toEqual({
+      method: 'POST',
+      url: '/api/browser/tabs',
+      body: { owner: { kind: 'conversation', name: 'conv-a' } },
+    })
+  })
+
+  it('opens a floating tab at the URL of a pane persisted before P2', async () => {
+    routes = (call) => (call.method === 'POST' ? { status: 201, body: snapshot('legacy', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserInitialUrl: 'https://example.com/x' })
+    render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).toBe('legacy'))
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ owner: { kind: 'floating' }, url: 'https://example.com/x' })
+  })
+
+  it('shows why no tab opened when the tab limit is reached', async () => {
+    routes = (call) => (call.method === 'POST' ? { status: 409, body: { error: 'tab_limit_reached', maxTabs: 32, message: 'Too many' } } : { status: 404, body: {} })
+    const pane = addPane({})
+    const { findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    expect((await findByRole('status')).textContent).toMatch(/could not open a tab/i)
+  })
+})
+
+describe('closing browser panes (D-12)', () => {
+  it('closes the tab of a floating pane and keeps the tab of a conversation pane', async () => {
+    routes = () => ({ status: 204 })
+    const floating = addPane({ browserTabId: 'floating-tab' })
+    const owned = addPane({ browserOwner: { kind: 'conversation', name: 'conv-a' }, browserTabId: 'owned-tab' })
+    act(() => usePanesStore.getState().closePane(DECK, floating.paneId))
+    act(() => usePanesStore.getState().closePane(DECK, owned.paneId))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toMatchObject({ method: 'DELETE', url: '/api/browser/tabs/floating-tab' })
+  })
+
+  it('focuses the open pane of the same conversation instead of adding another', () => {
+    const first = addPane({ browserOwner: { kind: 'conversation', name: 'conv-a' } })
+    const second = addPane({ browserOwner: { kind: 'conversation', name: 'conv-a' } })
+    const floatingA = addPane({})
+    const floatingB = addPane({})
+    expect(second.paneId).toBe(first.paneId)
+    expect(floatingA.paneId).not.toBe(floatingB.paneId)
   })
 })

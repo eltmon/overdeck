@@ -34,6 +34,8 @@ vi.mock('../panes/AgentPane', async () => {
     },
   }
 })
+// The browser pane only fills a split here; it would open a server tab (PAN-6038).
+vi.mock('../panes/BrowserPane', () => ({ BrowserPane: () => null }))
 vi.mock('../../terminal/TerminalDrawer', () => ({
   TerminalDrawer: () => <div data-testid="terminal-drawer" />,
 }))
