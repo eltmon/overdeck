@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-832",
+  "created": "2026-12-05T11:11:37.641Z",
+  "updated": "2026-12-05T11:11:37.641Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ledger-run-cost-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:11:37.641Z"
+    }
+  }
+}
