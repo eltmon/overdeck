@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6055",
+  "created": "2026-12-05T11:10:08.320Z",
+  "updated": "2026-12-05T11:10:08.320Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-s2": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T11:10:08.320Z"
+    }
+  }
+}
