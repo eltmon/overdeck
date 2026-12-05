@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6032",
   "created": "2026-12-05T00:53:53.002Z",
-  "updated": "2026-12-05T01:23:46.520Z",
+  "updated": "2026-12-05T01:42:26.386Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T01:42Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-05T01:42:26.386Z"
+    }
+  ],
   "items": {
     "editor-props": {
       "status": "completed",
@@ -291,5 +297,14 @@
       "status": "completed",
       "doneAt": "2026-12-05T01:23:46.520Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T01:42:26Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6032 (PR #6053)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4808232508 · docs/design/home-redesign/dir-c-spotlight.html:40 [Minor]: Remove or implement the advertised number shortcuts.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232508\n- Thread 4808232513 · docs/design/home-redesign/shared.css:240 [Minor]: Restore the project search input's focus indicator.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232513\n- Thread 4808232516 · docs/design/home-redesign/shared.js:225 [Minor]: Update the project-dependent menus after selection.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232516\n- Thread 4808232525 · src/dashboard/frontend/src/components/home/HomeComposer.tsx:187 [Minor]: Preserve the draft when the terminal hand-off fails.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232525\n- Thread 4808232531 · src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx:155 [Minor]: Keep the active count visible for the selected project.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232531\n- Thread 4808232534 · src/dashboard/frontend/src/components/home/HomeSendButton.tsx:37 [Minor]: Return focus to the trigger when Escape closes the menu.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232534\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6053/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6032 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6053 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
