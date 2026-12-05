@@ -173,6 +173,35 @@ describe('pathFilterLines', () => {
     expect(filtered(path, [writable])).toBe(`${trusted}:/usr/bin`);
   });
 
+  it('keeps or drops entries with spaces, newlines, glob characters or a leading dash by where they are', () => {
+    const names = ['with space', 'new\nline', 'glob*[x]?', '-dash'];
+    const kept = names.map((name) => join(home, name));
+    const dropped = names.map((name) => join(writable, name));
+    for (const dir of [...kept, ...dropped]) mkdirSync(dir);
+    const path = [...dropped, ...kept, '-relative', '/usr/bin'].join(':');
+    expect(filtered(path, [writable]).split(':')).toEqual([...kept, '/usr/bin']);
+  });
+
+  it('treats glob characters in a root literally', () => {
+    const root = join(writable, 'r*[x]');
+    const lookalike = join(home, 'rZZx');
+    mkdirSync(join(root, 'bin'), { recursive: true });
+    mkdirSync(lookalike);
+    expect(filtered([join(root, 'bin'), lookalike].join(':'), [root])).toBe(lookalike);
+  });
+
+  it('is not diverted by functions exported into its environment', () => {
+    const marker = join(writable, 'function-ran');
+    const fn = `() { touch '${marker}'; }`;
+    const script = [...pathFilterLines([writable]), 'printf %s "$PATH"'].join('\n');
+    const out = spawnSync('/bin/bash', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: `${writable}:/usr/bin:/bin`, 'BASH_FUNC_cd%%': fn, 'BASH_FUNC_pwd%%': fn, 'BASH_FUNC_export%%': fn, 'BASH_FUNC_set%%': fn, 'BASH_FUNC_unset%%': fn, 'BASH_FUNC_continue%%': fn },
+    }).stdout;
+    expect(out).toBe('/usr/bin:/bin');
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('runs no command from the PATH it cleans', () => {
     const planted = join(writable, 'bin');
     const marker = join(writable, 'ran');

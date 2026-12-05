@@ -46,6 +46,14 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
     ]);
   });
 
+  it('lists the allow_write entries it ignores', async () => {
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects,
+      config: { agents: { isolation: { allow_write: ['rel/dir', home, '/srv/data'] } } }, platform: 'darwin', harnesses: [] });
+    const row = checks.find((check) => check.name === 'Agent isolation: allow_write');
+    expect(row?.status).toBe('warn');
+    expect(row?.message).toBe(`ignoring relative path 'rel/dir' (use an absolute or ~/ path); ignoring '${home}': it would let isolated agents change Overdeck's own files in ${home}`);
+  });
+
   it('judges the sandbox binaries against the roots every isolated agent can write', async () => {
     installManagedSocat(home);
     const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects,

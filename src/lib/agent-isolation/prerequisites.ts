@@ -200,16 +200,17 @@ export async function sandboxPathEntries(binaries: ClaudeSandboxBinaries, dir: s
 /**
  * The launcher lines that drop from PATH every entry an isolated agent could change: an empty or
  * relative entry, and one whose spelling or real path lies in or under a root in `realRoots` (real
- * paths). An entry that does not resolve is dropped too. Shell builtins only (`cd -P`, `pwd -P`),
- * so no command is looked up on the PATH being cleaned; the launcher runs this before anything else.
+ * paths). An entry that does not resolve is dropped too. Shell builtins only, each called through
+ * `builtin`, so neither a command on the PATH being cleaned nor a function exported into the
+ * launcher's environment runs in their place; the launcher runs this before anything else.
  */
 export function pathFilterLines(realRoots: readonly string[]): string[] {
   const patterns = realRoots.map((root) => `${shellQuote(root.replace(/\/+$/, '') || '/')}/*`).join('|');
-  const dropUnder = patterns ? `case "$PAN_ISO_D/" in ${patterns}) continue ;; esac; case "$PAN_ISO_R/" in ${patterns}) continue ;; esac;` : '';
+  const dropUnder = patterns ? `case "$PAN_ISO_D/" in ${patterns}) builtin continue ;; esac; case "$PAN_ISO_R/" in ${patterns}) builtin continue ;; esac;` : '';
   return [
-    `PAN_ISO_PATH=; PAN_ISO_IFS=$IFS; IFS=:; set -f; for PAN_ISO_D in $PATH; do case $PAN_ISO_D in /*) ;; *) continue ;; esac; `
-      + `PAN_ISO_R=$(cd -P -- "$PAN_ISO_D" 2>/dev/null && pwd -P) || continue; ${dropUnder} `
-      + `PAN_ISO_PATH=\${PAN_ISO_PATH:+$PAN_ISO_PATH:}$PAN_ISO_D; done; IFS=$PAN_ISO_IFS; set +f; `
-      + `export PATH=$PAN_ISO_PATH; unset PAN_ISO_PATH PAN_ISO_IFS PAN_ISO_D PAN_ISO_R`,
+    `PAN_ISO_PATH=; PAN_ISO_IFS=$IFS; IFS=:; builtin set -f; for PAN_ISO_D in $PATH; do case $PAN_ISO_D in /*) ;; *) builtin continue ;; esac; `
+      + `PAN_ISO_R=$(builtin cd -P -- "$PAN_ISO_D" 2>/dev/null && builtin pwd -P) || builtin continue; ${dropUnder} `
+      + `PAN_ISO_PATH=\${PAN_ISO_PATH:+$PAN_ISO_PATH:}$PAN_ISO_D; done; IFS=$PAN_ISO_IFS; builtin set +f; `
+      + `builtin export PATH="$PAN_ISO_PATH"; builtin unset PAN_ISO_PATH PAN_ISO_IFS PAN_ISO_D PAN_ISO_R`,
   ];
 }

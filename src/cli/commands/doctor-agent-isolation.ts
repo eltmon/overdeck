@@ -100,8 +100,9 @@ function isolationClass(harness: string): HarnessAgentIsolation | null {
 export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): Promise<CheckResult[]> {
   const config = deps.config === undefined ? loadGlobalConfig() : deps.config;
   let resolved: ReturnType<typeof readAgentIsolationConfig>;
+  const ignoredAllowWrite: string[] = [];
   try {
-    resolved = readAgentIsolationConfig(config, () => undefined);
+    resolved = readAgentIsolationConfig(config, (message) => ignoredAllowWrite.push(message.replace(/^\[overdeck\] agents\.isolation\.allow_write: /, '')));
   } catch (error) {
     return [{ name: 'Agent isolation', status: 'error', message: (error as Error).message, fix: 'Fix agents.isolation in ~/.overdeck/config.yaml' }];
   }
@@ -115,6 +116,15 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
   }
 
   const checks: CheckResult[] = [{ name: 'Agent isolation', status: 'ok', message: 'on' }];
+  // Entries readAgentIsolationConfig drops (relative, or covering Overdeck's own files) are never writable.
+  if (ignoredAllowWrite.length > 0) {
+    checks.push({
+      name: 'Agent isolation: allow_write',
+      status: 'warn',
+      message: ignoredAllowWrite.join('; '),
+      fix: 'Remove or correct these agents.isolation.allow_write entries in ~/.overdeck/config.yaml',
+    });
+  }
   // A commondir that is not Overdeck's placeholder refuses every isolated launch in that repository.
   for (const { project, gitDir } of await projectGitDirs(await (deps.projects ?? registeredProjects)())) {
     const problem = await commondirProblem(gitDir);
