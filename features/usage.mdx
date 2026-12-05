@@ -120,7 +120,7 @@ Polling never makes a model call, so it uses no model quota.
 | Claude Code sign-in (`~/.claude/.credentials.json` or the macOS keychain) | Anthropic's usage endpoint, every refresh interval (5 minutes by default), plus the live `rate_limits` that Claude Code sessions report through the status line. | Allowed |
 | Codex sign-in (`~/.codex/auth.json`) | The ChatGPT usage endpoint, plus the rate limits in the files of running Codex sessions and the Codex app-server's rate-limit updates. An API-key login has no plan usage. | Allowed |
 | CLIProxy pool accounts | Read through CLIProxy with each account's own token. The same reading drives [reset-first routing](/configuration/harnesses). | Not gated (no local sign-in is read) |
-| Kimi Code | Kimi's `/usages` endpoint, with the Kimi Code sign-in (`~/.kimi/credentials/kimi-code.json`) while it is valid, else `api_keys.kimi`. The base URL comes from `~/.kimi/config.toml`. | Allowed |
+| Kimi Code | Kimi's `/usages` endpoint, with the Kimi Code sign-in (`~/.kimi/credentials/kimi-code.json`) while it is valid, else `api_keys.kimi`. With the sign-in, an https base URL in `~/.kimi/config.toml` is used; `api_keys.kimi` always goes to Kimi's own URL. | Allowed |
 | Grok | Grok's credits billing endpoint, with the key in `~/.grok/auth.json` (or `$GROK_HOME/auth.json`). | Allowed |
 | z.ai (GLM Coding Plan) | z.ai's quota endpoint on `api.z.ai`, or `open.bigmodel.cn` when you pick bigmodel, with your saved key or `api_keys.zai`. | Allowed |
 | OpenCode Go | OpenCode's Go usage endpoint, with your saved key or the key OpenCode saved with `/connect` (`~/.local/share/opencode/auth.json`). | Allowed |
@@ -139,7 +139,11 @@ widget or pressing refresh counts as interest; leaving a tab open does not. Even
 run, pool accounts are read only when someone is looking or a provider has two or more enabled
 accounts to route between, and a pool account that is your native sign-in again is never read
 twice. A failed read
-backs off from 30 seconds up to 15 minutes and respects `Retry-After`. The last good reading
+backs off from 30 seconds up to 15 minutes and respects `Retry-After`. The refresh button does
+not cut short the backoff of the Kimi Code, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax,
+DeepSeek, Muse, hub and HTTP-source readers. When one of them is refused three times in a row
+(a rejected key or an expired sign-in), Overdeck stops asking for 6 hours; saving a new key or
+changing usage access reads it again at once. The last good reading
 stays on screen, marked stale, for 30 minutes (24 hours after a rate limit). Overdeck never
 refreshes a sign-in token and never writes another app's credential file: an expired sign-in
 shows as an error until you open that app again.
