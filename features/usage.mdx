@@ -115,14 +115,71 @@ Settings → **Usage** has:
 - **Check Claude usage from the server**: on by default. Off means no request to Anthropic; the
   Claude account then shows only the live readings from Claude Code sessions.
 - **Refresh every**: 5 or 15 minutes.
+- **Limits readout in the composer**: on by default (see below).
 
-The first three are per browser. The last two are saved in `~/.overdeck/config.yaml`:
+The card **When a limit is near or reached** has:
+
+- **Near-limit warning**: 50 to 99 % used (default 80).
+- **Notify me near a limit**: a desktop notification and a spoken line with each warning and
+  each session that stops on a limit (default on).
+- **Continue after a limit resets**: conversations continue automatically at the reset, like
+  agents (default on).
+- **Snooze limited conversations until reset** (default off).
+- **Fallback model** (default Off).
+- **Compact idle conversations**: When you return, Before the cache expires, or Never.
+
+The display choices and the readout toggle are per browser. The rest are saved in
+`~/.overdeck/config.yaml`:
 
 ```yaml
 usage:
   claude_polling: true   # false: no server poll of Anthropic; status-line readings only
   refresh_minutes: 5     # 5 | 15 (5 is the minimum)
+  warn_percent: 80       # 50..99: near-limit warning threshold
+  notify: true           # desktop notification + speech near a limit and on a hold
+  auto_continue: true    # continue held conversations at the reset
+  snooze_limited: false  # snooze a held conversation until its reset
+  fallback_model: null   # model for new conversations when the default is out of usage; null = off
+  idle_compaction: on_return # on_return | before_cache_expiry | never
 ```
+
+An invalid value reads as its default.
+
+## Near-limit warnings
+
+When a window of a provider's active account reaches `usage.warn_percent`, Overdeck writes one
+activity entry for it ("Claude weekly limit at 84% · resets Sat 4:00 PM") and, with
+`usage.notify` on, raises a desktop notification. It writes one more when the window is used up.
+Each window warns once per reset, also across dashboard restarts. Pool accounts never warn; only
+the account the provider is using does.
+
+Needs you shows one non-blocking row per near window ("Claude weekly at 84% · resets …") with
+**Open usage** and **Dismiss**. A dismissed row comes back after the window resets.
+
+## Limits readout in the composer
+
+Left of the context meter, a conversation whose model bills a plan shows a small readout:
+"5h 40% wk 20%". Click it for every window of that plan (each row opens the provider's details
+in the sidebar widget), a **Pool** row when the provider has two or more signed-in accounts, a
+**Set up** row when the provider is not configured, and the conversation's context. Type
+`/usage-limits` in the composer for the same rows as a banner. Turn the readout off in
+Settings → **Usage**.
+
+## Fallback model
+
+With `usage.fallback_model` set, a new conversation whose default model's plan is used up starts
+on the fallback model instead, unless the fallback's plan is used up too. The draft says so
+("Using gpt-5.6 · Claude is out of usage for claude-opus-5-5 (Weekly) · resets …") and offers
+**Use claude-opus-5-5** to go back. With the setting Off (the default), nothing is ever
+substituted.
+
+## Before a run starts
+
+`pan swarm`, `pan flywheel start` and `pan orders start` (and the dashboard's Start buttons for
+the Flywheel and order books) check the plans the run routes to. For each provider at or above
+`usage.warn_percent` they print one line, for example "Headroom: Claude weekly limit at 84%
+(resets Sat 4:00 PM). The run starts anyway." The warning never stops or delays the run; with
+the dashboard unreachable or no plan data, nothing is printed.
 
 ## From the terminal and MCP
 

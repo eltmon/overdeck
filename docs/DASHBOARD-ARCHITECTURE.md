@@ -1400,6 +1400,33 @@ decision rendered by `UsageLimitHoldCard`, and `heldSubjectKinds` drops a held s
 pane- or runtime-derived kinds so the menu is not listed twice. `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`
 turns off automatic resumes only; detection, the row and **Resume all now** keep working.
 
+**Usage limits on every harness (PAN-6057).** `services/usage-limit-hold-sources.ts` lists the
+live agents and conversations of every harness with a detection kind
+(`usageLimitDetectionFor`, `lib/overdeck/conversation-usage-limit.ts`) and finds each one's
+limit: `pane-menu` (Claude Code's menu, unchanged), `transcript` (Claude Code without a menu,
+Codex `usage_limit_exceeded`, ACP/OpenCode/Grok `prompt_failed` limit text) or `pane-text`
+(Kimi Code, `kimi-pane-usage-limit.ts`). Each hold record has a `limitKey` (menu headline,
+limit record timestamp or pane line); a resumed key is not held again, and a `transcript` or
+`pane-text` entry resumes by sending the continue message with no menu to answer. Reset
+precedence (`resolveHoldResetAt`): structured transcript value, then the plan-usage snapshot's
+used-up window (`exhaustedResetAt`), then message text, then pane text. With
+`usage.auto_continue` (default on) conversations resume automatically too; per-entry
+`POST /api/usage-limit-hold/:id/auto-continue` and `POST /api/usage-limit-hold/:id/resume`
+cancel or resume one entry, and cancellations persist in
+`~/.overdeck/state/usage-limit-hold-cancelled.json` (`usage-limit-hold-store.ts`, which also
+serves `OVERDECK_USAGE_LIMIT_HOLD_FIXTURE` for UAT). Entries first seen more than 30 minutes
+after their reset, or resumed automatically three times in 24 h, wait for the operator. A new
+hold writes one activity entry (`usage-limit-hit:<session>:<limitKey>`) with a desktop
+notification and TTS when `usage.notify` is on.
+
+`services/plan-usage-alerts.ts` subscribes to `plan_usage.changed` and writes one activity entry
+per active-account window per reset at `usage.warn_percent` (`plan-usage-near:…`) and when used
+up (`plan-usage-out:…`). `services/idle-compaction.ts` (opt-in,
+`usage.idle_compaction: before_cache_expiry`) sends `/compact` to an idle Claude Code
+conversation of 200k+ tokens whose last turn is 50-60 minutes old;
+`POST /api/conversations/:name/compact-and-send` (`routes/conversation-compact-send.ts`) sends
+`/compact` and then the operator's message once the compact boundary moves.
+
 **The card (PAN-6014).** A pending permission is answered inside the conversation's own view,
 never in a modal. `ConversationPermissionCard` (`components/chat/`) sits above the composer in
 `ConversationPanel`'s conversation mode and reads the shared `['conv-ask-user-question']` query.
