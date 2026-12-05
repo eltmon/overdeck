@@ -143,7 +143,7 @@ describe('refreshCodexResetCredits', () => {
     startPlanUsageService({
       now: () => Date.now(),
       emit: (snapshot) => { emitted.push(snapshot); },
-      readConfig: () => ({ claudePolling: true, refreshMinutes: 5 }),
+      readConfig: () => ({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude: null, codex: null } }),
       readClaudeToken: async () => null,
       readClaudeEmail: async () => null,
       fetchClaude: vi.fn(),

@@ -32,12 +32,8 @@ import { join } from 'node:path';
 import { Effect, Schema } from 'effect';
 import {
   PlanUsageSnapshot as PlanUsageSnapshotSchema,
-  type PlanUsageAccount,
-  type PlanUsageAccountStatus,
-  type PlanUsageBreakdownRow,
   type PlanUsageCredits,
   type PlanUsageProvider,
-  type PlanUsageResetCredits,
   type PlanUsageSnapshot,
   type PlanUsageSource,
   type PlanUsageWindow,
@@ -78,13 +74,24 @@ import {
   CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
   CLAUDE_STATUSLINE_DROP,
   listLiveDropsIn,
-  windowsChanged,
   writeClaudeNativeCache,
   type LiveDrop,
 } from './plan-usage-files.js';
 import { maskEmails, redactSnapshotEmails } from './plan-usage-redact.js';
-import { current, httpError, iso, planLong, requestError, withTimeout } from './plan-usage-helpers.js';
-import { getCodexResetCreditsOverlay } from './plan-usage-reset-credits-state.js';
+import { planLong, requestError, withTimeout } from './plan-usage-helpers.js';
+import {
+  PLAN_USAGE_KEEP_GOOD_MS,
+  applyResponse,
+  failAccount,
+  mergeLive,
+  nativeRecord,
+  noteIdentity,
+  setNoUsage,
+  toAccount,
+  type AccountRecord,
+  type UnitOutcome,
+  type UsageResponse,
+} from './plan-usage-records.js';
 
 export {
   CLAUDE_NATIVE_CACHE_FILE,
@@ -96,6 +103,7 @@ export {
   type LiveDrop,
 } from './plan-usage-files.js';
 export { redactSnapshotEmails } from './plan-usage-redact.js';
+export { PLAN_USAGE_KEEP_GOOD_AFTER_429_MS, PLAN_USAGE_KEEP_GOOD_MS } from './plan-usage-records.js';
 
 export const PLAN_USAGE_TICK_MS = 15_000;
 export { PLAN_USAGE_REQUEST_TIMEOUT_MS } from './plan-usage-helpers.js';
@@ -104,8 +112,6 @@ export const PLAN_USAGE_POOL_TIMEOUT_MS = 60_000;
 export const PLAN_USAGE_MANUAL_MIN_MS = 60_000;
 export const PLAN_USAGE_BACKOFF_BASE_MS = 30_000;
 export const PLAN_USAGE_BACKOFF_MAX_MS = 15 * 60_000;
-export const PLAN_USAGE_KEEP_GOOD_MS = 30 * 60_000;
-export const PLAN_USAGE_KEEP_GOOD_AFTER_429_MS = 24 * 60 * 60_000;
 export const PLAN_USAGE_INTEREST_TTL_MS = 30 * 60_000;
 export const PLAN_USAGE_LIVE_MAX_AGE_MS = 15 * 60_000;
 /** How long a running-agent / active-conversation answer is reused by the idle check. */
@@ -118,7 +124,6 @@ export const CODEX_PRIMARY_POOL_FILE = 'codex-primary.json';
 
 export const PLAN_USAGE_FIXTURE_ENV = 'OVERDECK_PLAN_USAGE_FIXTURE';
 
-type UsageResponse = { status: number; retryAfterSec: number | null; body: unknown };
 
 async function liveCodexRolloutPaths(): Promise<string[]> {
   const ids = (await listLiveCodexSessionIds()).slice(0, 64);
@@ -197,36 +202,6 @@ interface UnitState {
   retryNotBefore: number;
 }
 
-interface GoodReading {
-  windows: readonly PlanUsageWindow[];
-  credits: PlanUsageCredits | null;
-  breakdown: readonly PlanUsageBreakdownRow[];
-  resetCredits: PlanUsageResetCredits | null;
-  /** When this reading was taken (ms). */
-  at: number;
-}
-
-/** One account's server-side record; `toAccount` turns it into the contract shape. */
-interface AccountRecord {
-  key: string;
-  provider: 'claude' | 'codex';
-  label: string;
-  email: string | null;
-  isNative: boolean;
-  plan: string | null;
-  routingRank: number | null;
-  status: PlanUsageAccountStatus;
-  error: string | null;
-  source: PlanUsageSource | null;
-  checkedAt: number | null;
-  good: GoodReading | null;
-  keepGoodMs: number;
-  fetching: boolean;
-  /** The login this reading belongs to (Codex account id or email, Claude email); null when unknown. */
-  identity: string | null;
-  /** PAN-6058: the last read failed with 401/403, or the native login is missing. */
-  needsSignIn: boolean;
-}
 
 let deps: PlanUsageServiceDeps = defaultDeps;
 let started = false;
@@ -248,6 +223,10 @@ let activeWorkCheck: { at: number; active: boolean } | null = null;
 /** The pool was read upstream once since start (the boot read always happens); a read still running. */
 let poolReadOnce = false;
 let poolReadPending: Promise<PoolSnapshot> | null = null;
+/** PAN-6058: the running pool unit, so refreshPoolNow can wait for a read that started before a pin. */
+let poolRun: Promise<void> | null = null;
+/** PAN-6058: a fixture-mode switch or redeem, published instead of re-reading the fixture file. */
+let fixtureOverride: PlanUsageSnapshot | null = null;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
 const seenDrops = new Map<string, number>();
 
@@ -257,26 +236,6 @@ let codexNative: AccountRecord = nativeRecord('codex');
 /** Pool accounts by key, from the latest pool reading (with retained good readings). */
 let poolAccounts = new Map<string, AccountRecord>();
 
-function nativeRecord(provider: 'claude' | 'codex'): AccountRecord {
-  return {
-    key: `${provider}:native`,
-    provider,
-    label: provider === 'claude' ? 'Claude Code sign-in' : 'Codex sign-in',
-    email: null,
-    isNative: true,
-    plan: null,
-    routingRank: null,
-    status: 'fetching',
-    error: null,
-    source: null,
-    checkedAt: null,
-    good: null,
-    keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
-    fetching: false,
-    identity: null,
-    needsSignIn: false,
-  };
-}
 
 function resetState(): void {
   units.clear();
@@ -295,37 +254,14 @@ function resetState(): void {
   activeWorkCheck = null;
   poolReadOnce = false;
   poolReadPending = null;
+  poolRun = null;
+  fixtureOverride = null;
   seenDrops.clear();
 }
 resetState();
 
 // ─── Snapshot assembly ───────────────────────────────────────────────────────
 
-function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
-  const kept = record.good !== null && (record.status !== 'error' || nowMs - record.good.at <= record.keepGoodMs)
-    ? record.good
-    : null;
-  return {
-    key: record.key,
-    provider: record.provider,
-    label: record.label,
-    email: record.email,
-    isNative: record.isNative,
-    plan: record.plan,
-    status: record.fetching ? 'fetching' : record.status,
-    error: record.error,
-    stale: kept !== null && record.status === 'error',
-    source: record.source,
-    checkedAt: iso(record.checkedAt),
-    lastGoodAt: iso(record.good?.at ?? null),
-    windows: kept ? current(kept.windows, nowMs) : [],
-    credits: kept ? kept.credits : null,
-    breakdown: kept ? [...kept.breakdown] : [],
-    routingRank: record.routingRank,
-    resetCredits: record.key === 'codex:native' ? getCodexResetCreditsOverlay() ?? (kept ? kept.resetCredits : null) : (kept ? kept.resetCredits : null),
-    needsSignIn: record.needsSignIn,
-  };
-}
 
 function buildSnapshot(nowMs: number): PlanUsageSnapshot {
   const config = deps.readConfig();
@@ -336,7 +272,11 @@ function buildSnapshot(nowMs: number): PlanUsageSnapshot {
       .sort((a, b) => (a.routingRank ?? Number.MAX_SAFE_INTEGER) - (b.routingRank ?? Number.MAX_SAFE_INTEGER)
         || a.key.localeCompare(b.key));
     const records = [native, ...pool];
-    const active = native.status !== 'not_configured' ? native : pool[0] ?? null;
+    // PAN-6058 (D-2): the pin counts when it names a listed, configured account; only Codex's active account follows it.
+    const pinned = config.preferredAccounts[info.id];
+    const preferred = records.find((record) => record.key === pinned && record.status !== 'not_configured') ?? null;
+    const s1 = native.status !== 'not_configured' ? native : pool[0] ?? null;
+    const active = info.id === 'codex' && preferred ? preferred : s1;
     const plan = active?.plan ?? null;
     return {
       id: info.id,
@@ -345,7 +285,7 @@ function buildSnapshot(nowMs: number): PlanUsageSnapshot {
       planLong: planLong(info.id, plan),
       manageUsageUrl: info.manageUsageUrl,
       activeAccountKey: active?.key ?? null,
-      preferredAccountKey: null,
+      preferredAccountKey: preferred?.key ?? null,
       accounts: records.map((record) => toAccount(record, nowMs)),
     };
   });
@@ -392,74 +332,6 @@ function publish(): void {
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────
 
-type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null };
-
-/** A login that is gone or cannot report usage: forget its reading so nothing old is served. */
-function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
-  record.status = status;
-  record.error = error;
-  record.needsSignIn = status === 'not_configured';
-  record.good = null;
-  record.checkedAt = null;
-  record.source = null;
-  if (status === 'not_configured') {
-    record.email = null;
-    record.plan = null;
-    record.identity = null;
-  }
-}
-
-/**
- * A native login that switched to another account must not keep showing the
- * old account's reading (retained for up to 24 h after a failure): forget it.
- */
-function noteIdentity(record: AccountRecord, identity: string | null): void {
-  if (identity !== null && record.identity !== null && identity !== record.identity) {
-    record.good = null;
-    record.checkedAt = null;
-    record.source = null;
-    record.status = 'fetching';
-    record.error = null;
-  }
-  if (identity !== null) record.identity = identity;
-}
-
-/** Mark a native account failed with a fixed message; 429 keeps the last good reading for 24 h. */
-function failAccount(record: AccountRecord, error: string, status = 0): void {
-  record.status = 'error';
-  record.error = error;
-  record.needsSignIn = status === 401 || status === 403;
-  record.keepGoodMs = status === 429 ? PLAN_USAGE_KEEP_GOOD_AFTER_429_MS : PLAN_USAGE_KEEP_GOOD_MS;
-}
-
-/** Turn an upstream response into an outcome, updating `record` (read is the provider's parsed reading). */
-function applyResponse(
-  record: AccountRecord,
-  response: UsageResponse,
-  parse: (body: unknown) => {
-    windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[]; resetCredits?: PlanUsageResetCredits | null;
-  } | null,
-  nowMs: number,
-): UnitOutcome {
-  if (response.status < 200 || response.status > 299) {
-    failAccount(record, httpError(record.provider, response.status), response.status);
-    return { ok: false, retryAfterSec: response.retryAfterSec };
-  }
-  const reading = parse(response.body);
-  if (!reading) {
-    failAccount(record, 'unreadable usage response');
-    return { ok: false, retryAfterSec: null };
-  }
-  record.status = 'ok';
-  record.error = null;
-  record.needsSignIn = false;
-  record.source = 'oauth';
-  record.checkedAt = nowMs;
-  record.good = {
-    windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], resetCredits: reading.resetCredits ?? null, at: nowMs,
-  };
-  return { ok: true };
-}
 
 async function pollClaude(): Promise<UnitOutcome> {
   const record = claudeNative;
@@ -678,35 +550,6 @@ async function runUnit(id: UnitId): Promise<void> {
 
 // ─── Local sources: cache file, live drops, rollouts ──────────────────────────
 
-/**
- * Merge a live reading into a native account. Windows in `windows` replace
- * the same ids and every other window is kept. `checkedAt` advances (so the
- * snapshot changes) only when a window changed (D-19).
- */
-function mergeLive(
-  record: AccountRecord,
-  windows: readonly PlanUsageWindow[],
-  credits: PlanUsageCredits | null,
-  source: PlanUsageSource,
-  observedAt: number,
-): void {
-  const prev = record.good?.windows ?? [];
-  if (record.good !== null && !windowsChanged(prev, windows)) return;
-  const byId = new Map(prev.map((window) => [window.id, window] as const));
-  for (const window of windows) byId.set(window.id, window);
-  record.good = {
-    windows: [...byId.values()],
-    credits: credits ?? record.good?.credits ?? null,
-    breakdown: record.good?.breakdown ?? [],
-    resetCredits: record.good?.resetCredits ?? null,
-    at: observedAt,
-  };
-  record.status = 'ok';
-  record.error = null;
-  record.needsSignIn = false;
-  record.source = source;
-  record.checkedAt = observedAt;
-}
 
 function codexReadingOf(record: AccountRecord): CodexUsageReading | null {
   if (record.good === null) return null;
@@ -811,7 +654,9 @@ async function tickOnce(): Promise<void> {
   if (!idle) {
     const runs = due.map((id) => {
       inFlight.add(id);
-      return { id, done: runUnit(id).finally(() => inFlight.delete(id)) };
+      const done = runUnit(id).finally(() => inFlight.delete(id));
+      if (id === 'pool') poolRun = done;
+      return { id, done };
     });
     // The pool read can take many requests; it settles (and publishes) on its
     // own, so a slow CLIProxy never holds up the next tick or the native reads.
@@ -846,6 +691,8 @@ function schedule(delayMs: number): void {
 // ─── Fixture mode (D-9) ──────────────────────────────────────────────────────
 
 async function publishFixture(path: string): Promise<PlanUsageSnapshot | null> {
+  // PAN-6058: a fixture switch or redeem stays published; the widget's mount refresh must not undo it.
+  if (fixtureOverride) return publishOverride(fixtureOverride);
   try {
     const decoded = Schema.decodeUnknownSync(PlanUsageSnapshotSchema)(JSON.parse(await deps.readFile(path)));
     const snapshot: PlanUsageSnapshot = {
@@ -869,12 +716,17 @@ export function getPlanUsageAccountEmails(): Record<string, string | null> {
   return { ...publishedEmails };
 }
 
-/** The latest published snapshot (no emails); null before the service first publishes. */
 /** PAN-6058: fixture mode is on; every S5 action answers from the fixture. */
 export function isPlanUsageFixtureMode(): boolean {
   return fixtureMode;
 }
 
+/** PAN-6058: the service runs in this process (the primary dashboard; never a peer). */
+export function isPlanUsageServiceRunning(): boolean {
+  return started && !stopped;
+}
+
+/** The latest published snapshot (no emails); null before the service first publishes. */
 export function getPlanUsageSnapshot(): PlanUsageSnapshot | null {
   return published;
 }
@@ -912,6 +764,42 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
   }
   await runTick();
   return published;
+}
+
+/**
+ * PAN-6058: read the pool upstream now and re-rank it (a switch must take
+ * effect at once), ignoring the 60 s manual floor but never Retry-After. A
+ * pool read already running may have ranked without the new pin, so it is
+ * awaited first and then the pool is read once more. Answers the published
+ * snapshot; in fixture mode makes no read.
+ */
+export async function refreshPoolNow(): Promise<PlanUsageSnapshot | null> {
+  if (fixtureMode) return published;
+  notePlanUsageInterest();
+  if (poolRun) await poolRun.catch(() => undefined);
+  if (!started || stopped || deps.now() < units.get('pool')!.retryNotBefore) return published;
+  for (const record of unitRecords('pool')) record.fetching = true;
+  publish();
+  inFlight.add('pool');
+  const run = runUnit('pool').finally(() => inFlight.delete('pool'));
+  poolRun = run;
+  await run;
+  return published;
+}
+
+/** PAN-6058: fixture mode only — publish `snapshot` (a switch or redeem) and keep publishing it. */
+export function publishPlanUsageOverride(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
+  if (!fixtureMode) throw new Error('publishPlanUsageOverride is for fixture mode only');
+  fixtureOverride = snapshot;
+  return publishOverride(snapshot);
+}
+
+/** An override is already redacted: keep the fixture's emails for the admin emails route. */
+function publishOverride(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
+  const emails = publishedEmails;
+  const next = publishSnapshot(snapshot, true);
+  publishedEmails = emails;
+  return next;
 }
 
 /**
