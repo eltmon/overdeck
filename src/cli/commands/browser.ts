@@ -104,6 +104,100 @@ export async function browserSetupCommand(options: { json?: boolean }): Promise<
   process.exitCode = result.exitCode;
 }
 
+interface TabSnapshot {
+  readonly tabId: string;
+  readonly owner: { readonly kind: string; readonly name?: string; readonly issueId?: string };
+  readonly navStatus: { readonly _tag: string; readonly url?: string; readonly title?: string; readonly description?: string };
+  readonly lifecycle: { readonly _tag: string; readonly reason?: string };
+  readonly hidden: boolean;
+}
+
+function ownerLabel(owner: TabSnapshot['owner']): string {
+  if (owner.kind === 'conversation') return `conversation ${owner.name}`;
+  if (owner.kind === 'issue') return `issue ${owner.issueId}`;
+  return 'floating';
+}
+
+function tabLine(tab: TabSnapshot): string {
+  const state = tab.lifecycle.reason ? `${tab.lifecycle._tag}(${tab.lifecycle.reason})` : tab.lifecycle._tag;
+  const status = tab.navStatus._tag === 'LoadFailed' ? ` [${tab.navStatus.description}]` : '';
+  const where = tab.navStatus.url ?? 'about:blank';
+  const title = tab.navStatus.title ? `  ${tab.navStatus.title}` : '';
+  return `${tab.tabId}  ${state}  ${ownerLabel(tab.owner)}${tab.hidden ? ' (hidden)' : ''}  ${where}${status}${title}`;
+}
+
+interface OwnerFlags {
+  readonly conversation?: string;
+  readonly issue?: string;
+}
+
+/** `--conversation` or `--issue`, or floating; null after printing a usage error. */
+function ownerFromFlags(flags: OwnerFlags): { kind: 'conversation'; name: string } | { kind: 'issue'; issueId: string } | { kind: 'floating' } | null {
+  if (flags.conversation !== undefined && flags.issue !== undefined) {
+    console.error('Give --conversation or --issue, not both.');
+    process.exitCode = 1;
+    return null;
+  }
+  if (flags.conversation !== undefined) return { kind: 'conversation', name: flags.conversation };
+  if (flags.issue !== undefined) return { kind: 'issue', issueId: flags.issue };
+  return { kind: 'floating' };
+}
+
+const tabPath = (tabId: string, verb?: string) => `/api/browser/tabs/${encodeURIComponent(tabId)}${verb ? `/${verb}` : ''}`;
+
+/** Runs a tab verb and prints the resulting snapshot. */
+async function tabVerb(path: string, body: unknown, json?: boolean): Promise<void> {
+  const answer = await browserRequest(path, { method: 'POST', body });
+  if (!answer) return;
+  const tab = answer.body as TabSnapshot;
+  console.log(json ? JSON.stringify(tab, null, 2) : tabLine(tab));
+}
+
+export async function browserTabsCommand(options: OwnerFlags & { all?: boolean; json?: boolean }): Promise<void> {
+  if (options.conversation !== undefined && options.issue !== undefined) {
+    console.error('Give --conversation or --issue, not both.');
+    process.exitCode = 1;
+    return;
+  }
+  const query = new URLSearchParams();
+  if (options.conversation !== undefined) query.set('conversation', options.conversation);
+  if (options.issue !== undefined) query.set('issue', options.issue);
+  if (options.all) query.set('hidden', '1');
+  const suffix = query.size > 0 ? `?${query.toString()}` : '';
+  const answer = await browserRequest(`/api/browser/tabs${suffix}`, { method: 'GET' });
+  if (!answer) return;
+  const listed = answer.body as { readonly tabs: readonly TabSnapshot[] };
+  if (options.json) {
+    console.log(JSON.stringify(listed, null, 2));
+    return;
+  }
+  if (listed.tabs.length === 0) console.log('No browser tabs.');
+  for (const tab of listed.tabs) console.log(tabLine(tab));
+}
+
+export async function browserOpenCommand(
+  url: string | undefined,
+  options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean },
+): Promise<void> {
+  const owner = ownerFromFlags(options);
+  if (!owner) return;
+  await tabVerb(
+    '/api/browser/tabs',
+    {
+      owner,
+      ...(url === undefined ? {} : { url }),
+      ...(options.hidden ? { hidden: true } : {}),
+      ...(options.force ? { force: true } : {}),
+    },
+    options.json,
+  );
+}
+
+export async function browserCloseCommand(tabId: string): Promise<void> {
+  const answer = await browserRequest(tabPath(tabId), { method: 'DELETE' });
+  if (answer) console.log(`Closed ${tabId}.`);
+}
+
 export function registerBrowserCommands(program: Command): void {
   const browser = program
     .command('browser')
@@ -120,4 +214,64 @@ export function registerBrowserCommands(program: Command): void {
     .description('Show the browser engine, its tabs and Memory Saver')
     .option('--json', 'Print the status as JSON')
     .action((options: { json?: boolean }) => browserStatusCommand(options));
+
+  browser
+    .command('tabs')
+    .description('List browser tabs (hidden tabs with --all)')
+    .option('--conversation <name>', "Only this conversation's tabs")
+    .option('--issue <id>', "Only this issue workspace's tabs")
+    .option('--all', 'Include hidden tabs')
+    .option('--json', 'Print the list as JSON')
+    .action((options: OwnerFlags & { all?: boolean; json?: boolean }) => browserTabsCommand(options));
+
+  browser
+    .command('open [url]')
+    .description('Open a tab, owned by a conversation, an issue workspace or nobody')
+    .option('--conversation <name>', 'Owner: a conversation')
+    .option('--issue <id>', 'Owner: an issue workspace')
+    .option('--hidden', 'Keep the tab out of default listings')
+    .option('--force', 'Start the engine even under CPU or memory pressure')
+    .option('--json', 'Print the tab as JSON')
+    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean }) =>
+      browserOpenCommand(url, options),
+    );
+
+  browser
+    .command('close <tabId>')
+    .description('Close a tab')
+    .action((tabId: string) => browserCloseCommand(tabId));
+
+  browser
+    .command('navigate <tabId> <url>')
+    .description('Load a URL in a tab')
+    .option('--force', 'Start the engine even under CPU or memory pressure')
+    .action((tabId: string, url: string, options: { force?: boolean }) =>
+      tabVerb(tabPath(tabId, 'navigate'), { url, ...(options.force ? { force: true } : {}) }),
+    );
+
+  browser
+    .command('reload <tabId>')
+    .description('Reload a tab (--hard bypasses the cache)')
+    .option('--hard', 'Bypass the cache')
+    .action((tabId: string, options: { hard?: boolean }) =>
+      tabVerb(tabPath(tabId, 'reload'), options.hard ? { ignoreCache: true } : {}),
+    );
+
+  browser
+    .command('back <tabId>')
+    .description("Go back in a tab's history")
+    .action((tabId: string) => tabVerb(tabPath(tabId, 'history'), { delta: -1 }));
+
+  browser
+    .command('forward <tabId>')
+    .description("Go forward in a tab's history")
+    .action((tabId: string) => tabVerb(tabPath(tabId, 'history'), { delta: 1 }));
+
+  browser
+    .command('load <tabId>')
+    .description('Give an unloaded, crashed or unavailable tab a live page again')
+    .option('--force', 'Start the engine even under CPU or memory pressure')
+    .action((tabId: string, options: { force?: boolean }) =>
+      tabVerb(tabPath(tabId, 'load'), options.force ? { force: true } : {}),
+    );
 }
