@@ -12,10 +12,10 @@
  *    `starting` with no pane forever. Every liveness routine reads only
  *    `running` rows (`reconcileAgentLiveness`, `detectCrashedAgents`), so
  *    nothing saw it. This routine records it as a failed launch through
- *    `markSpawnFailed`, emits `agent.status_changed`, and raises one Needs-you
- *    item naming the command that launches it again. It never relaunches:
- *    `pan start` (or `pan resume` when the harness did write a transcript) is
- *    the recovery path.
+ *    `markSpawnFailed`, emits `agent.status_changed`, and posts one
+ *    "<issue> needs you" activity entry naming the command that launches it
+ *    again. It never relaunches: `pan start` (or `pan resume` when the harness
+ *    did write a transcript) is the recovery path.
  * 2. **A `running` row that outlived its pane.** `reconcileAgentLiveness`
  *    reports such a death as events only, and a deliberate stop (planning
  *    finalize, an operator suspend) is recorded only as an event, so readers
@@ -32,22 +32,30 @@
  * - A `running` work agent is left to `resumeCrashedWorkAgents`: its
  *   candidates are `running` rows, so writing `stopped` first would disable
  *   auto-resume.
- * - A `running` agent launched through the PTY supervisor
- *   (`supervisorEnabled`) is left alone: its stop is the supervisor's own
- *   `exited` event, never inferred (CLAUDE.md key invariants).
+ * - A `running` agent launched through the PTY supervisor (`supervisorEnabled`
+ *   or `deliveryMethod: 'supervisor'`, the same test `messaging.ts` applies) is
+ *   left alone: its stop is the supervisor's own `exited` event, never
+ *   inferred (CLAUDE.md key invariants).
  * - A `starting` agent is considered only once `STUCK_LAUNCH_THRESHOLD_MS`
- *   has passed since its launch (`startedAt`, or `lastResumeAt` when later),
- *   and only while no live start claim (`start-claim.ts`) says a start is
- *   still launching it. A row with no launch time is never settled.
+ *   has passed since its current launch began (`launchStartedAt`, which the
+ *   save doors stamp whenever a row enters `starting`; `startedAt` and
+ *   `lastResumeAt` count too, for rows written before it existed), and only
+ *   while no start claim (`start-claim.ts`) says a start is still launching
+ *   it. A claim whose launcher process is provably alive keeps the launch in
+ *   flight up to `START_LAUNCH_HUNG_MS`, however slow it is. A row with no
+ *   launch time is never settled.
  * - Every settle needs the agent absent from the selected backend's
  *   inventory and confirmed dead by `liveness.ts` on two ticks at least
  *   `DEAD_CONFIRM_GAP_MS` apart, at the same launch generation. A null
- *   inventory or a `runtime-indeterminate` verdict is never a death. The
- *   state is re-read just before the write, so a relaunch in between wins.
+ *   inventory or a `runtime-indeterminate` verdict is never a death.
+ * - The write itself is conditional: the door re-reads the row and writes
+ *   only when it still holds the probed launch generation, with no await
+ *   between that check and the write. A relaunch that lands while this
+ *   routine awaits anything wins, and nothing is announced.
  *
  * Every returned line is written to deacon.log by `runDeaconLite`. The dead
- * streak and the surfaced generations are in memory: after a deacon child
- * restart a settle waits one more tick.
+ * streak is in memory: after a deacon child restart a settle waits one more
+ * tick.
  */
 import { getAgentState, type AgentState } from '../agents/agent-state-read.js';
 import { listAgentStates } from '../agents.js';
@@ -56,12 +64,10 @@ import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/livene
 import { logAgentLifecycle } from '../persistent-logger.js';
 
 /**
- * How long a `starting` row may wait for its pane before it is a failed launch.
- * The longest legitimate wait with no pane is a planning launch: the planning
- * route writes `starting` before it creates the workspace and starts its
- * stack, and that path holds no start claim. A work launch holds a start claim
- * for the whole spawn, so a launch whose process is still alive is protected
- * by the claim (until it expires after 30 minutes), not by this number.
+ * How long a `starting` row may wait for its pane before it is a failed launch,
+ * once no live launcher holds its start claim. A launch whose launcher process
+ * still runs is protected by the claim instead (planning launches take one
+ * too), so this bound applies to a launch whose launcher is gone.
  */
 export const STUCK_LAUNCH_THRESHOLD_MS = 15 * 60_000;
 /** Two dead verdicts this far apart count as two consecutive ticks (the `CRASH_CONFIRM_GAP_MS` allowance). */
@@ -76,6 +82,9 @@ interface InventoryLike {
   panes: ReadonlyArray<{ agentId: string }>;
 }
 
+/** True while the row on disk still holds the launch this routine probed. */
+export type SameLaunch = (current: AgentState) => boolean;
+
 export interface DeadAgentSettleDeps {
   liveAgentInventory: () => Promise<InventoryLike | null>;
   listAgents: () => AgentState[];
@@ -84,10 +93,13 @@ export interface DeadAgentSettleDeps {
   isStartInFlight: (agentId: string) => Promise<boolean>;
   /** Newest write of a transcript the agent's session index names, or null. */
   lastTranscriptWriteMs: (agentId: string) => Promise<number | null>;
-  /** The spawn failure door: `stopped` plus `lastFailureAt`/`lastFailureReason`. */
-  markLaunchFailed: (agentId: string, reason: string) => Promise<void>;
-  /** The system-stop door: `markAgentStoppedState(state, 'system')`, then save. */
-  markStopped: (state: AgentState) => Promise<void>;
+  /**
+   * The spawn failure door (`stopped` plus `lastFailureAt`/`lastFailureReason`),
+   * written only when `sameLaunch` holds for the row it reads. True when written.
+   */
+  markLaunchFailed: (agentId: string, reason: string, sameLaunch: SameLaunch) => Promise<boolean>;
+  /** The system-stop door (`markAgentStoppedState(state, 'system')`), conditional the same way. */
+  markStopped: (agentId: string, sameLaunch: SameLaunch) => Promise<boolean>;
   logLifecycle: (agentId: string, line: string) => void;
   notifyStatusChanged: (state: AgentState, previousStatus: AgentState['status']) => void;
   surfaceNeedsYou: (issueId: string, reason: string, details?: Record<string, unknown>) => Promise<void>;
@@ -105,10 +117,15 @@ const defaultDeps: DeadAgentSettleDeps = {
   isAlive: (agentId) => isAlive(agentId),
   isStartInFlight: async (agentId) => (await import('../agents/start-claim.js')).isAgentStartInFlight(agentId),
   lastTranscriptWriteMs: async (agentId) => (await import('../overdeck/conversation-row-timing.js')).lastTranscriptWriteMs(agentId),
-  markLaunchFailed: async (agentId, reason) => (await import('../agents/agent-state.js')).markSpawnFailed(agentId, reason),
-  markStopped: async (state) => {
-    const { markAgentStoppedState, saveAgentStateSync } = await import('../agents/agent-state.js');
-    saveAgentStateSync(markAgentStoppedState(state, 'system'));
+  markLaunchFailed: async (agentId, reason, sameLaunch) =>
+    (await import('../agents/agent-state.js')).markSpawnFailed(agentId, reason, { onlyIf: sameLaunch }),
+  markStopped: async (agentId, sameLaunch) => {
+    const { getAgentState: readState, markAgentStoppedState, saveAgentStateSync } = await import('../agents/agent-state.js');
+    // No await from here to the write: the check and the write see the same row.
+    const current = readState(agentId);
+    if (!current || !sameLaunch(current)) return false;
+    saveAgentStateSync(markAgentStoppedState(current, 'system'));
+    return true;
   },
   logLifecycle: (agentId, line) => logAgentLifecycle(agentId, line),
   notifyStatusChanged: () => undefined,
@@ -122,27 +139,25 @@ const defaultDeps: DeadAgentSettleDeps = {
 // In-memory state
 // ============================================================================
 
-/** First dead verdict of the current streak, per agent and generation. */
+/** First dead verdict of the current streak, per agent and launch generation. */
 const deadSince = new Map<string, { generation: string; at: number }>();
-/** The launch generation each agent's failed launch was already surfaced for. */
-const surfacedLaunch = new Map<string, string>();
 
 export function __resetDeadAgentSettleStateForTests(): void {
   deadSince.clear();
-  surfacedLaunch.clear();
 }
 
-function launchGeneration(agent: Pick<AgentState, 'startedAt' | 'lastResumeAt'>): string {
-  return `${agent.startedAt}|${agent.lastResumeAt ?? ''}`;
+/**
+ * The launch a row belongs to. Every relaunch stamps a new `launchStartedAt`,
+ * and the status is part of it, so a resume or restart starts a new streak.
+ */
+function launchGeneration(agent: AgentState): string {
+  return `${agent.startedAt}|${agent.lastResumeAt ?? ''}|${agent.launchStartedAt ?? ''}|${agent.status}`;
 }
 
-/** The streak key: a status change (a relaunch flipping `running` → `starting`) restarts it. */
-function streakGeneration(agent: AgentState): string {
-  return `${launchGeneration(agent)}|${agent.status}`;
-}
-
-function launchAnchorMs(agent: Pick<AgentState, 'startedAt' | 'lastResumeAt'>): number | null {
-  const times = [Date.parse(agent.startedAt ?? ''), Date.parse(agent.lastResumeAt ?? '')].filter(Number.isFinite);
+function launchAnchorMs(agent: AgentState): number | null {
+  const times = [agent.startedAt, agent.lastResumeAt, agent.launchStartedAt]
+    .map((value) => Date.parse(value ?? ''))
+    .filter(Number.isFinite);
   return times.length > 0 ? Math.max(...times) : null;
 }
 
@@ -151,10 +166,14 @@ function isIssueAgent(agent: AgentState): boolean {
     && agent.role !== undefined && ISSUE_AGENT_ROLES.has(agent.role);
 }
 
+function isSupervisorLaunched(agent: AgentState): boolean {
+  return agent.supervisorEnabled === true || agent.deliveryMethod === 'supervisor';
+}
+
 function isCandidate(agent: AgentState): boolean {
   if (!isIssueAgent(agent)) return false;
   if (agent.status === 'starting') return true;
-  return agent.status === 'running' && agent.role !== 'work' && agent.supervisorEnabled !== true;
+  return agent.status === 'running' && agent.role !== 'work' && !isSupervisorLaunched(agent);
 }
 
 function errorMessage(err: unknown): string {
@@ -213,7 +232,6 @@ async function runOnce(now: number, deps: DeadAgentSettleDeps, actions: string[]
   const candidates = deps.listAgents().filter(isCandidate);
   const candidateIds = new Set(candidates.map((agent) => agent.id));
   for (const id of deadSince.keys()) if (!candidateIds.has(id)) deadSince.delete(id);
-  for (const id of surfacedLaunch.keys()) if (!candidateIds.has(id)) surfacedLaunch.delete(id);
 
   for (const agent of candidates) {
     try {
@@ -239,7 +257,7 @@ async function considerAgent(
   }
   const anchor = launchAnchorMs(agent);
   if (agent.status === 'starting') {
-    // Inside the threshold, or still held by a live start: a launch in progress.
+    // Inside the threshold, or still held by a live launcher: a launch in progress.
     if (anchor === null || now - anchor < STUCK_LAUNCH_THRESHOLD_MS || await deps.isStartInFlight(agent.id)) {
       deadSince.delete(agent.id);
       return;
@@ -252,7 +270,7 @@ async function considerAgent(
     return;
   }
 
-  const generation = streakGeneration(agent);
+  const generation = launchGeneration(agent);
   const streak = deadSince.get(agent.id);
   if (!streak || streak.generation !== generation) {
     deadSince.set(agent.id, { generation, at: now });
@@ -261,14 +279,12 @@ async function considerAgent(
   if (now - streak.at < DEAD_CONFIRM_GAP_MS) return;
   deadSince.delete(agent.id);
 
-  // A relaunch between the probe and now owns the row: settle only the row probed.
-  const fresh = deps.readAgentState(agent.id);
-  if (!fresh || streakGeneration(fresh) !== generation) return;
-
-  if (fresh.status === 'starting') {
-    await settleStuckLaunch(fresh, anchor!, now, verdict, deps, actions);
+  const sameLaunch: SameLaunch = (current) => launchGeneration(current) === generation;
+  const deathReason = verdict.alive ? 'alive' : verdict.reason;
+  if (agent.status === 'starting') {
+    await settleStuckLaunch(agent, anchor!, now, deathReason, sameLaunch, deps, actions);
   } else {
-    await settleStaleRunning(fresh, backend, verdict, deps, actions);
+    await settleStaleRunning(agent, backend, deathReason, sameLaunch, deps, actions);
   }
 }
 
@@ -276,11 +292,12 @@ async function settleStuckLaunch(
   agent: AgentState,
   anchor: number,
   now: number,
-  verdict: LivenessVerdict,
+  deathReason: string,
+  sameLaunch: SameLaunch,
   deps: DeadAgentSettleDeps,
   actions: string[],
 ): Promise<void> {
-  const deathReason = verdict.alive ? 'alive' : verdict.reason;
+  // Every await happens before the conditional write, never between its check and the write.
   const transcriptMs = await deps.lastTranscriptWriteMs(agent.id).catch(() => null);
   const harnessStarted = transcriptMs !== null && transcriptMs >= anchor;
   const launchedAt = new Date(anchor).toISOString();
@@ -289,21 +306,18 @@ async function settleStuckLaunch(
     ? `launch failed: its harness wrote a transcript but has no live pane ${minutes} min after the launch at ${launchedAt} (${deathReason})`
     : `launch failed: its harness never started (no transcript since the launch at ${launchedAt} and no live pane after ${minutes} min, ${deathReason})`;
 
-  await deps.markLaunchFailed(agent.id, reason);
-  // markSpawnFailed swallows its own write errors: confirm the write landed
-  // before announcing it, so a failed write is retried, not announced each tick.
-  const settled = deps.readAgentState(agent.id);
-  if (settled?.status !== 'stopped' || settled.lastFailureReason !== reason) {
-    actions.push(`${ROUTINE}: could not record the failed launch of ${agent.id}; it is retried on a later tick`);
+  if (!(await deps.markLaunchFailed(agent.id, reason, sameLaunch))) {
+    actions.push(`${ROUTINE}: did not settle ${agent.id}: its row changed (a relaunch) or could not be written; it is checked again on a later tick`);
     return;
   }
+  const settled = deps.readAgentState(agent.id);
   deps.logLifecycle(agent.id, `${ROUTINE}: settled starting → stopped: ${reason}`);
-  deps.notifyStatusChanged(settled, 'starting');
+  if (settled) deps.notifyStatusChanged(settled, 'starting');
   actions.push(`${ROUTINE}: ${agent.id} ${reason}; recorded it as a failed launch`);
 
-  const launch = launchGeneration(agent);
-  if (!agent.issueId || surfacedLaunch.get(agent.id) === launch) return;
-  surfacedLaunch.set(agent.id, launch);
+  // Written once per launch: the row is now `stopped`, so it is no longer a
+  // candidate, and any relaunch stamps a new launch time.
+  if (!agent.issueId) return;
   try {
     await deps.surfaceNeedsYou(
       agent.issueId,
@@ -318,12 +332,16 @@ async function settleStuckLaunch(
 async function settleStaleRunning(
   agent: AgentState,
   backend: string,
-  verdict: LivenessVerdict,
+  deathReason: string,
+  sameLaunch: SameLaunch,
   deps: DeadAgentSettleDeps,
   actions: string[],
 ): Promise<void> {
-  const cause = `harness confirmed dead (${verdict.alive ? 'alive' : verdict.reason}; absent from the ${backend} inventory)`;
-  await deps.markStopped(agent);
+  const cause = `harness confirmed dead (${deathReason}; absent from the ${backend} inventory)`;
+  if (!(await deps.markStopped(agent.id, sameLaunch))) {
+    actions.push(`${ROUTINE}: did not settle ${agent.id}: its row changed (a relaunch) since the probe`);
+    return;
+  }
   deps.logLifecycle(agent.id, `${ROUTINE}: settled running → stopped: ${cause}`);
   actions.push(`${ROUTINE}: settled ${agent.id} running → stopped (${cause})`);
 }

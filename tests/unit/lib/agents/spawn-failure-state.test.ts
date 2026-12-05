@@ -29,7 +29,7 @@ vi.mock('../../../../src/lib/paths.js', async (importOriginal) => ({
   getOverdeckHome: () => getHome(),
 }));
 
-import { markSpawnFailed } from '../../../../src/lib/agents/agent-state.js';
+import { beginAgentLaunch, getAgentState, markSpawnFailed, saveAgentStateSync, type AgentState } from '../../../../src/lib/agents/agent-state.js';
 import { launchAgentPane } from '../../../../src/lib/terminal-backends/launch.js';
 import { TerminalBackendError, unsupported, type TerminalBackend } from '../../../../src/lib/terminal-backends/types.js';
 
@@ -99,7 +99,8 @@ describe('markSpawnFailed', () => {
   });
 
   it('is a no-op for an agent with no state file, and never throws', async () => {
-    await expect(markSpawnFailed('agent-does-not-exist', 'launch failed')).resolves.toBeUndefined();
+    // PAN-6068: it resolves whether it wrote; there is nothing to write here.
+    await expect(markSpawnFailed('agent-does-not-exist', 'launch failed')).resolves.toBe(false);
   });
 });
 
@@ -145,5 +146,74 @@ describe('launchAgentPane with a failing backend', () => {
     const backend = fakeBackend({ startAgent: () => Effect.succeed(unsupported('no such workspace')) });
 
     await expect(launchAgentPane(request, backend)).rejects.toThrow('could not start agent-pan-3705');
+  });
+});
+
+describe('PAN-6068: conditional failure write and launch stamps', () => {
+  const stuck = {
+    id: 'agent-pan-6068',
+    issueId: 'PAN-6068',
+    workspace: '/tmp/workspaces/feature-pan-6068',
+    harness: 'claude-code',
+    role: 'work',
+    model: 'claude-opus-5-5',
+    status: 'starting',
+    startedAt: '2026-12-04T00:30:48.000Z',
+    launchStartedAt: '2026-12-04T00:30:48.000Z',
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T12:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('markSpawnFailed writes only when onlyIf holds for the row it reads', async () => {
+    const path = writeState('agent-pan-6068', stuck);
+
+    await expect(markSpawnFailed('agent-pan-6068', 'launch failed: x', { onlyIf: () => false })).resolves.toBe(false);
+    expect(JSON.parse(readFileSync(path, 'utf-8')).status).toBe('starting');
+
+    const seen: string[] = [];
+    await expect(markSpawnFailed('agent-pan-6068', 'launch failed: x', {
+      onlyIf: (current) => { seen.push(current.launchStartedAt ?? ''); return true; },
+    })).resolves.toBe(true);
+    expect(seen).toEqual([stuck.launchStartedAt]);
+    expect(JSON.parse(readFileSync(path, 'utf-8'))).toMatchObject({ status: 'stopped', lastFailureReason: 'launch failed: x' });
+  });
+
+  it('stamps launchStartedAt when a row enters starting, keeps it while the launch re-saves, and restamps a fresh spawn object', () => {
+    writeState('agent-pan-6068', { ...stuck, status: 'stopped' });
+
+    // stopped → starting: a new launch.
+    const resumed = getAgentState('agent-pan-6068')!;
+    resumed.status = 'starting';
+    saveAgentStateSync(resumed);
+    expect(getAgentState('agent-pan-6068')?.launchStartedAt).toBe('2026-12-05T12:00:00.000Z');
+
+    // starting → starting with the launch's own time: the same launch.
+    vi.setSystemTime(new Date('2026-12-05T12:05:00.000Z'));
+    saveAgentStateSync({ ...getAgentState('agent-pan-6068')!, kickoffDelivered: false });
+    expect(getAgentState('agent-pan-6068')?.launchStartedAt).toBe('2026-12-05T12:00:00.000Z');
+
+    // A fresh spawn object over a stuck `starting` row: a new launch.
+    const fresh = { ...stuck, startedAt: '2026-12-05T12:05:00.000Z' } as AgentState;
+    delete fresh.launchStartedAt;
+    saveAgentStateSync(fresh);
+    expect(getAgentState('agent-pan-6068')?.launchStartedAt).toBe('2026-12-05T12:05:00.000Z');
+  });
+
+  it('beginAgentLaunch restamps a relaunch of a row that is already starting', () => {
+    writeState('agent-pan-6068', stuck);
+    vi.setSystemTime(new Date('2026-12-05T12:07:00.000Z'));
+
+    const state = getAgentState('agent-pan-6068')!;
+    beginAgentLaunch(state);
+    saveAgentStateSync(state);
+
+    expect(getAgentState('agent-pan-6068')).toMatchObject({ status: 'starting', launchStartedAt: '2026-12-05T12:07:00.000Z' });
   });
 });

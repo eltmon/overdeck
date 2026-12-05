@@ -2906,31 +2906,45 @@ leaves a trace:
     runs right after `resumeCrashedWorkAgents` and settles the `state.json`
     status of an issue agent (an `agent-*` or `planning-*` id with role
     plan, work, review, test or ship) whose harness is gone. Conversations,
-    workers, strike and sequencer agents, and remote Fly states are never
-    touched. Every settle needs the agent absent from the selected backend's
-    inventory and confirmed dead by `liveness.ts` on two ticks at least 45 s
-    apart, at the same launch generation; a null inventory or a
-    `runtime-indeterminate` verdict is not a death. The state is re-read
-    before the write, so a relaunch in between wins.
+    workers, strike and sequencer agents, and remote Fly agents (whose state
+    is `remote-state.json`) are never touched. Every settle needs the agent
+    absent from the selected backend's inventory and confirmed dead by
+    `liveness.ts` on two ticks at least 45 s apart, at the same launch
+    generation; a null inventory or a `runtime-indeterminate` verdict is not
+    a death. The write is conditional: the door re-reads the row and writes
+    only if it still holds the probed launch generation, with no await
+    between that check and the write. A relaunch that lands while the
+    routine waits on anything wins, and nothing is announced.
+    - **Launch time.** The save doors stamp `launchStartedAt` every time a
+      row enters `starting`, and `resumeAgent` and `restartAgent` stamp it
+      through `beginAgentLaunch`, so a relaunch of an old agent is dated by
+      the relaunch, not by `startedAt`. The stamp is part of the launch
+      generation, so a dead streak from before a relaunch never carries over.
     - **A launch stuck at `starting`.** `spawnAgent` writes `starting` and
       only its own catch paths record a failure, so a launch whose process
       stopped before it reached one (PAN-5986) sat at `starting` with no pane
       forever, and no other routine reads `starting` rows. Once
       `STUCK_LAUNCH_THRESHOLD_MS` (15 minutes) has passed since the launch
-      (`startedAt`, or `lastResumeAt` when later) and no live start claim
-      (`agents/start-claim.ts`) says a start is still launching it, the
-      routine records a failed launch through `markSpawnFailed`
-      (`status: stopped`, `lastFailureAt`, `lastFailureReason`), appends
-      `agent.status_changed`, and raises one "`<issue>` needs you" entry per
-      launch. The reason says whether the harness wrote a transcript since
-      the launch, and the entry names the next step: `pan start <issue>`
-      for a work agent, `pan plan <issue>` for a planning agent, or
-      `pan resume <agent>` when the harness did write a transcript. The
-      routine never relaunches anything. A work launch holds its start claim
-      for the whole spawn, so a launch whose process is still alive is
-      settled no earlier than the claim's 30-minute expiry. The 15 minutes
-      cover the planning route, which writes `starting` before it creates the
-      workspace and its stack and holds no claim.
+      began and no start claim (`agents/start-claim.ts`) says a start is
+      still launching it, the routine records a failed launch through
+      `markSpawnFailed` (`status: stopped`, `lastFailureAt`,
+      `lastFailureReason`), appends `agent.status_changed`, and posts one
+      "`<issue>` needs you" activity entry (`surfaceIssueFeedbackNeedsYou`,
+      the same surface `resumeCrashedWorkAgents` uses). The reason says
+      whether the harness wrote a transcript since the launch, and the entry
+      names the next step: `pan start <issue>` for a work agent,
+      `pan plan <issue>` for a planning agent, or `pan resume <agent>` when
+      the harness did write a transcript. The routine never relaunches
+      anything.
+    - **Slow launches.** A start claim records its launcher's pid and that
+      process's start time (`/proc/<pid>/stat`). While that same process
+      still runs (not a reused pid), the launch is in flight however slow it
+      is, up to `START_LAUNCH_HUNG_MS` (2 hours), past which a still-running
+      launcher counts as hung. Work spawns hold the claim for the whole
+      spawn, and `spawnPlanningSession` now holds one for the whole planning
+      launch (workspace, stack, pane, kickoff). A claim with no process start
+      time (written before this change, or off Linux) keeps the 30-minute
+      window.
     - **A `running` row that outlived its pane.** A confirmed death is
       reported by `reconcileAgentLiveness` as events only, and a deliberate
       stop (planning finalize, an operator suspend) is recorded only as an
@@ -2939,8 +2953,9 @@ leaves a trace:
       cause to the agent's lifecycle log, with no Needs-you entry. Two
       `running` rows are left alone: a work agent's, because
       `resumeCrashedWorkAgents` takes its candidates from `running` rows,
-      and a PTY-supervisor-launched agent's (`supervisorEnabled`), whose stop
-      is the supervisor's own `exited` event and is never inferred.
+      and a PTY-supervisor-launched agent's (`supervisorEnabled` or
+      `deliveryMethod: 'supervisor'`), whose stop is the supervisor's own
+      `exited` event and is never inferred.
 
     `pan resume` on an agent with no harness session to resume (a stuck or
     settled failed launch) refuses with the reason and the command that

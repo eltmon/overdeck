@@ -13,6 +13,7 @@ import {
   __resetDeadAgentSettleStateForTests,
   settleDeadAgentStates,
   type DeadAgentSettleDeps,
+  type SameLaunch,
 } from '../../../../src/lib/cloister/dead-agent-settle.js';
 
 const T0 = Date.parse('2026-12-05T12:00:00.000Z');
@@ -51,12 +52,18 @@ function host(agents: AgentState[], overrides: Partial<DeadAgentSettleDeps> = {}
     isAlive: vi.fn(async (_agentId: string) => DEAD),
     isStartInFlight: vi.fn(async (_agentId: string) => false),
     lastTranscriptWriteMs: vi.fn(async (_agentId: string): Promise<number | null> => null),
-    markLaunchFailed: vi.fn(async (agentId: string, reason: string) => {
+    // Conditional doors, as the real ones: the check and the write see the same row.
+    markLaunchFailed: vi.fn(async (agentId: string, reason: string, sameLaunch: SameLaunch) => {
       const state = states.get(agentId);
-      if (state) states.set(agentId, { ...state, status: 'stopped', lastFailureReason: reason });
+      if (!state || !sameLaunch({ ...state })) return false;
+      states.set(agentId, { ...state, status: 'stopped', lastFailureReason: reason });
+      return true;
     }),
-    markStopped: vi.fn(async (state: AgentState) => {
-      states.set(state.id, { ...state, status: 'stopped' });
+    markStopped: vi.fn(async (agentId: string, sameLaunch: SameLaunch) => {
+      const state = states.get(agentId);
+      if (!state || !sameLaunch({ ...state })) return false;
+      states.set(agentId, { ...state, status: 'stopped' });
+      return true;
     }),
     logLifecycle: vi.fn((_agentId: string, _line: string) => undefined),
     notifyStatusChanged: vi.fn((_state: AgentState, _previous: AgentState['status']) => undefined),
@@ -128,13 +135,29 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
       expect(states.get('agent-pan-6068')?.status).toBe('starting');
     });
 
-    it('measures the threshold from lastResumeAt when it is later than startedAt', async () => {
-      const resumed = new Date(T0 - 60_000).toISOString();
-      const { deps } = host([agentState('agent-pan-6068', { lastResumeAt: resumed })]);
+    it('measures the threshold from the current launch (launchStartedAt), not the first spawn', async () => {
+      // A resume of an old agent: startedAt is days old, the relaunch began a minute ago.
+      const relaunched = new Date(T0 - 60_000).toISOString();
+      const { deps } = host([agentState('agent-pan-6068', { launchStartedAt: relaunched })]);
 
       await runTicks(deps, 3);
 
+      expect(deps.isAlive).not.toHaveBeenCalled();
       expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+    });
+
+    it('restarts the dead streak when a relaunch stamps a new launch time between ticks', async () => {
+      const { deps, states } = host([agentState('agent-pan-6068', { launchStartedAt: OLD_LAUNCH })]);
+
+      await runTicks(deps, 1);
+      // A resume that died again before its pane: a new launch, already past the threshold by tick 2.
+      const relaunch = new Date(Date.parse(OLD_LAUNCH) + 60_000).toISOString();
+      states.set('agent-pan-6068', { ...states.get('agent-pan-6068')!, launchStartedAt: relaunch });
+      await runTicks(deps, 1, T0 + TICK);
+      expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+
+      await runTicks(deps, 1, T0 + 2 * TICK);
+      expect(deps.markLaunchFailed).toHaveBeenCalledTimes(1);
     });
 
     it('is left alone while its harness process is live', async () => {
@@ -189,22 +212,33 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
       expect(deps.markLaunchFailed).toHaveBeenCalledTimes(1);
     });
 
-    it('does not settle a row a relaunch moved to a new generation after the probe', async () => {
-      let probes = 0;
+    it('does not stamp stopped over a new launch that a pan start writes while the routine awaits', async () => {
       const { deps, states } = host([agentState('agent-pan-6068')]);
-      deps.isAlive.mockImplementation(async (agentId: string) => {
-        probes++;
-        // A relaunch stamps a new generation while the second probe runs.
-        if (probes === 2) {
-          states.set(agentId, { ...states.get(agentId)!, lastResumeAt: new Date(Date.parse(OLD_LAUNCH) + 60_000).toISOString() });
-        }
-        return DEAD;
+      deps.lastTranscriptWriteMs.mockImplementation(async (agentId: string) => {
+        // pan start writes a fresh `starting` row during this await.
+        states.set(agentId, { ...states.get(agentId)!, startedAt: new Date(T0 + TICK).toISOString(), launchStartedAt: new Date(T0 + TICK).toISOString() });
+        return null;
       });
+
+      const [, second] = await runTicks(deps, 2);
+
+      expect(deps.markLaunchFailed).toHaveBeenCalledTimes(1);
+      expect(states.get('agent-pan-6068')?.status).toBe('starting');
+      expect(second).toEqual([expect.stringContaining('did not settle agent-pan-6068: its row changed')]);
+      expect(deps.notifyStatusChanged).not.toHaveBeenCalled();
+      expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+    });
+
+    it('passes the write a check that refuses any other launch generation', async () => {
+      const { deps } = host([agentState('agent-pan-6068')]);
 
       await runTicks(deps, 2);
 
-      expect(probes).toBe(2);
-      expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+      const sameLaunch = deps.markLaunchFailed.mock.calls[0]![2];
+      const probed = agentState('agent-pan-6068');
+      expect(sameLaunch(probed)).toBe(true);
+      expect(sameLaunch({ ...probed, launchStartedAt: new Date(T0).toISOString() })).toBe(false);
+      expect(sameLaunch({ ...probed, status: 'running' })).toBe(false);
     });
 
     it('names pan resume when the harness wrote a transcript after the launch', async () => {
@@ -239,12 +273,12 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
 
     it('surfaces nothing and retries later when the failed-launch write did not land', async () => {
       const { deps } = host([agentState('agent-pan-6068')], {
-        markLaunchFailed: vi.fn(async () => undefined),
+        markLaunchFailed: vi.fn(async () => false),
       });
 
       const [, second, third] = await runTicks(deps, 4);
 
-      expect(second).toEqual([expect.stringContaining('could not record the failed launch of agent-pan-6068')]);
+      expect(second).toEqual([expect.stringContaining('did not settle agent-pan-6068')]);
       expect(third).toEqual([]);
       expect(deps.notifyStatusChanged).not.toHaveBeenCalled();
       expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
@@ -280,6 +314,21 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
       expect(deps.markLaunchFailed).not.toHaveBeenCalled();
     });
 
+    it('is not stamped stopped when a resume moved the row to starting after the probe', async () => {
+      const { deps, states } = host([agentState('planning-min-1072', { role: 'plan', status: 'running' })]);
+      let probes = 0;
+      deps.isAlive.mockImplementation(async (agentId: string) => {
+        probes++;
+        if (probes === 2) states.set(agentId, { ...states.get(agentId)!, status: 'starting', launchStartedAt: new Date(T0 + TICK).toISOString() });
+        return DEAD;
+      });
+
+      const [, second] = await runTicks(deps, 2);
+
+      expect(states.get('planning-min-1072')?.status).toBe('starting');
+      expect(second).toEqual([expect.stringContaining('did not settle planning-min-1072: its row changed')]);
+    });
+
     it('is left alone while the agent is live', async () => {
       const { deps, states } = host([agentState('planning-pan-6067', { role: 'plan', status: 'running' })], {
         isAlive: vi.fn(async () => ALIVE),
@@ -291,10 +340,11 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
       expect(states.get('planning-pan-6067')?.status).toBe('running');
     });
 
-    it('leaves a running work agent to resumeCrashedWorkAgents and a supervisor-launched agent to its exit event', async () => {
+    it('leaves a running work agent to resumeCrashedWorkAgents and a supervisor-launched agent (either marker) to its exit event', async () => {
       const { deps } = host([
         agentState('agent-pan-5754', { role: 'work', status: 'running' }),
         agentState('agent-pan-5754-review', { role: 'review', status: 'running', supervisorEnabled: true }),
+        agentState('agent-pan-5754-test', { role: 'test', status: 'running', deliveryMethod: 'supervisor' }),
       ]);
 
       await runTicks(deps, 4);

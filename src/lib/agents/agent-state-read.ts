@@ -83,6 +83,13 @@ export interface AgentState {
   lastActivity?: string;
   lastResumeAt?: string;
   /**
+   * PAN-6068: when the current launch began, stamped by the save doors every
+   * time a row enters `starting` (a spawn, a resume, a restart). `startedAt`
+   * is the first spawn and `lastResumeAt` is set only once a resume succeeds,
+   * so neither dates a relaunch that is still in progress.
+   */
+  launchStartedAt?: string;
+  /**
    * Tri-state kickoff delivery signal for work-agent lifecycle monitoring:
    * undefined = legacy/pre-feature agent or non-applicable role;
    * false = spawned but kickoff delivery not yet confirmed;
@@ -287,6 +294,7 @@ export function cleanAgentState(raw: AgentState): AgentState {
     startedAt: raw.startedAt,
     lastActivity: raw.lastActivity,
     lastResumeAt: raw.lastResumeAt,
+    launchStartedAt: raw.launchStartedAt,
     kickoffDelivered: raw.kickoffDelivered,
     stoppedAt: raw.stoppedAt,
     stoppedByUser: raw.stoppedByUser,

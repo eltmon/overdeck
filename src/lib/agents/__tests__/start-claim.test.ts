@@ -14,6 +14,7 @@ import {
   claimAgentStart,
   isAgentStartInFlight,
   START_CLAIM_STALE_MS,
+  START_LAUNCH_HUNG_MS,
   startClaimPath,
 } from '../start-claim.js';
 
@@ -121,5 +122,37 @@ describe('isAgentStartInFlight (PAN-6068)', () => {
     await expect(isAgentStartInFlight(AGENT, { isPidAlive: () => false })).resolves.toBe(false);
     writeForeignClaim(4242, new Date(Date.now() - START_CLAIM_STALE_MS - 1).toISOString());
     await expect(isAgentStartInFlight(AGENT, { isPidAlive: () => true })).resolves.toBe(false);
+  });
+});
+
+describe('isAgentStartInFlight with the launcher process identity (PAN-6068)', () => {
+  const T0 = Date.parse('2026-12-05T12:00:00.000Z');
+
+  function writeIdentifiedClaim(pid: number, claimedAtMs: number, pidStartTicks: string): void {
+    const path = startClaimPath(AGENT);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify({ pid, claimedAt: new Date(claimedAtMs).toISOString(), token: 't', pidStartTicks })}\n`);
+  }
+
+  it('records the claiming process start time', async () => {
+    const claim = await claimAgentStart(AGENT, { readPidStartTicks: () => '123456' });
+    expect(JSON.parse(readFileSync(startClaimPath(AGENT), 'utf8')).pidStartTicks).toBe('123456');
+    await claim.release();
+  });
+
+  it('keeps a slow launch in flight past the 30-minute claim window while its launcher still runs', async () => {
+    writeIdentifiedClaim(4242, T0 - START_CLAIM_STALE_MS - 10 * 60_000, '777');
+    const opts = { now: () => T0, isPidAlive: () => true, readPidStartTicks: () => '777' };
+
+    await expect(isAgentStartInFlight(AGENT, opts)).resolves.toBe(true);
+  });
+
+  it('is not in flight once the pid belongs to another process, the launcher is gone, or it passed the hung ceiling', async () => {
+    writeIdentifiedClaim(4242, T0 - 60_000, '777');
+    await expect(isAgentStartInFlight(AGENT, { now: () => T0, isPidAlive: () => true, readPidStartTicks: () => '999' })).resolves.toBe(false);
+    await expect(isAgentStartInFlight(AGENT, { now: () => T0, isPidAlive: () => false, readPidStartTicks: () => null })).resolves.toBe(false);
+
+    writeIdentifiedClaim(4242, T0 - START_LAUNCH_HUNG_MS - 1, '777');
+    await expect(isAgentStartInFlight(AGENT, { now: () => T0, isPidAlive: () => true, readPidStartTicks: () => '777' })).resolves.toBe(false);
   });
 });

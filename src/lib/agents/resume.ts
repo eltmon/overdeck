@@ -19,6 +19,7 @@ import { closeAgentPane, launchAgentPane } from '../terminal-backends/launch.js'
 import { markConversationRunning } from '../overdeck/conversations.js';
 import { toPaneRole } from '../terminal-backends/prompt-guard.js';
 import {
+  beginAgentLaunch,
   decideResumeGate,
   getAgentDir,
   getAgentResumeGateBlockReason,
@@ -468,7 +469,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     // restartAgent does, so a concurrent same-id dispatch never reaps it.
     // markAgentRunning below flips it back once the message is delivered.
     priorStatus = { status: agentState.status, stoppedAt: agentState.stoppedAt };
-    agentState.status = 'starting';
+    beginAgentLaunch(agentState);
     saveAgentStateSync(agentState);
 
     // PAN-3960: relaunch through the terminal backend the host selects NOW —
