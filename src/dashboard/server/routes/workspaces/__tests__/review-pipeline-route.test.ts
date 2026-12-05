@@ -971,6 +971,28 @@ describe('startRequestReviewPipeline — Overdeck bookkeeping dirt (PAN-5925)', 
     await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
   });
 
+  it("deacon-lite's re-request over POST /api/review/:id/request reaches the relaxed door; the agent's is refused", async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived());
+
+    const agent = await post('/api/review/PAN-3340/request', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ source: 'pan-review-request' }),
+    });
+    expect(agent.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(agent.body)).toContain('uncommitted changes');
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+
+    const deacon = await post('/api/review/PAN-3340/request', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ source: 'deacon-lite', message: 'a dashboard restart during verification left the review undispatched' }),
+    });
+    expect(deacon.status).toBe(202);
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+  });
+
   it("deacon-lite's re-request is refused when code is dirty too", async () => {
     writeFileSync(join(workspace, 'package.json'), '{"edited":true}');
 
