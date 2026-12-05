@@ -4,17 +4,17 @@
     "created": "2026-12-05T12:00:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6057: Plan usage S4: limit detection and auto-continue for every harness, fallback model, near-limit warnings",
-    "updated": "2026-12-05T11:06:36.038Z"
+    "updated": "2026-12-05T11:09:35.200Z"
   },
   "plan": {
     "id": "pan-6057",
     "title": "Plan usage S4: limit detection and auto-continue for every harness, fallback model, near-limit warnings",
-    "status": "proposed",
+    "status": "running",
     "uid": "d9c02c72-f593-420e-9194-50cf40a65b6b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T12:00:00Z",
-    "updated": "2026-12-05T11:06:36.038Z",
+    "updated": "2026-12-05T11:09:35.200Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6057",
@@ -2920,5 +2920,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
