@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:50:48.970Z",
+  "updated": "2026-12-05T01:50:50.426Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -338,6 +338,11 @@
     "wi12-advanced-needs-you.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T01:50:48.970Z"
+    },
+    "wi13-advanced-ready": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:50:50.426Z"
     }
   }
 }
