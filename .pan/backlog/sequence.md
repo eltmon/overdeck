@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
+_Last sequenced: 2026-12-05T15:22:39Z · model: claude-opus-5-5 · open: 740_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6067 | S | high | ok |  |  | In pipeline: Pipeline badges come from phase alone, so WORK RUNNING/PLANNING show with no live agent; derive from liveness. |
 | 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -753,10 +752,6 @@ _Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
-### PAN-6067 (rank 1)
-
-New in-pipeline substrate bug, pinned at rank 1. Badges contradicted the agent column for 9-34 hours on live issues, hiding stalls like PAN-5986.
-
 ### PAN-6070 (rank 1)
 
 New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.
@@ -1069,6 +1064,10 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 
 A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
 
+### PAN-3565 (rank 44)
+
+New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1076,10 +1075,10 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T14:45:22Z",
+  "generatedAt": "2026-12-05T15:22:39Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 741,
+  "openCount": 740,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1091,19 +1090,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6067",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Pipeline badges come from phase alone, so WORK RUNNING/PLANNING show with no live agent; derive from liveness.",
-      "rationale": "New in-pipeline substrate bug, pinned at rank 1. Badges contradicted the agent column for 9-34 hours on live issues, hiding stalls like PAN-5986.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11757,13 +11743,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6067",
-      "to": "PAN-6072",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6070",
