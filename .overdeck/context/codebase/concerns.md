@@ -1034,10 +1034,15 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   Resources agent stats also matched Herdr pane ids (`w2F7:p8`) against tmux census session names and
   cost `agent_id`s, so every row read 0; key by `paneAgentKey`, and get a Herdr root pid from
   `pane.process_info` `shell_pid` (not in `pane.list` or `session.snapshot`).
-- **Claude Code spend is missing from `cost_events` after 2026-09-19** (#5879) — the cost hook writes
-  `~/.overdeck/costs/events.jsonl` and then fails its `cost_events` insert silently, so every database
-  reader (Resources, `getAgentCostStats`, `cost_issue_rollup`) reads $0 for Claude Code work. Before
-  trusting a $0 from the table, compare with the JSONL.
+- **Claude Code spend was missing from `cost_events` between 2026-09-19 and the #5879/#5104 fix**
+  (landed on main as #6078) — the committed `sync-sources/hooks/record-cost-event.js` bundle had gone
+  stale: it still treated a missing `agents` table as a fresh database (the source moved that sentinel
+  to `events` in PAN-3917), so every Claude Code cost insert read a migration file that did not exist
+  under `~/.overdeck/` and threw; the same stale bundle had no `claude-opus-5*` price row, skipping
+  Opus 5.x pricing too (#5104). The current bundle is rebuilt, uses `openOverdeckDatabaseForInsert`,
+  checks the `events` table, and prices Opus 5.x correctly; CI's `lint:hook-bundles` now fails a PR
+  whose source change leaves the committed bundle stale. A `$0` row for Claude Code work at or before
+  2026-12-05 may still reflect this historical gap — compare with `~/.overdeck/costs/events.jsonl`.
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.

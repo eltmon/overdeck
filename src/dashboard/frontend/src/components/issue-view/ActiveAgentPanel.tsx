@@ -53,7 +53,7 @@ function verbBadgeForAgent(
 }
 
 function formatSpend(cost: number | undefined, display?: DisplayCurrency): string {
-  if (cost === undefined) return 'loading';
+  if (cost === undefined) return '—';
   return formatMoneyCost(cost, undefined, display);
 }
 

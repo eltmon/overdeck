@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { listRunningAgentsSync, getAgentDir, type AgentState } from '../../lib/agents.js';
 import { isAlive, type LivenessVerdict } from '../../lib/agents/liveness.js';
+import { applyAgentLiveFigures, readAgentLiveFigures } from '../../lib/agents/agent-live-figures.js';
+import { formatDisplayCost } from '../../lib/currency/display.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
 import { isNoResumeValueEnabled } from '../../lib/boot-no-resume.js';
 import {
@@ -177,6 +179,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   const agents = await withLiveness(listRunningAgentsSync().filter(agent =>
     agent.id && agent.issueId && agent.workspace
   ));
+  const liveFigures = await readAgentLiveFigures(agents, { includeRuntime: (agent) => agent.alive === true });
   const noResumeModeActive = await isBootNoResumeModeActive();
   const dockerContainers = await Effect.runPromise(
     collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
@@ -209,7 +212,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   if (options.json) {
     const agentsWithShadow = await Promise.all(agents.map(async agent => {
       return {
-        ...agent,
+        ...applyAgentLiveFigures(agent, liveFigures.get(agent.id) ?? {}),
         stackHealth: agent.issueId ? stackHealthByIssue.get(issueKey(agent.issueId)) : undefined,
         gatingReason: formatGatingReason(agent, noResumeModeActive) || undefined,
         ...(options.context ? { contextPercent: readContextPercent(agent.id) } : {}),
@@ -273,6 +276,9 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
     console.log(`  Role:     ${agent.role}`);
     console.log(`  Duration: ${duration} min`);
+    const figures = liveFigures.get(agent.id) ?? {};
+    console.log(`  Spend:    ${figures.costSoFar !== undefined ? formatDisplayCost(figures.costSoFar) : '--'}`);
+    console.log(`  Last activity: ${figures.lastActivity ?? '--'}`);
     console.log(`  Workspace: ${chalk.dim(agent.workspace)}`);
 
     const stackHealth = agent.issueId ? stackHealthByIssue.get(issueKey(agent.issueId)) : undefined;

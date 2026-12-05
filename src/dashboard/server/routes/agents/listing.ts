@@ -15,6 +15,7 @@ import {
   listAgentStates,
   type AgentState,
 } from '../../../../lib/agents.js';
+import { readAgentRunCosts, resolveAgentLiveFigures } from '../../../../lib/agents/agent-live-figures.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import { computeAgentEnrichment, isBlockedOnPendingInput } from '../../../../lib/agent-enrichment.js';
 import { normalizeAwaitingInputPrompt } from '../../../../lib/agent-input-detection.js';
@@ -139,6 +140,10 @@ export const getAgentsRoute = HttpRouter.add(
                 && derived.state !== 'closed'
                 && derived.pr !== undefined;
               if (stoppedAt && (now - stoppedAt.getTime()) > 60 * 60 * 1000 && !keepStoppedAgentVisible) return null;
+              const figures = resolveAgentLiveFigures(state, {
+                runCost: readAgentRunCosts([state]).get(name),
+                runtimeLastActivity: runtimeData?.lastActivity,
+              });
               const lifecycle = buildStoppedAgentLifecycle(name, state, runtimeData ?? {});
               const needsInput = runtimeData?.resolution === 'needs_input';
               const pendingQuestionPrompt = needsInput
@@ -179,6 +184,7 @@ export const getAgentsRoute = HttpRouter.add(
                 resolutionCount: runtimeData?.resolutionCount || 0,
                 hasSession: lifecycle.canResumeSession,
                 lifecycle,
+                ...figures,
               };
             }
 
@@ -201,6 +207,10 @@ export const getAgentsRoute = HttpRouter.add(
             } catch {}
 
             const blockedOnPendingInput = isBlockedOnPendingInput(enrichment);
+            const figures = resolveAgentLiveFigures(state, {
+              runCost: readAgentRunCosts([state]).get(name),
+              runtimeLastActivity: runtimeData?.lastActivity,
+            });
 
             return {
               id: name,
@@ -238,6 +248,7 @@ export const getAgentsRoute = HttpRouter.add(
               resolutionCount: runtimeData?.resolutionCount || enrichment.resolutionCount || 0,
               contextPercent,
               initialContextPercent,
+              ...figures,
               ...(isRemote ? { remote: true, vmName: remoteState.vmName } : {}),
             };
           }),
