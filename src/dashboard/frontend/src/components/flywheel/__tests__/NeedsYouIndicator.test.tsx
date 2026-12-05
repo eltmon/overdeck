@@ -135,18 +135,18 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(undated.textContent).not.toContain('waiting');
   });
 
-  it('marks a row with a target with the external-link icon, and a row without one shows none (PAN-5684)', () => {
+  it('shows no external-link icon on a row with a target, since it opens the Flywheel card, not the link', () => {
     renderIndicator([
       item('flywheel:decide-x', { kind: 'flywheel', title: 'MIN-1157', target: 'https://linear.app/x' }),
       item('issue:PAN-1'),
     ]);
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
     const rows = screen.getAllByTestId('needs-you-row');
-    expect(within(rows[0]!).getByTestId('needs-you-row-external')).toBeInTheDocument();
+    expect(within(rows[0]!).queryByTestId('needs-you-row-external')).toBeNull();
     expect(within(rows[1]!).queryByTestId('needs-you-row-external')).toBeNull();
   });
 
-  it('lists both MIN-1157 asks with the real selector, strips the target from the subline, and opens the first by its target (PAN-5684)', async () => {
+  it('lists both MIN-1157 asks with the real selector, strips the target from the subline, and opens the first on the Flywheel page, not its target', async () => {
     mocks.items = null;
     const base = flywheelStatus();
     const lastTick = {
@@ -177,7 +177,8 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     }
 
     fireEvent.click(rows[0]!);
-    expect(openSpy).toHaveBeenCalledWith('https://linear.app/x/issue/MIN-1157', '_blank', 'noopener,noreferrer');
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/flywheel');
     openSpy.mockRestore();
   });
 

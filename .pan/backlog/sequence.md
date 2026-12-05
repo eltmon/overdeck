@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T08:31:48Z · model: claude-opus-5-5 · open: 725_
+_Last sequenced: 2026-12-05T10:32:36Z · model: claude-opus-5-5 · open: 726_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
+| 1 | PAN-6066 | M | critical | ok |  |  | In pipeline: deacon-lite patrol takes ~45 min; closed-issue reaper starves deferred-start retries and other recovery routines |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -741,6 +742,10 @@ New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent 
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
+### PAN-6066 (rank 1)
+
+New in-pipeline bug, pinned at rank 1. A slow serial reaper delays every time-sensitive patrol routine (deferred hand-off retries, review recovery), so pipeline recovery runs hours late; critical substrate fix with clear evidence and acceptance criteria.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1049,10 +1054,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
 
 New this pass, labelled blocks-main. A strike that correctly stops because its gate is blocked by red main has no owner that wakes it when main goes green: the session stays alive, so liveness calls it healthy and pan recover refuses with 'already has a live harness runtime'. The urgent path exists precisely to unblock the pipeline fast, so a strike that silently idles through the clearing of its own blocker defeats the mechanism.
 
-### PAN-3805 (rank 53)
-
-Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1060,10 +1061,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T08:31:48Z",
+  "generatedAt": "2026-12-05T10:32:36Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 725,
+  "openCount": 726,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1088,6 +1089,19 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6066",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: deacon-lite patrol takes ~45 min; closed-issue reaper starves deferred-start retries and other recovery routines",
+      "rationale": "New in-pipeline bug, pinned at rank 1. A slow serial reaper delays every time-sensitive patrol routine (deferred hand-off retries, review recovery), so pipeline recovery runs hours late; critical substrate fix with clear evidence and acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11501,6 +11515,20 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6066",
+      "to": "PAN-4710",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6066",
+      "to": "PAN-6006",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
