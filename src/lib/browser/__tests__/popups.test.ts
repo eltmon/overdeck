@@ -58,7 +58,8 @@ describe('popup adoption (PAN-6037, T3-10)', () => {
       owner: { kind: 'issue', issueId: 'PAN-1' },
       openerTabId: opened.tabId,
       profileId: 'default',
-      navStatus: { _tag: 'Loading', url: 'https://example.com/' },
+      // The fake popup has already loaded when it is adopted, so its load is reported at once.
+      navStatus: { _tag: 'Success', url: 'https://example.com/' },
     });
   });
 

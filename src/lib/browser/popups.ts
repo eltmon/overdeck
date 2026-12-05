@@ -12,6 +12,7 @@ import { Effect } from 'effect';
 import type { Page } from 'playwright-core';
 
 import type { BrowserHostInternals, ServerTab } from './host-types.js';
+import { reportLoaded } from './tab-page.js';
 
 /** Schemes a popup may not load (about:blank is allowed: popups start there). */
 export const DENIED_POPUP_SCHEMES: readonly string[] = [
@@ -83,6 +84,11 @@ export function createPopupAdopter(internals: BrowserHostInternals) {
         const tab = await internals.createTab(snapshot, { adopted: popup });
         internals.persistNewTab(snapshot, /^https?:/i.test(url) ? url : null);
         watchFirstCommit(tab, popup);
+        // A popup can finish loading before its listeners exist; report the load it already had.
+        void popup.waitForLoadState('load').then(
+          () => reportLoaded(internals, tab),
+          () => undefined,
+        );
       } catch (error) {
         void run(Effect.ignore(internals.manager.close(snapshot.tabId)));
         throw error;

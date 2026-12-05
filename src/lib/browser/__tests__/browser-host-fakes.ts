@@ -98,6 +98,7 @@ export class FakePage extends EventEmitter {
     this.gotos.push(url);
     return null;
   }
+  async waitForLoadState() {}
   async reload() {
     if (this.crashed) throw new Error('page.reload: Page crashed');
     return null;
