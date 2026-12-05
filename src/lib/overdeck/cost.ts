@@ -562,6 +562,7 @@ export class CostWriter extends Context.Service<
       dryRun?: boolean;
       extraRoots?: string[];
       extraRootSpecs?: CostReconcileExtraRoot[];
+      pacer?: CostWritePacer;
     }) => Effect.Effect<CostReconcileSummary, CostIngestError>;
     // Full rebuild from archive; recomputes cost from tokens
     readonly rebuild: () => Effect.Effect<{ events: number }, CostIngestError>;
@@ -669,15 +670,18 @@ export const CostWriterLive = Layer.effect(
     // Catch-up sweep for pi/codex session files.
     // Walks OVERDECK_HOME/agents/<id>/sessions/**/*.jsonl (pi) or
     // OVERDECK_HOME/agents/<id>/codex-home/sessions/**/*.jsonl (codex),
-    // parses each with the existing parsers, and feeds into record() (which deduplicates).
+    // parses each with the existing parsers, and feeds into recordAll() (which
+    // deduplicates and writes in paced batches, PAN-6109).
     const reconcile = (opts?: {
       source?: 'claude' | 'ohmypi' | 'codex' | 'acp' | 'prime-agent' | 'grok' | 'antigravity' | 'wal';
       dryRun?: boolean;
       extraRoots?: string[];
       extraRootSpecs?: CostReconcileExtraRoot[];
+      pacer?: CostWritePacer;
     }) =>
       Effect.gen(function* () {
         const source = opts?.source ?? 'claude';
+        const pacer = opts?.pacer ?? createCostWritePacer();
         const empty: CostReconcileSummary = {
           imported: 0,
           cacheSkipped: 0,
@@ -696,46 +700,25 @@ export const CostWriterLive = Layer.effect(
           // PAN-5078 D9 / PAN-5587 D12: Grok and Antigravity turn usage on agents/*/acp-session.jsonl turn_completed entries.
           const collected = yield* Effect.promise<Awaited<ReturnType<typeof collectGrokCostEvents | typeof collectAntigravityCostEvents | typeof collectPrimeAgentCostEvents>>>(
             () => source === 'grok' ? collectGrokCostEvents() : source === 'antigravity' ? collectAntigravityCostEvents() : collectPrimeAgentCostEvents());
-          let imported = 0;
-          let duplicatesSkipped = 0;
-          let earliestEventTs: string | null = null;
-          let latestEventTs: string | null = null;
-          for (const event of collected.events) {
-            if (yield* record(event, { dryRun: opts?.dryRun })) {
-              imported++;
-              const iso = event.ts.toISOString();
-              if (earliestEventTs == null || iso < earliestEventTs) earliestEventTs = iso;
-              if (latestEventTs == null || iso > latestEventTs) latestEventTs = iso;
-            } else duplicatesSkipped++;
-          }
-          return { imported, cacheSkipped: 0, skipped: collected.skipped, sessionsScanned: collected.scanned,
-            eventsImported: imported, duplicatesSkipped, errors: collected.errors, earliestEventTs, latestEventTs, warnings: [] };
+          const r = yield* recordAll(collected.events, { dryRun: opts?.dryRun, pacer });
+          return { imported: r.inserted, cacheSkipped: 0, skipped: collected.skipped, sessionsScanned: collected.scanned,
+            eventsImported: r.inserted, duplicatesSkipped: r.duplicates, errors: collected.errors,
+            earliestEventTs: r.earliestEventTs, latestEventTs: r.latestEventTs, warnings: [] };
         }
         if (source === 'codex') {
           const collected = yield* Effect.promise(() => collectCodexCostEvents(opts));
-          let imported = 0;
-          let duplicatesSkipped = 0;
-          let earliestEventTs: string | null = null;
-          let latestEventTs: string | null = null;
           for (const skipped of collected.skipped) {
             console.warn(`[cost-reconcile] skipped ${skipped.file}: ${skipped.reason}`);
           }
-          for (const event of collected.events) {
-            if (yield* record(event, { dryRun: opts?.dryRun })) {
-              imported++;
-              const iso = event.ts.toISOString();
-              if (earliestEventTs == null || iso < earliestEventTs) earliestEventTs = iso;
-              if (latestEventTs == null || iso > latestEventTs) latestEventTs = iso;
-            } else duplicatesSkipped++;
-          }
+          const r = yield* recordAll(collected.events, { dryRun: opts?.dryRun, pacer });
           if (!opts?.dryRun) {
             for (const verdict of collected.verdicts) {
               recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
             }
           }
-          return { imported, cacheSkipped: collected.stats.cacheSkipped, skipped: collected.skipped,
-            sessionsScanned: collected.stats.scanned, eventsImported: imported, duplicatesSkipped,
-            errors: collected.errors, earliestEventTs, latestEventTs, warnings: [] };
+          return { imported: r.inserted, cacheSkipped: collected.stats.cacheSkipped, skipped: collected.skipped,
+            sessionsScanned: collected.stats.scanned, eventsImported: r.inserted, duplicatesSkipped: r.duplicates,
+            errors: collected.errors, earliestEventTs: r.earliestEventTs, latestEventTs: r.latestEventTs, warnings: [] };
         }
         const agentsDir = join(getOverdeckHome(), 'agents');
         const agentNames = yield* Effect.sync(() => {
@@ -763,10 +746,9 @@ export const CostWriterLive = Layer.effect(
             `[cost-reconcile] warning ${warning.file}: ${warning.reason} provider=${warning.provider ?? 'unknown'} model=${warning.model}`,
           );
         };
-        const noteImportedTimestamp = (ts: Date) => {
-          const iso = ts.toISOString();
-          if (earliestEventTs == null || iso < earliestEventTs) earliestEventTs = iso;
-          if (latestEventTs == null || iso > latestEventTs) latestEventTs = iso;
+        const noteImportedRange = (earliest: string | null, latest: string | null) => {
+          if (earliest != null && (earliestEventTs == null || earliest < earliestEventTs)) earliestEventTs = earliest;
+          if (latest != null && (latestEventTs == null || latest > latestEventTs)) latestEventTs = latest;
         };
 
         type ScanRoot = {
@@ -845,6 +827,7 @@ export const CostWriterLive = Layer.effect(
               const unpricedWarnings = parsed.unpricedModels ?? [];
               if (unpricedWarnings.length) markSkipped(sessionFile, 'unpriced-model');
 
+              const sessionEvents: CostEvent[] = [];
               for (const usage of events) {
                 const derivedWarnings = unpricedWarnings
                   .filter(warning => warning.model === usage.model && warning.provider === usage.provider)
@@ -853,9 +836,8 @@ export const CostWriterLive = Layer.effect(
                 for (const warning of eventWarnings) {
                   markWarning({ file: sessionFile, reason: warning.reason, provider: warning.provider, model: warning.model });
                 }
-                const ts = new Date(usage.timestamp);
-                const event: CostEvent = {
-                  ts,
+                sessionEvents.push({
+                  ts:          new Date(usage.timestamp),
                   issueId:     root.issueId,
                   agentId:     root.agentName,
                   sessionId:   usage.sessionId,
@@ -871,15 +853,12 @@ export const CostWriterLive = Layer.effect(
                   sourceFile:  sessionFile,
                   warnings:    eventWarnings.length > 0 ? eventWarnings : undefined,
                   effort:      effortFor(usage.sessionId) ?? null,
-                };
-
-                if (yield* record(event, { dryRun: opts?.dryRun })) {
-                  imported++;
-                  noteImportedTimestamp(ts);
-                } else {
-                  duplicatesSkipped++;
-                }
+                });
               }
+              const r = yield* recordAll(sessionEvents, { dryRun: opts?.dryRun, pacer });
+              imported += r.inserted;
+              duplicatesSkipped += r.duplicates;
+              noteImportedRange(r.earliestEventTs, r.latestEventTs);
               continue;
             }
 
