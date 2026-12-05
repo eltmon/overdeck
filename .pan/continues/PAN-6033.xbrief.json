@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:07:58.906Z",
+  "updated": "2026-12-05T02:08:35.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -546,6 +546,11 @@
     "wi21-narrow-width-spec.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T02:07:58.905Z"
+    },
+    "wi22a-docs-dashboard-views": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T02:08:35.936Z"
     }
   }
 }
