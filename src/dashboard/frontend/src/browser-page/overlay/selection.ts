@@ -269,6 +269,7 @@ export function createSelection(
   root: HTMLElement,
   ids: ElementIds,
   nextId: (prefix: string) => string,
+  onRemove: (element: Element) => void,
 ): Selection {
   const elements: SelectedElement[] = [];
   const regions: SelectedRegion[] = [];
@@ -278,6 +279,7 @@ export function createSelection(
     if (!target) return;
     target.outline.remove();
     target.label.remove();
+    onRemove(target.element);
   };
 
   const selection: Selection = {

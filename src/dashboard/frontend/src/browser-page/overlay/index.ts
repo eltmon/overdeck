@@ -25,6 +25,7 @@ import type {
   BrowserDesignNavDirection,
   BrowserDesignRect,
   BrowserDesignStateOutput,
+  BrowserDesignStyleProperty,
   BrowserDesignTarget,
   BrowserDesignTheme,
   BrowserDesignTool,
@@ -52,6 +53,7 @@ import {
   type NoteAnchors,
   type Selection,
 } from './selection';
+import { createStyleTweaks, type StyleTweaks } from './style-tweaks';
 import { OVERLAY_ATTRIBUTE } from './styles';
 
 export const OVERLAY_VERSION = 1;
@@ -90,6 +92,10 @@ export interface DesignOverlay {
   stop(): void;
   setTool(tool: BrowserDesignTool): void;
   setTheme(theme: BrowserDesignTheme): void;
+  /** Sets one property on every selected element (`!important`); null restores it. */
+  setStyle(property: BrowserDesignStyleProperty, value: string | null): void;
+  /** Restores every changed property. */
+  resetStyles(): void;
   /** Moves the held element (Grab) or the hovered one by DOM navigation. */
   nav(direction: BrowserDesignNavDirection): void;
   clear(): void;
@@ -123,6 +129,7 @@ interface Session {
   readonly doc: Document;
   readonly host: OverlayHost;
   readonly selection: Selection;
+  readonly tweaks: StyleTweaks;
   readonly hoverOutline: HTMLDivElement;
   readonly hoverLabel: HTMLDivElement;
   readonly allowUntrusted: boolean;
@@ -185,6 +192,7 @@ export function createDesignOverlay(): DesignOverlay {
   const snapshot = (current: Session): OverlaySnapshot => {
     const { documentId, anchors } = ensureWorld();
     const hover = current.hover?.isConnected ? current.hover : null;
+    const first = current.selection.elements[0]?.element;
     return {
       tool: current.tool,
       documentId,
@@ -194,8 +202,8 @@ export function createDesignOverlay(): DesignOverlay {
       regions: current.selection.regions.map(({ id, rect }) => ({ id, rect })),
       held: current.held ? targetOf(current.held) : null,
       anchors: anchors.snapshot(),
-      styleChanges: [],
-      styleSeed: null,
+      styleChanges: current.tweaks.changes(),
+      styleSeed: first ? current.tweaks.seed(first) : null,
     };
   };
 
@@ -358,6 +366,7 @@ export function createDesignOverlay(): DesignOverlay {
     current.resizeObserver.disconnect();
     current.mutationObserver.disconnect();
     current.selection.clear();
+    current.tweaks.resetAll();
     current.host.destroy();
   };
 
@@ -382,11 +391,14 @@ export function createDesignOverlay(): DesignOverlay {
       const marqueeBox = createBox(doc, 'marquee');
       host.root.append(hoverOutline, hoverLabel, marqueeBox);
       host.setTool(tool);
+      // Restores an element's styles when it leaves the selection (clear, deselect, stop).
+      const tweaks = createStyleTweaks();
       const current: Session = {
         win,
         doc,
         host,
-        selection: createSelection(doc, host.root, ids, nextId),
+        selection: createSelection(doc, host.root, ids, nextId, (element) => tweaks.restore(element)),
+        tweaks,
         hoverOutline,
         hoverLabel,
         allowUntrusted: allowUntrustedEvents,
@@ -437,6 +449,20 @@ export function createDesignOverlay(): DesignOverlay {
     },
     setTheme(theme) {
       session?.host.setTheme(theme);
+    },
+    setStyle(property, value) {
+      if (!session) return;
+      session.tweaks.set(
+        session.selection.elements.map((target) => target.element),
+        property,
+        value,
+      );
+      schedule();
+    },
+    resetStyles() {
+      if (!session) return;
+      session.tweaks.resetAll();
+      schedule();
     },
     nav(direction) {
       const current = session;
