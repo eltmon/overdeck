@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6130",
   "created": "2026-12-05T22:41:30.451Z",
-  "updated": "2026-12-05T22:49:41.887Z",
+  "updated": "2026-12-05T22:58:27.950Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-05T22:49:30.539Z"
     },
     "forge-title-env": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6130",
-      "claimedAt": "2026-12-05T22:49:41.887Z"
+      "claimedAt": "2026-12-05T22:49:41.887Z",
+      "doneAt": "2026-12-05T22:58:27.950Z"
+    },
+    "forge-title-env.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:58:27.950Z"
+    },
+    "forge-title-env.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:58:27.950Z"
+    },
+    "forge-title-env.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:58:27.950Z"
     }
   }
 }
