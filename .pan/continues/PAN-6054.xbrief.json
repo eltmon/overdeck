@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T04:36:36.727Z",
+  "updated": "2026-12-05T04:36:42.063Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "pool-parsers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T04:36:36.727Z"
+    },
+    "config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:36:42.062Z"
     }
   }
 }
