@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T12:42:29.381Z",
+  "updated": "2026-12-05T13:04:11.313Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "members-preflight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6070",
-      "claimedAt": "2026-12-05T12:42:29.380Z"
+      "claimedAt": "2026-12-05T12:42:29.380Z",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
     }
   }
 }
