@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:07:11.425Z",
+  "updated": "2026-12-05T02:09:51.818Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "engine.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "host-lock": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:09:51.817Z"
     }
   }
 }
