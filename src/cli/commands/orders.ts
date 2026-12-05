@@ -20,7 +20,9 @@ import {
   setStatus,
   type NewOrderBookItem,
 } from '../../lib/orders/writer.js';
+import chalk from 'chalk';
 import { getDashboardApiUrl } from '../../lib/config.js';
+import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { listProjectsSync, resolveProjectPath, type ProjectConfig } from '../../lib/projects.js';
 import {
   commandAction,
@@ -313,7 +315,11 @@ export async function runOrdersMove(
 export async function runOrdersStart(bookId: string, deps: OrdersCommandDeps = {}): Promise<FlywheelRunResult> {
   const resolved = resolveOrdersProject(deps);
   await requireBook(resolved.panDir, bookId);
-  return (deps.startOrderBook ?? ((id: string) => defaultStartOrderBook(id, resolved.projectConfig)))(bookId);
+  const result = await (deps.startOrderBook ?? ((id: string) => defaultStartOrderBook(id, resolved.projectConfig)))(bookId);
+  // PAN-6057: warn-only pre-flight for the providers the Flywheel routes to; a failure prints nothing.
+  const headroom = await (deps.headroomWarnings ?? (() => cliHeadroomWarnings('flywheel')))().catch(() => []);
+  for (const line of headroom) console.log(chalk.yellow(line));
+  return result;
 }
 
 export async function runOrdersQueue(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {

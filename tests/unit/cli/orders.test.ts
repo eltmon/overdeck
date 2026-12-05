@@ -131,7 +131,16 @@ describe('pan orders commands', () => {
     expect(removed.items.map((item) => item.issue)).toEqual(['PAN-3', 'PAN-2']);
 
     const startOrderBook = vi.fn(async () => ({ runId: 'RUN-99' }));
-    await expect(runOrdersStart(created.id, { ...deps, startOrderBook })).resolves.toEqual({ runId: 'RUN-99' });
+    // PAN-6057 preflight-orders.ac2: the headroom line prints and the start still resolves.
+    const line = 'Headroom: Codex weekly limit at 91% (resets Sat 4:00 PM). The run starts anyway.';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await expect(runOrdersStart(created.id, { ...deps, startOrderBook, headroomWarnings: async () => [line] }))
+        .resolves.toEqual({ runId: 'RUN-99' });
+      expect(log.mock.calls.some(([text]) => String(text).includes(line))).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
     expect(startOrderBook).toHaveBeenCalledWith(created.id);
   });
 
