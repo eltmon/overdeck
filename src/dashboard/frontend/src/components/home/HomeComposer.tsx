@@ -181,9 +181,15 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     spawn.mutate({ message: seedDiscussPrompt(message), codex: false });
   };
 
+  // FR-11: a hand-off that could not be stored keeps the text and says so.
+  const [terminalError, setTerminalError] = useState<string | null>(null);
   const openTerminal = (command: string) => {
     const deckKey = projectKey ?? NO_PROJECT_KEY;
-    writePendingTerminal({ deckKey, command });
+    if (!writePendingTerminal({ deckKey, command })) {
+      setTerminalError('Could not hand the command to a terminal: this browser blocked session storage.');
+      return;
+    }
+    setTerminalError(null);
     clearComposer();
     window.location.assign(`/command-deck/${encodeURIComponent(deckKey)}`);
   };
@@ -304,6 +310,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         )}
       </div>
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
+      {terminalError && <p role="alert" className="mt-1.5 text-xs text-destructive">{terminalError}</p>}
       {!model && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
     </div>
   );

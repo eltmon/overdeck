@@ -149,11 +149,8 @@ export function HomeComposerProjectChip({ projects, value, onChange, activeCount
               >
                 <Folder size={14} className="shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{projectLabel(project)}</span>
-                {isSelected ? (
-                  <Check size={14} className="shrink-0" />
-                ) : count > 0 ? (
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{count} active</span>
-                ) : null}
+                {count > 0 && <span className="shrink-0 text-[11px] text-muted-foreground">{count} active</span>}
+                {isSelected && <Check size={14} className="shrink-0" />}
               </button>
             );
           })}

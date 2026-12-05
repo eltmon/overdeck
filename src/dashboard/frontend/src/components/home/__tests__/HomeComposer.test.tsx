@@ -363,4 +363,22 @@ describe('HomeComposer', () => {
       expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
     });
   });
+
+  it('keeps the text and shows an error when the terminal hand-off cannot be stored (PAN-6032)', () => {
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    typeText('npm run dev');
+    const setItem = vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
+    } finally {
+      setItem.mockRestore();
+    }
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not hand the command to a terminal');
+    expect(assignMock).not.toHaveBeenCalled();
+    expect(editorState.text).toBe('npm run dev');
+    expect(editorState.update).not.toHaveBeenCalled();
+  });
 });

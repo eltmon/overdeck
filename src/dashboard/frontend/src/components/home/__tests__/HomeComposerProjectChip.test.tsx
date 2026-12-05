@@ -131,4 +131,19 @@ describe('HomeComposerProjectChip', () => {
     expect(rows[0]).toHaveTextContent('beta2 active');
     expect(rows[1]).toHaveTextContent('alpha');
   });
+
+  it('the selected project keeps its active count next to the check (PAN-6032)', () => {
+    render(
+      <HomeComposerProjectChip
+        projects={[{ key: 'beta', path: '/p/beta' }]}
+        value="beta"
+        onChange={() => {}}
+        activeCounts={{ beta: 2 }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('home-composer-project'));
+    const row = screen.getByRole('menuitem', { name: /^beta/ });
+    expect(row).toHaveTextContent('2 active');
+    expect(row.querySelector('svg.lucide-check')).not.toBeNull();
+  });
 });

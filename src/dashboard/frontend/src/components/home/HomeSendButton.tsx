@@ -23,6 +23,7 @@ export interface HomeSendButtonProps {
 export function HomeSendButton({ routes, disabled, onSend }: HomeSendButtonProps) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const arrowRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const { style: menuStyle } = useFloatingPickerPosition(open, wrapperRef, menuRef, { preferredHeight: 240 });
 
@@ -34,7 +35,11 @@ export function HomeSendButton({ routes, disabled, onSend }: HomeSendButtonProps
       setOpen(false);
     }
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
+      // Escape returns focus to the arrow; an outside click leaves focus where it lands.
+      if (e.key === 'Escape') {
+        setOpen(false);
+        arrowRef.current?.focus();
+      }
     }
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);
@@ -58,6 +63,7 @@ export function HomeSendButton({ routes, disabled, onSend }: HomeSendButtonProps
         <SendHorizontal size={16} />
       </button>
       <button
+        ref={arrowRef}
         type="button"
         className="grid h-8 w-[22px] place-items-center rounded-r-lg border-l border-primary-foreground/25 bg-primary text-primary-foreground"
         aria-label="Other ways to send"

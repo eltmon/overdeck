@@ -76,4 +76,12 @@ describe('HomeSendButton', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
+
+  it('Escape returns focus to the arrow half (PAN-6032)', () => {
+    renderButton();
+    openMenu();
+    screen.getAllByRole('menuitem')[0]!.focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Other ways to send' })).toHaveFocus();
+  });
 });
