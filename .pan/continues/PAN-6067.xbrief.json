@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6067",
   "created": "2026-12-05T12:25:41.969Z",
-  "updated": "2026-12-05T13:20:00.646Z",
+  "updated": "2026-12-05T13:20:11.407Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "verb-badge-variants.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T13:20:00.645Z"
+    },
+    "row-verbs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6067",
+      "claimedAt": "2026-12-05T13:20:11.407Z"
     }
   }
 }
