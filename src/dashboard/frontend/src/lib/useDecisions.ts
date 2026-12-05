@@ -14,7 +14,7 @@
  * Everything that shows the operator a decision reads this hook, so a question
  * cannot be visible in one surface and missing from another.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useDashboardStore,
@@ -28,6 +28,7 @@ import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
 import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
+import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
 import type {
   BackendRestartRecoverySnapshot,
   DiskAlertSnapshot,
@@ -705,6 +706,7 @@ export function useDecisions(): Decision[] {
     refetchInterval: 5000,
     retry: false,
   });
+  useEffect(() => publishUsageLimitHold(usageLimitHold), [usageLimitHold]); // PAN-6057: rows' Limited marks
 
   // PAN-4946 — only a root viewer (this machine's own session or the internal
   // token) can decide an MCP sign-in; a paired device never polls for one.

@@ -4,19 +4,40 @@
  * React Query's cache — no new poll loop, NFR-7). The hold is the single
  * source of "this session is limited" (D-2).
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { UsageLimitHoldEntry } from '@overdeck/contracts';
+import { create } from 'zustand';
+import type { UsageLimitHoldEntry, UsageLimitHoldSnapshot } from '@overdeck/contracts';
 import { fetchUsageLimitHold, USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHold';
 
+/**
+ * The latest hold entries by terminal session, for list rows: they read this
+ * store (no QueryClient, no request per row). Whatever polls the hold — the
+ * Needs-you decisions (useDecisions) or a conversation's limit card —
+ * publishes into it.
+ */
+const useHeldSessions = create<{ bySession: ReadonlyMap<string, UsageLimitHoldEntry> }>(() => ({ bySession: new Map() }));
+
+export function publishUsageLimitHold(snapshot: UsageLimitHoldSnapshot | undefined): void {
+  if (!snapshot) return;
+  useHeldSessions.setState({ bySession: new Map(snapshot.entries.map((entry) => [entry.session, entry])) });
+}
+
+/** A row's hold entry by terminal session, or null. */
+export function useHeldSession(session: string | null | undefined): UsageLimitHoldEntry | null {
+  return useHeldSessions((state) => (session ? state.bySession.get(session) ?? null : null));
+}
+
 function useUsageLimitHoldQuery(enabled: boolean) {
-  return useQuery({
+  const query = useQuery({
     queryKey: USAGE_LIMIT_HOLD_QUERY_KEY,
     queryFn: ({ signal }) => fetchUsageLimitHold(signal),
     refetchInterval: 5000,
     retry: false,
     enabled,
   });
+  useEffect(() => publishUsageLimitHold(query.data), [query.data]);
+  return query;
 }
 
 /** Held entries keyed by terminal session (agent id, conv-<name>). `enabled: false` reads only what the cache already has. */
