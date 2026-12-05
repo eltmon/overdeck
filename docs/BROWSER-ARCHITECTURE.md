@@ -108,3 +108,19 @@ Checkpoint CP-1 (PRD `.pan/drafts/pan-6037.md` §7) asked whether Playwright's f
 New headless Chromium reports the product as `Chrome/<version>`, and its user agent carries a reduced `HeadlessChrome/<major>.0.0.0` token. The headless shell that t3code launches reports `HeadlessChrome/<full version>` in both places. The ported `presentAsChrome` handles both forms.
 
 **P1 ships `headless: true` with `channel: 'chromium'`.** The PRD's fallback (`headless: false` plus `--headless=new`) was not needed. Playwright's own default arguments include `--disable-extensions`; P12, which loads extensions, must drop it through `ignoreDefaultArgs`, as the probe did.
+
+## P8 checkpoint results
+
+PAN-6044 (PRD `.pan/drafts/PAN-6044.md` §8) named three live checks for the site guards. They run as `src/lib/browser/__tests__/site-guards.slow.test.ts` (`VITEST_INCLUDE_SLOW=1`, after `pan browser setup`). They were run on 2026-12-05 on Linux x64 with `playwright-core` 1.63.0 and Chromium 153.0.8010.12 (revision 1243), new headless, sandbox on. All three passed; no PRD fallback was taken.
+
+| Checkpoint | Check | Result |
+| --- | --- | --- |
+| CP-A navigation gate | (a) `page.goto` through the `Fetch` gate resolves | Pass. The host-opened page also read the standard brands (no "Google Chrome") and its site's stored appearance in its first script. |
+| CP-A | (b) a link click to another site applies that site's appearance before its first script | **Partial.** The page gets the site's appearance at commit (CSS and later `matchMedia` reads are right), but a first-script read saw the previous site's value in most runs. See below. |
+| CP-A | (c) a redirect chain completes | Pass. 302 → 302 → a cross-site page loaded and got the destination's display. |
+| CP-B permission shim | an allowed `notifications` request resolves `granted`; a blocked request is denied | Pass. `Notification.requestPermission()` resolved `granted` after Allow; a blocked `getCurrentPosition` failed with `PERMISSION_DENIED`. |
+| CP-B | the shim runs in a same-origin iframe | Pass. A `clipboard.readText()` call in an iframe published a `clipboard-read` request on the tab. `getDisplayMedia` rejected `NotAllowedError`. |
+| CP-C certificate override | the `certificateError` event fires on the tab's own session while Playwright also has a session | Pass. A self-signed `https://localhost` page failed with `net::ERR_CERT_AUTHORITY_INVALID` and the probe's fingerprint. |
+| CP-C | trust, then load succeeds; forget plus a partition restart makes the next load fail | Pass. |
+
+**Why CP-A (b) is partial.** While a navigation is in flight, Chromium holds renderer-bound `Emulation` commands (`setEmulatedMedia`, `setUserAgentOverride`, `setDeviceMetricsOverride`) sent on the page's CDP session until the new document commits. They then reach that document around its first scripts. Awaiting their answers before `Fetch.continueRequest` deadlocks the navigation. So the gate sends the settings, continues the request, then awaits the answers, and `framenavigated` applies the display again. Settings sent before a navigation starts do persist into the next document, across sites too. So the host calls `tab.guards.prepare(url)` before every navigation it starts itself (`openTab`, `navigate`, `loadTab`), and those pages see their site's settings from the first script. Request headers are rewritten in the gate either way, so the server always sees the right identity. Only a page script that reads `prefers-color-scheme`, `navigator.userAgentData` or the zoom once, at startup, after a link click or redirect to another site, can see the previous site's value.
