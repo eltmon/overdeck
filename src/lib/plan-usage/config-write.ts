@@ -7,11 +7,14 @@
  * (`runSettingsWriteSerialized`), re-reads `config.yaml` inside that turn and
  * edits it with `yaml.parseDocument`, so a concurrent Settings save and this
  * write both land, and every unrelated key and comment survives. The file is
- * written with mode 0600 (it may hold API keys), then the cached plan-usage
- * config is dropped so the service sees the change on its next tick.
+ * written atomically (a 0600 temp file beside it, renamed over it; a symlinked
+ * config.yaml is resolved first so the link survives), because it may hold
+ * API keys and a crash mid-write must not leave half a file. Then the cached
+ * plan-usage config is dropped so the service sees the change on its next tick.
  */
 
-import { chmod, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { isMap, parseDocument } from 'yaml';
 
 import { getGlobalConfigPath } from '../config-yaml/load.js';
@@ -54,9 +57,15 @@ export async function updatePlanUsageServerConfig(mutate: (usage: PlanUsageServe
     else doc.deleteIn(['usage', 'access']);
     if (current.sources.length > 0) doc.setIn(['usage', 'sources'], current.sources);
     else doc.deleteIn(['usage', 'sources']);
-    await writeFile(path, doc.toString({ lineWidth: 120 }), { encoding: 'utf8', mode: 0o600 });
-    // writeFile's mode applies only to a file it creates.
-    await chmod(path, 0o600);
+    const target = await realpath(path).catch(() => path);
+    const partial = `${target}.${randomUUID()}.partial`;
+    try {
+      await writeFile(partial, doc.toString({ lineWidth: 120 }), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      await rename(partial, target);
+    } catch (error) {
+      await unlink(partial).catch(() => undefined);
+      throw error;
+    }
     invalidatePlanUsageConfig();
   });
 }

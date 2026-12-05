@@ -77,6 +77,22 @@ describe('updatePlanUsageServerConfig', () => {
     });
   });
 
+  it('writes atomically, leaves no partial file, and keeps a symlinked config.yaml a link', async () => {
+    const { lstatSync, readdirSync, symlinkSync, renameSync } = await import('node:fs');
+    const real = join(overdeckHome, 'real-config.yaml');
+    renameSync(configPath, real);
+    symlinkSync(real, configPath);
+    await updatePlanUsageServerConfig((usage) => {
+      usage.access['grok'] = 'denied';
+    });
+    expect(lstatSync(configPath).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, 'utf8')).toContain('grok: denied');
+    expect(statSync(real).mode & 0o777).toBe(0o600);
+    expect(readdirSync(overdeckHome).filter((name) => name.endsWith('.partial'))).toEqual([]);
+    rmSync(configPath);
+    renameSync(real, configPath);
+  });
+
   it('creates the usage block when config.yaml has none', async () => {
     writeFileSync(configPath, 'unrelated_key: keep-me\n');
     await updatePlanUsageServerConfig((usage) => {
