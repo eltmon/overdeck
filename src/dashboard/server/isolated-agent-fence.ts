@@ -217,6 +217,7 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/backend-restart-recovery/stop',
   'POST /api/usage-limit-hold/resume-all',
   'POST /api/usage-limit-hold/stop',
+  'POST /api/plan-usage/refresh',
   'POST /api/versions/self/update',
   'DELETE /api/versions/self/update',
   'POST /api/ui/open',

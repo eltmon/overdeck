@@ -202,6 +202,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/backend-restart-recovery/stop': 'fenced',
   'POST /api/usage-limit-hold/resume-all': 'fenced',
   'POST /api/usage-limit-hold/stop': 'fenced',
+  'POST /api/plan-usage/refresh': 'fenced',
   'POST /api/versions/self/update': 'fenced',
   'DELETE /api/versions/self/update': 'fenced',
   'POST /api/ui/open': 'fenced',
