@@ -3,8 +3,11 @@
  *
  * The ACP host (shared by ACP, OpenCode and Grok, transcript kind `acp-jsonl`)
  * records a rejected prompt as a `prompt_failed` record whose `content` is the
- * error text, and a finished turn as `turn_completed`. The newest of those two
- * decides: a later `turn_completed` means the session recovered. A
+ * error text, a finished turn as `turn_completed`, and each new prompt as
+ * `prompt_queued`. The newest of those three decides: a later `turn_completed`
+ * means the session recovered, and a later `prompt_queued` means a new prompt
+ * (the operator's, or the hold's own continue) moved it on, so a restart
+ * mid-turn does not read the old failure as a live limit. A
  * `prompt_stalled` record is OpenCode's in-flight retry notice and settles
  * nothing, so it is skipped (NonGoal: no detection from it).
  *
@@ -30,8 +33,8 @@ function resetFromText(text: string, at: string): string | null {
 }
 
 /**
- * Walks the transcript tail newest first over `prompt_failed` and
- * `turn_completed` records; the first one decides.
+ * Walks the transcript tail newest first over `prompt_failed`,
+ * `turn_completed` and `prompt_queued` records; the first one decides.
  *
  * @param cutFirstLine Whether the tail read started mid-file, so its first
  *   line may be a torn write and must be dropped.
@@ -49,7 +52,7 @@ export function acpProviderErrorFromTail(text: string, cutFirstLine: boolean): C
       continue;
     }
     const event = record?.['event'];
-    if (event === 'turn_completed') return null;
+    if (event === 'turn_completed' || event === 'prompt_queued') return null;
     if (event !== 'prompt_failed') continue;
     const content = typeof record?.['content'] === 'string' ? record['content'].trim() : '';
     const at = typeof record?.['timestamp'] === 'string' ? record['timestamp'] : '';

@@ -46,6 +46,12 @@ describe('acpProviderErrorFromTail (PAN-6057)', () => {
     expect(error?.usageLimit).not.toBeNull();
   });
 
+  it('returns null when a newer prompt was queued after the failure (security review)', () => {
+    const resumed = { ...queued, timestamp: '2026-12-05T10:02:00.000Z', promptId: 'p2', content: 'continue' };
+    expect(acpProviderErrorFromTail(tail(queued, failed('usage limit reached'), resumed), false)).toBeNull();
+    expect(acpProviderErrorFromTail(tail(queued, failed('usage limit reached'), resumed, stalled), false)).toBeNull();
+  });
+
   it('drops a torn first line and ignores unparsable lines', () => {
     const text = `{"event":"prompt_fa\n${tail(completed)}not json\n`;
     expect(acpProviderErrorFromTail(text, true)).toBeNull();
