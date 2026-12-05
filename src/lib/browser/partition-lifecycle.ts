@@ -8,7 +8,10 @@
  *   cookies are gone.
  * - The default partition stays open while the engine runs (it is the engine-start probe).
  *
- * The host calls `onTabLive` and `onTabGone` on tab open, close, free and unload.
+ * The host calls `onTabLive` and `onTabGone` on tab open, close, free and unload, `touch` when
+ * it opens a partition context (so a partition opened without a tab, such as for clearing
+ * cookies, still idles out), and `creating` around a tab's page creation (so the idle close
+ * never closes a context under a page being made).
  */
 import type { ServerTab } from './host-types.js';
 import { INCOGNITO_BROWSER_PROFILE_ID } from './server-browser-contexts.js';
@@ -29,6 +32,10 @@ export interface PartitionLifecycleOptions {
 export interface PartitionLifecycle {
   readonly onTabLive: (tab: Pick<ServerTab, 'profileId'>) => void;
   readonly onTabGone: (tab: Pick<ServerTab, 'profileId'>, closedTab: boolean) => void;
+  /** A partition context was opened or reused: re-arm the idle close when it has no live tab. */
+  readonly touch: (profileId: string) => void;
+  /** A page is being created in the partition; the returned release ends that. */
+  readonly creating: (profileId: string) => () => void;
   /** The partition closed (on purpose or not); its idle timer is moot. */
   readonly onPartitionClosed: (profileId: string) => void;
   readonly dispose: () => void;
@@ -36,6 +43,8 @@ export interface PartitionLifecycle {
 
 export function createPartitionLifecycle(options: PartitionLifecycleOptions): PartitionLifecycle {
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const inFlight = new Map<string, number>();
+  const idleCloses = (profileId: string) => profileId !== DEFAULT_PROFILE_ID && profileId !== INCOGNITO_BROWSER_PROFILE_ID;
 
   const cancel = (profileId: string) => {
     clearTimeout(idleTimers.get(profileId));
@@ -49,14 +58,35 @@ export function createPartitionLifecycle(options: PartitionLifecycleOptions): Pa
     cancel(profileId);
     const timer = setTimeout(() => {
       idleTimers.delete(profileId);
-      if (options.liveTabCount(profileId) === 0) close(profileId);
+      if (options.liveTabCount(profileId) > 0) return;
+      // A page is being made in this partition: wait another period.
+      if ((inFlight.get(profileId) ?? 0) > 0) return scheduleIdleClose(profileId);
+      close(profileId);
     }, PARTITION_IDLE_CLOSE_MS);
     timer.unref?.();
     idleTimers.set(profileId, timer);
   };
 
+  const touch = (profileId: string) => {
+    if (!idleCloses(profileId) || options.liveTabCount(profileId) > 0) return cancel(profileId);
+    scheduleIdleClose(profileId);
+  };
+
   return {
     onTabLive: (tab) => cancel(tab.profileId),
+    touch,
+    creating: (profileId) => {
+      inFlight.set(profileId, (inFlight.get(profileId) ?? 0) + 1);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        const left = (inFlight.get(profileId) ?? 1) - 1;
+        if (left > 0) inFlight.set(profileId, left);
+        else inFlight.delete(profileId);
+        touch(profileId);
+      };
+    },
     onTabGone: (tab, closedTab) => {
       const { profileId } = tab;
       if (profileId === DEFAULT_PROFILE_ID || options.liveTabCount(profileId) > 0) return;

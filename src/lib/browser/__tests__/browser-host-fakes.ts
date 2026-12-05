@@ -172,11 +172,14 @@ export class FakeContext extends EventEmitter {
         : this.cookieJar.filter((cookie) => !(typeof domain === 'string' ? cookie.domain === domain : domain.test(cookie.domain)));
   }
   closed = false;
+  /** When set, the context reports closed this many ms after its pages (real Playwright may). */
+  closeGapMs = 0;
   /** Closes every page, then the context (PAN-6044 partition closes). */
   async close() {
     if (this.closed) return;
     this.closed = true;
     for (const page of this.pagesOpened) await page.close();
+    if (this.closeGapMs > 0) await new Promise((resolve) => setTimeout(resolve, this.closeGapMs));
     this.emit('close');
   }
 }

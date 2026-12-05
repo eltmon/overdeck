@@ -325,6 +325,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const context = await contexts.contextFor(profileId);
       contextProfiles.set(context, profileId);
       profileContexts.set(profileId, context);
+      partitions.touch(profileId);
       return context;
     };
     /** A cold partition is a Chromium launch: gated like the engine start (NFR-3). */
@@ -427,7 +428,17 @@ export const make = (deps: ServerBrowserDeps) =>
       return creating;
     };
 
+    /** The idle close waits while a page is being made in the partition. */
     const createTabNow: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
+      const release = partitions.creating(snapshot.profileId);
+      try {
+        return await createTabInPartition(snapshot, options);
+      } finally {
+        release();
+      }
+    };
+
+    const createTabInPartition: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       const contexts = await ensureEngine(false);
       if (!options.adopted) await assertPartitionHeadroom(snapshot.profileId, options.force === true);
       const context = options.adopted?.context() ?? (await openContext(contexts, snapshot.profileId));
@@ -585,6 +596,9 @@ export const make = (deps: ServerBrowserDeps) =>
       const context = profileContexts.get(profileId);
       if (!pool || !context) return;
       deliberate.add(context);
+      // Unload its tabs first: the context's own close event may come turns after its pages'.
+      partitions.onPartitionClosed(profileId);
+      recovery.onPartitionClosed(context);
       profileContexts.delete(profileId);
       await pool.closeContext(profileId);
     };
@@ -613,9 +627,15 @@ export const make = (deps: ServerBrowserDeps) =>
       const lost = pool;
       pool = null;
       engine = null;
+      // Other partitions run their own Chromium; close them so none outlives the lost engine.
+      for (const [otherProfileId, other] of profileContexts) {
+        if (other === context) continue;
+        deliberate.add(other);
+        partitions.onPartitionClosed(otherProfileId);
+        recovery.onPartitionClosed(other);
+      }
       profileContexts.clear();
       hooks.onEngineLost(context);
-      // Other partitions run their own Chromium; close them so none outlives the lost engine.
       void lost?.close().catch(() => undefined);
     };
 

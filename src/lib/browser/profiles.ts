@@ -21,6 +21,7 @@ import {
   BROWSER_PROFILE_NAME_MAX_LENGTH,
   BUILT_IN_BROWSER_PROFILES,
   DEFAULT_BROWSER_PROFILE_ID,
+  INCOGNITO_BROWSER_PROFILE_ID,
   isBuiltInBrowserProfileId,
   type BrowserIdentityMode,
   type BrowserProfileBindingScope,
@@ -33,6 +34,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { readBrowserConfig } from './config.js';
+import { clearProfileCookies } from './cookie-clear.js';
 import { browserProfilesDir } from './host-lock.js';
 import { isPartitionOfProfile, sweepUnlinkedPartitions } from './partitions.js';
 import {
@@ -42,6 +44,7 @@ import {
   type ProfileResolutionDeps,
 } from './profile-resolution.js';
 import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredProfile } from './profile-store.js';
+import { createSqliteSiteStore, type SiteStore } from './site-store.js';
 import {
   BrowserOperationError,
   BrowserProfileNotFoundError,
@@ -116,6 +119,7 @@ export interface BrowserProfileSettingsView {
 
 export interface BrowserProfilesDeps {
   readonly profiles: ProfileStore;
+  readonly sites: SiteStore;
   readonly resolution: ProfileResolutionDeps;
   readonly readConfig: () => NormalizedBrowserConfig;
   readonly readSettings: () => Promise<BrowserProfileSettings>;
@@ -134,9 +138,11 @@ export interface BrowserProfilesDeps {
 }
 
 export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDeps> = {}): BrowserProfilesDeps {
-  const profiles = overrides.profiles ?? createSqliteProfileStore();
+  const sites = overrides.sites ?? createSqliteSiteStore();
+  const profiles = overrides.profiles ?? createSqliteProfileStore({ sites });
   return {
     profiles,
+    sites,
     resolution: defaultProfileResolutionDeps({ profiles }),
     readConfig: readBrowserConfig,
     readSettings: () => readBrowserProfileSettings(),
@@ -185,6 +191,14 @@ export class BrowserProfiles extends Context.Service<
     readonly setBinding: (scope: BrowserProfileBindingScope, profileId: string | null) => Effect.Effect<void, BrowserProfilesError>;
     readonly readSettings: Effect.Effect<BrowserProfileSettingsView, BrowserProfilesError>;
     readonly writeSettings: (input: Partial<BrowserProfileSettingsView>) => Effect.Effect<BrowserProfileSettingsView, BrowserProfilesError>;
+    /**
+     * Clears the profile's cookies (§5.11). `all` also forgets its trusted certificates and, when
+     * it had any, restarts the partition (D-8). Incognito `all` closes the incognito context.
+     */
+    readonly clearCookies: (
+      profileId: string,
+      scope: 'all' | 'google',
+    ) => Effect.Effect<{ readonly removed: number; readonly reloadedTabs: number }, BrowserProfilesError>;
     /** Opens the tab's page again in another profile, then closes the old tab. */
     readonly reopen: (tabId: string, profileId: string) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
     /** P6 seam: the profile a new tab of this owner would use. */
@@ -427,6 +441,22 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       return settingsView(saved);
     });
 
+  const clearCookies: BrowserProfiles['Service']['clearCookies'] = (profileId, scope) =>
+    attempt(async () => {
+      await requireExisting(profileId);
+      if (profileId === INCOGNITO_BROWSER_PROFILE_ID) {
+        // Nothing to clear when it is not open; closing it drops every incognito cookie.
+        const context = await run(browser.liveContext(profileId));
+        if (context === null) return { removed: 0, reloadedTabs: 0 };
+        if (scope === 'google') return { ...(await clearProfileCookies(context, scope)), reloadedTabs: 0 };
+        const removed = (await countCookies(profileId)) ?? 0;
+        return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
+      }
+      const { removed } = await clearProfileCookies(await run(browser.partitionContext(profileId)), scope);
+      if (scope === 'google' || (await deps.sites.deleteTrustForProfile(profileId)) === 0) return { removed, reloadedTabs: 0 };
+      return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
+    });
+
   const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
     attempt(async () => {
       const old = await run(browser.getTab(tabId));
@@ -448,6 +478,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     setBinding,
     readSettings,
     writeSettings,
+    clearCookies,
     reopen,
     resolveProfile: (owner) => attempt(() => resolveProfileForOwner(owner, deps.resolution)),
     profileExists: (profileId) => attempt(() => profileExists(profileId, deps.resolution)),

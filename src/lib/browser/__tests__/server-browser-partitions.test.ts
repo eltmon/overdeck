@@ -97,6 +97,47 @@ describe('browser partitions in the host (PAN-6044, D-3/D-4)', () => {
     expect(harness.context.closed).toBe(false);
   });
 
+  it('unloads (never closes) tabs when the context reports closed turns after its pages', async () => {
+    const harness = hostHarness();
+    const a = await openIn(harness, 'p-1');
+    await settle();
+    harness.contexts.get('p-1')!.closeGapMs = 20;
+    await Effect.runPromise((await harness.host()).restartPartition('p-1'));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
+    expect(await lifecycleOf(harness, a.tabId)).toEqual({ _tag: 'Unloaded', reason: 'restored' });
+  });
+
+  it('idle-closes a partition opened without a tab', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const harness = hostHarness();
+    await openIn(harness, 'default');
+    await Effect.runPromise((await harness.host()).partitionContext('p-1'));
+    await vi.advanceTimersByTimeAsync(PARTITION_IDLE_CLOSE_MS - 1);
+    expect(harness.contexts.get('p-1')!.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.contexts.get('p-1')!.closed).toBe(true);
+  });
+
+  it('never idle-closes a partition while a page is being created in it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const harness = hostHarness();
+    await openIn(harness, 'default');
+    await Effect.runPromise((await harness.host()).partitionContext('p-1'));
+    const context = harness.contexts.get('p-1')!;
+    const gate = Promise.withResolvers<void>();
+    context.gate = gate.promise;
+    const opening = openIn(harness, 'p-1');
+    await vi.advanceTimersByTimeAsync(PARTITION_IDLE_CLOSE_MS + 1);
+    expect(context.closed).toBe(false);
+    gate.resolve();
+    const opened = await opening;
+    await settle();
+    expect(await lifecycleOf(harness, opened.tabId)).toEqual({ _tag: 'Live' });
+    await vi.advanceTimersByTimeAsync(PARTITION_IDLE_CLOSE_MS * 2);
+    expect(context.closed).toBe(false);
+  });
+
   it('a tab opened in the partition before 60 s cancels the idle close', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const harness = hostHarness();

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { createSqliteProfileStore, type ProfileStore } from '../profile-store.js';
+import { createSqliteSiteStore } from '../site-store.js';
 import {
   BrowserProfileLimitError,
   BrowserProfileNameError,
@@ -42,6 +43,7 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
 
   const deps = (overrides: Partial<BrowserProfilesDeps> = {}): BrowserProfilesDeps => ({
     profiles,
+    sites: createSqliteSiteStore(),
     resolution: {
       profiles,
       readConfig: config,
