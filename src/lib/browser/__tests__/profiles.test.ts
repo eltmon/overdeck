@@ -61,8 +61,8 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     linkedEnvironmentIds: async () => [],
     readdir: async () => entries,
     rm: async (path) => void removed.push(path),
-    workspaceExists: async (issueId) => workspaces.has(issueId),
-    projectExists: async () => true,
+    workspaceState: async (issueId) => (workspaces.has(issueId) ? 'present' : 'gone'),
+    projectState: async () => 'present',
     newProfileId: () => `p-${String(nextId++).padStart(8, '0')}`,
     now: () => Date.parse('2026-12-05T00:00:00.000Z'),
     warn: () => undefined,
@@ -179,6 +179,54 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
 
     const ids = (await profiles.listProfiles()).map((profile) => profile.profileId);
     expect(ids).toEqual(['m-issue-PAN-2', 'm-issue-PAN-3']);
+  });
+
+  it('GC keeps a managed profile when its owner lookup is unknown or throws (security review)', async () => {
+    settings = { ...settings, profileScope: 'project' };
+    const resolution = (projectKey: string) => ({
+      profiles,
+      readConfig: config,
+      projectForIssue: async () => projectKey,
+      projectForConversation: async () => null,
+      now: () => 1_000,
+    });
+    const make1 = async (overrides: Partial<BrowserProfilesDeps>) => service(overrides);
+    // Three project-managed profiles.
+    for (const key of ['alpha', 'beta', 'gamma']) {
+      const created = await make1({ resolution: resolution(key) });
+      await runP(created.resolveProfile({ kind: 'issue', issueId: 'PAN-9' }));
+    }
+    settings = { ...settings, profileScope: 'workspace' };
+    const workspaceManaged = await service();
+    await runP(workspaceManaged.resolveProfile({ kind: 'issue', issueId: 'PAN-1' }));
+
+    const profilesService = await service({
+      projectState: async (key) => {
+        if (key === 'alpha') return 'unknown';
+        if (key === 'beta') throw new Error('projects.yaml unreadable');
+        return 'gone';
+      },
+      workspaceState: async () => {
+        throw new Error('lookup failed');
+      },
+    });
+    await runP(profilesService.sweep);
+
+    expect((await profiles.listProfiles()).map((profile) => profile.profileId).sort()).toEqual([
+      'm-issue-PAN-1',
+      'm-project-alpha',
+      'm-project-beta',
+    ]);
+  });
+
+  it('listing profiles never deletes a managed profile (security review)', async () => {
+    settings = { ...settings, profileScope: 'workspace' };
+    const profilesService = await service();
+    await runP(profilesService.resolveProfile({ kind: 'issue', issueId: 'PAN-1' }));
+    // PAN-1's workspace is gone, but a read must not delete.
+    const listed = await runP(profilesService.list);
+    expect(listed.profiles.map((profile) => profile.id)).toContain('m-issue-PAN-1');
+    expect(await profiles.getProfile('m-issue-PAN-1')).not.toBeNull();
   });
 
   it('writes bindings and refuses a binding to an unknown profile', async () => {

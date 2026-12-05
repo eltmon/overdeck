@@ -9,7 +9,9 @@
  * are read live. The service reaches pages only through `ServerBrowser` seams.
  *
  * GC (`sweep`): managed profiles whose issue workspace or project is gone, and linked-machine
- * partition directories whose link is gone, are deleted on `list` and once at server start.
+ * partition directories whose link is gone, are deleted once at server start; a read (`list`)
+ * never deletes anything. A profile is deleted only when its owner is known to be gone: any
+ * lookup error, a missing or unreadable projects.yaml, or an unresolvable project means keep.
  * A managed profile with tabs (open or restorable) is kept until its tabs close.
  */
 import { randomBytes } from 'node:crypto';
@@ -155,13 +157,49 @@ export interface BrowserProfilesDeps {
   readonly linkedEnvironmentIds: () => Promise<string[]>;
   readonly readdir: (path: string) => Promise<readonly string[]>;
   readonly rm: (path: string, options: { recursive: true; force: true }) => Promise<void>;
-  /** Whether an issue's workspace directory still exists. */
-  readonly workspaceExists: (issueId: string) => Promise<boolean>;
-  /** Whether a project is still registered. */
-  readonly projectExists: (projectKey: string) => Promise<boolean>;
+  /** Whether an issue's workspace directory still exists; `unknown` when it cannot be told. */
+  readonly workspaceState: (issueId: string) => Promise<OwnerState>;
+  /** Whether a project is still registered; `unknown` when it cannot be told. */
+  readonly projectState: (projectKey: string) => Promise<OwnerState>;
   readonly newProfileId: () => string;
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
+}
+
+/** What the GC knows about a managed profile's owner. Only `gone` deletes. */
+export type OwnerState = 'present' | 'gone' | 'unknown';
+
+/** The registered projects, or null when projects.yaml is missing, empty or unreadable (keep everything). */
+async function registeredProjects(): Promise<Record<string, { path?: string; workspace?: { workspaces_dir?: string } }> | null> {
+  const { loadProjectsConfig } = await import('../projects.js');
+  const config = await Effect.runPromise(loadProjectsConfig()).catch(() => null);
+  if (config === null || Object.keys(config.projects ?? {}).length === 0) return null;
+  return config.projects as Record<string, { path?: string; workspace?: { workspaces_dir?: string } }>;
+}
+
+export async function defaultWorkspaceState(issueId: string): Promise<OwnerState> {
+  const projects = await registeredProjects();
+  if (projects === null) return 'unknown';
+  const [{ resolveProjectFromIssue }, { defaultWorkspacePath }] = await Promise.all([
+    import('../projects.js'),
+    import('../workspace/stack-health.js'),
+  ]);
+  const resolved = await Effect.runPromise(resolveProjectFromIssue(issueId)).catch(() => null);
+  const project = resolved ? projects[resolved.projectKey] : undefined;
+  const path = project ? defaultWorkspacePath(issueId, project as Parameters<typeof defaultWorkspacePath>[1]) : null;
+  if (path === null) return 'unknown';
+  try {
+    await access(path);
+    return 'present';
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'gone' : 'unknown';
+  }
+}
+
+export async function defaultProjectState(projectKey: string): Promise<OwnerState> {
+  const projects = await registeredProjects();
+  if (projects === null) return 'unknown';
+  return Object.hasOwn(projects, projectKey) ? 'present' : 'gone';
 }
 
 export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDeps> = {}): BrowserProfilesDeps {
@@ -181,20 +219,8 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     },
     readdir: (path) => readdir(path),
     rm: (path, options) => rm(path, options),
-    workspaceExists: async (issueId) => {
-      const { workspacePathForIssue } = await import('../workspace/stack-idle-config.js');
-      const path = workspacePathForIssue(issueId);
-      if (path === null) return false;
-      return access(path).then(
-        () => true,
-        () => false,
-      );
-    },
-    projectExists: async (projectKey) => {
-      const { loadProjectsConfig } = await import('../projects.js');
-      const config = await Effect.runPromise(loadProjectsConfig());
-      return Object.hasOwn(config.projects, projectKey);
-    },
+    workspaceState: defaultWorkspaceState,
+    projectState: defaultProjectState,
     newProfileId: () => `p-${randomBytes(4).toString('hex')}`,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
@@ -205,7 +231,7 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
 export class BrowserProfiles extends Context.Service<
   BrowserProfiles,
   {
-    /** Every profile with live counts; runs the GC sweeps first. */
+    /** Every profile with live counts. Never deletes anything. */
     readonly list: Effect.Effect<BrowserProfileList, BrowserProfilesError>;
     readonly create: (input: {
       readonly name: string;
@@ -386,15 +412,18 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     for (const profile of await deps.profiles.listProfiles()) {
       if (profile.kind !== 'managed' || profile.owner === null) continue;
       const owner = profile.owner;
-      const gone =
-        owner.kind === 'issue'
-          ? !(await deps.workspaceExists(owner.issueId))
-          : owner.kind === 'project'
-            ? !(await deps.projectExists(owner.projectKey))
-            : false;
-      if (!gone) continue;
+      // Any lookup error means keep: a profile is deleted only when its owner is known to be gone.
+      const state: OwnerState = await (owner.kind === 'issue'
+        ? deps.workspaceState(owner.issueId)
+        : owner.kind === 'project'
+          ? deps.projectState(owner.projectKey)
+          : Promise.resolve<OwnerState>('present')
+      ).catch((): OwnerState => 'unknown');
+      if (state !== 'gone') continue;
       if ((await run(browser.tabsForProfile(profile.profileId))).length > 0) continue;
-      await deleteProfile(profile.profileId);
+      await deleteProfile(profile.profileId).catch((error: unknown) =>
+        deps.warn(`[browser] could not delete managed profile ${profile.profileId}:`, error),
+      );
     }
   };
 
@@ -415,8 +444,8 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       .catch((error: unknown) => deps.warn('[browser] partition sweep failed:', error));
   });
 
+  // A read never deletes: the sweep runs at server start only (layer below).
   const list = Effect.gen(function* () {
-    yield* sweep;
     return yield* attempt(async (): Promise<BrowserProfileList> => {
       const settings = await deps.readSettings();
       const defaultProfileId = (await profileExists(settings.defaultProfile, deps.resolution))
