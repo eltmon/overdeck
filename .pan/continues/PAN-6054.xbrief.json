@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T05:36:42.040Z",
+  "updated": "2026-12-05T05:39:51.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -372,9 +372,26 @@
       "doneAt": "2026-12-05T05:36:35.614Z"
     },
     "popover": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6054",
-      "claimedAt": "2026-12-05T05:36:42.040Z"
+      "claimedAt": "2026-12-05T05:36:42.040Z",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
     }
   }
 }
