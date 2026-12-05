@@ -4,17 +4,17 @@
     "created": "2026-12-05T15:30:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6098: Pipeline page 'Spend, 24h spend' tile shows only cost events streamed since the page loaded",
-    "updated": "2026-12-05T15:40:29.490Z"
+    "updated": "2026-12-05T15:42:23.933Z"
   },
   "plan": {
     "id": "pan-6098",
     "title": "Pipeline page 'Spend, 24h spend' tile shows only cost events streamed since the page loaded",
-    "status": "proposed",
+    "status": "running",
     "uid": "7c17e0bc-f723-47be-9147-0c872b51bca3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T15:30:07Z",
-    "updated": "2026-12-05T15:40:29.490Z",
+    "updated": "2026-12-05T15:42:23.933Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6098",
@@ -368,5 +368,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
