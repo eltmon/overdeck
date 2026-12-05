@@ -142,7 +142,6 @@ export const SIMPLE_STRINGS = {
   setup: {
     title: 'Get set up',
     subtitle: 'A few things make Overdeck work best. Nothing here stops you from starting.',
-    hide: 'Hide',
     setUp: 'Set up',
     recheck: 'Re-check',
     claudeDone: 'Claude is signed in',
