@@ -5,13 +5,14 @@
  * tightest first; a row opens the provider drill-in. Closes on an outside
  * click, Escape (focus back to the widget) and a route change.
  */
-import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
-import { ArrowUpDown, ChevronRight, Gauge, RefreshCw, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@overdeck/contracts';
+import { ChevronRight, Gauge, RefreshCw, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { openSettingsSection } from '../../lib/settingsSection';
-import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageRefresh } from './planUsageShared';
+import { anyFetching, MiniBar, minutesSince, PlanUsageLogo, PopoverFooter, requestPlanUsageRefresh, UnitToggle } from './planUsageShared';
+import { ProviderUsageDetail } from './ProviderUsageDetail';
 import {
   activeAccount,
   formatClock,
@@ -20,7 +21,6 @@ import {
   health,
   minutesToReset,
   pace,
-  paceTick,
   shownPercent,
   soonestReset,
   sortProvidersByTightest,
@@ -45,17 +45,6 @@ export interface PlanUsagePopoverProps {
 
 const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
 
-export function MiniBar({ window, unit, width, nowMs, withTick = true }: {
-  window: PlanUsageWindow; unit: UsageUnit; width: number; nowMs: number; withTick?: boolean;
-}) {
-  const tick = withTick ? paceTick(window, unit, nowMs) : null;
-  return (
-    <span className="relative inline-block h-[5px] shrink-0 rounded-sm bg-muted" style={{ width }}>
-      <i className="absolute inset-y-0 left-0 rounded-sm bg-muted-foreground" style={{ width: `${shownPercent(window.usedPercent, unit)}%` }} />
-      {tick !== null && <b className="absolute -bottom-0.5 -top-0.5 -ml-px w-[1.5px] rounded-sm bg-foreground" style={{ left: `${tick}%` }} />}
-    </span>
-  );
-}
 
 function rowStatus(account: PlanUsageAccount | null): 'status' | 'loading' | 'data' {
   if (!account || account.status === 'not_configured') return 'status';
@@ -182,20 +171,6 @@ function DataRow({ provider, account, unit, mode, nowMs, onOpen }: {
   );
 }
 
-export function UnitToggle({ unit, onToggle }: { unit: UsageUnit; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      className="list-row ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground"
-      title="Show % used or % left"
-      onClick={onToggle}
-      data-testid="plan-usage-unit-toggle"
-    >
-      {unit === 'left' ? 'Left' : 'Used'}
-      <ArrowUpDown className="h-[11px] w-[11px]" aria-hidden />
-    </button>
-  );
-}
 
 function position(anchor: HTMLElement | null, drawer: boolean): CSSProperties {
   if (drawer || !anchor) return { left: 8, bottom: 8 };
@@ -206,6 +181,7 @@ function position(anchor: HTMLElement | null, drawer: boolean): CSSProperties {
 export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }: PlanUsagePopoverProps) {
   const [prefs, setPrefs] = usePlanUsagePrefs();
   const [style, setStyle] = useState<CSSProperties>({ left: 8, bottom: 8 });
+  const [drill, setDrill] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -241,6 +217,7 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
   const unit = prefs.unit;
   const toggleUnit = () => setPrefs({ unit: unit === 'left' ? 'used' : 'left' });
   const spinning = anyFetching(snapshot);
+  const drilled = drill === null ? null : snapshot.providers.find((provider) => provider.id === drill) ?? null;
 
   return createPortal(
     <div
@@ -251,8 +228,9 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
       className="fixed z-[200] flex max-h-[calc(100vh-16px)] w-[440px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border border-border bg-popover text-sm shadow-lg"
       style={style}
     >
-      {/* PAN-6054 WI-16 renders the provider drill-in here in place of the rows. */}
-      {(
+      {drilled ? (
+        <ProviderUsageDetail provider={drilled} nowMs={nowMs} unit={unit} onToggleUnit={toggleUnit} onBack={() => setDrill(null)} />
+      ) : (
         <>
           <div className="flex items-center gap-1.5 px-3 pb-1.5 pt-2.5">
             <span className="whitespace-nowrap text-[13px] font-medium">
@@ -300,7 +278,7 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
                 );
               }
               return (
-                <DataRow key={provider.id} provider={provider} account={account!} unit={unit} mode={prefs.mode} nowMs={nowMs} onOpen={() => undefined} />
+                <DataRow key={provider.id} provider={provider} account={account!} unit={unit} mode={prefs.mode} nowMs={nowMs} onOpen={() => setDrill(provider.id)} />
               );
             })}
           </div>
@@ -309,20 +287,5 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
       )}
     </div>,
     document.body,
-  );
-}
-
-export function PopoverFooter({ settingsLink = true }: { settingsLink?: boolean }) {
-  return (
-    <div className="flex shrink-0 flex-col border-t border-border p-1">
-      <button type="button" className="list-row flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px]" onClick={() => openSettingsSection('providers')}>
-        Manage accounts <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-      </button>
-      {settingsLink && (
-        <button type="button" className="list-row flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px]" onClick={() => openSettingsSection('usage')}>
-          Usage settings <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-        </button>
-      )}
-    </div>
   );
 }
