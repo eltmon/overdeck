@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T15:19:26.760Z",
+  "updated": "2026-12-05T15:19:35.249Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,6 +242,11 @@
     "external-app.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:19:26.760Z"
+    },
+    "stream-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6038",
+      "claimedAt": "2026-12-05T15:19:35.249Z"
     }
   }
 }
