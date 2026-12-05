@@ -89,7 +89,10 @@ export function AdvancedWorkingSection({
   now: number;
 }) {
   const actions = useSimpleActions();
-  const troubleById = new Map<string, Trouble>(trouble.map((t) => [t.derivation.issue.identifier.toUpperCase(), t]));
+  // D-6: an issue with an active pause renders only as its paused row.
+  const pausedIssueIds = new Set(paused.map((agent) => agent.issueId?.toUpperCase()).filter((id): id is string => !!id));
+  const activeTrouble = trouble.filter((t) => !pausedIssueIds.has(t.derivation.issue.identifier.toUpperCase()));
+  const troubleById = new Map<string, Trouble>(activeTrouble.map((t) => [t.derivation.issue.identifier.toUpperCase(), t]));
   const rowIssueIds = new Set<string>();
 
   // Stuck → Recover; problems → today's "Tell it to fix them" nudge (FR-5).
@@ -136,7 +139,7 @@ export function AdvancedWorkingSection({
   });
 
   // Trouble with no working agent row gets its own row.
-  const troubleRows = trouble
+  const troubleRows = activeTrouble
     .filter((t) => !rowIssueIds.has(t.derivation.issue.identifier.toUpperCase()))
     .map(({ derivation: d, kind }) => {
       const issueId = d.issue.identifier.toUpperCase();

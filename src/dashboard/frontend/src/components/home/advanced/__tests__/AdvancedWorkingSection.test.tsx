@@ -140,4 +140,11 @@ describe('AdvancedWorkingSection', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Tell it to fix them' }));
     expect(actions.current.tell.mutate).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-pan-5' }));
   });
+
+  it('a paused issue that also hit a problem renders only its paused row', () => {
+    const paused: AgentSnapshot[] = [{ id: 'agent-pan-8', issueId: 'PAN-8', status: 'stopped', paused: true }];
+    renderSection({ paused, trouble: [{ derivation: d('PAN-8'), kind: 'stuck' }] });
+    expect(screen.getAllByTestId('advanced-paused-row')).toHaveLength(1);
+    expect(screen.queryByTestId('advanced-trouble-row')).not.toBeInTheDocument();
+  });
 });

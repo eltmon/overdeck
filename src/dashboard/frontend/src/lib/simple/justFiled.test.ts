@@ -30,4 +30,10 @@ describe('justFiled', () => {
     const out = justFiled([1, 2, 3, 4, 5, 6, 7].map((h) => d(`PAN-${h}`, hoursAgo(h))).reverse(), NOW);
     expect(out.map((x) => x.issue.identifier)).toEqual(['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4', 'PAN-5']);
   });
+
+  it('orders by parsed time, not by the timestamp string', () => {
+    // 11:00+02:00 is 09:00Z, so the 10:00Z issue is newer.
+    const out = justFiled([d('PAN-1', '2026-12-04T11:00:00+02:00'), d('PAN-2', '2026-12-04T10:00:00Z')], NOW);
+    expect(out.map((x) => x.issue.identifier)).toEqual(['PAN-2', 'PAN-1']);
+  });
 });

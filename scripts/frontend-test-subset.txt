@@ -98,6 +98,7 @@ src/components/home/advanced/__tests__/AdvancedWorkingSection.test.tsx
 src/components/home/advanced/__tests__/MemoryActivity.test.tsx
 src/components/home/advanced/__tests__/MemoryFailureAlert.test.tsx
 src/components/home/advanced/__tests__/ProjectsGrid.test.tsx
+src/components/home/advanced/__tests__/workspaceRollups.test.ts
 src/components/home/sheet/__tests__/NeedsYouRow.test.tsx
 src/components/home/sheet/__tests__/ShowMore.test.tsx
 src/components/home/sheet/__tests__/StatusLine.test.tsx

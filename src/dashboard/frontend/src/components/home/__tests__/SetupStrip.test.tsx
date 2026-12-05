@@ -9,7 +9,9 @@ import { useUiMode } from '../../../lib/simple/uiMode';
 const anywhere = vi.hoisted(() => ({ needsSetUp: false }));
 vi.mock('../AnywhereSetUpRow', () => ({
   useAnywhereNeedsSetUp: () => anywhere.needsSetUp,
-  AnywhereSetUpRow: () => null,
+  AnywhereSetUpRow: ({ onOpenSettings }: { onOpenSettings: () => void }) => (
+    <button type="button" onClick={onOpenSettings}>Anywhere row</button>
+  ),
 }));
 vi.mock('../../../lib/settingsSection', () => ({ openSettingsSection: vi.fn(), requestSettingsSection: vi.fn() }));
 
@@ -83,6 +85,13 @@ describe('SetupStrip', () => {
     anywhere.needsSetUp = true;
     renderStrip(report());
     fireEvent.click(await screen.findByRole('button', { name: 'Set up Anywhere' }));
+    expect(openSettingsSection).toHaveBeenCalledWith('anywhere');
+  });
+
+  it('keeps Anywhere reachable from the card that Docker Set up opens', async () => {
+    renderStrip(report(false));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Anywhere row' }));
     expect(openSettingsSection).toHaveBeenCalledWith('anywhere');
   });
 });

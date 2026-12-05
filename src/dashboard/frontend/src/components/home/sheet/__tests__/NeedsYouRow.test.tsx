@@ -56,6 +56,7 @@ const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json({ ok: true 
 
 beforeEach(() => {
   useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE, agentsById: { 'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' } } } as never);
+  fetchMock.mockImplementation(async () => Response.json({ ok: true }));
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -79,6 +80,22 @@ describe('NeedsYouRow', () => {
       '/api/agents/agent-pan-1/answer-question',
       expect.objectContaining({ body: JSON.stringify({ answers: ['The main one'] }) }),
     ));
+  });
+
+  it('Enter does not send a second answer while the first is pending', async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const c = card({
+      card: 'question',
+      item: item({ subject: subject({ kinds: ['askUserQuestion'], permissionRequestIds: [], pendingAskUserQuestion: { toolUseId: 't', askedAt: '2026-12-04T00:00:00Z', questions: [{ question: 'Which project?', options: [] }] } }) }),
+    });
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    const input = screen.getByLabelText('Your answer');
+    fireEvent.change(input, { target: { value: 'The main one' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Answer' })).toBeDisabled());
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const answers = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/answer-question'));
+    expect(answers).toHaveLength(1);
   });
 
   it('offers Allow once for one Channels request and allows it', async () => {

@@ -14,6 +14,6 @@ export function justFiled(derivations: SimpleIssueDerivation[], now = Date.now()
       const t = Date.parse(d.issue.createdAt ?? '');
       return Number.isFinite(t) && now - t < JUST_FILED_WINDOW_MS;
     })
-    .sort((a, b) => (b.issue.createdAt ?? '').localeCompare(a.issue.createdAt ?? ''))
+    .sort((a, b) => Date.parse(b.issue.createdAt ?? '') - Date.parse(a.issue.createdAt ?? ''))
     .slice(0, 5);
 }

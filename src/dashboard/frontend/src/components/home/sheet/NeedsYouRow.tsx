@@ -79,7 +79,7 @@ export function NeedsYouRow({
     const agentId = subjectAgentId ?? derivation.pendingInputAgent?.id;
     const send = () => {
       const trimmed = text.trim();
-      if (trimmed && agentId) actions.answer.mutate({ agentId, text: trimmed, isConversation });
+      if (trimmed && agentId && !actions.answer.isPending) actions.answer.mutate({ agentId, text: trimmed, isConversation });
     };
     word = 'Question';
     body = subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;

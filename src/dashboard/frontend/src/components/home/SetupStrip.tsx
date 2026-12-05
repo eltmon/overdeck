@@ -13,6 +13,10 @@ import { openSettingsSection } from '../../lib/settingsSection';
 import { GetSetUpCard, useGetSetUpReport } from './GetSetUpCard';
 import { useAnywhereNeedsSetUp } from './AnywhereSetUpRow';
 
+function openAnywhereSettings() {
+  openSettingsSection('anywhere');
+}
+
 const ADVANCED_STRIP_STRINGS = {
   setUpDone: 'Set up',
   recheck: 'Re-check',
@@ -33,7 +37,8 @@ export function SetupStrip({ showMemory, onOpenSettings }: { showMemory: boolean
   if (showCard) {
     return (
       <div className="mt-10">
-        <GetSetUpCard onOpenSettings={onOpenSettings} />
+        {/* The card's Anywhere row needs a way to Settings; Simple passes none, so fall back to the URL door. */}
+        <GetSetUpCard onOpenSettings={onOpenSettings ?? openAnywhereSettings} />
       </div>
     );
   }

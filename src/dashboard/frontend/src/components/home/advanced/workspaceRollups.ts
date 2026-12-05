@@ -35,26 +35,33 @@ export function buildWorkspaceRollups({
   agentsById = {},
   derivedIssueStateByIssueId = {},
 }: WorkspaceRollupSources): Map<string, WorkspaceRollup> {
+  // Every source is folded onto the upper-case id, so 'pan-1' and 'PAN-1' are one rollup.
   const issueById = new Map<string, Pick<Issue, 'identifier' | 'title' | 'description'>>();
   for (const rawIssue of issuesRaw) {
     const issue = readIssue(rawIssue);
-    if (issue) issueById.set(issue.identifier, issue);
+    if (issue) issueById.set(issue.identifier.toUpperCase(), issue);
   }
-
-  const issueIds = new Set<string>();
-  for (const issueId of Object.keys(statusByIssueId)) issueIds.add(issueId);
+  const statusById = new Map<string, MemoryStatus>();
+  for (const [issueId, status] of Object.entries(statusByIssueId)) statusById.set(issueId.toUpperCase(), status);
+  const observationsById = new Map<string, MemoryObservation[]>();
   for (const [issueId, observations] of Object.entries(observationsByIssueId)) {
-    if (observations.length > 0) issueIds.add(issueId);
+    if (observations.length === 0) continue;
+    const key = issueId.toUpperCase();
+    observationsById.set(key, [...(observationsById.get(key) ?? []), ...observations]);
   }
+  const derivedById = new Map<string, DerivedIssueState>();
+  for (const [issueId, derived] of Object.entries(derivedIssueStateByIssueId)) derivedById.set(issueId.toUpperCase(), derived);
+
+  const issueIds = new Set<string>([...statusById.keys(), ...observationsById.keys()]);
   for (const agent of Object.values(agentsById)) {
-    if (agent.issueId && isActiveWorkspaceAgent(agent)) issueIds.add(agent.issueId);
+    if (agent.issueId && isActiveWorkspaceAgent(agent)) issueIds.add(agent.issueId.toUpperCase());
   }
 
   const rollups = new Map<string, WorkspaceRollup>();
   for (const issueId of [...issueIds].sort(compareIssueIds)) {
-    const status = statusByIssueId[issueId];
-    const observations = observationsByIssueId[issueId] ?? [];
-    rollups.set(issueId.toUpperCase(), {
+    const status = statusById.get(issueId);
+    const observations = observationsById.get(issueId) ?? [];
+    rollups.set(issueId, {
       issue: issueById.get(issueId) ?? {
         identifier: issueId,
         title: status?.headline || issueId,
@@ -64,7 +71,7 @@ export function buildWorkspaceRollups({
       observations,
       stats: {
         commits: observations.filter(hasCommitTag).length,
-        prs: derivedIssueStateByIssueId[issueId]?.pr ? 1 : 0,
+        prs: derivedById.get(issueId)?.pr ? 1 : 0,
       },
     });
   }
