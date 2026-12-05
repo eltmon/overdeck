@@ -4,17 +4,17 @@
     "created": "2026-12-05T23:41:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6156: Phone app: Pipeline tab shows 'No active issues' and sheets say 'not connected' instead of loading",
-    "updated": "2026-12-05T23:50:26.645Z"
+    "updated": "2026-12-05T23:54:27.807Z"
   },
   "plan": {
     "id": "pan-6156",
     "title": "Phone app: Pipeline tab shows 'No active issues' and sheets say 'not connected' instead of loading",
-    "status": "proposed",
+    "status": "running",
     "uid": "7a6a699e-db34-42d1-a4cc-49dfcc7fc6dd",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T23:41:31Z",
-    "updated": "2026-12-05T23:50:26.645Z",
+    "updated": "2026-12-05T23:54:27.807Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6156",
@@ -1138,5 +1138,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
