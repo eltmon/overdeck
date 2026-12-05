@@ -7,6 +7,7 @@ import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { TemplatePlaceholders, replacePlaceholders } from '../workspace-config.js';
 import { PRE_WORKTREE_METADATA_DIRS } from './types.js';
+import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -58,9 +59,13 @@ function ensureGeneratedHooksDirIsIgnored(targetPath: string, hooksDir: string):
 
 /** Install the agent-only rebase guard in Git's configured hooks directory. */
 export async function installPreRebaseHook(targetPath: string): Promise<string> {
-  const { stdout } = await execAsync('git rev-parse --git-path hooks', {
+  // The dashboard's git guard sets core.hooksPath=/dev/null for every git it runs (PAN-5754), so
+  // this read-only lookup drops the guard's entries to see the repository's real hooks dir. It
+  // runs no hook and no fsmonitor. A copy: the guard stays on process.env (#6110).
+  const { stdout } = await execFileAsync('git', ['rev-parse', '--git-path', 'hooks'], {
     cwd: targetPath,
     encoding: 'utf-8',
+    env: withoutGitRepoExecGuard({ ...process.env }),
   });
   const hooksDir = resolve(targetPath, stdout.trim());
   const hookPath = join(hooksDir, 'pre-rebase');

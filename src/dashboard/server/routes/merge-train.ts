@@ -36,7 +36,7 @@ import { emitActivityTts } from '../../../lib/activity-logger.js';
 import { parseArtifactRef } from '../../../lib/forge.js';
 import { validateOrigin } from './origin-validation.js';
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
-import { autoMergeFromLabels, isAutoMergeEligible, issueHoldsForUat, type AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
+import { autoMergeFromLabels, issueHoldsForUat, type AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
 import {
   getProjectAutoMergeDefault,
   projectHoldsForUat,
@@ -80,7 +80,8 @@ import {
   loadIssueStatesForProject,
   type ReadyIssue,
 } from '../services/derived-issue-state.js';
-import { evaluateIssueMergeGate, type MergeGateResult } from '../../../lib/cloister/merge-gate.js';
+import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
+import { automaticMergeEligibility, automaticMergeGate } from '../services/merge-set-gate.js';
 import { orderPolyrepoQueue } from '../services/polyrepo-queue.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 // PAN-4970: moved to services/auto-merge-door-policy.js to break an import
@@ -583,8 +584,8 @@ export interface AutoMergeScheduleDeps {
   /** PAN-4753: dropped from a batch for a failed combined CI. */
   droppedFromBatch?: (issueId: string) => boolean;
   isEligible?: (issueId: string, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
-  /** The one merge gate (#4040); `evaluateIssueMergeGate` by default. */
-  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeGateResult>;
+  /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
+  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha' | 'headBranch'> }>;
   resolveProject?: (issueId: string) => ResolvedProject | null;
   schedule?: (input: ScheduleAutoMergeInput) => ScheduleAutoMergeResult;
   announce?: (issueId: string, entry: PendingAutoMerge) => void;
@@ -632,7 +633,8 @@ function announceAutoMergeCancelled(issueId: string): void {
 /**
  * Schedule an auto-merge. The gate is the one merge gate, `evaluateIssueMergeGate`
  * (#4040): approved (a forge review or a trusted verdict marker), green checks,
- * and `mergeable` on the PR the gate links to the issue (FR-9).
+ * and `mergeable` on the PR the gate links to the issue (FR-9). PAN-6070: for a
+ * polyrepo issue it is the merge-set gate, and the row carries the merge-set head.
  */
 export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoMergeScheduleDeps = {}) {
   if (!isJsonObject(payload)) {
@@ -657,7 +659,7 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
   if (hold) return { status: 412, body: { error: hold } };
 
   // #3983: the automatic path needs an approval bound to the PR head.
-  const gate = await (deps.mergeGate ?? ((id: string, options?: { preferBranch?: string }) => evaluateIssueMergeGate(id, {}, options)))(issueId, branchOptions);
+  const gate = await (deps.mergeGate ?? automaticMergeGate)(issueId, branchOptions);
   if (!gate.ready) {
     return { status: 422, body: { error: `${issueId} is not ready to merge: ${gate.reason ?? 'the merge gate refused it'}` } };
   }
@@ -666,7 +668,7 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
     return { status: 422, body: { error: `${issueId} has no open strike PR: the open PR is on ${gate.facts.headBranch ?? 'no branch'}` } };
   }
 
-  const eligibility = await (deps.isEligible ?? ((id: string, options?: { preferBranch?: string }) => isAutoMergeEligible(id, {}, options)))(issueId, branchOptions);
+  const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(issueId, branchOptions);
   if (!eligibility.eligible) {
     return { status: 422, body: { error: eligibility.reason } };
   }
