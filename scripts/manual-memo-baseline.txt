@@ -1,6 +1,6 @@
 # Manual memo ratchet baseline (PAN-4561). Rows: <count> <path>.
 # Lower with: bash scripts/lint-manual-memo.sh --update
-23 src/dashboard/frontend/src/App.tsx
+22 src/dashboard/frontend/src/App.tsx
 1 src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts
 10 src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts
 1 src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx
@@ -184,7 +184,7 @@
 2 src/dashboard/frontend/src/components/frame/deck/useOpenConversation.ts
 10 src/dashboard/frontend/src/components/frame/deck/useProjectScope.ts
 1 src/dashboard/frontend/src/components/frame/deck/useSessionTreeSubscription.ts
-2 src/dashboard/frontend/src/components/home/GetSetUpCard.tsx
+1 src/dashboard/frontend/src/components/home/GetSetUpCard.tsx
 1 src/dashboard/frontend/src/components/home/HomeComposer.tsx
 1 src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx
 3 src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx
@@ -219,7 +219,6 @@
 2 src/dashboard/frontend/src/components/sessionFeed/useMergedFeed.ts
 1 src/dashboard/frontend/src/components/sidebar/projectOwners.ts
 5 src/dashboard/frontend/src/components/simple/SimpleActivityFeed.tsx
-6 src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx
 1 src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx
 2 src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx
 1 src/dashboard/frontend/src/components/skills/SkillOverridesSections.tsx
@@ -247,5 +246,4 @@
 3 src/dashboard/frontend/src/lib/useDecisions.ts
 10 src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx
 3 src/dashboard/frontend/src/pages/FlywheelPage.tsx
-4 src/dashboard/frontend/src/pages/HomePage.tsx
 3 src/dashboard/frontend/src/pages/NewWorkspacePage.tsx

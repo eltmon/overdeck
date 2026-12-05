@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, BookOpen, Download, Loader2 } from 'lucide-react';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { fetchProjects } from '../CommandDeck/projectsData';
+import { FeatureRegistrySection } from './FeatureRegistrySection';
 
 export interface KnowledgeViewerStatus {
   projectKey: string;
@@ -282,6 +283,8 @@ export function KnowledgePage({ projectKey }: KnowledgePageProps) {
             />
           </section>
         )}
+
+        <FeatureRegistrySection />
       </div>
     </main>
   );

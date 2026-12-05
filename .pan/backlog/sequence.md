@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T03:34:01Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-05T04:31:28Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -22,6 +22,7 @@ _Last sequenced: 2026-12-05T03:34:01Z · model: claude-opus-5-5 · open: 728_
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
+| 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -140,6 +141,7 @@ _Last sequenced: 2026-12-05T03:34:01Z · model: claude-opus-5-5 · open: 728_
 | 104 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
 | 105 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
 | 106 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
+| 106 | PAN-6064 | S | high | ok |  | PAN-6037 | Browser host: orphan-Chromium cleanup kills any process whose args mention the profiles dir, and the host lock isn't atomic. |
 | 107 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 108 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
 | 109 | PAN-2179 | S | high | needs-refinement |  |  | relaunch can leave a zombie agent |
@@ -732,7 +734,6 @@ _Last sequenced: 2026-12-05T03:34:01Z · model: claude-opus-5-5 · open: 728_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
-| 911 | PAN-6036 | S | low | ok |  |  | Merged in #6060 and closed out; drops off the backlog on the next manifest refresh. Do not pick up. |
 
 ## Rationale detail
 
@@ -803,6 +804,10 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
+
+### PAN-6062 (rank 11)
+
+New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the earlier, silent half of the same post-restart review stall, so it ranks beside PAN-5925 at 11 as critical pipeline-recovery work.
 
 ### PAN-4733 (rank 12)
 
@@ -1052,10 +1057,6 @@ New this pass. computeWorkspaceRepoRoots builds its fallback candidate by joinin
 
 New substrate bug placed in a freed critical-tier slot. One transient fetch failure leaves a merged issue in_review with a live agent and needs manual kill plus pan close --force, the same failure class as PAN-4675.
 
-### PAN-3085 (rank 50)
-
-New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,10 +1064,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T03:34:01Z",
+  "generatedAt": "2026-12-05T04:31:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 729,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1286,6 +1287,19 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
       "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6062",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line.",
+      "rationale": "New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the earlier, silent half of the same post-restart review stall, so it ranks beside PAN-5925 at 11 as critical pipeline-recovery work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2827,6 +2841,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "planning finalizes (issue→planned) but work agent does not auto-spawn",
       "rationale": "Planning finalizes (issue->planned) but the work agent never auto-spawns — silent handoff break.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6064",
+      "rank": 106,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6037"
+      ],
+      "why": "Browser host: orphan-Chromium cleanup kills any process whose args mention the profiles dir, and the host lock isn't atomic.",
+      "rationale": "New substrate-improvement bug from the PAN-6037 review: a substring match can kill unrelated processes and two servers can both take the host lock. Small and well specified with tests, so it ranks with the other small substrate fixes once the P1 browser host lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4824,7 +4853,7 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
         "PAN-6038"
       ],
       "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
-      "rationale": "Agent control of the shared tab is a main reason for a server-owned browser; ranked right after P3/P4 and unblocks P7, P11, P14.",
+      "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10273,19 +10302,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6036",
-      "rank": 911,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in #6060 and closed out; drops off the backlog on the next manifest refresh. Do not pick up.",
-      "rationale": "PAN-6036 left the pipeline: its PR #6060 merged and the issue closed, so it moved from the rank-1 pin to the bottom.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -11284,6 +11300,13 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "confidence": 0.9
     },
     {
+      "from": "PAN-5925",
+      "to": "PAN-6062",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -11331,13 +11354,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6036",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6035",
@@ -11464,6 +11480,13 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-6037",
+      "to": "PAN-6064",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6038",
@@ -11611,6 +11634,13 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6064",
+      "to": "PAN-6042",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
