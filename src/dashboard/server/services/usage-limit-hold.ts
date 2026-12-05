@@ -453,9 +453,7 @@ export async function scanUsageLimitHolds(): Promise<void> {
     const before = seen.get(subject.session);
     if (holds.get(subject.session) !== before) continue;
     if (before?.entry.state === 'answering') continue;
-    if (!detected) {
-      // A transcript or pane-text entry still owed its message is dropped too: the limit is gone,
-      // so the session moved on (e.g. the operator's own message), and a late continue would land mid-work.
+    if (!detected) { // The limit is gone: drop a blocked entry, and an owed transcript/pane-text continue (the session moved on).
       if (before?.entry.state === 'blocked' || (before?.entry.state === 'message-owed' && before.entry.detection)) holds.delete(subject.session);
       continue;
     }
