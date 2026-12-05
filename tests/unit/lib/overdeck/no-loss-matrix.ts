@@ -823,6 +823,15 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/reload',              kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/history',             kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/load',                kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'GET /api/browser/profiles',                         kind: 'http', disposition: 'READ',       door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'POST /api/browser/profiles',                        kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'PATCH /api/browser/profiles/:profileId',            kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'DELETE /api/browser/profiles/:profileId',           kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'POST /api/browser/profiles/:profileId/clear-cookies', kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'PUT /api/browser/profile-bindings',                 kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'GET /api/browser/settings',                         kind: 'http', disposition: 'READ',       door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'PUT /api/browser/settings',                         kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'POST /api/browser/tabs/:tabId/reopen',              kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },
