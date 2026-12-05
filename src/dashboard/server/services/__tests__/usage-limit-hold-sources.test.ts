@@ -19,6 +19,8 @@ const {
   startUsageLimitResumeAll,
 } = await import('../usage-limit-hold.js');
 const { USAGE_LIMIT_RESUME_MESSAGE } = await import('../../../../lib/usage-limit-hold.js');
+const { holdNotificationMessage, notifyNewHold } = await import('../usage-limit-hold-sources.js');
+type UsageLimitHoldEntry = import('@overdeck/contracts').UsageLimitHoldEntry;
 type UsageLimitHoldDeps = import('../usage-limit-hold.js').UsageLimitHoldDeps;
 type LiveHoldAgent = import('../usage-limit-hold.js').LiveHoldAgent;
 type TranscriptLimit = import('../usage-limit-hold.js').TranscriptLimit;
@@ -48,6 +50,7 @@ interface World {
   reads: string[];
   deliveries: string[];
   snapshot: PlanUsageSnapshot | null;
+  notified: string[];
 }
 
 let world: World;
@@ -66,6 +69,7 @@ function deps(): Partial<UsageLimitHoldDeps> {
     readConversationTranscriptLimit: async (conv) => world.transcripts.get(conv.name) ?? null,
     readSnapshot: () => world.snapshot,
     autoContinueConversations: () => false,
+    notifyNewHold: async (entry, key) => void world.notified.push(`${entry.session}:${key}`),
     snoozeLimited: () => false,
     loadCancelled: async () => new Map(),
     saveCancelled: async () => {},
@@ -99,7 +103,7 @@ function entries() {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
-  world = { agents: [], conversations: [], screens: new Map(), transcripts: new Map(), reads: [], deliveries: [], snapshot: null };
+  world = { agents: [], conversations: [], screens: new Map(), transcripts: new Map(), reads: [], deliveries: [], snapshot: null, notified: [] };
   _resetUsageLimitHoldForTests(deps());
 });
 
@@ -297,5 +301,66 @@ describe('usage-limit hold sources (PAN-6057)', () => {
     expect(entries()).toHaveLength(1);
     expect(entries()[0]).toMatchObject({ state: 'message-owed' });
     expect(entries()[0]?.detection).toBeUndefined();
+  });
+
+  // PAN-6057 WI-12
+  it('notifies once per new hold, keyed by session and limit key (hold-notify.ac1, ac2)', async () => {
+    world.conversations = [conversation('spark', 'codex')];
+    world.transcripts.set('spark', await codexFixtureLimit());
+    await scanUsageLimitHolds();
+    await scanUsageLimitHolds();
+    expect(world.notified).toEqual(['conv-spark:2026-09-02T13:58:53.815Z']);
+  });
+});
+
+describe('notifyNewHold (PAN-6057 WI-12)', () => {
+  const entry: UsageLimitHoldEntry = {
+    id: 'spark', kind: 'conversation', session: 'conv-spark', label: 'Spark run', issueId: null, role: null,
+    resumeMode: 'auto', window: 'session', headline: 'Codex usage limit reached', resetsAt: null, resetsAtText: null,
+    resetSource: null, since: '2026-09-02T14:00:00.000Z', state: 'blocked', detection: 'transcript', provider: 'codex',
+  };
+
+  function notifyDeps(notify: boolean, outcome: 'appended' | 'duplicate') {
+    const calls = { entries: [] as Array<Record<string, unknown>>, tts: [] as Array<Record<string, unknown>> };
+    return {
+      calls,
+      deps: {
+        notify: () => notify,
+        emitOnce: async (options: Record<string, unknown>) => { calls.entries.push(options); return outcome; },
+        emitTts: (options: Record<string, unknown>) => { calls.tts.push(options); },
+      } as unknown as Parameters<typeof notifyNewHold>[2],
+    };
+  }
+
+  it('emits a warn entry with a desktop notification and a TTS line', async () => {
+    const { calls, deps: d } = notifyDeps(true, 'appended');
+    await notifyNewHold(entry, 'k1', d);
+    expect(calls.entries).toEqual([{
+      id: 'usage-limit-hit:conv-spark:k1',
+      source: 'dashboard',
+      level: 'warn',
+      message: 'Spark run stopped on the Codex 5-hour usage limit; reset time unknown',
+      link: '/conv/spark',
+      desktop: true,
+    }]);
+    expect(calls.tts).toEqual([{ utterance: 'Spark run hit its usage limit', priority: 1, source: 'dashboard', eventType: 'usage-limit.hit' }]);
+  });
+
+  it('speaks nothing for a duplicate entry (hold-notify.ac2)', async () => {
+    const { calls, deps: d } = notifyDeps(true, 'duplicate');
+    await notifyNewHold(entry, 'k1', d);
+    expect(calls.tts).toEqual([]);
+  });
+
+  it('emits without desktop or TTS when usage.notify is off (hold-notify.ac3)', async () => {
+    const { calls, deps: d } = notifyDeps(false, 'appended');
+    await notifyNewHold(entry, 'k1', d);
+    expect(calls.entries[0]).toMatchObject({ desktop: false, level: 'warn' });
+    expect(calls.tts).toEqual([]);
+  });
+
+  it('names Claude for a pane-menu entry and the reset clock when known', () => {
+    const menu = { ...entry, detection: undefined, provider: undefined, window: 'weekly' as const, resetsAt: '2026-12-05T21:00:00.000Z' };
+    expect(holdNotificationMessage(menu)).toMatch(/^Spark run stopped on the Claude weekly usage limit; resets \w{3} \d{1,2}:\d{2} [AP]M$/);
   });
 });

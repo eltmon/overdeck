@@ -19,10 +19,9 @@
  * a `transcript` or `pane-text` entry has no menu, so its resume just sends the message.
  *
  * The hold set lives in memory only; a dashboard restart rebuilds it from the
- * panes on the next scan. The service runs in the primary dashboard only. Its
- * shape (module state, a `deps` object with production defaults, a start
- * function and a test reset) follows `backend-restart-recovery.ts` (PAN-5091),
- * whose Needs-you offer and Resume all this copies.
+ * panes on the next scan. It runs in the primary dashboard only. Its shape (module
+ * state, `deps` with production defaults, start, test reset) follows PAN-5091's
+ * `backend-restart-recovery.ts`, whose Needs-you offer and Resume all this copies.
  */
 import {
   exhaustedResetAt,
@@ -76,6 +75,7 @@ import {
   holdProvider,
   listLiveHoldAgents,
   listLiveHoldConversations,
+  notifyNewHold,
   readAgentTranscriptLimit,
   readConversationTranscriptLimit,
   transcriptDetection,
@@ -123,6 +123,7 @@ export interface UsageLimitHoldDeps {
   autoContinueConversations: () => boolean;
   snoozeLimited: () => boolean;
   snoozeConversation: (name: string, untilIso: string) => void;
+  notifyNewHold: (entry: UsageLimitHoldEntry, limitKey: string) => Promise<void>; // WI-12
   loadCancelled: () => Promise<Map<string, number>>;
   saveCancelled: (cancelled: ReadonlyMap<string, number>, nowMs: number) => Promise<void>;
   isFrozen: () => boolean;
@@ -204,6 +205,7 @@ const defaultDeps: UsageLimitHoldDeps = {
   autoContinueConversations: () => readPlanUsageConfig().autoContinue,
   snoozeLimited: () => readPlanUsageConfig().snoozeLimited,
   snoozeConversation: (name, untilIso) => void applyTriageUpdate({ name, snoozedUntil: untilIso }),
+  notifyNewHold: (entry, limitKey) => notifyNewHold(entry, limitKey),
   loadCancelled: loadCancelledAutoContinues,
   saveCancelled: saveCancelledAutoContinues,
   isFrozen: isDeaconGloballyPaused,
@@ -258,9 +260,8 @@ let runDone: Promise<void> = Promise.resolve();
 const lastAutoAttempt = new Map<string, string | null>();
 /** D-6: the limit key each session was last resumed from; the same failed turn is not held again. */
 const resumedKeys = new Map<string, string>();
-/** WI-11: cancelled auto-continues by `<session>:<limitKey>`, loaded from disk on the first scan. */
+/** WI-11: cancelled auto-continues (`<session>:<limitKey>`, loaded on the first scan) and automatic resume times. */
 let cancelled: Map<string, number> | null = null;
-/** WI-11: when each session was last resumed automatically (the 3-in-24-h cap). */
 const autoResumeTimes = new Map<string, number[]>();
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -469,6 +470,7 @@ export async function scanUsageLimitHolds(): Promise<void> {
         if (holds.get(subject.session) !== before) return;
         holds.set(subject.session, newRecord(entry, detected.key, modeSubjectOf(subject)));
         snoozeIfLimited(entry, deps);
+        void deps.notifyNewHold(entry, detected.key).catch(() => undefined);
       }),
     );
   }

@@ -60,6 +60,7 @@ function deps(persistent = false): Partial<UsageLimitHoldDeps> {
     readConversationTranscriptLimit: async (conv) => world.transcripts.get(conv.name) ?? null,
     readSnapshot: () => null,
     autoContinueConversations: () => world.autoContinue,
+    notifyNewHold: async () => {},
     snoozeLimited: () => world.snoozeLimited,
     snoozeConversation: (name, until) => void world.snoozes.push([name, until]),
     ...(persistent ? {} : { loadCancelled: async () => new Map(), saveCancelled: async () => {} }),

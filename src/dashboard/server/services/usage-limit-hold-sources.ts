@@ -25,6 +25,7 @@ import {
   type UsageLimitHoldEntry,
 } from '@overdeck/contracts';
 
+import { emitActivityEntryOnce, emitActivityTts } from '../../../lib/activity-logger.js';
 import { listRunningAgents } from '../../../lib/agents.js';
 import { resolveAgentTranscriptCandidate } from '../../../lib/agents/transcript-resolver.js';
 import { isSupersededConversation } from '../../../lib/overdeck/conversation-clear-chain.js';
@@ -39,6 +40,7 @@ import {
 } from '../../../lib/overdeck/conversation-usage-limit.js';
 import { isVaultBrowseConversation } from '../../../lib/overdeck/conversation-vault-rows.js';
 import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
 import { resolveHoldResetAt, usageLimitWindowOf } from '../../../lib/usage-limit-hold.js';
 import type { TranscriptCandidateKind } from '../../../lib/session-history.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -200,4 +202,61 @@ export function detectedEntryFacts(input: {
 export function holdProvider(detection: UsageLimitDetection, harness: string | null, model: string | null): PlanUsageProviderId | null {
   if (detection === 'codex') return 'codex';
   return planUsageProviderForModel(model, harness);
+}
+
+/** "Sat 4:00 PM" in the dashboard's local time. */
+export function formatHoldClock(iso: string): string {
+  return new Date(iso).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+const WINDOW_WORDS: Record<UsageLimitHoldEntry['window'], string> = { weekly: 'weekly ', session: '5-hour ', other: '' };
+
+/** "PAN-1 work stopped on the Codex 5-hour usage limit; resets Sat 4:00 PM". */
+export function holdNotificationMessage(entry: UsageLimitHoldEntry): string {
+  // A pane-menu entry (no detection field) is always Claude Code's menu.
+  const provider = entry.provider ?? (entry.detection === undefined ? 'claude' : null);
+  const providerWord = provider ? `${PROVIDER_NAMES[provider]} ` : '';
+  const reset = entry.resetsAt ? `resets ${formatHoldClock(entry.resetsAt)}` : 'reset time unknown';
+  return `${entry.label} stopped on the ${providerWord}${WINDOW_WORDS[entry.window]}usage limit; ${reset}`;
+}
+
+export interface HoldNotifyDeps {
+  readonly notify: () => boolean;
+  readonly emitOnce: typeof emitActivityEntryOnce;
+  readonly emitTts: typeof emitActivityTts;
+}
+
+const defaultNotifyDeps: HoldNotifyDeps = {
+  notify: () => readPlanUsageConfig().notify,
+  emitOnce: emitActivityEntryOnce,
+  emitTts: emitActivityTts,
+};
+
+/**
+ * WI-12: one durable activity entry per new hold (id
+ * `usage-limit-hit:<session>:<limitKey>`), a desktop notification and a TTS
+ * line when `usage.notify` is on. The id dedupes across restarts, so a hold
+ * rebuilt after `pan reload` does not notify again.
+ */
+export async function notifyNewHold(
+  entry: UsageLimitHoldEntry,
+  limitKey: string,
+  deps: HoldNotifyDeps = defaultNotifyDeps,
+): Promise<void> {
+  const notify = deps.notify();
+  const link = entry.kind === 'conversation'
+    ? `/conv/${encodeURIComponent(entry.id)}`
+    : entry.issueId ? `/issues/${encodeURIComponent(entry.issueId)}` : undefined;
+  const outcome = await deps.emitOnce({
+    id: `usage-limit-hit:${entry.session}:${limitKey}`,
+    source: 'dashboard',
+    level: 'warn',
+    message: holdNotificationMessage(entry),
+    ...(entry.issueId ? { issueId: entry.issueId } : {}),
+    ...(link ? { link } : {}),
+    desktop: notify,
+  });
+  if (outcome === 'appended' && notify) {
+    deps.emitTts({ utterance: `${entry.label} hit its usage limit`, priority: 1, source: 'dashboard', eventType: 'usage-limit.hit' });
+  }
 }
