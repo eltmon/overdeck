@@ -28,6 +28,8 @@ describe('route-scope table (PAN-2351)', () => {
     expect(requiredScopeFor('GET', '/api/issues/PAN-1/check-runs')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/issues/PAN-1/costs')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/issues/PAN-1/pr')).toBe('admin');
+    // PAN-6098: Pipeline Spend tile; agent tokens never read it (PAN-6093).
+    expect(requiredScopeFor('GET', '/api/costs/rolling')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/registered-projects')).toBe('read:state');
     expect(requiredScopeFor('GET', '/api/github/identities')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/registered-projects')).toBe('admin');

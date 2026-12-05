@@ -328,6 +328,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/costs/reconcile',                 kind: 'http', disposition: 'WRITE',       door: 'CostWriter.reconcile' },
   { surface: 'GET /api/costs/experiments',                kind: 'http', disposition: 'DELETE',      door: 'dead caveman A/B experiment PAN-611; column dropped from locked schema' },
   { surface: 'GET /api/costs/background',                 kind: 'http', disposition: 'READ',        door: 'CostResolver.byBackgroundSource' },
+  { surface: 'GET /api/costs/rolling',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary(window) — rolling window over cost_events; Pipeline Spend tile (PAN-6098)' },
 
   // ── diffs.ts ──────────────────────────────────────────────────────────────
   { surface: 'GET /api/diffs/:sessionName',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs domain' },
