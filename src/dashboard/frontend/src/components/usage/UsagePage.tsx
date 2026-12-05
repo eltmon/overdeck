@@ -8,7 +8,7 @@
  * open, on a filter change and on Refresh, never polled.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, DollarSign, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { registerShortcut } from '../../lib/shortcuts/registry';
@@ -17,6 +17,7 @@ import { requestPlanUsageRefresh } from '../plan-usage/planUsageShared';
 import { ViewToggle } from '../shared/ViewToggle';
 import { providerName } from './format';
 import { LimitsView } from './limits/LimitsView';
+import { PricesDialog } from './spend/PricesDialog';
 import { SpendView } from './spend/SpendView';
 import { USAGE_SPEND_QUERY_KEY, useUsageSpend } from './useUsageSpend';
 import { useUsageUrlState, type UsageUrlState } from './useUsageUrlState';
@@ -50,6 +51,8 @@ export interface UsageSpendState {
   data: UsageSpendAnswer | undefined;
   isLoading: boolean;
   error: Error | null;
+  /** Open Model prices, optionally focused on one model. */
+  onOpenPrices: (model?: string) => void;
 }
 
 function HeaderMenu({ label, children, testId }: { label: string; children: ReactNode; testId: string }) {
@@ -117,6 +120,9 @@ export function UsagePage() {
   }, [update]);
   const queryClient = useQueryClient();
   const snapshot = useDashboardStore(selectPlanUsage);
+  /** null: closed; otherwise the model to focus, if any. */
+  const [prices, setPrices] = useState<{ focus: string | null } | null>(null);
+  const openPrices = (model?: string) => setPrices({ focus: model ?? null });
   const isSpend = metric !== 'limits';
 
   const fleet = useQuery({ queryKey: ['fleet-machines'], queryFn: fetchFleetMachines, staleTime: 60_000 });
@@ -163,6 +169,11 @@ export function UsagePage() {
               </MenuCheckbox>
             ))}
             {linked.length > 0 && <div className="px-2 py-1 text-xs text-muted-foreground">Totals are partial while selected machines scan.</div>}
+            <div className="my-1 border-t border-border" />
+            <button type="button" role="menuitem" className="list-row flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left" onClick={() => openPrices()}>
+              <DollarSign className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+              Model prices
+            </button>
           </HeaderMenu>
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
           <HeaderMenu label={providerLabel} testId="usage-provider-menu">
@@ -197,9 +208,13 @@ export function UsagePage() {
           data={spend.data}
           isLoading={spend.isLoading}
           error={spend.error instanceof Error ? spend.error : null}
+          onOpenPrices={openPrices}
         />
       ) : (
         <LimitsView hiddenProviders={hiddenProviders} />
+      )}
+      {prices && (
+        <PricesDialog models={spend.data?.breakdowns.model ?? []} focusModel={prices.focus} onClose={() => setPrices(null)} />
       )}
     </div>
   );

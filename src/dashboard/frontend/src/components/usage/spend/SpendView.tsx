@@ -8,6 +8,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { Info, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { formatShare, formatTokenCount, providerColor, providerName } from '../format';
@@ -16,6 +17,7 @@ import type { UsageBucket, UsageCoverage, UsagePeriod } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
+import { ModelDialog } from './ModelDialog';
 import { ShareBar } from './ShareBars';
 import { UsageChart } from './UsageChart';
 
@@ -66,9 +68,10 @@ function Figure({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-export function SpendView({ metric, state, data, isLoading, error }: UsageSpendState) {
+export function SpendView({ metric, state, data, isLoading, error, onOpenPrices }: UsageSpendState) {
   const { formatCost } = useMoneyFormat();
   const summary = useQuery({ queryKey: [COSTS_SUMMARY_QUERY_KEY], queryFn: fetchCostSummary, staleTime: 60_000 });
+  const [modelOpen, setModelOpen] = useState<string | null>(null);
   const isCost = metric === 'cost';
   const money = (usd: number) => <span className="text-signal-cost-foreground">{formatCost(usd)}</span>;
 
@@ -166,8 +169,19 @@ export function SpendView({ metric, state, data, isLoading, error }: UsageSpendS
         breakdown={state.breakdown}
         focus={state.focus}
         onBreakdown={(next) => state.update({ breakdown: next, focus: null })}
+        onModel={setModelOpen}
       />
       <MachinesSection />
+      {modelOpen && data.models[modelOpen] && (
+        <ModelDialog
+          detail={data.models[modelOpen]}
+          onClose={() => setModelOpen(null)}
+          onSetPrice={(model) => {
+            setModelOpen(null);
+            onOpenPrices(model);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -39,7 +39,7 @@ function show(props: Partial<UsageSpendState> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <SpendView metric="cost" state={state()} data={spendAnswer()} isLoading={false} error={null} {...props} />
+      <SpendView metric="cost" state={state()} data={spendAnswer()} isLoading={false} error={null} onOpenPrices={vi.fn()} {...props} />
     </QueryClientProvider>,
   );
 }
