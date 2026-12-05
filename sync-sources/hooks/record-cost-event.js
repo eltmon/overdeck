@@ -14248,7 +14248,11 @@ const PlanUsageWindow = Struct({
 	resetsAt: NullOr(String$1),
 	windowMinutes: NullOr(Number$1),
 	modelScope: NullOr(String$1),
-	limitReached: Boolean$1
+	limitReached: Boolean$1,
+	/** Pool group name the window belongs to, e.g. "Gemini" (PAN-6055). */
+	group: optional(String$1),
+	/** True when the provider marks this window as the one it routes to first. */
+	preferred: optional(Boolean$1)
 });
 /** Pay-as-you-go credits beside the plan windows. Amounts are in major units. */
 const PlanUsageCredits = Struct({
@@ -14268,12 +14272,20 @@ const PlanUsageBreakdownRow = Struct({
 	label: String$1,
 	percentOfLimit: Number$1
 });
+/** A prepaid balance (DeepSeek, Kimi API). Amounts are in major units. */
+const PlanUsageBalance = Struct({
+	currency: String$1,
+	total: Number$1,
+	granted: NullOr(Number$1),
+	toppedUp: NullOr(Number$1)
+});
 const PlanUsageAccountStatus = Literals([
 	"ok",
 	"fetching",
 	"error",
 	"unavailable",
-	"not_configured"
+	"not_configured",
+	"needs_consent"
 ]);
 const PlanUsageSource = Literals([
 	"oauth",
@@ -14281,7 +14293,11 @@ const PlanUsageSource = Literals([
 	"rollout",
 	"statusline",
 	"pool",
-	"fixture"
+	"fixture",
+	"api",
+	"cli",
+	"hub",
+	"http"
 ]);
 /** One signed-in identity at a provider. */
 const PlanUsageAccount = Struct({
@@ -14308,7 +14324,9 @@ const PlanUsageAccount = Struct({
 	/** Claude seven_day_breakdown rows; [] otherwise. */
 	breakdown: ArraySchema(PlanUsageBreakdownRow),
 	/** 1 = highest CLIProxy priority within the provider; null for native accounts. */
-	routingRank: NullOr(Number$1)
+	routingRank: NullOr(Number$1),
+	/** Prepaid balances, when the provider reports them. */
+	balances: optional(ArraySchema(PlanUsageBalance))
 });
 const PlanUsageSnapshot = Struct({
 	generatedAt: String$1,
@@ -14325,6 +14343,76 @@ const PlanUsageSnapshot = Struct({
 		activeAccountKey: NullOr(String$1),
 		accounts: ArraySchema(PlanUsageAccount)
 	}))
+});
+const HttpQuotaWindow = Struct({
+	id: String$1,
+	kind: Literals([
+		"session",
+		"weekly",
+		"monthly",
+		"other"
+	]),
+	label: String$1,
+	/** 0..100. */
+	usedPercent: Number$1,
+	/** ISO timestamp. */
+	resetsAt: optional(NullOr(String$1)),
+	windowDurationMins: optional(NullOr(Number$1)),
+	group: optional(String$1)
+});
+const HttpQuotaAccount = Struct({
+	id: String$1,
+	label: String$1,
+	provider: optional(String$1),
+	plan: optional(NullOr(String$1)),
+	windows: ArraySchema(HttpQuotaWindow)
+});
+Struct({
+	version: Literal(1),
+	accounts: ArraySchema(HttpQuotaAccount)
+});
+const PlanUsageAccessSetting = Literals([
+	"allowed",
+	"denied",
+	"ask"
+]);
+const PlanUsageSetupCredential = Struct({
+	id: String$1,
+	kind: Literals(["api-key", "session-token"]),
+	label: String$1,
+	help: String$1,
+	/** A value is saved; the value itself is never sent. */
+	set: Boolean$1
+});
+const PlanUsageSetupProvider = Struct({
+	id: String$1,
+	name: String$1,
+	launchedByOverdeck: Boolean$1,
+	defaultAccess: Literals(["allowed", "ask"]),
+	access: PlanUsageAccessSetting,
+	localRead: Boolean$1,
+	/** The Settings "Usage access" description; null hides the access row. */
+	reads: NullOr(String$1),
+	credential: NullOr(PlanUsageSetupCredential)
+});
+const PlanUsageSetupSource = Struct({
+	id: String$1,
+	kind: Literals(["hub", "http"]),
+	url: String$1,
+	label: NullOr(String$1),
+	secretSet: Boolean$1,
+	status: Literals([
+		"ok",
+		"error",
+		"pending"
+	]),
+	error: NullOr(String$1),
+	accounts: Number$1
+});
+Struct({
+	providers: ArraySchema(PlanUsageSetupProvider),
+	sources: ArraySchema(PlanUsageSetupSource),
+	zaiSite: Literals(["z.ai", "bigmodel"])
 });
 /**
 * PAN-5609 — conversation-search indexing activity. The dashboard's activity
