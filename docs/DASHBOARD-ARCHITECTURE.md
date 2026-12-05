@@ -3435,7 +3435,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 | State | What renders |
 | --- | --- |
-| No-project deck (`projectKey` undefined) | Title "No project" and the action row (New conversation, Terminal, More ▾ → Web page). |
+| No-project deck (`projectKey` undefined) | Title "No project" and the action row (New conversation, Terminal, More ▾ → Browser). |
 | Registered project, no issues loaded | Header with metadata line, action row, facts, Needs you (when non-empty), the merge train card, Recent changes. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
 
