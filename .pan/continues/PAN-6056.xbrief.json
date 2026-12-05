@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T11:28:13.488Z",
+  "updated": "2026-12-05T11:41:54.796Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "account-key-storage.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T11:41:54.795Z"
     }
   }
 }
