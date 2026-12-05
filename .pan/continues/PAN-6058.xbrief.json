@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T13:36:56.339Z",
+  "updated": "2026-12-05T13:36:58.026Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "codex-reset-credits-read.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T13:36:56.339Z"
+    },
+    "routing-pin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6058",
+      "claimedAt": "2026-12-05T13:36:58.026Z"
     }
   }
 }
