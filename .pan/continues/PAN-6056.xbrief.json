@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T11:13:43.950Z",
+  "updated": "2026-12-05T11:28:13.488Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,26 @@
     "account-key.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key-storage": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
     }
   }
 }
