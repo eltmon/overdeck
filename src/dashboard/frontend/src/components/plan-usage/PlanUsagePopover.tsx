@@ -117,7 +117,8 @@ function statusAction(provider: PlanUsageProvider, account: PlanUsageAccount | n
   return { label: 'Usage settings', section: 'usage' };
 }
 
-function StatusRow({ provider, account }: { provider: PlanUsageProvider; account: PlanUsageAccount | null }) {
+/** `readOnly`: another machine's row (PAN-6058); its Allow or Set up would act on this machine, so it has no button. */
+function StatusRow({ provider, account, readOnly = false }: { provider: PlanUsageProvider; account: PlanUsageAccount | null; readOnly?: boolean }) {
   const [allowing, setAllowing] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
   const message = allowError ?? (account?.status === 'needs_consent'
@@ -147,9 +148,11 @@ function StatusRow({ provider, account }: { provider: PlanUsageProvider; account
           {(account?.status === 'error' || allowError) && <TriangleAlert className="mr-1 inline h-[11px] w-[11px]" aria-hidden />}
           {message}
         </span>
-        <button type="button" className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" disabled={allowing} onClick={onAction}>
-          {action.label}
-        </button>
+        {!readOnly && (
+          <button type="button" className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" disabled={allowing} onClick={onAction}>
+            {action.label}
+          </button>
+        )}
       </span>
     </div>
   );
@@ -385,7 +388,7 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
             {sortProvidersByTightest(shown?.providers ?? []).map((provider) => {
               const account = activeAccount(provider);
               const kind = rowStatus(account);
-              if (kind === 'status') return <StatusRow key={provider.id} provider={provider} account={account} />;
+              if (kind === 'status') return <StatusRow key={provider.id} provider={provider} account={account} readOnly={remote} />;
               if (kind === 'balance') return <BalanceRow key={provider.id} provider={provider} account={account!} onOpen={() => setDrill(provider.id)} />;
               if (kind === 'loading') {
                 return (

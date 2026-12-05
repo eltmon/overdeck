@@ -203,7 +203,8 @@ export async function withTimeout<T>(
 export function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
   record.status = status;
   record.error = error;
-  record.needsSignIn = status === 'not_configured';
+  // A missing login needs a sign-in; one turned off by usage access (an error is given) does not.
+  record.needsSignIn = status === 'not_configured' && error === null;
   record.good = null;
   record.checkedAt = null;
   record.source = null;

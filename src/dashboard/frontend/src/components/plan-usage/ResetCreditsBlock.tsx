@@ -34,7 +34,7 @@ export function ResetCreditsBlock({ provider, account, nowMs, readOnly = false }
   const [prefs, setPrefs] = usePlanUsagePrefs();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dontAsk, setDontAsk] = useState(false);
-  /** The key of the attempt in progress; a retry reuses it. */
+  /** The key of the attempt not yet answered for certain; a retry or a later Reset now reuses it. */
   const [attemptKey, setAttemptKey] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [noAnswer, setNoAnswer] = useState(false);
@@ -103,7 +103,8 @@ export function ResetCreditsBlock({ provider, account, nowMs, readOnly = false }
     if (pending) return;
     setDialogOpen(false);
     setNoAnswer(false);
-    setAttemptKey(null);
+    // An attempt Codex did not answer may have gone through: keep its key, so the next
+    // Reset now reuses it. Only a success or a definite refusal clears it.
   };
 
   return (

@@ -122,7 +122,7 @@ Accounts that cannot be used sit in their own groups below the list:
 - **Signed out**: the last read failed because the sign-in expired, or the native sign-in is
   missing. Press **Sign in** to open the provider's own login in a dashboard terminal window.
 - **Usage unavailable**: the account cannot report usage (for example, it is disabled in
-  CLIProxy), with the reason.
+  CLIProxy, or its usage access is turned off), with the reason.
 
 **Add account** opens CLIProxy's login for this provider in a terminal window. The new account
 appears after the next refresh.
@@ -152,8 +152,9 @@ or `codex login` in a terminal window. Your current sign-in stays until you fini
 press **Done**, Overdeck checks whether the sign-in changed and offers the same restart for idle
 conversations. Overdeck never edits a credential file: the CLI's own login does.
 
-Every account action is an operator click in the dashboard. Agent, phone and connector tokens
-cannot switch accounts, sign in or use reset credits.
+Account actions exist for Claude and Codex only; other providers list their accounts without
+them. Every account action is an operator click in the dashboard. Agent, phone and connector
+tokens cannot switch accounts, sign in or use reset credits.
 
 ## Reset credits
 
@@ -174,8 +175,8 @@ Reset credits belong to the Codex sign-in only. CLIProxy pool accounts show no r
 
 When this machine is linked to others (see [Linked machines](/configuration/linked-machines)),
 the Usage popover header has a machine selector. Choose another machine to see its plan usage.
-That view is read-only: open that machine's own dashboard to switch accounts or use reset
-credits. The widget in the sidebar always shows this machine.
+That view is read-only: open that machine's own dashboard to switch accounts, allow usage
+access or use reset credits. The widget in the sidebar always shows this machine.
 
 ## Phone and tray
 

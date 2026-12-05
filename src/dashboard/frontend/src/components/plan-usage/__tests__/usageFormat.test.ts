@@ -100,6 +100,7 @@ describe('accountGroup (PAN-6058 D-8)', () => {
   it('places each account by its status and needsSignIn', () => {
     expect(accountGroup(account({ key: 'codex:native', windows: [win({ id: 'weekly', usedPercent: 3 })] }))).toBe('main');
     expect(accountGroup(account({ key: 'codex:native', status: 'not_configured' }))).toBe('signed-out');
+    expect(accountGroup(account({ key: 'kimi:native', status: 'not_configured', error: 'Usage access is off' }))).toBe('unavailable');
     expect(accountGroup(account({ key: 'codex:pool:a', status: 'error', needsSignIn: true, windows: [win({ id: 'weekly', usedPercent: 3 })] }))).toBe('signed-out');
     expect(accountGroup(account({ key: 'codex:pool:a', status: 'unavailable' }))).toBe('unavailable');
     expect(accountGroup(account({ key: 'codex:pool:a', status: 'error' }))).toBe('unavailable');

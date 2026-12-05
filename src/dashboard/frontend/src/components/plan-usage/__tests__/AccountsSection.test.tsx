@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountsSection } from '../AccountsSection';
-import { NOW, account, provider, win } from './fixtures';
+import { NOW, account, kimiProvider, provider, s2Provider, win } from './fixtures';
 
 // PAN-6058 WI-16: the drill-in accounts list — groups, switching, sign-in.
 
@@ -88,6 +88,28 @@ describe('AccountsSection (PAN-6058)', () => {
     await waitFor(() => expect(terminal.popoutTerminal).toHaveBeenCalledWith('reauth-1', 'Sign in to Codex'));
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/plan-usage/accounts/sign-in');
     expect(body(0)).toEqual({ provider: 'codex', target: 'pool' });
+  });
+
+  it('offers no account action for a provider other than Claude and Codex (review)', () => {
+    const kimi = kimiProvider();
+    const withMore = s2Provider('kimi', 'Kimi Code', [
+      ...kimi.accounts,
+      account({ key: 'kimi:key', label: 'Kimi key', isNative: false, status: 'not_configured', error: null, source: null }),
+    ], { activeAccountKey: 'kimi:native' });
+    render(<AccountsSection provider={withMore} unit="used" />);
+    const accounts = screen.getByTestId('plan-usage-accounts');
+    expect(accounts.querySelectorAll('button')).toHaveLength(0);
+    expect(within(accounts).getByTestId('plan-usage-account-kimi:native').textContent).toContain('47%');
+    expect(screen.queryByText('Add account')).toBeNull();
+  });
+
+  it('lists an account whose usage access is off as unavailable, with no Sign in', () => {
+    const off = provider('codex', [
+      account({ key: 'codex:native', status: 'not_configured', error: 'Usage access is off', windows: [] }),
+    ]);
+    render(<AccountsSection provider={off} unit="used" />);
+    expect(screen.queryByTestId('plan-usage-accounts-signed-out')).toBeNull();
+    expect(within(screen.getByTestId('plan-usage-accounts-unavailable')).getByText('Usage access is off')).toBeTruthy();
   });
 
   it('renders no button at all when read-only', () => {

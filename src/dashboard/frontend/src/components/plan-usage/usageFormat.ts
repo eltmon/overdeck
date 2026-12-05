@@ -142,12 +142,14 @@ export type AccountGroup = 'main' | 'not-checked' | 'signed-out' | 'unavailable'
 /**
  * PAN-6058 (D-8): where an account sits in the drill-in's accounts list.
  * Signed out: the last read failed with 401/403 or the login is missing.
- * Usage unavailable: the account cannot report usage, or failed with nothing
- * to show. Not checked: never read yet.
+ * Usage unavailable: the account cannot report usage (including usage access
+ * turned off), or failed with nothing to show. Not checked: never read yet.
  */
 export function accountGroup(account: PlanUsageAccount): AccountGroup {
-  if (account.needsSignIn || account.status === 'not_configured') return 'signed-out';
-  if (account.status === 'unavailable' || (account.status === 'error' && account.windows.length === 0)) return 'unavailable';
+  // A not_configured account with a reason (usage access turned off) is unavailable, not signed out.
+  if (account.needsSignIn || (account.status === 'not_configured' && account.error === null)) return 'signed-out';
+  if (account.status === 'not_configured' || account.status === 'unavailable') return 'unavailable';
+  if (account.status === 'error' && account.windows.length === 0) return 'unavailable';
   if (account.status === 'fetching' && account.windows.length === 0 && account.checkedAt === null) return 'not-checked';
   return 'main';
 }

@@ -88,6 +88,20 @@ describe('ResetCreditsBlock (PAN-6058)', () => {
     expect(second).toBe(first);
   });
 
+  it('keeps an unanswered attempt\'s key through Cancel, so the next Reset now reuses it (review)', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'Codex did not answer. Retry uses the same request, so a second credit is never used.', retryable: true }, { status: 504 }));
+    renderCodex();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset now' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset now' }).at(-1)!);
+    await screen.findByRole('button', { name: 'Retry' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset now' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset now' }).at(-1)!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [first, second] = sentKeys();
+    expect(second).toBe(first);
+  });
+
   it('skips the dialog after Don\'t ask again, and asks again once the setting is back on', async () => {
     renderCodex();
     fireEvent.click(screen.getByRole('button', { name: 'Reset now' }));

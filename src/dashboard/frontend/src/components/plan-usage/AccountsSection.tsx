@@ -10,7 +10,8 @@
  * "Sign in with another account…" opens the guided native swap.
  *
  * `readOnly` (another machine's snapshot, the phone view) renders plain rows
- * and no button at all.
+ * and no button at all, and so does every provider other than Claude and
+ * Codex: the account routes act on those two only.
  */
 import type { PlanUsageAccount, PlanUsageProvider } from '@overdeck/contracts';
 import { Check, Plus } from 'lucide-react';
@@ -79,6 +80,9 @@ function RowBody({ account, active, pinned, unit, trailing }: {
   );
 }
 
+/** The providers whose accounts can be switched, signed in or added (PAN-6058). */
+const ACTION_PROVIDERS: ReadonlySet<string> = new Set(['claude', 'codex']);
+
 const ROW = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px]';
 
 const GROUP_TITLE: Record<Exclude<AccountGroup, 'main'>, string> = {
@@ -88,6 +92,9 @@ const GROUP_TITLE: Record<Exclude<AccountGroup, 'main'>, string> = {
 };
 
 export function AccountsSection({ provider, unit, readOnly = false, onSwitched }: AccountsSectionProps) {
+  // Account actions exist only for Claude and Codex (the routes accept no other provider);
+  // every other provider's accounts, and any read-only view, render as plain rows.
+  const locked = readOnly || !ACTION_PROVIDERS.has(provider.id);
   const [switching, setSwitching] = useState<string | null>(null);
   /** The last switch's conversations still on the old account (cleared when the drill-in remounts). */
   const [notice, setNotice] = useState<{ fromLabel: string; stillOnOld: StillOnOldConversation[] } | null>(null);
@@ -131,7 +138,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
         trailing={switching === account.key ? <span className="shrink-0 text-[11.5px] text-muted-foreground">Switching…</span> : undefined}
       />
     );
-    if (readOnly || !switchable(account)) {
+    if (locked || !switchable(account)) {
       return <div key={account.key} className={ROW} data-testid={`plan-usage-account-${account.key}`}>{body}</div>;
     }
     return (
@@ -162,7 +169,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
   const groupRow = (account: PlanUsageAccount, group: Exclude<AccountGroup, 'main'>) => {
     let trailing: ReactNode;
     if (group === 'signed-out') {
-      trailing = readOnly ? null : (
+      trailing = locked ? null : (
         <button
           type="button"
           className="list-row shrink-0 rounded-md border border-border px-2 py-0.5 text-[11.5px]"
@@ -185,7 +192,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
 
   return (
     <div className="mx-1 mb-1 mt-2.5" data-testid="plan-usage-accounts">
-      {notice && !readOnly && (
+      {notice && !locked && (
         <div className="-mx-2 mb-2">
           <SwitchNotice providerName={provider.name} fromLabel={notice.fromLabel} stillOnOld={notice.stillOnOld} onDone={() => setNotice(null)} />
         </div>
@@ -195,7 +202,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
         <span className="text-[11.5px] text-muted-foreground">{unit === 'left' ? 'Left' : 'Used'}</span>
       </div>
       {groups.main.map(mainRow)}
-      {provider.preferredAccountKey != null && !readOnly && (
+      {provider.preferredAccountKey != null && !locked && (
         <button
           type="button"
           className="ml-2 mt-0.5 text-[11.5px] text-primary hover:underline disabled:opacity-50"
@@ -211,7 +218,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
           {groups[group].map((account) => groupRow(account, group))}
         </div>
       ))}
-      {swapping && !readOnly && (
+      {swapping && !locked && (
         <NativeSwapDialog
           provider={provider}
           onClose={() => setSwapping(false)}
@@ -221,7 +228,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
           }}
         />
       )}
-      {!readOnly && (
+      {!locked && (
         <button
           type="button"
           className={`list-row ${ROW} mt-1 text-muted-foreground`}

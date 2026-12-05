@@ -131,6 +131,22 @@ describe('machine selector (PAN-6058)', () => {
     expect(within(dialog).getByTestId('plan-usage-remote-note').textContent).toContain('Read only · laptop.');
   });
 
+  it('shows no Allow on another machine\'s consent row and no email reveal in its drill-in (review)', async () => {
+    const remote = snapshot([
+      provider('codex', [account({ key: 'codex:native', plan: 'Plus', windows: [win({ id: 'session', usedPercent: 33 })] })]),
+      copilotConsentProvider(),
+    ]);
+    const fetchMock = stubFleet([{ environmentId: 'env-laptop', label: 'laptop', self: false, state: 'online', snapshot: remote, error: null }]);
+    const { dialog } = openPopover();
+    fireEvent.change(await within(dialog).findByRole('combobox', { name: 'Machine' }), { target: { value: 'env-laptop' } });
+    const consent = await within(dialog).findByTestId('plan-usage-pop-row-copilot');
+    expect(within(consent).queryByRole('button')).toBeNull();
+    fireEvent.click(within(dialog).getByTestId('plan-usage-pop-row-codex'));
+    expect(within(dialog).queryByTestId('plan-usage-email')).toBeNull();
+    expect(within(dialog).getByTestId('plan-usage-account-label').textContent).toBe('Codex sign-in');
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/plan-usage/access') || call[0] === '/api/plan-usage/emails')).toBe(false);
+  });
+
   it('shows the machine error instead of provider rows', async () => {
     stubFleet([{ environmentId: 'env-laptop', label: 'laptop', self: false, state: 'offline', snapshot: null, error: 'Offline' }]);
     const { dialog } = openPopover();

@@ -183,6 +183,13 @@ describe('POST /api/plan-usage/accounts/native-swap', () => {
     }
   });
 
+  it('refuses on a peer dashboard (review)', async () => {
+    service.isPlanUsageServiceRunning.mockImplementation(() => false);
+    const { status, body } = await swap('claude', 'begin');
+    expect(status).toBe(409);
+    expect(body).toEqual({ error: 'Plan usage runs on the primary dashboard only' });
+  });
+
   it('is not available in fixture mode and refuses a bad body', async () => {
     expect((await swap('claude', 'later')).status).toBe(400);
     service.isPlanUsageFixtureMode.mockImplementation(() => true);

@@ -900,7 +900,8 @@ export function markPlanUsageDue(target: { provider: string } | { sourceId: stri
 export async function refreshPoolNow(): Promise<PlanUsageSnapshot | null> {
   if (fixtureMode) return published;
   notePlanUsageInterest();
-  await inFlight.get('pool')?.catch(() => undefined);
+  // A tick may start another pool run while we wait; never overwrite a run in flight.
+  for (let running = inFlight.get('pool'); running; running = inFlight.get('pool')) await running.catch(() => undefined);
   if (!started || stopped || deps.now() < units.get('pool')!.retryNotBefore) return published;
   for (const record of unitRecords('pool')) record.fetching = true;
   publish();

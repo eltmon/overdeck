@@ -209,6 +209,10 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
       {account && (
         <div className="mx-3 mt-2.5 rounded-lg border border-border bg-background px-3 py-2.5">
           <div className="mb-1 flex items-center gap-2 text-xs">
+            {readOnly ? (
+              // Another machine's account: this dashboard's email route would answer with this machine's login.
+              <span className="text-foreground" data-testid="plan-usage-account-label">{account.label}</span>
+            ) : (
             <button
               type="button"
               className="text-foreground hover:underline"
@@ -228,6 +232,7 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
                       : <span className="font-mono-ui text-foreground">{email}</span>}
               </span>
             </button>
+            )}
             <UnitToggle unit={unit} onToggle={onToggleUnit} />
           </div>
           {account.stale && (
