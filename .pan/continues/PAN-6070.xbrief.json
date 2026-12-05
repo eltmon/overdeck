@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T14:51:20.415Z",
+  "updated": "2026-12-05T14:51:28.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -178,6 +178,11 @@
     "board-copy.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T14:51:20.415Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T14:51:28.280Z"
     }
   }
 }
