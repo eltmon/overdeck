@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T13:51:35.449Z",
+  "updated": "2026-12-05T14:27:43.216Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,9 +118,30 @@
       "doneAt": "2026-12-05T13:51:25.752Z"
     },
     "door-automatic-polyrepo": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6070",
-      "claimedAt": "2026-12-05T13:51:35.449Z"
+      "claimedAt": "2026-12-05T13:51:35.449Z",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
     }
   }
 }
