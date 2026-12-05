@@ -86,14 +86,16 @@
   </ul>
 
   <h2>Not carried over from the conversation composer</h2>
+  <p>Home does everything the conversation composer does (<a class="linkish" href="skills.html#menu">skills mockup</a>, PAN-6034): <span class="code">@ files</span>, <span class="code">$ skills</span>, <span class="code">/ commands</span>, attach, voice, model, Thinking and Send mode. Only these stay off Home, because they act on a conversation that already exists. Each one appears as soon as the new conversation opens.</p>
   <ul>
-    <li>"Send: normally / interrupt / after this turn" and the context ring. Both describe a conversation that is already running, and on Home none exists yet.</li>
-    <li><span class="code">$ skills</span> in the placeholder. Skill mentions need a conversation to exist first (see the open decisions).</li>
+    <li><span class="code">/handoff</span>, <span class="code">/pan handoff</span> and <span class="code">/pan fork</span>.</li>
+    <li>The "interrupt now" and "after this turn" send modes.</li>
+    <li>The context ring.</li>
   </ul>
 
   <h2>Decisions (approved 2026-12-04)</h2>
   <ul>
-    <li><span class="code">$ skills</span> stays off Home for now; a follow-up looks skills up by project (PAN-6032, D-2).</li>
+    <li>Home's composer reaches full parity with the conversation composer. PAN-6032 shipped the card; PAN-6034 adds attach, every <span class="code">/</span> command, <span class="code">$ skills</span> scoped to the project chip, and Send mode (operator, 2026-12-04).</li>
     <li>The Feature registry table moves to the Knowledge page (PAN-6033, D-2).</li>
     <li>"Talk it through first" is in the send menu in both modes (PAN-6032, D-3).</li>
     <li>"Allow once" appears only for structured permission requests; pane-detected prompts open the terminal view, as PAN-6014 decided (PAN-6033, D-1).</li>
