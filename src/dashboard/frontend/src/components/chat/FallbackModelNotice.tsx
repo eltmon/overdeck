@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
 import { planUsageResetBucket } from '@overdeck/contracts';
 import { resolveNewConversationModel, type FallbackFrom } from '../../lib/fallbackModel';
+import { ensureDefaultConversationModel } from './defaultConversationModel';
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { usageSettingsFrom } from '../plan-usage/useUsageSettings';
@@ -43,10 +44,18 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
   const decided = useRef(false);
   const [applied, setApplied] = useState<{ fallback: string; from: FallbackFrom } | null>(null);
   const [closed, setClosed] = useState(false);
-
-  // Decide once, when the settings have loaded: the draft starts on the fallback or stays as it is.
+  // The drafts reset their model to the server's default once it loads; decide after that, through
+  // a state update, so the decision sees the settled default instead of being overwritten by it.
+  const [defaultsSettled, setDefaultsSettled] = useState(false);
   useEffect(() => {
-    if (decided.current || !isFetched || !model) return;
+    let live = true;
+    void ensureDefaultConversationModel().then(() => { if (live) setDefaultsSettled(true); });
+    return () => { live = false; };
+  }, []);
+
+  // Decide once, when the settings and the default model have loaded: the draft starts on the fallback or stays as it is.
+  useEffect(() => {
+    if (decided.current || !isFetched || !defaultsSettled || !model) return;
     decided.current = true;
     const nowMs = Date.now();
     const { model: next, fallbackFrom } = resolveNewConversationModel({
@@ -59,7 +68,17 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
     if (!fallbackFrom) return;
     onModelChange(next);
     setApplied({ fallback: next, from: fallbackFrom });
-  }, [isFetched, settings, snapshot, model, harness, onModelChange]);
+  }, [isFetched, defaultsSettled, settings, snapshot, model, harness, onModelChange]);
+
+  // The composer's ModelPicker re-selects the stored default once after its model list loads.
+  // When the draft snaps back to the default that way (not through "Use <default>"), put the
+  // fallback back once; a second change is the operator's own pick and stays.
+  const reapplied = useRef(false);
+  useEffect(() => {
+    if (!applied || closed || reapplied.current || model !== applied.from.model) return;
+    reapplied.current = true;
+    onModelChange(applied.fallback);
+  }, [applied, closed, model, onModelChange]);
 
   if (!applied || closed || model !== applied.fallback || isDismissed(applied.from)) return null;
   const { from } = applied;

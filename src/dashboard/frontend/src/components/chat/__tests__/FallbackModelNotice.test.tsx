@@ -1,6 +1,6 @@
 /** PAN-6057 WI-26: the fallback-model banner above a new conversation's draft. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
@@ -81,5 +81,29 @@ describe('FallbackModelNotice (PAN-6057)', () => {
     useDashboardStore.setState({ planUsage: snapshot(new Date(Date.parse(reset) + 86_400_000).toISOString()) } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDraft();
     expect(await screen.findByTestId('fallback-model-notice')).toBeInTheDocument();
+  });
+
+  it('puts the fallback back once when the picker re-selects the default after loading', async () => {
+    useDashboardStore.setState({ planUsage: snapshot(inTwoDays()) } as Parameters<typeof useDashboardStore.setState>[0]);
+    let reset: (() => void) | null = null;
+    function PickerDraft() {
+      const [model, setModel] = useState('claude-opus-5-5');
+      reset = () => setModel('claude-opus-5-5');
+      return (
+        <>
+          <FallbackModelNotice model={model} harness="claude-code" onModelChange={setModel} />
+          <span data-testid="draft-model">{model}</span>
+        </>
+      );
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><PickerDraft /></QueryClientProvider>);
+    await screen.findByText('Using gpt-5.6');
+    act(() => reset!());
+    await waitFor(() => expect(screen.getByTestId('draft-model')).toHaveTextContent('gpt-5.6'));
+    expect(screen.getByTestId('fallback-model-notice')).toBeInTheDocument();
+    // A second change is the operator's own pick.
+    act(() => reset!());
+    expect(screen.getByTestId('draft-model')).toHaveTextContent('claude-opus-5-5');
   });
 });
