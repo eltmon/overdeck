@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T13:24:51Z · model: claude-opus-5-5 · open: 737_
+_Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -21,7 +21,7 @@ _Last sequenced: 2026-12-05T13:24:51Z · model: claude-opus-5-5 · open: 737_
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
-| 11 | PAN-6079 | M | critical | ok |  | PAN-5879 | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
+| 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -47,6 +47,7 @@ _Last sequenced: 2026-12-05T13:24:51Z · model: claude-opus-5-5 · open: 737_
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
+| 16 | PAN-6087 | S | high | ok |  |  | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -58,7 +59,6 @@ _Last sequenced: 2026-12-05T13:24:51Z · model: claude-opus-5-5 · open: 737_
 | 19 | PAN-5972 | M | high | ok |  |  | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
 | 19 | PAN-6084 | S | high | ok |  |  | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
-| 20 | PAN-5879 | S | high | ok |  |  | Root cause found: stale hook bundle checks the dropped agents table, ENOENT swallowed; fixed by the PAN-5104 rebuild plus backfill. |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
@@ -213,6 +213,7 @@ _Last sequenced: 2026-12-05T13:24:51Z · model: claude-opus-5-5 · open: 737_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh the public token spend report and Gource video through 2026-12-05; cost recording fixed by PAN-5879, so data is now complete. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
@@ -740,8 +741,6 @@ _Last sequenced: 2026-12-05T13:24:51Z · model: claude-opus-5-5 · open: 737_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
-| 912 | PAN-6068 | M | low | ok |  |  | Merged in PR #6080 (bounded 'starting' timeout + recovery); open only for verifying-on-main, no pickup work left. |
-| 912 | PAN-6073 | M | low | ok |  |  | Merged in PR #6081 (pan install/sync install socat + bwrap); open only for verifying-on-main, no pickup work left. |
 
 ## Rationale detail
 
@@ -811,7 +810,7 @@ New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the ea
 
 ### PAN-6079 (rank 11)
 
-New substrate follow-up from the review of PR #6078 (PAN-5879/PAN-5104). Once lint:hook-bundles lands, 101 of 30 days of main commits touch the bundle inputs, so a stale committed bundle would turn main red and stop the merge gate and deploys until a rebuild PR lands. Building the bundle automatically removes that pipeline-wide stall risk; the effort-column and bare-require items ride along.
+Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.
 
 ### PAN-4733 (rank 12)
 
@@ -913,6 +912,10 @@ New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered a
 
 Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
 
+### PAN-6087 (rank 16)
+
+New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -956,10 +959,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 ### PAN-4551 (rank 20)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
-
-### PAN-5879 (rank 20)
-
-Root cause identified on 2026-12-05 (pre-cut migration sentinel in the committed hook bundle), so the fix shrinks to the PAN-5104 rebuild, surfacing the swallowed error and a backfill; now depends on PAN-5104.
 
 ### PAN-5970 (rank 20)
 
@@ -1072,10 +1071,10 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T13:24:51Z",
+  "generatedAt": "2026-12-05T13:55:21Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 737,
+  "openCount": 736,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1292,11 +1291,9 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "importance": "critical",
       "score": 78,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5879"
-      ],
+      "dependsOn": [],
       "why": "Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically.",
-      "rationale": "New substrate follow-up from the review of PR #6078 (PAN-5879/PAN-5104). Once lint:hook-bundles lands, 101 of 30 days of main commits touch the bundle inputs, so a stale committed bundle would turn main red and stop the merge gate and deploys until a rebuild PR lands. Building the bundle automatically removes that pipeline-wide stall risk; the effort-column and bare-require items ride along.",
+      "rationale": "Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1626,6 +1623,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "planning": "auto"
     },
     {
+      "issue": "PAN-6087",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session.",
+      "rationale": "New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -1765,19 +1775,6 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised",
       "rationale": "Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5879",
-      "rank": 20,
-      "size": "S",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Root cause found: stale hook bundle checks the dropped agents table, ENOENT swallowed; fixed by the PAN-5104 rebuild plus backfill.",
-      "rationale": "Root cause identified on 2026-12-05 (pre-cut migration sentinel in the committed hook bundle), so the fix shrinks to the PAN-5104 rebuild, surfacing the swallowed error and a backfill; now depends on PAN-5104.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3764,6 +3761,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues.",
       "rationale": "New issue. The Flywheel's default-deny security rail only holds for the maintainer, so every other operator's loop either skips their own issues or acts ungated; the fix (render the operator's forge login at sync or read it from flywheel status) is small and well-scoped, so it ranks with the other Flywheel correctness work near PAN-4365.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6086",
+      "rank": 200,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Refresh the public token spend report and Gource video through 2026-12-05; cost recording fixed by PAN-5879, so data is now complete.",
+      "rationale": "New docs task: unblocked now that PAN-5879 merged; public-facing but not substrate, so it ranks in the medium tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10378,32 +10388,6 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6068",
-      "rank": 912,
-      "size": "M",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6080 (bounded 'starting' timeout + recovery); open only for verifying-on-main, no pickup work left.",
-      "rationale": "Demoted from 11: the fix merged on main as PR #6080 and the issue now waits only for on-main verification, so the Flywheel has nothing to pick up.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6073",
-      "rank": 912,
-      "size": "M",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6081 (pan install/sync install socat + bwrap); open only for verifying-on-main, no pickup work left.",
-      "rationale": "Demoted from 10: the fix merged on main as PR #6081, which also unblocks PAN-5754's isolation PR; only on-main verification remains, so there is nothing to pick up.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -11332,34 +11316,6 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "confidence": 1
     },
     {
-      "from": "PAN-5879",
-      "to": "PAN-1042",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-5879",
-      "to": "PAN-5562",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5879",
-      "to": "PAN-6030",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-5879",
-      "to": "PAN-6079",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-5897",
       "to": "PAN-5907",
       "type": "unblocks",
@@ -11757,6 +11713,13 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6087",
+      "to": "PAN-6086",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
     },
     {
       "from": "PAN-750",
