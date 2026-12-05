@@ -4,7 +4,7 @@
     "created": "2026-12-05T20:10:38Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6118: Notifications show only the issue id (PAN-6038); include the issue title",
-    "updated": "2026-12-05T20:25:52.859Z"
+    "updated": "2026-12-05T21:00:48.770Z"
   },
   "plan": {
     "id": "pan-6118",
@@ -12,9 +12,9 @@
     "status": "proposed",
     "uid": "ed3a6bbb-568e-4e30-9614-9d541be2ebd1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 3,
+    "sequence": 4,
     "created": "2026-12-05T20:10:38Z",
-    "updated": "2026-12-05T21:15:00Z",
+    "updated": "2026-12-05T21:00:48.770Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6118",
