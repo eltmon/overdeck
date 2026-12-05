@@ -558,7 +558,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
     "health",
     "activity",
     "metrics",
-    "costs",
+    "usage",
     "autopreso",
     "settings",
     "god-view",

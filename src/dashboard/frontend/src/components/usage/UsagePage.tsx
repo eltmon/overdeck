@@ -1,0 +1,197 @@
+/**
+ * The Usage page (PAN-6056 FR-12): `/usage`, one place for plan limits, API-
+ * price cost and processed tokens. The header (mockup `usage.js` header)
+ * holds the machine menu, the provider menu, the period segment (hidden in
+ * Limits: limits have no period), the metric segment and a refresh button.
+ * Filters live in the URL (`useUsageUrlState`). Limits reads the read-model
+ * plan-usage snapshot; Cost and Tokens read `GET /api/usage/spend`, loaded on
+ * open, on a filter change and on Refresh, never polled.
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+import { selectPlanUsage, useDashboardStore } from '../../lib/store';
+import { requestPlanUsageRefresh } from '../plan-usage/planUsageShared';
+import { ViewToggle } from '../shared/ViewToggle';
+import { LimitsView } from './limits/LimitsView';
+import { SpendView } from './spend/SpendView';
+import { USAGE_SPEND_QUERY_KEY, useUsageSpend } from './useUsageSpend';
+import { useUsageUrlState, type UsageUrlState } from './useUsageUrlState';
+import type { UsageMetric, UsagePeriod, UsageSpendAnswer } from './usageTypes';
+
+const PERIOD_OPTIONS: Array<{ id: UsagePeriod; label: string }> = [
+  { id: '24h', label: 'Past 24h' },
+  { id: '7d', label: '7 days' },
+  { id: '30d', label: '30 days' },
+  { id: '90d', label: '90 days' },
+];
+
+const METRIC_OPTIONS: Array<{ id: UsageMetric; label: string }> = [
+  { id: 'limits', label: 'Limits' },
+  { id: 'cost', label: 'Cost' },
+  { id: 'tokens', label: 'Tokens' },
+];
+
+/** Display names for spend providers (event `provider`) and plan providers (snapshot ids). */
+export const USAGE_PROVIDER_NAMES: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  custom: 'Other',
+  claude: 'Claude',
+  codex: 'Codex',
+};
+
+export const providerName = (id: string) => USAGE_PROVIDER_NAMES[id] ?? id;
+
+interface FleetMachine { environmentId: string; label: string; thisMachine: boolean; state: string }
+
+async function fetchFleetMachines(): Promise<FleetMachine[]> {
+  const res = await fetch('/api/fleet/machines');
+  if (!res.ok) return [];
+  return res.json() as Promise<FleetMachine[]>;
+}
+
+/** What the Cost and Tokens view receives from the page. */
+export interface UsageSpendState {
+  metric: Exclude<UsageMetric, 'limits'>;
+  state: UsageUrlState & { update: (patch: Partial<UsageUrlState>) => void };
+  data: UsageSpendAnswer | undefined;
+  isLoading: boolean;
+  error: Error | null;
+}
+
+function HeaderMenu({ label, children, testId }: { label: string; children: ReactNode; testId: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  return (
+    <span ref={ref} className="relative inline-flex">
+      <button
+        type="button"
+        data-testid={testId}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm text-foreground hover:bg-accent"
+      >
+        {label}
+        <ChevronDown className="h-3 w-3 text-muted-foreground" />
+      </button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full z-30 mt-1 min-w-56 rounded-md border border-border bg-popover p-1 text-sm shadow-md">
+          {children}
+        </div>
+      )}
+    </span>
+  );
+}
+
+function MenuCheckbox({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
+  return (
+    <label className="list-row flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1">
+      <input type="checkbox" checked={checked} onChange={onChange} />
+      {children}
+    </label>
+  );
+}
+
+export function UsagePage() {
+  const state = useUsageUrlState();
+  const { metric, period, hiddenProviders, machines, update } = state;
+  const queryClient = useQueryClient();
+  const snapshot = useDashboardStore(selectPlanUsage);
+  const isSpend = metric !== 'limits';
+
+  const fleet = useQuery({ queryKey: ['fleet-machines'], queryFn: fetchFleetMachines, staleTime: 60_000 });
+  const linked = (fleet.data ?? []).filter((machine) => !machine.thisMachine);
+
+  // The unfiltered answer lists every provider seen; a filtered request names the visible ones.
+  const all = useUsageSpend(period, [], machines, isSpend);
+  const seen = all.data?.providers ?? [];
+  const visible = seen.filter((id) => !hiddenProviders.includes(id));
+  const filtering = isSpend && seen.length > 0 && visible.length < seen.length;
+  const filtered = useUsageSpend(period, visible, machines, filtering);
+  const spend = filtering ? filtered : all;
+
+  const menuProviders = isSpend ? seen : (snapshot?.providers ?? []).map((provider) => provider.id);
+  const shownCount = menuProviders.filter((id) => !hiddenProviders.includes(id)).length;
+  const providerLabel = shownCount === menuProviders.length ? 'All providers' : `${shownCount} of ${menuProviders.length} providers`;
+  const toggleProvider = (id: string) => update({
+    hiddenProviders: hiddenProviders.includes(id) ? hiddenProviders.filter((hidden) => hidden !== id) : [...hiddenProviders, id],
+  });
+
+  const peerIds = machines.filter((id) => id !== 'self');
+  const machineLabel = peerIds.length === 0 ? 'This machine' : peerIds.length === linked.length ? 'All machines' : `${peerIds.length + 1} machines`;
+  const toggleMachine = (id: string) => update({
+    machines: machines.includes(id) ? machines.filter((machine) => machine !== id) : [...machines, id],
+  });
+
+  const refresh = () => {
+    if (isSpend) void queryClient.invalidateQueries({ queryKey: [USAGE_SPEND_QUERY_KEY] });
+    else requestPlanUsageRefresh();
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-5" data-testid="usage-page">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5">
+          <h1 className="display-lg">Usage</h1>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          <HeaderMenu label={machineLabel} testId="usage-machine-menu">
+            <MenuCheckbox checked onChange={() => {}}>This machine</MenuCheckbox>
+            {linked.map((machine) => (
+              <MenuCheckbox key={machine.environmentId} checked={machines.includes(machine.environmentId)} onChange={() => toggleMachine(machine.environmentId)}>
+                <span className="flex-1">{machine.label}</span>
+                <span className="text-xs text-muted-foreground">{machine.state === 'online' ? 'Ready' : 'Offline'}</span>
+              </MenuCheckbox>
+            ))}
+            {linked.length > 0 && <div className="px-2 py-1 text-xs text-muted-foreground">Totals are partial while selected machines scan.</div>}
+          </HeaderMenu>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          <HeaderMenu label={providerLabel} testId="usage-provider-menu">
+            {menuProviders.map((id) => (
+              <MenuCheckbox key={id} checked={!hiddenProviders.includes(id)} onChange={() => toggleProvider(id)}>
+                {providerName(id)}
+              </MenuCheckbox>
+            ))}
+            {menuProviders.length === 0 && <div className="px-2 py-1 text-xs text-muted-foreground">No providers yet</div>}
+          </HeaderMenu>
+        </div>
+        <div className="flex items-center gap-2">
+          {isSpend && (
+            <ViewToggle ariaLabel="Period" options={PERIOD_OPTIONS} value={period} onChange={(next) => update({ period: next })} />
+          )}
+          <ViewToggle ariaLabel="Metric" options={METRIC_OPTIONS} value={metric} onChange={(next) => update({ metric: next })} />
+          <button
+            type="button"
+            onClick={refresh}
+            title={isSpend ? 'Refresh usage' : 'Refresh limits'}
+            aria-label={isSpend ? 'Refresh usage' : 'Refresh limits'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${spend.isFetching ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+      {isSpend ? (
+        <SpendView
+          metric={metric}
+          state={state}
+          data={spend.data}
+          isLoading={spend.isLoading}
+          error={spend.error instanceof Error ? spend.error : null}
+        />
+      ) : (
+        <LimitsView hiddenProviders={hiddenProviders} />
+      )}
+    </div>
+  );
+}

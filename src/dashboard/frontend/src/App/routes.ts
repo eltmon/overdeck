@@ -17,7 +17,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   autopreso: '/autopreso',
   activity: '/activity',
   metrics: '/metrics',
-  costs: '/costs',
+  usage: '/usage',
   skills: '/skills',
   context: '/context',
   health: '/health',
@@ -48,7 +48,7 @@ export function getLastTab(): Tab | null {
   return null;
 }
 
-function getTabFromPath(): Tab {
+export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
   // PAN-1234: /issues/:id opens the drawer on the user's last surface,
