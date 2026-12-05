@@ -13,11 +13,14 @@ export function ShowMore({
   limit,
   moreLabel = defaultMoreLabel,
   fewerLabel = 'Show fewer',
+  footerClassName = 'px-4 py-2',
 }: {
   rows: ReactNode[];
   limit: number;
   moreLabel?: (n: number) => string;
   fewerLabel?: string;
+  /** The button's wrapper; a grid passes `col-span-full`. */
+  footerClassName?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const hidden = rows.length - limit;
@@ -25,7 +28,7 @@ export function ShowMore({
   return (
     <>
       {expanded ? rows : rows.slice(0, limit)}
-      <div className="px-4 py-2">
+      <div className={footerClassName}>
         <button
           type="button"
           aria-expanded={expanded}

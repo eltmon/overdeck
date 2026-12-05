@@ -7,15 +7,18 @@ export function RowButton({
   onClick,
   disabled,
   variant = 'plain',
+  testId,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   variant?: 'primary' | 'plain' | 'quiet';
+  testId?: string;
 }) {
   return (
     <button
       type="button"
+      data-testid={testId}
       onClick={onClick}
       disabled={disabled}
       className={cn(
