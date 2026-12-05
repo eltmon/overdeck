@@ -4,6 +4,7 @@
  * under an `h3` with their id and links to each from its in-page nav.
  */
 import type { ComponentType } from 'react';
+import { CookiesPanel } from './CookiesPanel';
 import { ProfilesPanel } from './ProfilesPanel';
 
 export interface BrowserSettingsSubsection {
@@ -14,4 +15,5 @@ export interface BrowserSettingsSubsection {
 
 export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] = [
   { id: 'browser-profiles', label: 'Profiles', Component: ProfilesPanel },
+  { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
 ];

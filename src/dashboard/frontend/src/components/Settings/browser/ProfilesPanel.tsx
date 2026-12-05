@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import type { BrowserProfileBindingScope, BrowserProfileScope, BrowserProfileView } from '@overdeck/contracts';
 import { useConfirm } from '../../DialogProvider';
+import { ClearCookiesDialog } from './ClearCookiesDialog';
 import { NewProfileDialog } from './NewProfileDialog';
 import { Segmented } from './Segmented';
 import {
@@ -86,6 +87,7 @@ export function ProfilesPanel() {
   const confirm = useConfirm();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [clearing, setClearing] = useState<BrowserProfileView | null>(null);
 
   if (error) return <p className="text-xs text-destructive">{error.message}</p>;
   if (!data) return <p className="text-xs text-muted-foreground">Loading profiles…</p>;
@@ -145,6 +147,9 @@ export function ProfilesPanel() {
                       onClick={() => setRenaming(profile.id)}
                     >
                       Rename
+                    </button>
+                    <button type="button" className={BUTTON} onClick={() => setClearing(profile)}>
+                      Clear data
                     </button>
                     <button
                       type="button"
@@ -206,6 +211,7 @@ export function ProfilesPanel() {
       <p className="text-xs text-muted-foreground mt-2">Tabs on a linked machine keep a separate cookie jar for that machine.</p>
 
       <NewProfileDialog open={adding} onClose={() => setAdding(false)} />
+      <ClearCookiesDialog profile={clearing} onClose={() => setClearing(null)} />
     </div>
   );
 }
