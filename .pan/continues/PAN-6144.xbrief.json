@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6144",
   "created": "2026-12-05T23:42:08.011Z",
-  "updated": "2026-12-05T23:42:08.012Z",
+  "updated": "2026-12-05T23:59:25.919Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "journal-step-semantics": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6144",
-      "claimedAt": "2026-12-05T23:42:08.011Z"
+      "claimedAt": "2026-12-05T23:42:08.011Z",
+      "doneAt": "2026-12-05T23:59:25.918Z"
+    },
+    "journal-step-semantics.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:59:25.918Z"
+    },
+    "journal-step-semantics.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:59:25.918Z"
+    },
+    "journal-step-semantics.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:59:25.918Z"
+    },
+    "journal-step-semantics.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:59:25.918Z"
     }
   }
 }
