@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6098",
   "created": "2026-12-05T15:42:52.412Z",
-  "updated": "2026-12-05T16:10:33.235Z",
+  "updated": "2026-12-05T16:10:40.492Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "pipeline-tile.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "spend-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T16:10:40.491Z"
     }
   }
 }
