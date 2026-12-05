@@ -45,3 +45,32 @@ describe('TriggerMenu chrome (PAN-6034)', () => {
     expect(screen.getAllByText('yours')).toHaveLength(1);
   });
 });
+
+// PAN-6034 NFR-2: the menu stays inside the viewport.
+describe('TriggerMenu position (PAN-6034)', () => {
+  const anchor = (left: number, top = 600) => ({ left, top, bottom: top + 20 }) as DOMRect;
+  const setWidth = (width: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+
+  it('moves a menu left so it ends inside the viewport', () => {
+    setWidth(1000);
+    render(<TriggerMenu items={ITEMS} filter="" selectedIndex={0} onSelect={noop} onClose={noop} anchorRect={anchor(900)} ariaLabel="Skills" />);
+    expect(screen.getByRole('listbox', { name: 'Skills' })).toHaveStyle({ left: '632px' });
+  });
+
+  it('opens below the anchor when there is more room there, as on Home', () => {
+    setWidth(390);
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    render(<TriggerMenu items={ITEMS} filter="" selectedIndex={0} onSelect={noop} onClose={noop} anchorRect={anchor(40, 150)} ariaLabel="Skills" />);
+    const menu = screen.getByRole('listbox', { name: 'Skills' });
+    expect(menu).toHaveStyle({ top: '174px' });
+    expect(menu.style.bottom).toBe('');
+    setWidth(1024);
+  });
+
+  it('spans the viewport at 640 px and below', () => {
+    setWidth(390);
+    render(<TriggerMenu items={ITEMS} filter="" selectedIndex={0} onSelect={noop} onClose={noop} anchorRect={anchor(200)} ariaLabel="Skills" />);
+    expect(screen.getByRole('listbox', { name: 'Skills' })).toHaveStyle({ left: '8px', right: '8px' });
+    setWidth(1024);
+  });
+});

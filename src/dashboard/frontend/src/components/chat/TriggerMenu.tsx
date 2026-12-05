@@ -28,6 +28,37 @@ export function renderHighlightedText(text: string, filter: string, className: s
   );
 }
 
+/** PAN-6034 NFR-2: menus keep this gap to the viewport edges. */
+const VIEWPORT_MARGIN = 8;
+/** Matches `.slashMenu` max-width; at or below the narrow breakpoint the menu spans the viewport. */
+const MENU_MAX_WIDTH = 360;
+const NARROW_VIEWPORT = 640;
+
+/** The menu's CSS height cap (`.slashMenu` max-height). */
+const MENU_MAX_HEIGHT = 'min(60vh, 480px)';
+const ANCHOR_GAP = 4;
+
+type MenuPosition = { left: number; right?: number; maxHeight?: string } & ({ bottom: number } | { top: number });
+
+/**
+ * Fixed-position style that keeps the menu inside the viewport. It opens above
+ * the anchor (the conversation composer sits at the bottom of the screen)
+ * unless there is more room below, as on Home, where the composer is near the
+ * top; its height is capped to the room on the chosen side.
+ */
+function menuPosition(anchorRect: DOMRect | null): MenuPosition {
+  if (!anchorRect) return { bottom: 0, left: 0 };
+  const roomAbove = anchorRect.top - ANCHOR_GAP - VIEWPORT_MARGIN;
+  const roomBelow = window.innerHeight - anchorRect.bottom - ANCHOR_GAP - VIEWPORT_MARGIN;
+  const above = roomAbove >= Math.min(480, window.innerHeight * 0.6) || roomAbove >= roomBelow;
+  const vertical = above
+    ? { bottom: window.innerHeight - anchorRect.top + ANCHOR_GAP, maxHeight: `min(${MENU_MAX_HEIGHT}, ${Math.max(roomAbove, 0)}px)` }
+    : { top: anchorRect.bottom + ANCHOR_GAP, maxHeight: `min(${MENU_MAX_HEIGHT}, ${Math.max(roomBelow, 0)}px)` };
+  if (window.innerWidth <= NARROW_VIEWPORT) return { ...vertical, left: VIEWPORT_MARGIN, right: VIEWPORT_MARGIN };
+  const width = Math.min(MENU_MAX_WIDTH, window.innerWidth - 2 * VIEWPORT_MARGIN);
+  return { ...vertical, left: Math.max(VIEWPORT_MARGIN, Math.min(anchorRect.left, window.innerWidth - width - VIEWPORT_MARGIN)) };
+}
+
 export interface TriggerMenuProps {
   /** Rows, already filtered and in display order (category-contiguous). */
   items: SlashCommand[];
@@ -72,9 +103,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
 
   if (items.length === 0 && !hint) return null;
 
-  // Always position above the anchor (composer is at the bottom of the screen)
-  const left = anchorRect ? anchorRect.left : 0;
-  const bottom = anchorRect ? window.innerHeight - anchorRect.top + 4 : 0;
+  const position = menuPosition(anchorRect);
 
   // Group rows by category
   const groupedItems = items.reduce((acc, item) => {
@@ -90,7 +119,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
     <div
       ref={menuRef}
       className={styles.slashMenu}
-      style={{ bottom, left }}
+      style={position}
       role="listbox"
       aria-label={ariaLabel}
     >
@@ -114,17 +143,26 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
                 role="option"
                 aria-selected={globalIndex === selectedIndex}
               >
-                <span className={styles.slashMenuLabel}>
-                  {labelMatches
-                    ? renderHighlightedText(item.label, filter, styles.slashMenuMatch)
-                    : item.label}
-                </span>
+                {item.tag ? (
+                  // PAN-6034: a tag ("yours") sits at the end of the name's line.
+                  <span className="flex w-full items-baseline gap-2">
+                    <span className={styles.slashMenuLabel}>
+                      {labelMatches ? renderHighlightedText(item.label, filter, styles.slashMenuMatch) : item.label}
+                    </span>
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">{item.tag}</span>
+                  </span>
+                ) : (
+                  <span className={styles.slashMenuLabel}>
+                    {labelMatches
+                      ? renderHighlightedText(item.label, filter, styles.slashMenuMatch)
+                      : item.label}
+                  </span>
+                )}
                 <span className={styles.slashMenuDescription}>
                   {labelMatches
                     ? item.description
                     : renderHighlightedText(item.description, filter, styles.slashMenuMatch)}
                 </span>
-                {item.tag && <span className="ml-auto shrink-0 pl-2 text-muted-foreground">{item.tag}</span>}
               </button>
             );
           })}
