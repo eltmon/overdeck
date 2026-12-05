@@ -37,6 +37,7 @@ import {
   type PlanUsageBreakdownRow,
   type PlanUsageCredits,
   type PlanUsageProvider,
+  type PlanUsageResetCredits,
   type PlanUsageSnapshot,
   type PlanUsageSource,
   type PlanUsageWindow,
@@ -199,6 +200,7 @@ interface GoodReading {
   windows: readonly PlanUsageWindow[];
   credits: PlanUsageCredits | null;
   breakdown: readonly PlanUsageBreakdownRow[];
+  resetCredits: PlanUsageResetCredits | null;
   /** When this reading was taken (ms). */
   at: number;
 }
@@ -319,7 +321,7 @@ function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
     credits: kept ? kept.credits : null,
     breakdown: kept ? [...kept.breakdown] : [],
     routingRank: record.routingRank,
-    resetCredits: null,
+    resetCredits: kept ? kept.resetCredits : null,
     needsSignIn: record.needsSignIn,
   };
 }
@@ -433,7 +435,9 @@ function failAccount(record: AccountRecord, error: string, status = 0): void {
 function applyResponse(
   record: AccountRecord,
   response: UsageResponse,
-  parse: (body: unknown) => { windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[] } | null,
+  parse: (body: unknown) => {
+    windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[]; resetCredits?: PlanUsageResetCredits | null;
+  } | null,
   nowMs: number,
 ): UnitOutcome {
   if (response.status < 200 || response.status > 299) {
@@ -450,7 +454,9 @@ function applyResponse(
   record.needsSignIn = false;
   record.source = 'oauth';
   record.checkedAt = nowMs;
-  record.good = { windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], at: nowMs };
+  record.good = {
+    windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], resetCredits: reading.resetCredits ?? null, at: nowMs,
+  };
   return { ok: true };
 }
 
@@ -584,11 +590,11 @@ async function duplicateOfNative(): Promise<(account: PoolAccount) => boolean> {
 function fromNative(account: PoolAccount): PoolAccount {
   const native = account.provider === 'claude' ? claudeNative : codexNative;
   if (account.disabled || native.good === null || native.status === 'not_configured') return account;
-  const { windows, credits, breakdown } = native.good;
+  const { windows, credits, breakdown, resetCredits } = native.good;
   return {
     ...account,
     ...toPoolWindows(windows, false),
-    usage: { windows: [...windows], credits, breakdown: [...breakdown] },
+    usage: { windows: [...windows], credits, breakdown: [...breakdown], resetCredits },
     usageRead: true,
     error: null,
   };
@@ -691,6 +697,7 @@ function mergeLive(
     windows: [...byId.values()],
     credits: credits ?? record.good?.credits ?? null,
     breakdown: record.good?.breakdown ?? [],
+    resetCredits: record.good?.resetCredits ?? null,
     at: observedAt,
   };
   record.status = 'ok';

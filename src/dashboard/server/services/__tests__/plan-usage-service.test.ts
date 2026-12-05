@@ -321,7 +321,7 @@ describe('pool accounts', () => {
     return {
       name, authIndex: name, provider: 'codex', email: `${name}@example.com`, plan: 'plus', disabled: false, priority,
       windows: [], weeklyResetsAt: FAR, exhausted: false,
-      usage: { windows, credits: null, breakdown: [] }, error: null, usageRead: true,
+      usage: { windows, credits: null, breakdown: [], resetCredits: null }, error: null, usageRead: true,
       ...extra,
     };
   }
