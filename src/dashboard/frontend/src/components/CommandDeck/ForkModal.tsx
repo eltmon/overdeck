@@ -105,6 +105,8 @@ interface ForkModalProps {
   conversation: Conversation;
   initialMode?: ForkModeOption;
   initialFocus?: string;
+  /** PAN-6057 D-8: the launch model to preselect (the usage-limit card's Switch model). */
+  initialLaunchModel?: string;
   onConfirm: (
     conv: Conversation,
     launchModel: string,
@@ -126,7 +128,7 @@ interface ForkModalProps {
   isPending: boolean;
 }
 
-export function ForkModal({ conversation, initialMode, initialFocus, onConfirm, onClose, isPending }: ForkModalProps) {
+export function ForkModal({ conversation, initialMode, initialFocus, initialLaunchModel, onConfirm, onClose, isPending }: ForkModalProps) {
   const { groups, compactionModel } = useAvailableModels();
   const defaultModel = getDefaultConversationModel() || FALLBACK_DEFAULT_CONVERSATION_MODEL;
   const { data: registeredProjects = [] } = useQuery({
@@ -157,7 +159,7 @@ export function ForkModal({ conversation, initialMode, initialFocus, onConfirm, 
   const [intent, setIntent] = useState<ForkIntent>(initialIntent);
   const [fastSummary, setFastSummary] = useState(initialMode === 'fast-summary');
 
-  const [launchModel, setLaunchModel] = useState(conversation.model || defaultModel);
+  const [launchModel, setLaunchModel] = useState(initialLaunchModel || conversation.model || defaultModel);
   const [summaryModel, setSummaryModel] = useState(compactionModel);
   const [includeThinkingInSummary, setIncludeThinkingInSummary] = useState(false);
   // PAN-4499 D13: --skill/--pack/--hold tokens are parsed out of the composer

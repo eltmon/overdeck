@@ -66,6 +66,9 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/usage-limit-hold',                       kind: 'http', disposition: 'READ',       door: 'getUsageLimitHoldSnapshot (PAN-5856): sessions stopped on the usage-limit menu and the latest resume run' },
   { surface: 'POST /api/usage-limit-hold/resume-all',           kind: 'http', disposition: 'WRITE',      door: 'startUsageLimitResumeAll (PAN-5856): answer "Stop and wait", then send the continue message, one at a time behind the pressure wait' },
   { surface: 'POST /api/usage-limit-hold/stop',                 kind: 'http', disposition: 'WRITE',      door: 'stopUsageLimitResumeAll (PAN-5856): cancel before the next entry' },
+  { surface: 'POST /api/usage-limit-hold/:id/auto-continue',   kind: 'http', disposition: 'WRITE',      door: 'setHoldAutoContinue (PAN-6057): cancel or re-enable one held session\'s auto-continue; persisted across restarts' },
+  { surface: 'POST /api/usage-limit-hold/:id/resume',          kind: 'http', disposition: 'WRITE',      door: 'resumeHoldEntryNow (PAN-6057): resume one held session now as the operator' },
+  { surface: 'POST /api/conversations/:name/compact-and-send', kind: 'http', disposition: 'WRITE',      door: 'startCompactAndSend (PAN-6057): send /compact to an idle Claude Code conversation, then the message once the compact boundary moves' },
   { surface: 'GET /api/shutdown',                             kind: 'http', disposition: 'READ',       door: 'getShutdownSnapshot (PAN-5342): the live drain snapshot, or null' },
   { surface: 'GET /api/shutdown/preview',                     kind: 'http', disposition: 'READ',       door: 'getShutdownPreview (PAN-5342): live agent and conversation counts, mid-turn count, server-side writers, restart-lock holder' },
   { surface: 'POST /api/shutdown',                            kind: 'http', disposition: 'WRITE',      door: 'startShutdown (PAN-5342): write the shutdown record, drain sessions at a turn boundary' },
@@ -832,6 +835,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/reload',              kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/history',             kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/load',                kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/file-chooser/:chooserId', kind: 'http', disposition: 'WRITE',    door: 'ServerBrowser file chooser (PAN-6038)' },
+  { surface: 'GET /ws/browser',                                   kind: 'http', disposition: 'READ',       door: 'ServerBrowser.attachViewer stream (PAN-6038)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },

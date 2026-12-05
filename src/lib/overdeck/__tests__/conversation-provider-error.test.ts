@@ -160,6 +160,36 @@ describe('providerErrorFromTranscriptTail usage limit (PAN-4641)', () => {
     });
   });
 
+  // PAN-6057: real Kimi-on-Claude-Code records (text from a local transcript; no tokens).
+  function kimi403(text: string): Record<string, unknown> {
+    return limitRecord({ apiErrorStatus: 403, error: 'authentication_failed' }, text);
+  }
+
+  it('detects a 403 weekly usage limit and reads the window from the text (claude-403.ac1)', () => {
+    const record = kimi403(
+      "Please run /login · API Error: 403 You've reached your weekly (7-day) usage limit. Your quota will reset when the current 7-day window ends. To continue now, purchase extra usage or upgrade your plan: https://www.kimi.com/membership/subscription?tab=quota",
+    );
+    const error = providerErrorFromTranscriptTail(`${JSON.stringify(record)}\n`, false);
+    expect(error?.status).toBe(403);
+    expect(error?.usageLimit).toEqual({ resetsAt: null, window: 'seven_day', source: null });
+  });
+
+  it('detects a 403 five-hour usage limit', () => {
+    const record = kimi403(
+      "Please run /login · API Error: 403 You've reached your 5-hour usage limit. Your quota will reset when the current 5-hour window ends.",
+    );
+    expect(providerErrorFromTranscriptTail(`${JSON.stringify(record)}\n`, false)?.usageLimit?.window).toBe('five_hour');
+  });
+
+  it('leaves usageLimit null for a 403 without usage-limit text (claude-403.ac2)', () => {
+    const record = kimi403(
+      'Please run /login · API Error: 403 Your current subscription does not have access to Kimi Code right now.',
+    );
+    const error = providerErrorFromTranscriptTail(`${JSON.stringify(record)}\n`, false);
+    expect(error?.status).toBe(403);
+    expect(error?.usageLimit).toBeNull();
+  });
+
   it('leaves usageLimit null for a non-limit 400 error', () => {
     const record = { ...errorRecord, apiErrorStatus: 400, error: 'invalid_request' };
     expect(providerErrorFromTranscriptTail(`${JSON.stringify(record)}\n`, false)?.usageLimit).toBeNull();

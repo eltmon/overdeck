@@ -37,7 +37,7 @@ const SPLIT_DEFAULT_LEFT = 560;
 
 const AUTO_PICKUP_TITLE = 'Off: the loop picks up only backlog items the operator released. On: every ready, planned backlog item is pickable.';
 const REQUIRE_UAT_TITLE = 'On: a PR may not merge until UAT has passed. Off: eligible merges may be scheduled through the auto-merge cooldown.';
-const MERGE_TRAIN_TITLE = 'On: normal-priority PRs batch and merge together once the batch CI is green; strikes, critical, blocks-main, P0, urgent and substrate bug fixes still merge on their own. Off: every ready PR merges on its own. GitLab projects, projects spanning several repos, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own: you merge their PRs by hand or promote their batches. Batch size and wait are in Settings.';
+const MERGE_TRAIN_TITLE = 'On: normal-priority PRs batch and merge together once the batch CI is green; strikes, critical, blocks-main, P0, urgent and substrate bug fixes still merge on their own. Off: every ready PR merges on its own. Single-repo GitLab projects, projects spanning several repos that do not set auto_merge_polyrepo: true, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own: you merge their PRs by hand or promote their batches. A batch in a project spanning several repos always waits for you to merge it. Batch size and wait are in Settings.';
 
 function readStoredSplit(): number {
   try {

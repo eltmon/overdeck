@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -176,7 +177,9 @@ async function readGitHooksPath(root: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync('git', ['-C', root, 'config', '--get', 'core.hooksPath'], {
       timeout: GIT_TIMEOUT_MS,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      // Without the dashboard's git guard, whose core.hooksPath=/dev/null would hide the
+      // repository's own value; `git config --get` runs no repository code (#6110).
+      env: withoutGitRepoExecGuard({ ...process.env, GIT_TERMINAL_PROMPT: '0' }),
     });
     return stdout.trim() || null;
   } catch {

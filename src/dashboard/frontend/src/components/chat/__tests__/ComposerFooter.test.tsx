@@ -1531,3 +1531,59 @@ describe('ComposerFooter input-target notice (PAN-4268)', () => {
     expect(screen.queryByRole('button', { name: 'Send to main' })).not.toBeInTheDocument();
   });
 });
+
+// PAN-6057 WI-32: compact-and-send on an idle conversation with an expired prompt cache.
+describe('ComposerFooter compact and send', () => {
+  const idleLargeUsage = {
+    usedTokens: 250_000, maxTokens: 1_000_000, usedPercentage: 25, remainingTokens: 750_000, remainingPercentage: 75, activeBytes: 0,
+    lastTurnAt: new Date(Date.now() - 90 * 60_000).toISOString(),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetComposerStore();
+    editorState.text = '';
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/message')) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (url.includes('/compact-and-send')) return new Response(JSON.stringify({ accepted: true }), { status: 202, headers: { 'Content-Type': 'application/json' } });
+      if (url.includes('/api/settings/claude-auth')) return new Response(JSON.stringify({ loggedIn: true, hasAnthropicApiKey: false }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      throw new Error(`Unexpected fetch: ${url}`);
+    }));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('offers the toggle on Keep and labels the send Compact and send once Compact is chosen (compact-send-ui.ac1)', () => {
+    render(<ComposerFooter conversation={{ ...conversation, harness: 'claude-code' }} contextWindowUsage={idleLargeUsage} />);
+    expect(screen.getByRole('button', { name: 'Keep 250k' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('compact-send-label')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Compact 250k' }));
+    expect(screen.getByTestId('compact-send-label')).toHaveTextContent('Compact and send');
+  });
+
+  it('sends through the normal message route on Keep (compact-send-ui.ac3)', async () => {
+    render(<ComposerFooter conversation={{ ...conversation, harness: 'claude-code' }} contextWindowUsage={idleLargeUsage} />);
+    fireEvent.change(screen.getByTestId('composer-editor'), { target: { value: 'next step' } });
+    fireEvent.click(screen.getByTitle('Send message (Enter)'));
+    const fetchMock = vi.mocked(fetch);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(true));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('compact-and-send'))).toBe(false);
+  });
+
+  it('posts to compact-and-send when Compact is chosen', async () => {
+    render(<ComposerFooter conversation={{ ...conversation, harness: 'claude-code' }} contextWindowUsage={idleLargeUsage} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compact 250k' }));
+    fireEvent.change(screen.getByTestId('composer-editor'), { target: { value: 'next step' } });
+    fireEvent.click(screen.getByTitle('Compact and send'));
+    const fetchMock = vi.mocked(fetch);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/conversations/test-conv/compact-and-send',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ message: 'next step' }) }),
+    ));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/message'))).toBe(false);
+  });
+});

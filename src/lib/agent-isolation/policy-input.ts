@@ -3,7 +3,7 @@
  * Async only (it runs in the dashboard server): `execFile` for git, `access`/`stat` for files.
  */
 import { execFile } from 'node:child_process';
-import { access, readdir } from 'node:fs/promises';
+import { access, lstat, readdir, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -13,7 +13,7 @@ import { getOverdeckHome } from '../paths.js';
 import { herdrSocketPath } from '../terminal-backends/select.js';
 import { readAgentIsolationConfig } from './config.js';
 import { agentCacheDir } from './paths.js';
-import { HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, type IsolationGitDir, type IsolationPolicyInput } from './policy.js';
+import { HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, isGitLockName, type IsolationGitDir, type IsolationPolicyInput } from './policy.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,9 +54,38 @@ async function gitPath(repoRoot: string, flag: '--git-common-dir' | '--git-dir')
   }
 }
 
+/** A sandbox placeholder is at least this old; git holds its own locks for milliseconds. */
+export const STALE_LOCK_PLACEHOLDER_MS = 10_000;
+
+/**
+ * #6110: remove the empty read-only `*.lock` files an earlier isolated launch left at the top of
+ * a git common dir (a sandbox mount point for a lock it denied by name), which make every host git
+ * that takes that lock fail. Only a regular file, 0 bytes, with no write bit, older than
+ * `STALE_LOCK_PLACEHOLDER_MS`, is removed: git creates its locks owner-writable, so a live lock
+ * is never touched.
+ */
+export async function removeStaleLockPlaceholders(commonDir: string, now: number = Date.now()): Promise<string[]> {
+  const names = await readdir(commonDir).catch(() => [] as string[]);
+  const removed: string[] = [];
+  for (const name of names.filter(isGitLockName)) {
+    const path = join(commonDir, name);
+    try {
+      const stats = await lstat(path);
+      if (!stats.isFile() || stats.size !== 0 || (stats.mode & 0o222) !== 0) continue;
+      if (now - stats.mtimeMs < STALE_LOCK_PLACEHOLDER_MS) continue;
+      await unlink(path);
+      removed.push(path);
+    } catch {
+      // Gone already, or not ours to remove: leave it.
+    }
+  }
+  return removed;
+}
+
 async function gitDirsOf(repoRoot: string): Promise<IsolationGitDir | null> {
   const [commonDir, gitDir] = await Promise.all([gitPath(repoRoot, '--git-common-dir'), gitPath(repoRoot, '--git-dir')]);
   if (!commonDir || !gitDir) return null;
+  await removeStaleLockPlaceholders(commonDir);
   const [commonEntries, worktreeNames] = await Promise.all([
     readdir(commonDir).catch(() => [] as string[]),
     readdir(join(commonDir, 'worktrees')).catch(() => [] as string[]),

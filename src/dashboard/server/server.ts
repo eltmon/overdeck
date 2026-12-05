@@ -126,6 +126,7 @@ import { jevRouteLayer } from './routes/jev.js'
 import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
 import { browserRouteLayer } from './routes/browser.js'
+import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -141,6 +142,7 @@ import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
+import { conversationCompactSendRouteLayer } from './routes/conversation-compact-send.js'; // PAN-6057
 import { conversationMessageCancelRouteLayer } from './routes/conversation-message-cancel.js';
 import { sendNowRouteLayer } from './routes/send-now.js';
 import { conversationSchedulesRouteLayer } from './routes/conversation-schedules.js';
@@ -470,6 +472,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   semgrepRouteLayer,
   computerUseRouteLayer,
   browserRouteLayer,
+  browserStreamRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,
@@ -485,6 +488,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationBookmarksRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
+  conversationCompactSendRouteLayer,
   conversationMessageCancelRouteLayer,
   sendNowRouteLayer,
   conversationSchedulesRouteLayer,

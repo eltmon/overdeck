@@ -134,7 +134,7 @@ describe('/api/flywheel routes (PAN-3964 FR-7)', () => {
   it('POST /start passes the body and maps a running flywheel to 409', async () => {
     mocks.startFlywheel.mockResolvedValue({ session: 'conv-flywheel' });
     await expect(request('/api/flywheel/start', trustedPost({ orders: 'book-1', fresh: true }))).resolves.toEqual({
-      status: 200, body: { session: 'conv-flywheel' },
+      status: 200, body: { session: 'conv-flywheel', headroomWarnings: [] },
     });
     expect(mocks.startFlywheel).toHaveBeenCalledWith({ orders: 'book-1', fresh: true });
 

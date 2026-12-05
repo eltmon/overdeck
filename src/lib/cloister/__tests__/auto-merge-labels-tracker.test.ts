@@ -38,7 +38,7 @@ vi.mock('../../tracker/factory.js', () => ({
   },
 }));
 
-import { issueHoldsForUat } from '../auto-merge-eligibility.js';
+import { isAutoMergeEligible, issueHoldsForUat } from '../auto-merge-eligibility.js';
 
 function ghLabels(labels: string[]): void {
   mocks.execFile.mockImplementation((_file: string, _args: string[], _opts: unknown, callback: (err: Error | null, out: { stdout: string; stderr: string }) => void) => {
@@ -71,6 +71,25 @@ describe('issueHoldsForUat label source', () => {
     await expect(issueHoldsForUat('LEX-7', { auto_merge_default: 'hold' }, false)).resolves.toBe(true);
     expect(mocks.getIssue).not.toHaveBeenCalled();
     expect(mocks.execFile).not.toHaveBeenCalled();
+  });
+
+  it('strict: an unconfigured tracker is a failed read, not an empty label set (PAN-6070 review)', async () => {
+    mocks.getProjectSync.mockReturnValue({ tracker: 'linear', github_repo: 'eltmon/lexerra' });
+    mocks.loadConfigSync.mockReturnValue({ trackers: { primary: 'github', github: { type: 'github' } } });
+
+    await expect(issueHoldsForUat('LEX-7', { auto_merge_default: 'auto' }, false, { strict: true }))
+      .rejects.toThrow("the linear tracker is not configured under [trackers], so LEX-7's labels cannot be read");
+  });
+
+  it('holds an automatic merge whose tracker is not configured, failing closed (PAN-6070 review)', async () => {
+    mocks.getProjectSync.mockReturnValue({ tracker: 'linear', github_repo: 'eltmon/lexerra', auto_merge_default: 'auto' });
+    mocks.loadConfigSync.mockReturnValue({ trackers: { primary: 'github', github: { type: 'github' } } });
+
+    await expect(isAutoMergeEligible('LEX-7', { readiness: async () => ({ ready: true }) })).resolves.toEqual({
+      eligible: false,
+      reason: "held: LEX-7's labels could not be read (the linear tracker is not configured under [trackers], so LEX-7's labels cannot be read), so a hold-for-uat or blocker label cannot be ruled out",
+    });
+    expect(mocks.getIssue).not.toHaveBeenCalled();
   });
 
   it('reads a GitHub-tracked issue from the project\'s own github_repo', async () => {

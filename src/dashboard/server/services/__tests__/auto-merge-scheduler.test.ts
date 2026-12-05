@@ -46,7 +46,9 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
 const {
   gateCandidateFromBranch,
   latestAutoMergeAllowsSchedule,
+  listMergeSetCandidates,
   listScheduleCandidates,
+  PR_LISTING_UNAVAILABLE_REASON,
   runAutoMergeSchedulerTick,
   scheduleReadyAutoMerges,
 } = await import('../auto-merge-scheduler.js');
@@ -56,6 +58,7 @@ const { listNotScheduledAutoMerges, resetSchedulerOutcomes } = await import('../
 const { evaluateIssueMergeGate } = await import('../../../../lib/cloister/merge-gate.js');
 const { getPrFacts } = await import('../../../../lib/cloister/pr-facts.js');
 const { isAutoMergeEligible } = await import('../../../../lib/cloister/auto-merge-eligibility.js');
+const { evaluateMergeSetGate, mergeSetHead } = await import('../merge-set-gate.js');
 
 type ListedPr = GhPrRow;
 
@@ -1025,5 +1028,140 @@ describe('strike candidates (PAN-4753 WI-6)', () => {
     await scheduleReadyAutoMerges(deps);
     expect(deps.rereview).not.toHaveBeenCalled();
     expect(insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('polyrepo merge sets (PAN-6070)', () => {
+  const MYN: { key: string; config: ProjectConfig } = {
+    key: 'mind-your-now',
+    config: { name: 'Mind Your Now', path: '/repos/myn', workspace: { type: 'polyrepo' }, auto_merge_polyrepo: true } as ProjectConfig,
+  };
+  const FE = { repoKey: 'fe', repoPath: '/repos/myn/fe', forge: 'gitlab' as const, branchPrefix: 'feature/' };
+  const PLUGINS = { repoKey: 'plugins', repoPath: '/repos/myn/plugins', forge: 'github' as const, branchPrefix: 'feature/' };
+  const GREEN = [{ status: 'COMPLETED', conclusion: 'SUCCESS' }];
+  const mr = (overrides: Record<string, unknown> = {}) => ({ iid: 7, state: 'opened', source_branch: 'feature/min-1', sha: 'f'.repeat(40), ...overrides });
+  const pr = (overrides: Partial<GhPrRow> = {}): GhPrRow => ({
+    number: 3, state: 'OPEN', headRefName: 'feature/min-1', headRefOid: 'c'.repeat(40), url: 'https://github.com/org/plugins/pull/3',
+    isDraft: false, mergeable: 'MERGEABLE', statusCheckRollup: GREEN, ...overrides,
+  } as GhPrRow);
+
+  function listing(options: { mrs?: ReturnType<typeof mr>[] | null; prs?: GhPrRow[] | null; repos?: Array<{ repoKey: string; repoPath: string; forge: 'github' | 'gitlab'; branchPrefix: string; ciNone?: boolean }> } = {}) {
+    return (projectPath: string) => listMergeSetCandidates(projectPath, {
+      repos: () => options.repos ?? [FE, PLUGINS],
+      readMergeRequests: async () => (options.mrs === undefined ? [mr()] : options.mrs),
+      readOpenPullRequests: async () => (options.prs === undefined ? [pr()] : options.prs),
+    });
+  }
+
+  function polyDeps(overrides: Record<string, unknown> = {}) {
+    const schedule = vi.fn(async () => ({ status: 200, body: {} }));
+    return {
+      schedule,
+      deps: {
+        listProjects: () => [MYN],
+        forgeOf: (): 'github' | 'gitlab' => 'gitlab',
+        listCandidates: vi.fn(async () => only()),
+        listMergeSetCandidates: listing(),
+        policyRefusal: () => null,
+        deftHold: async () => null,
+        latestAutoMerge: () => null,
+        mergeGate: vi.fn(async () => ({ ready: true, facts: { url: 'https://gitlab.com/org/fe/-/merge_requests/7', headSha: '1'.repeat(40) } })),
+        schedule,
+        rereview: vi.fn(async (): Promise<string | null> => null),
+        log: vi.fn(),
+        env: {},
+        ...overrides,
+      },
+    };
+  }
+
+  it('skips a polyrepo project that has not opted in, with one log line (PAN-6070 review)', async () => {
+    const listMergeSetCandidates = vi.fn();
+    const notOptedIn = { key: 'myn-off', config: { ...MYN.config, auto_merge_polyrepo: undefined } as ProjectConfig };
+    const { deps, schedule } = polyDeps({ listProjects: () => [notOptedIn], listMergeSetCandidates });
+    expect(await scheduleReadyAutoMerges(deps)).toEqual([]);
+    await scheduleReadyAutoMerges(deps);
+    expect(listMergeSetCandidates).not.toHaveBeenCalled();
+    expect(schedule).not.toHaveBeenCalled();
+    expect(deps.log).toHaveBeenCalledTimes(1);
+    expect(deps.log).toHaveBeenCalledWith('[auto-merge-scheduler] myn-off is a polyrepo project without auto_merge_polyrepo: true; its merge sets are not auto-scheduled');
+  });
+
+  it('schedules a polyrepo issue once when every member listing holds its open PR/MR and the gate is ready', async () => {
+    const { deps, schedule } = polyDeps();
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(outcomes).toEqual([{ projectKey: 'mind-your-now', issueId: 'MIN-1', scheduled: true }]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(deps.listCandidates).not.toHaveBeenCalled();
+  });
+
+  it('skips the whole project when one member listing cannot be read', async () => {
+    const { deps, schedule } = polyDeps({ listMergeSetCandidates: listing({ prs: null }) });
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(outcomes).toEqual([{ projectKey: 'mind-your-now', issueId: 'mind-your-now', scope: 'project', scheduled: false, reason: PR_LISTING_UNAVAILABLE_REASON }]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('drops an issue whose member PR is a draft, naming that member', async () => {
+    const { deps, schedule } = polyDeps({ listMergeSetCandidates: listing({ prs: [pr({ isDraft: true })] }) });
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(outcomes).toEqual([expect.objectContaining({ issueId: 'MIN-1', scheduled: false, reason: `plugins: PR is a draft at cccccccc` })]);
+    expect(schedule).not.toHaveBeenCalled();
+    expect(deps.mergeGate).not.toHaveBeenCalled();
+  });
+
+  it('drops on a GitLab member conflict and on failing GitHub checks', async () => {
+    const conflicted = await listing({ mrs: [mr({ has_conflicts: true })] })('/repos/myn');
+    expect(conflicted?.dropped).toEqual([expect.objectContaining({ issueId: 'MIN-1', reason: 'fe: MR conflicts with its target in the MR listing at ffffffff' })]);
+    const red = await listing({ prs: [pr({ statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })] })('/repos/myn');
+    expect(red?.dropped).toEqual([expect.objectContaining({ issueId: 'MIN-1', reason: 'plugins: checks red in the PR listing at cccccccc' })]);
+    expect(red?.candidates).toEqual([]);
+  });
+
+  it('keeps a ci: none GitHub member with no checks as a candidate', async () => {
+    const result = await listing({ repos: [FE, { ...PLUGINS, ciNone: true }], prs: [pr({ statusCheckRollup: [] })] })('/repos/myn');
+    expect(result).toEqual({ candidates: [feature('min-1')], dropped: [] });
+  });
+
+  it('leaves a half-landed set whose merge failed alone until a new review (PAN-6070 review)', async () => {
+    const anchor = 'fe@' + 'f'.repeat(40) + ' plugins@' + 'c'.repeat(40);
+    const feUrl = 'https://gitlab.com/org/fe/-/merge_requests/7';
+    const member = (repoKey: string, forge: 'github' | 'gitlab', mergeOrder: number, artifactUrl: string, repoMerge: 'merged' | 'pending') => ({
+      repoKey, repoPath: `/repos/myn/${repoKey}`, forge, sourceBranch: 'feature/min-1', targetBranch: 'main', artifactUrl,
+      repoReview: 'passed' as const, repoTests: 'passed' as const, rebaseStatus: 'passed' as const, repoVerification: 'passed' as const,
+      repoMerge, mergeOrder, required: true,
+    });
+    const fe = member('fe', 'gitlab', 0, feUrl, 'merged');
+    const plugins = member('plugins', 'github', 1, 'https://github.com/org/plugins/pull/3', 'pending');
+    const set = { issueId: 'MIN-1', projectKey: 'mind-your-now', projectPath: '/repos/myn', workspaceType: 'polyrepo' as const, status: 'failed' as const, createdAt: '', updatedAt: '', repos: [fe, plugins] };
+    // fe landed; plugins is ready again, at its reviewed head.
+    const mergeGate = vi.fn((issueId: string) => evaluateMergeSetGate(issueId, {
+      optedIn: () => true,
+      reviewed: async () => ({ heads: { fe: 'f'.repeat(40), plugins: 'c'.repeat(40) }, runId: 'r', anchor }),
+      members: async () => ({ mergeSet: set, alreadyLanded: new Set(['fe']), activeRepos: [plugins], blockers: [] }),
+      workspacePath: async () => '/repos/myn/workspaces/feature-min-1',
+      memberFacts: async () => ({ ...facts(), url: plugins.artifactUrl, headSha: 'c'.repeat(40), headBranch: 'feature/min-1', approvedAtHead: false }),
+      memberCiNone: () => new Set<string>(),
+      mergeStart: async () => ({ head: 'c'.repeat(40), reviewedHead: 'c'.repeat(40), workspace: 'c'.repeat(40) }),
+      guards: async () => ({ ok: true }),
+      ciTestsRequired: () => false,
+    }));
+    const failed = { ...row('failed', { headSha: mergeSetHead(anchor), prUrl: feUrl }), issueId: 'MIN-1' };
+    const { deps, schedule } = polyDeps({ mergeGate, latestAutoMerge: () => failed });
+
+    const outcomes = await scheduleReadyAutoMerges(deps);
+
+    expect(outcomes).toEqual([expect.objectContaining({ issueId: 'MIN-1', scheduled: false, reason: 'auto-merge failed for this PR head' })]);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('never asks the stale-approval re-review for a polyrepo candidate the gate refuses', async () => {
+    const { deps, schedule } = polyDeps({
+      mergeGate: vi.fn(async () => ({ ready: false, reason: 'fe: PR is not approved', facts: { url: null, headSha: null } })),
+    });
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(outcomes).toEqual([expect.objectContaining({ issueId: 'MIN-1', scheduled: false, reason: 'fe: PR is not approved' })]);
+    expect(deps.rereview).not.toHaveBeenCalled();
+    expect(schedule).not.toHaveBeenCalled();
   });
 });

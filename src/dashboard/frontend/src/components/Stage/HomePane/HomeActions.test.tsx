@@ -29,7 +29,7 @@ function handlers() {
     onFiles: vi.fn(),
     onChanges: vi.fn(),
     onTerminal: vi.fn(),
-    onWebPage: vi.fn(),
+    onBrowser: vi.fn(),
     onStartIssue: vi.fn(),
   }
 }
@@ -66,14 +66,14 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Terminal/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
     openMore()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Web page' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Browser' }))
 
     expect(h.onNewConversation).toHaveBeenCalledTimes(1)
     expect(h.onFiles).toHaveBeenCalledTimes(1)
     expect(h.onChanges).toHaveBeenCalledTimes(1)
     expect(h.onTerminal).toHaveBeenCalledTimes(1)
     expect(h.onStartIssue).toHaveBeenCalledTimes(1)
-    expect(h.onWebPage).toHaveBeenCalledTimes(1)
+    expect(h.onBrowser).toHaveBeenCalledTimes(1)
   })
 
   it('shows the N keycap on New conversation', () => {
@@ -129,7 +129,7 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     expect(screen.queryByRole('button', { name: 'Changes on main' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Terminal/ })).toBeInTheDocument()
     openMore()
-    expect(screen.getByRole('menuitem', { name: 'Web page' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Browser' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Main checkout' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'New workspace' })).not.toBeInTheDocument()
   })

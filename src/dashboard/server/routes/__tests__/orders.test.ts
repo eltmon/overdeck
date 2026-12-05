@@ -522,6 +522,25 @@ describe('/api/orders routes', () => {
         .resolves.toEqual({ status: 200, body: { ok: true, runId: 'RUN-7', warnings: [] } });
       expect(startOrderBook).toHaveBeenCalledOnce();
     });
+
+    // PAN-6057 preflight-orders.ac1
+    it('starts the book and returns a headroom line among its warnings', async () => {
+      const root = gitFixture();
+      const states = new Map<string, OrderIssueState>([['PAN-1', { issue: 'PAN-1', open: false, parked: false }]]);
+      const startOrderBook = vi.fn(async () => ({ runId: 'RUN-H' }));
+      const line = 'Headroom: Claude weekly limit at 84% (resets Sat 4:00 PM). The run starts anyway.';
+      const layer = makeOrdersRouteLayer({
+        stateRoot: () => root, issueLookup: issueLookup(states), hasPrd: () => true, startOrderBook,
+        headroomWarnings: async () => [line],
+      });
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: '2026-07-18-headroom', name: 'Headroom' }));
+      await requestOrdersRoute(layer, '/api/orders/2026-07-18-headroom/items', mutation('POST', { items: [{ issue: 'PAN-1', lane: 'A' }] }));
+      await setStatus(root, '2026-07-18-headroom', 'ready');
+
+      await expect(requestOrdersRoute(layer, '/api/orders/2026-07-18-headroom/start', mutation('POST')))
+        .resolves.toEqual({ status: 200, body: { ok: true, runId: 'RUN-H', warnings: [{ code: 'headroom', issue: '', message: line }] } });
+      expect(startOrderBook).toHaveBeenCalledOnce();
+    });
   });
 
   it('returns sequenced backlog candidates excluding every active-book member', async () => {
