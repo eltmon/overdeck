@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T15:47:33.679Z",
+  "updated": "2026-12-05T15:47:34.889Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -430,6 +430,11 @@
     "fe-reset-credits.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:47:33.678Z"
+    },
+    "fe-machine-selector": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6058",
+      "claimedAt": "2026-12-05T15:47:34.888Z"
     }
   }
 }
