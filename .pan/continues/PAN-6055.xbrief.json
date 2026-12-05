@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T13:48:40.091Z",
+  "updated": "2026-12-05T13:48:57.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -460,6 +460,11 @@
     "fe-provider-states.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T13:48:40.091Z"
+    },
+    "fe-empty-cta": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T13:48:57.618Z"
     }
   }
 }
