@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:28:10.430Z",
+  "updated": "2026-12-05T01:28:35.523Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -211,6 +211,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6033",
       "claimedAt": "2026-12-05T01:28:10.430Z"
+    },
+    "wi10d-simple-finished": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:28:35.523Z"
     }
   }
 }
