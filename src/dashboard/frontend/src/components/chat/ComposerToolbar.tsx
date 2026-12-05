@@ -142,7 +142,7 @@ export function ComposerToolbar({
 
       <div className={styles.composerToolbarSpacer} />
 
-      <ContextWindowMeter usage={contextWindowUsage} />
+      <ContextWindowMeter usage={contextWindowUsage} harness={harness} />
 
       {!native && (
         <button
