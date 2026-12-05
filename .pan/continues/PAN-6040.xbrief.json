@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-05T21:29:43.195Z",
+  "updated": "2026-12-05T21:29:52.489Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,6 +72,11 @@
     "note-format.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T21:29:43.194Z"
+    },
+    "note-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T21:29:52.489Z"
     }
   }
 }
