@@ -910,5 +910,107 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowser.ts",
     "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "packages/contracts/src/browser-stream.ts",
+    "upstream": "t3code",
+    "path": "packages/client-runtime/src/preview/serverBrowserStream.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "packages/contracts/src/browser-stream.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+    "upstream": "t3code",
+    "path": "apps/web/src/browser/ServerBrowserSurface.tsx",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/browserStream.ts",
+    "upstream": "t3code",
+    "path": "packages/client-runtime/src/preview/serverBrowserStream.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/dashboard/server/routes/browser-stream.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserStream.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/frame-window.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PreviewFrameWindow.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/session-control.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/SessionControl.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/document-fetch.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PdfDocumentNavigation.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/document-fetch.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/file-chooser.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/frame-window.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PreviewFrameWindow.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/page-dialogs.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/select-menu.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/session-control.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/SessionControl.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/tab-control.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/viewer-input.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/viewer.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
   }
 ]

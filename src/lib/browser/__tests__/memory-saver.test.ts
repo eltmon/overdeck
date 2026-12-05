@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Exit, Scope } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAwakeClock } from '../lifecycle/awake-clock.js';
@@ -106,11 +106,33 @@ describe('Memory Saver on the host (PAN-6037, ORCA-55)', () => {
     const viewed = await open(h);
     const protectedTab = await open(h);
     const host = await h.host();
-    await Effect.runPromise(host.attachViewer(viewed.tabId));
+    const viewerScope = await Effect.runPromise(Scope.make());
+    await Effect.runPromise(
+      host
+        .attachViewer({ tabId: viewed.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 })
+        .pipe(Scope.provide(viewerScope)),
+    );
     await Effect.runPromise(host.protect(protectedTab.tabId, 'agent'));
     await advance(5 * HOUR);
     expect(await lifecycle(h, viewed.tabId)).toEqual({ _tag: 'Live' });
     expect(await lifecycle(h, protectedTab.tabId)).toEqual({ _tag: 'Live' });
+  });
+
+  it('frees a tab once its last stream viewer detaches (PAN-6038)', async () => {
+    const h = harness();
+    const viewed = await open(h);
+    const host = await h.host();
+    const viewerScope = await Effect.runPromise(Scope.make());
+    await Effect.runPromise(
+      host
+        .attachViewer({ tabId: viewed.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 })
+        .pipe(Scope.provide(viewerScope)),
+    );
+    await advance(5 * HOUR);
+    expect(await lifecycle(h, viewed.tabId)).toEqual({ _tag: 'Live' });
+    await Effect.runPromise(Scope.close(viewerScope, Exit.void));
+    await advance(4 * HOUR + MIN);
+    expect(await lifecycle(h, viewed.tabId)).toEqual({ _tag: 'Unloaded', reason: 'freed' });
   });
 
   it('under critical memory frees only the least recently viewed tab hidden 10 minutes, one per sample', async () => {

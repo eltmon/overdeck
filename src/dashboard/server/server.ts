@@ -126,6 +126,7 @@ import { jevRouteLayer } from './routes/jev.js'
 import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
 import { browserRouteLayer } from './routes/browser.js'
+import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -473,6 +474,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   semgrepRouteLayer,
   computerUseRouteLayer,
   browserRouteLayer,
+  browserStreamRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,

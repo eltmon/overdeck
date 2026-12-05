@@ -30,7 +30,7 @@ export interface HomeActionsProps {
   onFiles?: () => void
   onChanges?: () => void
   onTerminal: () => void
-  onWebPage: () => void
+  onBrowser: () => void
   onStartIssue?: () => void
   onNewWorkspace?: (projectKey: string) => void
 }
@@ -59,7 +59,7 @@ function openWorkspaceCreation(projectKey: string) {
 /**
  * PAN-5294 G-D4 — the project Home action row: New conversation (split
  * button with the agent menu), Files, Changes on main, Terminal, Open in
- * <editor>, Start an issue…, and More ▾ (Web page, Main checkout, New
+ * <editor>, Start an issue…, and More ▾ (Browser, Main checkout, New
  * workspace). It never registers the `N` shortcut: the left column's
  * NewConversationButton owns `deck.new-conversation`.
  */
@@ -75,7 +75,7 @@ export function HomeActions({
   onFiles,
   onChanges,
   onTerminal,
-  onWebPage,
+  onBrowser,
   onStartIssue,
   onNewWorkspace,
 }: HomeActionsProps) {
@@ -209,11 +209,11 @@ export function HomeActions({
                 <MenuItemButton
                   onClick={() => {
                     close()
-                    onWebPage()
+                    onBrowser()
                   }}
                 >
                   <Globe size={14} aria-hidden />
-                  Web page
+                  Browser
                 </MenuItemButton>
                 {projectKey && (
                   <MenuItemButton
