@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T05:43:45.932Z",
+  "updated": "2026-12-05T05:43:56.994Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -414,6 +414,11 @@
     "drill-in.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "settings-usage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:43:56.993Z"
     }
   }
 }
