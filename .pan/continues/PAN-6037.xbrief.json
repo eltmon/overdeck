@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T03:08:53.842Z",
+  "updated": "2026-12-05T03:11:59.337Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -446,6 +446,11 @@
     "real-chromium-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T03:08:53.841Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:11:59.337Z"
     }
   }
 }
