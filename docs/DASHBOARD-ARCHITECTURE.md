@@ -164,8 +164,11 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   The God View's idle age therefore comes from the agent's last runtime event, not
   from the spawn-time `state.json` `lastActivity`.
 - Per-agent spend and last activity (PAN-832) are never stored: the enrichment poller
-  publishes `agent.live_figures_changed` every poll through `emitOnly` (never persisted,
-  never replayed), carrying each live agent's resolved `costSoFar`/`lastActivity`. The
+  checks each live agent's resolved figures every poll and publishes
+  `agent.live_figures_changed` through `emitOnly` (never persisted, never replayed) only
+  when they moved — the cost crossed a cent, activity advanced 30 s, presence changed, or
+  60 s passed since the last emission for that agent — carrying its resolved
+  `costSoFar`/`lastActivity`. The
   shared resolver, `src/lib/agents/agent-live-figures.ts`, derives those figures at read
   time from the cost ledger's run cost plus the runtime mirror; `GET /api/agents`,
   `pan status` and the live issue cost (`issue-cost-resolver.ts`) all read through that

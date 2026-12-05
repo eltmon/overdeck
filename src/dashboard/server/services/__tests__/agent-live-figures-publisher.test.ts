@@ -141,6 +141,39 @@ describe('publishAgentLiveFigures', () => {
     expect(emitOnly).toHaveBeenCalledTimes(1)
   })
 
+  it('forgets an agent missing from a later call, and emits again when it reappears', async () => {
+    const agents = [agent('agent-a'), agent('agent-b')]
+    await publishAgentLiveFigures(state, { emitOnly }, agents, {
+      readFigures: async () => new Map([
+        ['agent-a', { costSoFar: 1 }],
+        ['agent-b', { costSoFar: 1 }],
+      ]),
+      now: () => 0,
+    })
+    expect(state.has('agent-b')).toBe(true)
+    emitOnly.mockClear()
+
+    // agent-b drops out of the agents list (its pane went away).
+    await publishAgentLiveFigures(state, { emitOnly }, [agents[0]!], {
+      readFigures: async () => new Map([['agent-a', { costSoFar: 1 }]]),
+      now: () => 1_000,
+    })
+    expect(state.has('agent-b')).toBe(false)
+    expect(emitOnly).not.toHaveBeenCalled()
+
+    // agent-b reappears with the SAME figures it had before being forgotten;
+    // if it were not forgotten this would be a no-op, not a fresh emission.
+    await publishAgentLiveFigures(state, { emitOnly }, agents, {
+      readFigures: async () => new Map([
+        ['agent-a', { costSoFar: 1 }],
+        ['agent-b', { costSoFar: 1 }],
+      ]),
+      now: () => 2_000,
+    })
+    const reemitted = emitOnly.mock.calls.map(([event]) => (event as { payload: { agentId: string } }).payload.agentId)
+    expect(reemitted).toContain('agent-b')
+  })
+
   it('resolves without throwing and emits nothing when readFigures rejects', async () => {
     const agents = [agent('agent-a')]
 

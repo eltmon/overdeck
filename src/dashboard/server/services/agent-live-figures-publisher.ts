@@ -62,6 +62,19 @@ export async function publishAgentLiveFigures(
   agents: ReadonlyArray<PublishAgent>,
   deps: PublishDeps = {},
 ): Promise<void> {
+  try {
+    await publishAgentLiveFiguresUnsafe(state, eventStore, agents, deps)
+  } catch {
+    // Never rejects — a derived, best-effort broadcast must not break the poller.
+  }
+}
+
+async function publishAgentLiveFiguresUnsafe(
+  state: LiveFiguresPublisherState,
+  eventStore: Pick<EventStore, 'emitOnly'>,
+  agents: ReadonlyArray<PublishAgent>,
+  deps: PublishDeps,
+): Promise<void> {
   const nowMs = deps.now?.() ?? Date.now()
   let figuresByAgentId: Map<string, AgentLiveFigures>
   try {
