@@ -5,7 +5,7 @@
  * groups them by category, highlights the filter, closes on a click outside,
  * and keeps the selected row in view.
  */
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import type { SlashCommand } from './slashCommandTypes';
 
@@ -40,9 +40,13 @@ export interface TriggerMenuProps {
   ariaLabel: string;
   /** Shown as one non-selectable row when `items` is empty; without it an empty menu renders nothing. */
   hint?: string;
+  /** PAN-6034: rendered above the rows, inside the menu. */
+  header?: ReactNode;
+  /** PAN-6034: rendered below the rows, inside the menu. */
+  footer?: ReactNode;
 }
 
-export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, anchorRect, ariaLabel, hint }: TriggerMenuProps) {
+export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, anchorRect, ariaLabel, hint, header, footer }: TriggerMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -90,6 +94,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
       role="listbox"
       aria-label={ariaLabel}
     >
+      {header}
       {items.length === 0 && <div className={styles.slashMenuHint}>{hint}</div>}
       {categories.map((category) => (
         <div key={category}>
@@ -119,11 +124,13 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
                     ? item.description
                     : renderHighlightedText(item.description, filter, styles.slashMenuMatch)}
                 </span>
+                {item.tag && <span className="ml-auto shrink-0 pl-2 text-muted-foreground">{item.tag}</span>}
               </button>
             );
           })}
         </div>
       ))}
+      {footer}
     </div>
   );
 }

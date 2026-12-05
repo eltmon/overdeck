@@ -13,7 +13,7 @@
  *   TriggerMenu; the default placeholder lists the triggers this composer offers
  */
 
-import { useEffect, useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { PlainTextPlugin } from '@lexical/react/LexicalPlainTextPlugin';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -218,6 +218,18 @@ export interface ComposerPromptEditorProps {
   onChange?: (text: string) => void;
   /** Paste handler registered on the editor root element */
   onPaste?: (event: React.ClipboardEvent<HTMLDivElement>) => void;
+  /**
+   * PAN-6034: a header and footer for the `/` and `$` menus. `skillRowsShown`
+   * counts the skill rows on screen; `skillTotal` the skills this editor fetched.
+   */
+  menuChrome?: (menu: ComposerMenuChromeInput) => { header?: ReactNode; footer?: ReactNode };
+}
+
+export interface ComposerMenuChromeInput {
+  char: '/' | '$';
+  filter: string;
+  skillRowsShown: number;
+  skillTotal: number;
 }
 
 // ─── Slash Menu ───────────────────────────────────────────────────────────────
@@ -229,6 +241,8 @@ interface SlashMenuProps {
   onSelect: (command: SlashCommand) => void;
   onClose: () => void;
   anchorRect: DOMRect | null;
+  header?: ReactNode;
+  footer?: ReactNode;
 }
 
 // `pan` is the canonical CLI verb; `ovr` and `overdeck` are brand aliases.
@@ -301,7 +315,7 @@ function filterCommands(commands: SlashCommand[], filter: string): SlashCommand[
   return rankWithinCategories(matches, normalizedFilter, aliasFilter);
 }
 
-export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, anchorRect }: SlashMenuProps) {
+export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, anchorRect, header, footer }: SlashMenuProps) {
   const filtered = filterCommands(commands, filter);
   if (filtered.length === 0) return null;
   return (
@@ -313,6 +327,8 @@ export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, 
       onClose={onClose}
       anchorRect={anchorRect}
       ariaLabel="Slash commands"
+      header={header}
+      footer={footer}
     />
   );
 }
@@ -368,6 +384,7 @@ export function ComposerPromptEditor({
   editorRef,
   onChange,
   onPaste,
+  menuChrome,
 }: ComposerPromptEditorProps) {
   const draft = loadDraft(conversationName);
 
@@ -572,6 +589,18 @@ export function ComposerPromptEditor({
     if (command) handleSlashSelect(command);
   };
 
+  const slashChrome = isSlashMenuVisible && menuChrome
+    ? menuChrome({
+        char: '/',
+        filter: slashContext.filter,
+        skillRowsShown: filteredCommands.filter((command) => command.id.startsWith('skill-')).length,
+        skillTotal: skillCommands.length,
+      })
+    : undefined;
+  const mentionChrome = mentionVisible && mentionContext.char === '$' && menuChrome
+    ? menuChrome({ char: '$', filter: mentionContext.filter, skillRowsShown: skillItems.length, skillTotal: mentionSkills.length })
+    : undefined;
+
   useTriggerMenuKeys({
     open: isSlashMenuVisible,
     rowCount: filteredCommands.length,
@@ -622,6 +651,8 @@ export function ComposerPromptEditor({
           onSelect={handleSlashSelect}
           onClose={handleSlashClose}
           anchorRect={menuAnchorRect}
+          header={slashChrome?.header}
+          footer={slashChrome?.footer}
         />
       )}
       {mentionVisible && (
@@ -634,6 +665,8 @@ export function ComposerPromptEditor({
           anchorRect={mentionAnchorRect}
           ariaLabel={mentionContext.char === '@' ? 'Files' : 'Skills'}
           hint={mentionHint}
+          header={mentionChrome?.header}
+          footer={mentionChrome?.footer}
         />
       )}
     </div>

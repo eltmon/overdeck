@@ -297,6 +297,7 @@ src/components/chat/__tests__/ComposerFooter.send-now.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx
 src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
+src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.promptHint.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx
@@ -322,6 +323,7 @@ src/components/chat/__tests__/PendingAgentRequestCard.test.tsx
 src/components/chat/__tests__/PullHereDialog.test.tsx
 src/components/chat/__tests__/ScheduledMessageRow.test.tsx
 src/components/chat/__tests__/SendModeMenu.test.tsx
+src/components/chat/__tests__/TriggerMenu.chrome.test.tsx
 src/components/chat/__tests__/TriggerMenu.test.tsx
 src/components/chat/__tests__/VaultBrowseCopy.test.tsx
 src/components/chat/__tests__/VaultContinueDialog.test.tsx
@@ -337,6 +339,7 @@ src/components/chat/__tests__/remarkConversationReferences.test.ts
 src/components/chat/__tests__/resetClippedScroll.test.ts
 src/components/chat/__tests__/scheduledMessages.test.ts
 src/components/chat/__tests__/skillSlashCommands.test.ts
+src/components/chat/__tests__/skillSlashCommands.scope.test.ts
 src/components/chat/__tests__/slashCommands.home.test.ts
 src/components/chat/__tests__/slashCommands.skills.test.ts
 src/components/chat/__tests__/useComposerRestoreTarget.test.tsx
