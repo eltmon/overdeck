@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-05T04:31:28Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -141,6 +141,7 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 | 104 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
 | 105 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
 | 106 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
+| 106 | PAN-6064 | S | high | ok |  | PAN-6037 | Browser host: orphan-Chromium cleanup kills any process whose args mention the profiles dir, and the host lock isn't atomic. |
 | 107 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 108 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
 | 109 | PAN-2179 | S | high | needs-refinement |  |  | relaunch can leave a zombie agent |
@@ -1063,10 +1064,10 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T04:03:22Z",
+  "generatedAt": "2026-12-05T04:31:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 729,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -2840,6 +2841,21 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "planning finalizes (issue→planned) but work agent does not auto-spawn",
       "rationale": "Planning finalizes (issue->planned) but the work agent never auto-spawns — silent handoff break.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6064",
+      "rank": 106,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6037"
+      ],
+      "why": "Browser host: orphan-Chromium cleanup kills any process whose args mention the profiles dir, and the host lock isn't atomic.",
+      "rationale": "New substrate-improvement bug from the PAN-6037 review: a substring match can kill unrelated processes and two servers can both take the host lock. Small and well specified with tests, so it ranks with the other small substrate fixes once the P1 browser host lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4837,7 +4853,7 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
         "PAN-6038"
       ],
       "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
-      "rationale": "Agent control of the shared tab is a main reason for a server-owned browser; ranked right after P3/P4 and unblocks P7, P11, P14.",
+      "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11466,6 +11482,13 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "confidence": 0.95
     },
     {
+      "from": "PAN-6037",
+      "to": "PAN-6064",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6038",
       "to": "PAN-6039",
       "type": "unblocks",
@@ -11611,6 +11634,13 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6064",
+      "to": "PAN-6042",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
