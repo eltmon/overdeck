@@ -27,7 +27,7 @@
  * and makes no upstream call. The snapshot lives in memory only.
  */
 
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Effect, Schema } from 'effect';
 import {
@@ -73,6 +73,25 @@ import { liveDropDir } from '../../../lib/plan-usage/live-drop.js';
 import { readPlanUsageConfig, type PlanUsageConfig } from '../../../lib/plan-usage/config.js';
 import { PLAN_USAGE_PROVIDERS } from '../../../lib/plan-usage/plan-capacity.js';
 import { getEventStore } from '../event-store.js';
+import {
+  CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
+  CLAUDE_STATUSLINE_DROP,
+  listLiveDropsIn,
+  writeClaudeNativeCache,
+  type LiveDrop,
+} from './plan-usage-files.js';
+import { maskEmails, redactSnapshotEmails } from './plan-usage-redact.js';
+
+export {
+  CLAUDE_NATIVE_CACHE_FILE,
+  CLAUDE_NATIVE_TTL_FILE,
+  CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
+  CLAUDE_STATUSLINE_DROP,
+  listLiveDropsIn,
+  writeClaudeNativeCache,
+  type LiveDrop,
+} from './plan-usage-files.js';
+export { redactSnapshotEmails } from './plan-usage-redact.js';
 
 export const PLAN_USAGE_TICK_MS = 15_000;
 export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
@@ -90,87 +109,12 @@ export const PLAN_USAGE_IDLE_RECHECK_MS = 60_000;
 /** Live Codex rollouts are scanned at most this often (the session list reads every agent state). */
 export const PLAN_USAGE_ROLLOUT_SCAN_MS = 60_000;
 
-/** The statusline live drop; `codex-<agentId>.json` drops come from the Codex app-server host. */
-export const CLAUDE_STATUSLINE_DROP = 'claude-statusline.json';
-/** The cache file statusline.sh reads instead of polling Anthropic itself (FR-9). */
-export const CLAUDE_NATIVE_CACHE_FILE = 'claude-native.json';
-/** How many seconds statusline.sh may treat claude-native.json as fresh (refresh interval + margin). */
-export const CLAUDE_NATIVE_TTL_FILE = 'claude-native.ttl';
-/** Margin past the refresh interval: a tick (15 s) plus the request and some slack. */
-export const CLAUDE_NATIVE_TTL_MARGIN_SECONDS = 60;
 /** The CLIProxy pool copy of the native Codex login; merged into codex:native, never listed. */
 export const CODEX_PRIMARY_POOL_FILE = 'codex-primary.json';
 
 export const PLAN_USAGE_FIXTURE_ENV = 'OVERDECK_PLAN_USAGE_FIXTURE';
 
 type UsageResponse = { status: number; retryAfterSec: number | null; body: unknown };
-
-/** One live-drop file: its name, mtime and a reader for its JSON (null when unreadable). */
-export interface LiveDrop {
-  name: string;
-  mtimeMs: number;
-  read: () => Promise<unknown>;
-  /** Delete the file (a stale per-agent Codex drop). Never throws. */
-  remove: () => Promise<void>;
-}
-
-/** List the live drops in `dir` (missing directory → none). */
-export async function listLiveDropsIn(dir: string): Promise<LiveDrop[]> {
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return [];
-  }
-  const drops: LiveDrop[] = [];
-  for (const name of names) {
-    if (!name.endsWith('.json')) continue;
-    const path = join(dir, name);
-    try {
-      const { mtimeMs } = await stat(path);
-      drops.push({
-        name,
-        mtimeMs,
-        read: async () => {
-          try {
-            return JSON.parse(await readFile(path, 'utf8')) as unknown;
-          } catch {
-            return null;
-          }
-        },
-        remove: () => rm(path, { force: true }).catch(() => undefined),
-      });
-    } catch {
-      // Removed between readdir and stat.
-    }
-  }
-  return drops;
-}
-
-async function writeAtomic(target: string, text: string): Promise<void> {
-  const tmp = `${target}.tmp`;
-  try {
-    await writeFile(tmp, text, 'utf8');
-    await rename(tmp, target);
-  } catch {
-    await rm(tmp, { force: true }).catch(() => undefined);
-  }
-}
-
-/**
- * Write the raw OAuth usage body to `<dir>/claude-native.json`, and to
- * `<dir>/claude-native.ttl` how many seconds statusline.sh may treat it as
- * fresh, both atomically. Best-effort.
- */
-export async function writeClaudeNativeCache(dir: string, body: unknown, ttlSeconds: number): Promise<void> {
-  try {
-    await mkdir(dir, { recursive: true });
-  } catch {
-    return;
-  }
-  await writeAtomic(join(dir, CLAUDE_NATIVE_TTL_FILE), `${Math.round(ttlSeconds)}\n`);
-  await writeAtomic(join(dir, CLAUDE_NATIVE_CACHE_FILE), JSON.stringify(body));
-}
 
 async function liveCodexRolloutPaths(): Promise<string[]> {
   const ids = (await listLiveCodexSessionIds()).slice(0, 64);
@@ -450,38 +394,6 @@ function publishSnapshot(full: PlanUsageSnapshot, force = false): PlanUsageSnaps
 function publish(): void {
   if (fixtureMode) return;
   publishSnapshot(buildSnapshot(deps.now()));
-}
-
-/**
- * Email-shaped text. The local part stops at a hyphen because CLIProxy names
- * its own logins `<provider>-<id>-<email>.json`, and the id must survive so
- * accounts stay distinct.
- */
-const EMAIL_IN_TEXT = /[A-Za-z0-9._%+]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*?\.[A-Za-z]{2,}(?=\.json$|$|[^A-Za-z0-9.-])/g;
-
-function maskEmails(text: string): string {
-  return text.replace(EMAIL_IN_TEXT, '•••');
-}
-
-/**
- * A copy for HTTP and MCP with no account email in it (D-16): `email` is
- * null, and email-shaped text in pool-account keys and labels (taken from
- * CLIProxy auth file names) is masked, `activeAccountKey` with the same rule.
- */
-export function redactSnapshotEmails(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
-  return {
-    ...snapshot,
-    providers: snapshot.providers.map((provider) => ({
-      ...provider,
-      activeAccountKey: provider.activeAccountKey === null ? null : maskEmails(provider.activeAccountKey),
-      accounts: provider.accounts.map((account) => ({
-        ...account,
-        key: maskEmails(account.key),
-        label: maskEmails(account.label),
-        email: null,
-      })),
-    })),
-  };
 }
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────
