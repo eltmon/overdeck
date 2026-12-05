@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T22:18:23.643Z",
+  "updated": "2026-12-05T22:18:34.485Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -316,6 +316,11 @@
     "home-send-plan.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-attach": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:18:34.484Z"
     }
   }
 }
