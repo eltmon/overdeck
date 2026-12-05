@@ -26,6 +26,7 @@ import {
   markAgentRunning,
   saveAgentStateSync,
 } from './agent-state.js';
+import { freshLaunchCommand } from './agent-state-read.js';
 import { resolveLatestSessionId, saveSessionId } from './activity.js';
 import { clearAgentSessionPointers } from './session-pointers.js';
 import {
@@ -164,9 +165,10 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
   // Also allow resuming a "running" OR "starting" agent with no live tmux session —
   // this happens after a system crash where tmux was killed but state.json was never
   // updated to 'stopped'. For 'starting' this is a spawn that got past model
-  // resolution but whose tmux session died mid-launch (the deacon patrol would
-  // normally heal starting→stopped after its grace window, but that requires the
-  // deacon to be running / not in OVERDECK_NO_RESUME mode). A non-placeholder
+  // resolution but whose tmux session died mid-launch (the deacon-lite routine
+  // settleDeadAgentStates, PAN-6068, records such a launch as failed once it
+  // has had no pane for STUCK_LAUNCH_THRESHOLD_MS, but only while the deacon
+  // runs and is not frozen). A non-placeholder
   // 'starting' agent with a saved session is resumable exactly like a crashed
   // 'running' agent; placeholder 'starting' agents (model starts with 'pending-')
   // are still rejected below because they never produced a resumable session.
@@ -227,7 +229,9 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     // checked so the operator can distinguish missing local pointers from a
     // failed durable-plane/event-store reconstruction.
     const harnessLabel = agentState?.harness ?? 'unknown';
-    const reason = `Cannot resume ${normalizedId} (harness=${harnessLabel}): no resumable session id found. Checked ${sessionResolution.checked.join(', ')}. Start a fresh agent instead.`;
+    // PAN-6068: name the command that launches it fresh.
+    const command = agentState ? freshLaunchCommand(agentState) : null;
+    const reason = `Cannot resume ${normalizedId} (harness=${harnessLabel}): no resumable session id found. Checked ${sessionResolution.checked.join(', ')}. ${command ? `Run '${command}' to launch it fresh.` : 'Start a fresh agent instead.'}`;
     logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${reason}`);
     return {
       success: false,

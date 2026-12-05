@@ -1930,7 +1930,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: twelve routines") resumes no crashed work agent,
+  "Deacon-lite: thirteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -2712,11 +2712,13 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: twelve routines
+## Deacon-lite: thirteen routines
 
-`runDeaconLite()` runs on a 60s tick and holds the routines below. None
-reconciles a stored copy of anything. Most only observe and nudge; the
-recovery routines re-dispatch or resume, each behind its own gates. Every
+`runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
+observe and nudge; the recovery routines re-dispatch or resume, each behind
+its own gates. One, `settleDeadAgentStates` (routine 13), writes a stored
+status: it settles an issue agent's `state.json` once the liveness oracle
+confirms its harness gone. Every
 action line a routine returns is written to `~/.overdeck/logs/deacon.log`
 with a `[deacon-lite]` prefix (PAN-5354), so a confirmed death or a recovery
 leaves a trace:
@@ -2899,6 +2901,53 @@ leaves a trace:
     retention, so a pruned key cannot post a failure twice. Entries without
     `summary` predate this routine and are skipped, so a deploy does not
     replay them.
+
+13. `settleDeadAgentStates` (`cloister/dead-agent-settle.ts`, PAN-6068) —
+    runs right after `resumeCrashedWorkAgents` and settles the `state.json`
+    status of an issue agent (an `agent-*` or `planning-*` id with role
+    plan, work, review, test or ship) whose harness is gone. Conversations,
+    workers, strike and sequencer agents, and remote Fly states are never
+    touched. Every settle needs the agent absent from the selected backend's
+    inventory and confirmed dead by `liveness.ts` on two ticks at least 45 s
+    apart, at the same launch generation; a null inventory or a
+    `runtime-indeterminate` verdict is not a death. The state is re-read
+    before the write, so a relaunch in between wins.
+    - **A launch stuck at `starting`.** `spawnAgent` writes `starting` and
+      only its own catch paths record a failure, so a launch whose process
+      stopped before it reached one (PAN-5986) sat at `starting` with no pane
+      forever, and no other routine reads `starting` rows. Once
+      `STUCK_LAUNCH_THRESHOLD_MS` (15 minutes) has passed since the launch
+      (`startedAt`, or `lastResumeAt` when later) and no live start claim
+      (`agents/start-claim.ts`) says a start is still launching it, the
+      routine records a failed launch through `markSpawnFailed`
+      (`status: stopped`, `lastFailureAt`, `lastFailureReason`), appends
+      `agent.status_changed`, and raises one "`<issue>` needs you" entry per
+      launch. The reason says whether the harness wrote a transcript since
+      the launch, and the entry names the next step: `pan start <issue>`
+      for a work agent, `pan plan <issue>` for a planning agent, or
+      `pan resume <agent>` when the harness did write a transcript. The
+      routine never relaunches anything. A work launch holds its start claim
+      for the whole spawn, so a launch whose process is still alive is
+      settled no earlier than the claim's 30-minute expiry. The 15 minutes
+      cover the planning route, which writes `starting` before it creates the
+      workspace and its stack and holds no claim.
+    - **A `running` row that outlived its pane.** A confirmed death is
+      reported by `reconcileAgentLiveness` as events only, and a deliberate
+      stop (planning finalize, an operator suspend) is recorded only as an
+      event, so the row kept saying `running`. The routine moves it to
+      `stopped` through `markAgentStoppedState(state, 'system')` and logs the
+      cause to the agent's lifecycle log, with no Needs-you entry. Two
+      `running` rows are left alone: a work agent's, because
+      `resumeCrashedWorkAgents` takes its candidates from `running` rows,
+      and a PTY-supervisor-launched agent's (`supervisorEnabled`), whose stop
+      is the supervisor's own `exited` event and is never inferred.
+
+    `pan resume` on an agent with no harness session to resume (a stuck or
+    settled failed launch) refuses with the reason and the command that
+    launches it fresh (`pan start <issue>`, or `pan plan <issue>` for a
+    planning agent). It does not relaunch by itself: `resumeAgent` is also
+    the crash-resume routine's door, and a fresh launch there would be a
+    second, unpaced restart path.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

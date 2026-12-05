@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AgentAlreadyRunningError,
   claimAgentStart,
+  isAgentStartInFlight,
   START_CLAIM_STALE_MS,
   startClaimPath,
 } from '../start-claim.js';
@@ -103,5 +104,22 @@ describe('claimAgentStart (PAN-5243)', () => {
     await expect(claim.assertHeld()).rejects.toBeInstanceOf(AgentAlreadyRunningError);
     await claim.release();
     expect(claimToken()).toBe('successor-token');
+  });
+});
+
+describe('isAgentStartInFlight (PAN-6068)', () => {
+  it('is true while a live start holds the claim and false once it is released', async () => {
+    const claim = await claimAgentStart(AGENT);
+    await expect(isAgentStartInFlight(AGENT)).resolves.toBe(true);
+    await claim.release();
+    await expect(isAgentStartInFlight(AGENT)).resolves.toBe(false);
+  });
+
+  it('is false with no claim, a dead holder, or a claim past the stale window', async () => {
+    await expect(isAgentStartInFlight(AGENT)).resolves.toBe(false);
+    writeForeignClaim(4242, new Date().toISOString());
+    await expect(isAgentStartInFlight(AGENT, { isPidAlive: () => false })).resolves.toBe(false);
+    writeForeignClaim(4242, new Date(Date.now() - START_CLAIM_STALE_MS - 1).toISOString());
+    await expect(isAgentStartInFlight(AGENT, { isPidAlive: () => true })).resolves.toBe(false);
   });
 });

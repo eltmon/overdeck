@@ -243,6 +243,18 @@ export function isOperatorPause(state: Pick<AgentState, 'paused' | 'pausedBy'>):
 }
 
 /**
+ * PAN-6068: the command that launches an issue agent fresh when there is no
+ * session to resume: `pan start` for a work agent, `pan plan` for a planning
+ * agent. Null for any other role, whose launch belongs to its pipeline step.
+ */
+export function freshLaunchCommand(state: Pick<AgentState, 'role' | 'issueId'>): string | null {
+  if (!state.issueId) return null;
+  if (state.role === 'work') return `pan start ${state.issueId}`;
+  if (state.role === 'plan') return `pan plan ${state.issueId}`;
+  return null;
+}
+
+/**
  * PAN-5702 (F-15): an agent id is one directory name under `agents/`. Route params arrive
  * URL-decoded, so `..%2F` would otherwise walk out of it; refuse path separators, NUL, `.` and `..`.
  */

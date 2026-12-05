@@ -111,6 +111,25 @@ function describeHolder(raw: string): string | undefined {
 }
 
 /**
+ * PAN-6068: is a start launching `agentId` right now? True while a live claim
+ * exists, the same test `claimAgentStart` applies before it refuses a second
+ * start. A claim that cannot be read is in flight: a reader must never settle
+ * a launch it cannot see.
+ */
+export async function isAgentStartInFlight(agentId: string, options: StartClaimOptions = {}): Promise<boolean> {
+  const now = options.now ?? Date.now;
+  const isPidAlive = options.isPidAlive ?? defaultIsPidAlive;
+  const path = startClaimPath(agentId);
+  try {
+    const raw = await readRaw(path);
+    if (raw === null) return false;
+    return !(await isAbandoned(path, raw, now(), isPidAlive));
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Take the start claim for `agentId`, or throw `AgentAlreadyRunningError`
  * (`starting`) when a live start already holds it.
  */
