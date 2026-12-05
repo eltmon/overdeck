@@ -9,13 +9,22 @@
  * to `socket:[<inode>]`. A connection owned by an isolated tree is marked on its socket, and
  * `localPeerKind` then answers null: no trusted local caller, no session mint.
  *
- * The answer is computed once per connection and cached on the socket. With no live roots the
- * rule does nothing beyond listing the roots directory; without /proc/net/tcp (macOS) it is off.
+ * The answer is computed once per connection and cached on the socket. It comes from one scan
+ * (`scanIsolatedSockets`, PAN-6136) that collects the socket inodes every live tree holds; the
+ * scan is shared by every connection that asks while it is scheduled, with at most one scan
+ * running and one queued, and no connection reuses a scan that started before it asked, so a
+ * negative verdict always comes from a scan newer than the connection. The scan's fd reads are
+ * bounded (`PROC_SCAN_CONCURRENCY` in `roots.ts`). With no live roots the rule does nothing
+ * beyond listing the roots directory; without /proc/net/tcp (macOS) it is off.
+ * The peer-rule-free surfaces (`PEER_RULE_FREE_SURFACES`, PAN-6136: the health probe, the
+ * environment probe and the GitHub webhook) make no peer-trust decision, so the gate does not
+ * resolve the rule for them and records no verdict on their socket.
  * Async file I/O only.
  */
 import { join } from 'node:path';
 
-import { descendantPids, pidsHoldSocket, readLiveRoots, realProcFs, type ProcFs } from '../../lib/agent-isolation/roots.js';
+import { descendantPids, readLiveRoots, realProcFs, socketInodesHeldBy, type ProcFs } from '../../lib/agent-isolation/roots.js';
+import { gatePathnameCased } from './route-scopes.js';
 
 export interface PeerSocket {
   remoteAddress?: string;
@@ -34,6 +43,22 @@ export const ISOLATED_PEER_SELF_AUTH_ROUTES: ReadonlyArray<{ method: string; pat
 
 export function isIsolatedPeerSelfAuthRoute(method: string, pathname: string, headers: Record<string, string | string[] | undefined>): boolean {
   return ISOLATED_PEER_SELF_AUTH_ROUTES.some((route) => route.method === method && route.path.test(pathname) && headers[route.header] !== undefined);
+}
+
+/**
+ * PAN-6136 D-3: the `REMOTE_GATE_ALLOWLIST` entries whose handlers make no peer-trust decision, so the peer
+ * rule is not resolved for them. The session mint and the pairing exchange read the mark and stay out.
+ */
+export const PEER_RULE_FREE_SURFACES: ReadonlySet<string> = new Set([
+  'GET /api/health',
+  'GET /api/environment',
+  'POST /api/webhooks/github',
+]);
+
+/** True when `METHOD url` is a peer-rule-free surface, matched on the gate's cased path (D-4). */
+export function isPeerRuleFreeSurface(method: string, url: string): boolean {
+  const path = gatePathnameCased(url);
+  return path !== null && PEER_RULE_FREE_SURFACES.has(`${method} ${path}`);
 }
 
 /** A /proc/net/tcp address (`0100007F:1F90`, or 32 hex digits for tcp6) as `ip`/`port`. */
@@ -89,13 +114,82 @@ export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realP
   return null;
 }
 
-/** True when the connection's client end belongs to a live isolated process tree. */
-export async function resolveIsolatedPeer(socket: PeerSocket, fs: ProcFs = realProcFs): Promise<boolean> {
+export interface IsolatedSocketScan {
+  /** Live isolation roots at scan time; 0 means the rule has nothing to check. */
+  rootCount: number;
+  /** Socket inodes held by any process in a live root's tree. */
+  inodes: ReadonlySet<string>;
+}
+
+/** One scan of every live isolated tree (PAN-6136 D-9). With no live roots, no /proc path is read. */
+export async function scanIsolatedSockets(fs: ProcFs = realProcFs): Promise<IsolatedSocketScan> {
   const roots = await readLiveRoots(fs);
-  if (roots.length === 0) return false;
+  if (roots.length === 0) return { rootCount: 0, inodes: new Set() };
+  const pids = await descendantPids(roots.map((root) => root.pid), fs);
+  return { rootCount: roots.length, inodes: await socketInodesHeldBy(pids, fs) };
+}
+
+export interface IsolatedSocketScanner {
+  /** A scan whose first read happens after this call (D-6), shared with every caller that may use it. */
+  fresh(): Promise<IsolatedSocketScan>;
+}
+
+/**
+ * PAN-6136 D-6: at most one scan running and one queued; a caller never gets a scan that started before
+ * it asked. A failed scan rejects only its own callers; the next call schedules a new one (D-10).
+ */
+export function createIsolatedSocketScanner(scan: () => Promise<IsolatedSocketScan>): IsolatedSocketScanner {
+  interface Run { started: boolean; promise: Promise<IsolatedSocketScan> }
+  let running: Run | null = null; // scheduled or started
+  let queued: Run | null = null; // waits for `running` to settle; never started
+  const schedule = (after: Promise<unknown>): Run => {
+    const run: Run = { started: false, promise: Promise.resolve({ rootCount: 0, inodes: new Set<string>() }) };
+    run.promise = after.then(() => {
+      if (queued === run) queued = null;
+      running = run;
+      // Set in the same callback that calls scan(): a caller that saw `started === false` precedes its first read.
+      run.started = true;
+      return scan();
+    }).finally(() => {
+      // The queued run replaces `running` only after this settles, so this never clears a newer run.
+      if (running === run) running = null;
+    });
+    return run;
+  };
+  return {
+    fresh() {
+      if (queued) return queued.promise;
+      if (running && !running.started) return running.promise;
+      if (running) {
+        queued = schedule(running.promise.then(() => undefined, () => undefined));
+        return queued.promise;
+      }
+      running = schedule(Promise.resolve());
+      return running.promise;
+    },
+  };
+}
+
+const scanners = new WeakMap<ProcFs, IsolatedSocketScanner>();
+
+/** The scanner for one ProcFs (D-11): `realProcFs` shares one; each fake gets its own. */
+export function isolatedSocketScannerFor(fs: ProcFs): IsolatedSocketScanner {
+  let scanner = scanners.get(fs);
+  if (!scanner) {
+    scanner = createIsolatedSocketScanner(() => scanIsolatedSockets(fs));
+    scanners.set(fs, scanner);
+  }
+  return scanner;
+}
+
+/** True when the connection's client end belongs to a live isolated process tree, judged by a fresh scan (D-6). */
+export async function resolveIsolatedPeer(socket: PeerSocket, fs: ProcFs = realProcFs): Promise<boolean> {
+  // fresh() runs before the first await, so the scan it returns starts after this call.
+  const scan = await isolatedSocketScannerFor(fs).fresh();
+  if (scan.rootCount === 0) return false;
   const inode = await findConnectionInode(socket, fs);
   if (inode === null || inode === '0') return false;
-  return pidsHoldSocket(await descendantPids(roots.map((root) => root.pid), fs), inode, fs);
+  return scan.inodes.has(inode);
 }
 
 const pending = new WeakMap<object, Promise<boolean>>();

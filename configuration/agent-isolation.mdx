@@ -136,7 +136,7 @@ agents:
     allow_write: []      # default []; extra writable paths, absolute or ~/
 ```
 
-- `enabled` (default `true`): `false` restores the old behaviour for every launch.
+- `enabled` (default `true`): `false` restores the old behaviour for every launch. With `false`, agents launched while isolation was on and still running are treated as local callers by the dashboard again (no peer check).
 - `allow_docker` (default `false`): see "Docker" below.
 - `allow_write` (default `[]`): extra paths an isolated agent may write. A relative path is ignored with a
   warning, and so is a path that would let agents change Overdeck's own files: the Overdeck home
