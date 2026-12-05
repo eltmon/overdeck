@@ -18,8 +18,9 @@
  * PAN-6057: every harness with detection is scanned (`usage-limit-hold-sources.ts`);
  * a `transcript` or `pane-text` entry has no menu, so its resume just sends the message.
  *
- * The hold set lives in memory only; a dashboard restart rebuilds it from the
- * panes on the next scan. It runs in the primary dashboard only. Its shape (module
+ * The hold set lives in memory; a dashboard restart rebuilds it from the
+ * panes on the next scan. Its memory (cancels, last automatic attempts, resumed
+ * keys, automatic resume times) is persisted by `usage-limit-hold-store.ts`. It runs in the primary dashboard only. Its shape (module
  * state, `deps` with production defaults, start, test reset) follows PAN-5091's
  * `backend-restart-recovery.ts`, whose Needs-you offer and Resume all this copies.
  */
@@ -42,7 +43,6 @@ import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js'
 import { applyTriageUpdate } from '../../../lib/overdeck/conversation-triage-store.js';
 import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
 import { headScheduledMessage, type ScheduledMessageStatus } from '../../../lib/overdeck/conversation-scheduled-messages.js';
-import { usageLimitDetectionFor, type UsageLimitDetection } from '../../../lib/overdeck/conversation-usage-limit.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { kimiUsageLimitFromPane } from '../../../lib/overdeck/kimi-pane-usage-limit.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
@@ -65,9 +65,12 @@ import {
 } from '../../../lib/usage-limit-hold.js';
 import { getPlanUsageSnapshot } from './plan-usage-service.js';
 import {
-  loadCancelledAutoContinues,
-  saveCancelledAutoContinues,
+  emptyHoldMemory,
+  loadHoldMemory,
+  recentAutoResumes,
+  saveHoldMemory,
   snoozeIfLimited,
+  type HoldMemory,
   usageLimitHoldFixtureEntries,
 } from './usage-limit-hold-store.js';
 import {
@@ -76,10 +79,14 @@ import {
   listLiveHoldAgents,
   listLiveHoldConversations,
   notifyNewHold,
+  modeSubjectOf,
   readAgentTranscriptLimit,
   readConversationTranscriptLimit,
+  subjectsOf,
   transcriptDetection,
   type HoldDetection,
+  type ModeSubject,
+  type ScanSubject,
   type LiveHoldAgent,
   type TranscriptLimit,
 } from './usage-limit-hold-sources.js';
@@ -124,8 +131,8 @@ export interface UsageLimitHoldDeps {
   snoozeLimited: () => boolean;
   snoozeConversation: (name: string, untilIso: string) => void;
   notifyNewHold: (entry: UsageLimitHoldEntry, limitKey: string) => Promise<void>; // WI-12
-  loadCancelled: () => Promise<Map<string, number>>;
-  saveCancelled: (cancelled: ReadonlyMap<string, number>, nowMs: number) => Promise<void>;
+  loadMemory: () => Promise<HoldMemory>;
+  saveMemory: (memory: HoldMemory, nowMs: number) => Promise<void>;
   isFrozen: () => boolean;
   pressureBand: () => Promise<MemoryPressureBand>;
   issuePaused: (issueId: string) => boolean;
@@ -159,8 +166,6 @@ interface HoldRecord {
   readonly nextAttemptAtMs: number | null;
 }
 
-type ModeSubject = Parameters<typeof holdResumeMode>[0];
-
 interface MutableRun {
   trigger: UsageLimitHoldRun['trigger'];
   state: UsageLimitHoldRun['state'];
@@ -171,17 +176,6 @@ interface MutableRun {
   total: number;
   results: UsageLimitHoldResult[];
   cancelled: boolean;
-}
-
-/** A live session the scan reads. */
-interface ScanSubject {
-  readonly session: string;
-  readonly kind: 'agent' | 'conversation';
-  readonly detection: UsageLimitDetection;
-  readonly harness: string | null;
-  readonly model: string | null;
-  readonly agent?: LiveHoldAgent;
-  readonly conversation?: LegacyConversation;
 }
 
 /**
@@ -206,8 +200,8 @@ const defaultDeps: UsageLimitHoldDeps = {
   snoozeLimited: () => readPlanUsageConfig().snoozeLimited,
   snoozeConversation: (name, untilIso) => void applyTriageUpdate({ name, snoozedUntil: untilIso }),
   notifyNewHold: (entry, limitKey) => notifyNewHold(entry, limitKey),
-  loadCancelled: loadCancelledAutoContinues,
-  saveCancelled: saveCancelledAutoContinues,
+  loadMemory: loadHoldMemory,
+  saveMemory: saveHoldMemory,
   isFrozen: isDeaconGloballyPaused,
   pressureBand: async () => (await assessMemoryPressure()).band,
   issuePaused: (issueId) => getIssuePause(issueId).status !== 'unpaused',
@@ -256,38 +250,21 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
 let run: MutableRun | null = null;
 let runDone: Promise<void> = Promise.resolve();
-/** The reset instant of each session's last automatic attempt (D4: one per reset). */
-const lastAutoAttempt = new Map<string, string | null>();
-/** D-6: the limit key each session was last resumed from; the same failed turn is not held again. */
-const resumedKeys = new Map<string, string>();
-/** WI-11: cancelled auto-continues (`<session>:<limitKey>`, loaded on the first scan) and automatic resume times. */
-let cancelled: Map<string, number> | null = null;
-const autoResumeTimes = new Map<string, number[]>();
-const DAY_MS = 24 * 60 * 60_000;
+/** The persisted memory (cancels, attempts, resumed keys, resume times), loaded by the first scan. */
+let memory: HoldMemory | null = null;
+let saving: Promise<void> = Promise.resolve();
+
+/** Save the memory after a change; writes run one after another. */
+function persist(): void {
+  const current = memory;
+  if (!current) return;
+  saving = saving
+    .then(() => deps.saveMemory(current, deps.now()))
+    .catch((error: unknown) => console.warn(`[usage-limit-hold] state not saved: ${errorText(error)}`));
+}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function subjectsOf(agents: readonly LiveHoldAgent[], conversations: readonly LegacyConversation[]): ScanSubject[] {
-  const subjects: ScanSubject[] = [];
-  for (const agent of agents) {
-    const detection = usageLimitDetectionFor(agent.harness as Parameters<typeof usageLimitDetectionFor>[0]);
-    if (detection) subjects.push({ session: agent.id, kind: 'agent', detection, harness: agent.harness ?? null, model: agent.model ?? null, agent });
-  }
-  for (const conversation of conversations) {
-    const detection = usageLimitDetectionFor(conversation.harness);
-    if (!detection) continue;
-    subjects.push({
-      session: conversation.tmuxSession,
-      kind: 'conversation',
-      detection,
-      harness: conversation.harness ?? null,
-      model: conversation.model ?? null,
-      conversation,
-    });
-  }
-  return subjects;
 }
 
 /** The subject's transcript limit; a throw means the transcript could not be read. */
@@ -359,23 +336,16 @@ async function paneMenuFacts(subject: ScanSubject, menu: { headline: string; res
   };
 }
 
-function modeSubjectOf(subject: ScanSubject): ModeSubject {
-  const conv = subject.conversation;
-  return conv ? { kind: 'conversation', tmuxSession: conv.tmuxSession, laneKey: conv.laneKey ?? null } : { kind: 'agent' };
-}
-
 const cancelKey = (record: HoldRecord): string => `${record.entry.session}:${record.limitKey}`;
 
-/** WI-11: the entry's resume mode and cancel flag now; replaces the record only when they changed. */
+/** WI-11: the entry's resume mode and cancel flag now; replaces the record only when they changed. Every detection gets the rails. */
 function refreshResumeMode(record: HoldRecord, nowMs: number): void {
-  const isCancelled = cancelled?.has(cancelKey(record)) ?? false;
-  const guarded = record.entry.detection !== undefined && record.entry.detection !== 'pane-menu';
-  const recent = (autoResumeTimes.get(record.entry.session) ?? []).filter((at) => nowMs - at < DAY_MS);
+  const isCancelled = memory?.cancelled.has(cancelKey(record)) ?? false;
   const resumeMode = holdResumeMode(record.modeSubject, {
     autoContinueConversations: deps.autoContinueConversations(),
     cancelled: isCancelled,
-    stale: guarded && isStaleHoldEntry(record.entry),
-    autoResumesInLast24h: guarded ? recent.length : 0,
+    stale: isStaleHoldEntry(record.entry),
+    autoResumesInLast24h: recentAutoResumes(memory, record.entry.session, nowMs).length,
   });
   const autoContinueCancelled = isCancelled ? true : undefined;
   if (resumeMode === record.entry.resumeMode && autoContinueCancelled === record.entry.autoContinueCancelled) return;
@@ -434,7 +404,8 @@ export async function scanUsageLimitHolds(): Promise<void> {
     console.warn(`[usage-limit-hold] live session list failed; scan skipped: ${errorText(error)}`);
     return;
   }
-  cancelled ??= await deps.loadCancelled().catch(() => new Map<string, number>());
+  memory ??= await deps.loadMemory().catch(() => emptyHoldMemory());
+  const held = memory;
   const seen = new Map(holds);
   const reads = await withConcurrencyLimit(
     subjects.map((subject) => async () => ({ subject, detected: await detectSubject(subject) })),
@@ -445,7 +416,9 @@ export async function scanUsageLimitHolds(): Promise<void> {
   for (const [session, record] of seen) {
     if (!live.has(session) && record.entry.state === 'blocked' && holds.get(session) === record) holds.delete(session);
   }
-  for (const session of resumedKeys.keys()) if (!live.has(session)) resumedKeys.delete(session);
+  const resumedBefore = held.resumedKeys.size;
+  for (const session of held.resumedKeys.keys()) if (!live.has(session)) held.resumedKeys.delete(session);
+  if (held.resumedKeys.size !== resumedBefore) persist();
 
   const created: Array<Promise<void>> = [];
   for (const { subject, detected } of reads) {
@@ -461,7 +434,7 @@ export async function scanUsageLimitHolds(): Promise<void> {
     // delivery history. A different key is a new limit event and a new entry.
     if (before && before.limitKey === detected.key) continue;
     // D-6: the failed turn this session was resumed from, until the new turn starts.
-    if (detected.kind !== 'pane-menu' && resumedKeys.get(subject.session) === detected.key) continue;
+    if (detected.kind !== 'pane-menu' && held.resumedKeys.get(subject.session) === detected.key) continue;
     // A menu the hold answered leaves its limit record at the transcript tail
     // until the continue message lands: that is the same event, not a new one.
     if (before && before.entry.state !== 'blocked' && !before.entry.detection && detected.kind === 'transcript') continue;
@@ -507,7 +480,8 @@ function removeRecord(record: HoldRecord): void {
 /** Remove a record whose session was resumed, and remember its key so the scan does not hold it again (D-6). */
 function removeResumed(record: HoldRecord): void {
   removeRecord(record);
-  resumedKeys.set(record.entry.session, record.limitKey);
+  memory?.resumedKeys.set(record.entry.session, record.limitKey);
+  persist();
 }
 
 function result(id: string, outcome: UsageLimitHoldResult['outcome'], reason?: string): UsageLimitHoldResult {
@@ -584,6 +558,8 @@ async function resumeEntry(id: string, trigger: UsageLimitHoldRun['trigger']): P
   if (trigger === 'reset-time' && entry.kind === 'agent' && entry.issueId && deps.issuePaused(entry.issueId)) {
     return result(id, 'skipped', 'issue paused');
   }
+  // Every automatic attempt, a message-owed retry included, needs the entry's mode now: a cancel stops it.
+  if (trigger === 'reset-time' && entry.resumeMode !== 'auto') return result(id, 'skipped', 'auto-continue is off for this entry');
   if (entry.state === 'failed') return result(id, 'skipped', entry.lastError ?? 'not re-sent');
   if (entry.state === 'answering') return result(id, 'skipped', 'already being answered');
   if (entry.state === 'message-owed') return deliverContinueMessage(record);
@@ -661,7 +637,10 @@ async function runResume(active: MutableRun, ids: readonly string[]): Promise<vo
       if (active.cancelled) break;
       active.current = id;
       const record = findRecord(id);
-      if (active.trigger === 'reset-time' && record) lastAutoAttempt.set(record.entry.session, record.entry.resetsAt);
+      if (active.trigger === 'reset-time' && record?.entry.resetsAt && memory) {
+        memory.lastAutoAttempt.set(record.entry.session, record.entry.resetsAt);
+        persist();
+      }
       let outcome: UsageLimitHoldResult;
       try {
         outcome = await resumeEntry(id, active.trigger);
@@ -669,10 +648,10 @@ async function runResume(active: MutableRun, ids: readonly string[]): Promise<vo
         outcome = result(id, 'failed', errorText(error));
       }
       active.results.push(outcome);
-      if (active.trigger === 'reset-time' && outcome.outcome === 'resumed' && record) {
+      if (active.trigger === 'reset-time' && outcome.outcome === 'resumed' && record && memory) {
         const nowMs = deps.now();
-        const times = (autoResumeTimes.get(record.entry.session) ?? []).filter((at) => nowMs - at < DAY_MS);
-        autoResumeTimes.set(record.entry.session, [...times, nowMs]);
+        memory.autoResumeTimes.set(record.entry.session, [...recentAutoResumes(memory, record.entry.session, nowMs), nowMs]);
+        persist();
       }
       active.current = null;
     }
@@ -767,12 +746,11 @@ export function setHoldAutoContinue(id: string, enabled: boolean): boolean {
   const fixture = usageLimitHoldFixtureEntries();
   if (fixture) return fixture.some((entry) => entry.id === id);
   const record = findRecord(id);
-  if (!record) return false;
+  if (!record || !memory) return false; // Records exist only after a scan, which loads the memory.
   const nowMs = deps.now();
-  cancelled ??= new Map();
-  if (enabled) cancelled.delete(cancelKey(record));
-  else cancelled.set(cancelKey(record), nowMs);
-  void deps.saveCancelled(cancelled, nowMs).catch((error: unknown) => console.warn(`[usage-limit-hold] cancel not saved: ${errorText(error)}`));
+  if (enabled) memory.cancelled.delete(cancelKey(record));
+  else memory.cancelled.set(cancelKey(record), nowMs);
+  persist();
   refreshResumeMode(record, nowMs);
   return true;
 }
@@ -789,16 +767,18 @@ export function resumeHoldEntryNow(id: string): UsageLimitResumeStart | { starte
  * The tick's automatic step (FR-6, D4): when no run runs, the Deacon is not
  * frozen and the env switch is off, start a reset-time run with the `auto`
  * entries whose reset passed a minute ago and were not tried for that reset,
- * plus the `message-owed` entries whose retry time has come. An `operator`
- * entry at the menu is never collected (FR-8).
+ * plus the `auto` `message-owed` entries whose retry time has come. An
+ * `operator` entry is never collected (FR-8), and nothing is before the first
+ * scan has loaded the memory.
  */
 export function startDueAutoResumes(): UsageLimitResumeStart | null {
-  if (run?.state === 'running' || !autoResumeEnabled()) return null;
+  if (run?.state === 'running' || !autoResumeEnabled() || !memory) return null;
   const nowMs = deps.now();
+  const attempts = memory.lastAutoAttempt;
   const due = [...holds.values()]
     .filter(({ entry, nextAttemptAtMs }) => (entry.state === 'blocked'
-      ? isDueForAutoResume(entry, nowMs, lastAutoAttempt.get(entry.session))
-      : entry.state === 'message-owed' && nextAttemptAtMs !== null && nextAttemptAtMs <= nowMs))
+      ? isDueForAutoResume(entry, nowMs, attempts.get(entry.session))
+      : entry.state === 'message-owed' && entry.resumeMode === 'auto' && nextAttemptAtMs !== null && nextAttemptAtMs <= nowMs))
     .map(({ entry }) => entry.id);
   return due.length > 0 ? startUsageLimitResumeAll('reset-time', due) : null;
 }
@@ -837,14 +817,17 @@ export function _resetUsageLimitHoldForTests(overrides: Partial<UsageLimitHoldDe
   run = null;
   runDone = Promise.resolve();
   holds.clear();
-  lastAutoAttempt.clear();
-  resumedKeys.clear();
-  autoResumeTimes.clear();
-  cancelled = null;
+  memory = null;
+  saving = Promise.resolve();
   deps = { ...defaultDeps, ...overrides };
 }
 
 /** Test seam: resolves when the latest resume run has finished. */
 export function _usageLimitResumeRunDoneForTests(): Promise<void> {
   return runDone;
+}
+
+/** Test seam: resolves when the queued state writes have finished. */
+export function _usageLimitHoldSavedForTests(): Promise<void> {
+  return saving;
 }

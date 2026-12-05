@@ -32,6 +32,7 @@ import { isSupersededConversation } from '../../../lib/overdeck/conversation-cle
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import type { ConversationUsageLimit } from '../../../lib/overdeck/conversation-provider-error.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
+import { listConversationTriage, type ConversationTriage } from '../../../lib/overdeck/conversation-triage-store.js';
 import {
   readUsageLimitFromTranscript,
   usageLimitDetectionFor,
@@ -41,7 +42,7 @@ import {
 import { isVaultBrowseConversation } from '../../../lib/overdeck/conversation-vault-rows.js';
 import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
-import { resolveHoldResetAt, usageLimitWindowOf } from '../../../lib/usage-limit-hold.js';
+import { holdResumeMode, resolveHoldResetAt, usageLimitWindowOf } from '../../../lib/usage-limit-hold.js';
 import type { TranscriptCandidateKind } from '../../../lib/session-history.js';
 import { getBackendPanes } from './backend-inventory.js';
 
@@ -71,6 +72,47 @@ export type HoldDetection =
   | { readonly kind: 'transcript'; readonly key: string; readonly limit: TranscriptLimit }
   | { readonly kind: 'pane-text'; readonly key: string; readonly line: string };
 
+/** A live session the scan reads. */
+export interface ScanSubject {
+  readonly session: string;
+  readonly kind: 'agent' | 'conversation';
+  readonly detection: UsageLimitDetection;
+  readonly harness: string | null;
+  readonly model: string | null;
+  readonly agent?: LiveHoldAgent;
+  readonly conversation?: LegacyConversation;
+}
+
+/** Who the session is, for the resume mode (WI-11). */
+export type ModeSubject = Parameters<typeof holdResumeMode>[0];
+
+/** The live sessions whose harness has usage-limit detection, as scan subjects. */
+export function subjectsOf(agents: readonly LiveHoldAgent[], conversations: readonly LegacyConversation[]): ScanSubject[] {
+  const subjects: ScanSubject[] = [];
+  for (const agent of agents) {
+    const detection = usageLimitDetectionFor(agent.harness as Parameters<typeof usageLimitDetectionFor>[0]);
+    if (detection) subjects.push({ session: agent.id, kind: 'agent', detection, harness: agent.harness ?? null, model: agent.model ?? null, agent });
+  }
+  for (const conversation of conversations) {
+    const detection = usageLimitDetectionFor(conversation.harness);
+    if (!detection) continue;
+    subjects.push({
+      session: conversation.tmuxSession,
+      kind: 'conversation',
+      detection,
+      harness: conversation.harness ?? null,
+      model: conversation.model ?? null,
+      conversation,
+    });
+  }
+  return subjects;
+}
+
+export function modeSubjectOf(subject: ScanSubject): ModeSubject {
+  const conv = subject.conversation;
+  return conv ? { kind: 'conversation', tmuxSession: conv.tmuxSession, laneKey: conv.laneKey ?? null } : { kind: 'agent' };
+}
+
 export async function listLiveHoldAgents(): Promise<LiveHoldAgent[]> {
   const agents = await Effect.runPromise(listRunningAgents());
   const panes = await getBackendPanes();
@@ -93,6 +135,17 @@ export async function listLiveHoldAgents(): Promise<LiveHoldAgent[]> {
     }));
 }
 
+/**
+ * Whether the operator has put a conversation aside: settled, or snoozed until a time
+ * still ahead. The hold neither lists nor types into those (security review); a
+ * conversation snoozed until its reset is scanned again once the snooze ends.
+ */
+export function isSetAside(triage: Pick<ConversationTriage, 'settledAt' | 'snoozedUntil'> | undefined, nowMs: number): boolean {
+  if (!triage) return false;
+  if (triage.settledAt) return true;
+  return triage.snoozedUntil !== null && Date.parse(triage.snoozedUntil) > nowMs;
+}
+
 export async function listLiveHoldConversations(): Promise<LegacyConversation[]> {
   // The live filter of getConversationsPendingInputFeed (conversation-reads.ts),
   // whose route passes listLiveConversationSessions as listSessionNames.
@@ -101,7 +154,7 @@ export async function listLiveHoldConversations(): Promise<LegacyConversation[]>
   const sessions = await listLiveConversationSessions();
   if (sessions === null) throw new Error('conversation liveness is unknown');
   const live = new Set(sessions);
-  return listConversations({ limit: 1000 }).filter(
+  const candidates = listConversations({ limit: 1000 }).filter(
     (conv) =>
       !conv.forkStatus &&
       !isSupersededConversation(conv) &&
@@ -109,6 +162,9 @@ export async function listLiveHoldConversations(): Promise<LegacyConversation[]>
       live.has(conv.tmuxSession) &&
       usageLimitDetectionFor(conv.harness) !== null,
   );
+  const triage = listConversationTriage(candidates.map((conv) => conv.name));
+  const nowMs = Date.now();
+  return candidates.filter((conv) => !isSetAside(triage.get(conv.name), nowMs));
 }
 
 const CANDIDATE_DETECTION: Partial<Record<TranscriptCandidateKind, TranscriptUsageLimitDetection>> = {

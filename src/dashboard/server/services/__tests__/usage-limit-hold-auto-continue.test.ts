@@ -13,6 +13,7 @@ import type { LegacyConversation } from '../../../../lib/overdeck/conversations.
 
 const {
   _resetUsageLimitHoldForTests,
+  _usageLimitHoldSavedForTests,
   _usageLimitResumeRunDoneForTests,
   getUsageLimitHoldSnapshot,
   resumeHoldEntryNow,
@@ -21,7 +22,7 @@ const {
   startDueAutoResumes,
 } = await import('../usage-limit-hold.js');
 const { USAGE_LIMIT_RESUME_MESSAGE } = await import('../../../../lib/usage-limit-hold.js');
-const { _resetUsageLimitHoldFixtureForTests, cancelledStorePath, USAGE_LIMIT_HOLD_FIXTURE_ENV } = await import('../usage-limit-hold-store.js');
+const { _resetUsageLimitHoldFixtureForTests, emptyHoldMemory, holdStatePath, USAGE_LIMIT_HOLD_FIXTURE_ENV } = await import('../usage-limit-hold-store.js');
 type UsageLimitHoldDeps = import('../usage-limit-hold.js').UsageLimitHoldDeps;
 type TranscriptLimit = import('../usage-limit-hold.js').TranscriptLimit;
 
@@ -44,6 +45,8 @@ interface World {
   snoozeLimited: boolean;
   snoozes: Array<[string, string]>;
   refuseDelivery: boolean;
+  /** Delivery that may have typed the text: the entry fails and is not re-sent. */
+  unknownDelivery: boolean;
 }
 
 let world: World;
@@ -64,13 +67,14 @@ function deps(persistent = false): Partial<UsageLimitHoldDeps> {
     notifyNewHold: async () => {},
     snoozeLimited: () => world.snoozeLimited,
     snoozeConversation: (name, until) => void world.snoozes.push([name, until]),
-    ...(persistent ? {} : { loadCancelled: async () => new Map(), saveCancelled: async () => {} }),
+    ...(persistent ? {} : { loadMemory: async () => emptyHoldMemory(), saveMemory: async () => {} }),
     isFrozen: () => false,
     pressureBand: async () => 'ok',
     issuePaused: () => false,
     scheduledHeadStatus: () => null,
     deliverToConversation: async (name, text) => {
       world.deliveries.push(`${name}:${text}`);
+      if (world.unknownDelivery) return { ok: false, knownNotDelivered: false, error: 'not confirmed' };
       return world.refuseDelivery
         ? { ok: false, knownNotDelivered: true, error: 'permission-pending' }
         : { ok: true, knownNotDelivered: false };
@@ -87,7 +91,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   home = mkdtempSync(join(tmpdir(), 'pan-6057-hold-'));
   process.env['OVERDECK_HOME'] = home;
-  world = { conversations: [], transcripts: new Map(), deliveries: [], autoContinue: true, snoozeLimited: false, snoozes: [], refuseDelivery: false };
+  world = { conversations: [], transcripts: new Map(), deliveries: [], autoContinue: true, snoozeLimited: false, snoozes: [], refuseDelivery: false, unknownDelivery: false };
   _resetUsageLimitHoldForTests(deps());
 });
 
@@ -206,7 +210,7 @@ describe('usage-limit hold auto-continue (PAN-6057)', () => {
     world.transcripts.set('a', limit('2026-12-05T11:59:00.000Z', RESET));
     await scanUsageLimitHolds();
     setHoldAutoContinue('a', false);
-    await vi.waitFor(() => expect(existsSync(cancelledStorePath())).toBe(true));
+    await vi.waitFor(() => expect(existsSync(holdStatePath())).toBe(true));
 
     _resetUsageLimitHoldForTests(deps(true));
     await scanUsageLimitHolds();
@@ -238,5 +242,74 @@ describe('usage-limit hold auto-continue (PAN-6057)', () => {
     expect(setHoldAutoContinue('fixture-conv', false)).toBe(true);
     expect(resumeHoldEntryNow('fixture-conv')).toEqual({ started: true, count: 1 });
     expect(world.deliveries).toEqual([]);
+  });
+
+  it('stops the message-owed retries when the operator cancels after a refused delivery (security review 1)', async () => {
+    world.conversations = [conversation('a')];
+    world.transcripts.set('a', limit('2026-12-05T11:59:00.000Z', RESET));
+    await scanUsageLimitHolds();
+    world.refuseDelivery = true;
+    await vi.advanceTimersByTimeAsync(Date.parse(RESET) - NOW + 60_000);
+    expect(startDueAutoResumes()).toEqual({ started: true, count: 1 });
+    await _usageLimitResumeRunDoneForTests();
+    expect(entry('a')).toMatchObject({ state: 'message-owed' });
+
+    expect(setHoldAutoContinue('a', false)).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await scanUsageLimitHolds();
+    expect(startDueAutoResumes()).toBeNull();
+    expect(world.deliveries).toHaveLength(1);
+  });
+
+  it('skips an entry cancelled after its automatic run was collected (security review 1)', async () => {
+    world.conversations = [conversation('a')];
+    world.transcripts.set('a', limit('2026-12-05T11:59:00.000Z', RESET));
+    await scanUsageLimitHolds();
+    await vi.advanceTimersByTimeAsync(Date.parse(RESET) - NOW + 60_000);
+    expect(startDueAutoResumes()).toEqual({ started: true, count: 1 });
+    setHoldAutoContinue('a', false); // Before the run reaches the entry.
+    await _usageLimitResumeRunDoneForTests();
+    expect(world.deliveries).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run?.results).toEqual([{ id: 'a', outcome: 'skipped', reason: 'auto-continue is off for this entry' }]);
+  });
+
+  it('keeps the 3-in-24-h cap across a dashboard restart (security review 4)', async () => {
+    _resetUsageLimitHoldForTests(deps(true));
+    world.conversations = [conversation('loop')];
+    for (let round = 1; round <= 3; round += 1) {
+      const now = Date.now();
+      world.transcripts.set('loop', limit(new Date(now).toISOString(), new Date(now + 10 * 60_000).toISOString()));
+      await scanUsageLimitHolds();
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      expect(startDueAutoResumes()).toEqual({ started: true, count: 1 });
+      await _usageLimitResumeRunDoneForTests();
+    }
+    await _usageLimitHoldSavedForTests();
+    expect(existsSync(holdStatePath())).toBe(true);
+
+    _resetUsageLimitHoldForTests(deps(true));
+    const now = Date.now();
+    world.transcripts.set('loop', limit(new Date(now).toISOString(), new Date(now + 10 * 60_000).toISOString()));
+    await scanUsageLimitHolds();
+    expect(entry('loop')?.resumeMode).toBe('operator');
+  });
+
+  it('does not try the same reset again after a dashboard restart (security review 4)', async () => {
+    _resetUsageLimitHoldForTests(deps(true));
+    world.unknownDelivery = true;
+    world.conversations = [conversation('a')];
+    world.transcripts.set('a', limit('2026-12-05T11:59:00.000Z', RESET));
+    await scanUsageLimitHolds();
+    await vi.advanceTimersByTimeAsync(Date.parse(RESET) - NOW + 60_000);
+    expect(startDueAutoResumes()).toEqual({ started: true, count: 1 });
+    await _usageLimitResumeRunDoneForTests();
+    expect(world.deliveries).toHaveLength(1);
+    await _usageLimitHoldSavedForTests();
+
+    _resetUsageLimitHoldForTests(deps(true));
+    await scanUsageLimitHolds();
+    expect(entry('a')).toMatchObject({ state: 'blocked', resumeMode: 'auto' });
+    expect(startDueAutoResumes()).toBeNull();
+    expect(world.deliveries).toHaveLength(1);
   });
 });

@@ -1423,10 +1423,14 @@ precedence (`resolveHoldResetAt`): structured transcript value, then the plan-us
 used-up window (`exhaustedResetAt`), then message text, then pane text. With
 `usage.auto_continue` (default on) conversations resume automatically too; per-entry
 `POST /api/usage-limit-hold/:id/auto-continue` and `POST /api/usage-limit-hold/:id/resume`
-cancel or resume one entry, and cancellations persist in
-`~/.overdeck/state/usage-limit-hold-cancelled.json` (`usage-limit-hold-store.ts`, which also
-serves `OVERDECK_USAGE_LIMIT_HOLD_FIXTURE` for UAT). Entries first seen more than 30 minutes
-after their reset, or resumed automatically three times in 24 h, wait for the operator. A new
+cancel or resume one entry. Cancellations, each session's last automatic attempt, resumed keys
+and automatic resume times persist in `~/.overdeck/state/usage-limit-hold-state.json` (mode
+0600; `usage-limit-hold-store.ts`, which also serves `OVERDECK_USAGE_LIMIT_HOLD_FIXTURE` for
+UAT), so a restart or `pan reload` keeps the rails. Every entry, menu entries included, waits
+for the operator when first seen more than 30 minutes after its reset or after three automatic
+resumes of its session in 24 h; a `message-owed` retry is automatic only while its entry still
+is. Settled and snoozed conversations are not scanned, and an ACP failure followed by a newer
+`prompt_queued` no longer counts as a limit. A new
 hold writes one activity entry (`usage-limit-hit:<session>:<limitKey>`) with a desktop
 notification and TTS when `usage.notify` is on.
 

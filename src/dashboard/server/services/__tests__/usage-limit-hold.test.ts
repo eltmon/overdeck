@@ -5,6 +5,7 @@
  * mode, and the primary-dashboard-only start.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyHoldMemory } from '../usage-limit-hold-store.js';
 
 import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
 import type { ScheduledMessageStatus } from '../../../../lib/overdeck/conversation-scheduled-messages.js';
@@ -144,8 +145,8 @@ function deps(): Partial<UsageLimitHoldDeps> {
     autoContinueConversations: () => false,
     notifyNewHold: async () => {},
     snoozeLimited: () => false,
-    loadCancelled: async () => new Map(),
-    saveCancelled: async () => {},
+    loadMemory: async () => emptyHoldMemory(),
+    saveMemory: async () => {},
     isFrozen: () => world.frozen,
     pressureBand: async () => world.band,
     issuePaused: (issueId) => world.paused.has(issueId),
@@ -819,6 +820,38 @@ describe('automatic resume at the reset time', () => {
     expect(world.answers.map((answer) => answer.session)).toEqual(['agent-a']);
     expect(world.deliveries).toEqual([{ target: 'agent-a', text: USAGE_LIMIT_RESUME_MESSAGE }]);
     expect(getUsageLimitHoldSnapshot().run).toMatchObject({ trigger: 'reset-time', state: 'done' });
+  });
+
+  it('waits for the operator on a menu first seen more than 30 minutes after its reset (security review 3)', async () => {
+    world.agents = [{ id: 'agent-a', issueId: 'PAN-1', role: 'work', workspace: null }];
+    world.screens.set('agent-a', MENU);
+    world.agentTranscripts.set('agent-a', { resetsAt: RESET_ISO, window: 'seven_day', source: 'quota-limits' });
+    await tickAt(RESET_MS + 45 * 60_000);
+    expect(entryOf('agent-a')?.resumeMode).toBe('operator');
+    await tickAt(RESET_MS + 50 * 60_000);
+    expect(world.answers).toEqual([]);
+  });
+
+  it('waits for the operator after three automatic menu resumes in 24 h (security review 3)', async () => {
+    world.agents = [{ id: 'agent-a', issueId: 'PAN-1', role: 'work', workspace: null }];
+    world.screens.set('agent-a', MENU);
+    const limitAt = (ms: number) => world.agentTranscripts.set('agent-a', {
+      resetsAt: new Date(ms + 10 * 60_000).toISOString(), window: 'seven_day', source: 'quota-limits',
+    });
+    let at = NOW;
+    for (let round = 1; round <= 3; round += 1) {
+      limitAt(at);
+      await tickAt(at);
+      expect(entryOf('agent-a')?.resumeMode).toBe('auto');
+      at += 11 * 60_000;
+      await tickAt(at);
+    }
+    expect(world.deliveries).toHaveLength(3);
+    limitAt(at);
+    await tickAt(at);
+    expect(entryOf('agent-a')?.resumeMode).toBe('operator');
+    await tickAt(at + 11 * 60_000);
+    expect(world.deliveries).toHaveLength(3);
   });
 
   it('runs the automatic step on the interval tick', async () => {

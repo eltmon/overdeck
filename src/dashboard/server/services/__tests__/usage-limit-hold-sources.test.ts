@@ -5,6 +5,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyHoldMemory } from '../usage-limit-hold-store.js';
 
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 import { readUsageLimitFromTranscript } from '../../../../lib/overdeck/conversation-usage-limit.js';
@@ -19,7 +20,7 @@ const {
   startUsageLimitResumeAll,
 } = await import('../usage-limit-hold.js');
 const { USAGE_LIMIT_RESUME_MESSAGE } = await import('../../../../lib/usage-limit-hold.js');
-const { holdNotificationMessage, notifyNewHold } = await import('../usage-limit-hold-sources.js');
+const { holdNotificationMessage, isSetAside, notifyNewHold } = await import('../usage-limit-hold-sources.js');
 type UsageLimitHoldEntry = import('@overdeck/contracts').UsageLimitHoldEntry;
 type UsageLimitHoldDeps = import('../usage-limit-hold.js').UsageLimitHoldDeps;
 type LiveHoldAgent = import('../usage-limit-hold.js').LiveHoldAgent;
@@ -71,8 +72,8 @@ function deps(): Partial<UsageLimitHoldDeps> {
     autoContinueConversations: () => false,
     notifyNewHold: async (entry, key) => void world.notified.push(`${entry.session}:${key}`),
     snoozeLimited: () => false,
-    loadCancelled: async () => new Map(),
-    saveCancelled: async () => {},
+    loadMemory: async () => emptyHoldMemory(),
+    saveMemory: async () => {},
     isFrozen: () => false,
     pressureBand: async () => 'ok',
     issuePaused: () => false,
@@ -310,6 +311,20 @@ describe('usage-limit hold sources (PAN-6057)', () => {
     await scanUsageLimitHolds();
     await scanUsageLimitHolds();
     expect(world.notified).toEqual(['conv-spark:2026-09-02T13:58:53.815Z']);
+  });
+});
+
+describe('isSetAside (security review)', () => {
+  const NOW_MS = Date.parse('2026-12-05T12:00:00.000Z');
+  it('sets aside settled conversations and conversations snoozed until a later time', () => {
+    expect(isSetAside({ settledAt: '2026-12-05T11:00:00.000Z', snoozedUntil: null }, NOW_MS)).toBe(true);
+    expect(isSetAside({ settledAt: null, snoozedUntil: '2026-12-05T13:00:00.000Z' }, NOW_MS)).toBe(true);
+  });
+
+  it('keeps conversations with no triage, an ended snooze or no triage row', () => {
+    expect(isSetAside({ settledAt: null, snoozedUntil: null }, NOW_MS)).toBe(false);
+    expect(isSetAside({ settledAt: null, snoozedUntil: '2026-12-05T11:59:00.000Z' }, NOW_MS)).toBe(false);
+    expect(isSetAside(undefined, NOW_MS)).toBe(false);
   });
 });
 
