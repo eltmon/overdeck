@@ -221,6 +221,8 @@ interface AccountRecord {
   fetching: boolean;
   /** The login this reading belongs to (Codex account id or email, Claude email); null when unknown. */
   identity: string | null;
+  /** PAN-6058: the last read failed with 401/403, or the native login is missing. */
+  needsSignIn: boolean;
 }
 
 let deps: PlanUsageServiceDeps = defaultDeps;
@@ -269,6 +271,7 @@ function nativeRecord(provider: 'claude' | 'codex'): AccountRecord {
     keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
     fetching: false,
     identity: null,
+    needsSignIn: false,
   };
 }
 
@@ -316,6 +319,8 @@ function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
     credits: kept ? kept.credits : null,
     breakdown: kept ? [...kept.breakdown] : [],
     routingRank: record.routingRank,
+    resetCredits: null,
+    needsSignIn: record.needsSignIn,
   };
 }
 
@@ -337,6 +342,7 @@ function buildSnapshot(nowMs: number): PlanUsageSnapshot {
       planLong: planLong(info.id, plan),
       manageUsageUrl: info.manageUsageUrl,
       activeAccountKey: active?.key ?? null,
+      preferredAccountKey: null,
       accounts: records.map((record) => toAccount(record, nowMs)),
     };
   });
@@ -389,6 +395,7 @@ type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null };
 function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
   record.status = status;
   record.error = error;
+  record.needsSignIn = status === 'not_configured';
   record.good = null;
   record.checkedAt = null;
   record.source = null;
@@ -418,6 +425,7 @@ function noteIdentity(record: AccountRecord, identity: string | null): void {
 function failAccount(record: AccountRecord, error: string, status = 0): void {
   record.status = 'error';
   record.error = error;
+  record.needsSignIn = status === 401 || status === 403;
   record.keepGoodMs = status === 429 ? PLAN_USAGE_KEEP_GOOD_AFTER_429_MS : PLAN_USAGE_KEEP_GOOD_MS;
 }
 
@@ -439,6 +447,7 @@ function applyResponse(
   }
   record.status = 'ok';
   record.error = null;
+  record.needsSignIn = false;
   record.source = 'oauth';
   record.checkedAt = nowMs;
   record.good = { windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], at: nowMs };
@@ -534,12 +543,13 @@ function poolRecord(account: PoolAccount, rank: number | null, checkedAt: number
     keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
     fetching: false,
     identity: null,
+    needsSignIn: false,
   };
   if (account.disabled) {
     record.status = 'unavailable';
     record.error = 'Disabled in CLIProxy';
   } else if (account.error !== null) {
-    failAccount(record, account.error, account.error.startsWith('HTTP 429') ? 429 : 0);
+    failAccount(record, account.error, Number(/^HTTP (\d{3}) from provider$/.exec(account.error)?.[1] ?? 0));
   } else if (account.usage) {
     record.checkedAt = checkedAt;
     record.good = { ...account.usage, at: checkedAt };
@@ -685,6 +695,7 @@ function mergeLive(
   };
   record.status = 'ok';
   record.error = null;
+  record.needsSignIn = false;
   record.source = source;
   record.checkedAt = observedAt;
 }

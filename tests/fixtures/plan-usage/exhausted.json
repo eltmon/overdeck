@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T05:55:12.287Z",
+  "generatedAt": "2026-12-05T12:51:13.719Z",
   "refreshMinutes": 5,
   "claudePolling": true,
   "providers": [
@@ -10,6 +10,7 @@
       "planLong": "Claude Max 20x",
       "manageUsageUrl": "https://claude.ai/settings/usage",
       "activeAccountKey": "claude:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "claude:native",
@@ -22,8 +23,8 @@
           "error": "HTTP 500 from provider",
           "stale": true,
           "source": "oauth",
-          "checkedAt": "2026-12-05T05:43:12.287Z",
-          "lastGoodAt": "2026-12-05T05:43:12.287Z",
+          "checkedAt": "2026-12-05T12:39:13.719Z",
+          "lastGoodAt": "2026-12-05T12:39:13.719Z",
           "windows": [
             {
               "id": "session",
@@ -31,7 +32,7 @@
               "label": "5-hour",
               "shortLabel": "5h",
               "usedPercent": 38,
-              "resetsAt": "2026-12-05T09:15:12.287Z",
+              "resetsAt": "2026-12-05T16:11:13.719Z",
               "windowMinutes": 300,
               "modelScope": null,
               "limitReached": false
@@ -42,7 +43,7 @@
               "label": "Weekly",
               "shortLabel": "Wk",
               "usedPercent": 21,
-              "resetsAt": "2026-12-08T05:55:12.287Z",
+              "resetsAt": "2026-12-08T12:51:13.719Z",
               "windowMinutes": 10080,
               "modelScope": null,
               "limitReached": false
@@ -80,7 +81,9 @@
               "percentOfLimit": 0
             }
           ],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -91,6 +94,7 @@
       "planLong": "ChatGPT Pro 200",
       "manageUsageUrl": "https://chatgpt.com/#settings/Usage",
       "activeAccountKey": "codex:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "codex:native",
@@ -103,8 +107,8 @@
           "error": null,
           "stale": false,
           "source": "oauth",
-          "checkedAt": "2026-12-05T05:53:12.287Z",
-          "lastGoodAt": "2026-12-05T05:53:12.287Z",
+          "checkedAt": "2026-12-05T12:49:13.719Z",
+          "lastGoodAt": "2026-12-05T12:49:13.719Z",
           "windows": [
             {
               "id": "session",
@@ -112,7 +116,7 @@
               "label": "5-hour",
               "shortLabel": "5h",
               "usedPercent": 100,
-              "resetsAt": "2026-12-05T07:30:12.287Z",
+              "resetsAt": "2026-12-05T14:26:13.719Z",
               "windowMinutes": 300,
               "modelScope": null,
               "limitReached": true
@@ -123,7 +127,7 @@
               "label": "Weekly",
               "shortLabel": "Wk",
               "usedPercent": 61,
-              "resetsAt": "2026-12-09T05:55:12.287Z",
+              "resetsAt": "2026-12-09T12:51:13.719Z",
               "windowMinutes": 10080,
               "modelScope": null,
               "limitReached": false
@@ -140,7 +144,9 @@
             "percent": null
           },
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     }

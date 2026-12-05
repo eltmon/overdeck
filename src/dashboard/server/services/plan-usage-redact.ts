@@ -36,6 +36,7 @@ export function redactSnapshotEmails(snapshot: PlanUsageSnapshot): PlanUsageSnap
     providers: snapshot.providers.map((provider) => ({
       ...provider,
       activeAccountKey: provider.activeAccountKey === null ? null : maskEmails(provider.activeAccountKey),
+      preferredAccountKey: provider.preferredAccountKey === null ? null : maskEmails(provider.preferredAccountKey),
       accounts: provider.accounts.map((account) => ({
         ...account,
         key: maskEmails(account.key),

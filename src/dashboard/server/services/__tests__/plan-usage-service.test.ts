@@ -206,7 +206,7 @@ describe('backoff and retention', () => {
     expect(times[2]! - times[1]!).toBeGreaterThanOrEqual(120_000);
 
     const failed = account(getPlanUsageSnapshot(), 'claude:native');
-    expect(failed).toMatchObject({ status: 'error', error: 'Rate limited by Anthropic', stale: true });
+    expect(failed).toMatchObject({ status: 'error', error: 'Rate limited by Anthropic', stale: true, needsSignIn: false });
     expect(failed.windows.length).toBe(2);
 
     await vi.advanceTimersByTimeAsync(5 * 60 * MIN);
@@ -375,6 +375,23 @@ describe('pool accounts', () => {
     const failed = account(getPlanUsageSnapshot(), 'codex:pool:work.json');
     expect(failed).toMatchObject({ status: 'error', error: 'HTTP 500 from provider', stale: true });
     expect(failed.windows.map((w) => w.id)).toEqual(['weekly']);
+  });
+
+  it('marks a pool account that failed with HTTP 403 as needing sign-in (PAN-6058)', async () => {
+    const h = harness({
+      readPool: vi.fn(async () => ({
+        checkedAt: new Date().toISOString(),
+        managementAvailable: true,
+        accounts: [
+          poolAccount('work.json', 10, { usage: null, error: 'HTTP 403 from provider' }),
+          poolAccount('home.json', 20, { usage: null, error: 'HTTP 429 from provider' }),
+        ],
+      })),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(account(getPlanUsageSnapshot(), 'codex:pool:work.json')).toMatchObject({ status: 'error', needsSignIn: true });
+    expect(account(getPlanUsageSnapshot(), 'codex:pool:home.json')).toMatchObject({ status: 'error', needsSignIn: false });
   });
 });
 
@@ -553,7 +570,7 @@ describe('sources', () => {
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(5 * MIN + 1);
     const failed = account(getPlanUsageSnapshot(), 'claude:native');
-    expect(failed).toMatchObject({ status: 'error', error: 'Sign-in expired — open Claude Code to refresh it', stale: true });
+    expect(failed).toMatchObject({ status: 'error', error: 'Sign-in expired — open Claude Code to refresh it', stale: true, needsSignIn: true });
     expect(failed.windows.length).toBe(2);
   });
 
@@ -716,13 +733,13 @@ describe('fixture mode and redaction', () => {
     claudePolling: true,
     providers: [{
       id: 'claude', name: 'Claude', plan: 'Max 20x', planLong: 'Claude Max 20x',
-      manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native',
+      manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', preferredAccountKey: null,
       accounts: [{
         key: 'claude:native', provider: 'claude', label: 'Claude Code sign-in', email: 'someone@example.com',
         isNative: true, plan: 'Max 20x', status: 'ok', error: null, stale: false, source: 'oauth',
         checkedAt: '2026-12-05T02:59:00.000Z', lastGoodAt: '2026-12-05T02:59:00.000Z',
         windows: [{ id: 'weekly', kind: 'weekly', label: 'Weekly', shortLabel: 'Wk', usedPercent: 20, resetsAt: FAR, windowMinutes: 10080, modelScope: null, limitReached: false }],
-        credits: null, breakdown: [], routingRank: null,
+        credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false,
       }],
     }],
   };

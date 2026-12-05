@@ -43,16 +43,36 @@ describe('redactSnapshotEmails', () => {
       refreshMinutes: 5,
       claudePolling: true,
       providers: [{
-        id: 'codex', name: 'Codex', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: key,
+        id: 'codex', name: 'Codex', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: key, preferredAccountKey: null,
         accounts: [{
           key, provider: 'codex', label: 'codex-user@example.com-plus', email: 'user@example.com', isNative: false,
           plan: null, status: 'ok', error: null, stale: false, source: 'pool', checkedAt: null, lastGoodAt: null,
-          windows: [], credits: null, breakdown: [], routingRank: 1,
+          windows: [], credits: null, breakdown: [], routingRank: 1, resetCredits: null, needsSignIn: false,
         }],
       }],
     };
     const redacted = redactSnapshotEmails(snapshot);
     expect(JSON.stringify(redacted)).not.toMatch(/@|example|user/);
     expect(redacted.providers[0]!.activeAccountKey).toBe(redacted.providers[0]!.accounts[0]!.key);
+  });
+
+  it('masks preferredAccountKey exactly like the account key (PAN-6058)', () => {
+    const key = 'codex:pool:codex-1-a@b.c.json';
+    const snapshot: PlanUsageSnapshot = {
+      generatedAt: '2026-12-05T12:00:00.000Z',
+      refreshMinutes: 5,
+      claudePolling: true,
+      providers: [{
+        id: 'codex', name: 'Codex', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: null, preferredAccountKey: key,
+        accounts: [{
+          key, provider: 'codex', label: 'codex-1-a@b.c', email: null, isNative: false,
+          plan: null, status: 'ok', error: null, stale: false, source: 'pool', checkedAt: null, lastGoodAt: null,
+          windows: [], credits: null, breakdown: [], routingRank: 1, resetCredits: null, needsSignIn: false,
+        }],
+      }],
+    };
+    const redacted = redactSnapshotEmails(snapshot);
+    expect(redacted.providers[0]!.preferredAccountKey).not.toContain('@');
+    expect(redacted.providers[0]!.preferredAccountKey).toBe(redacted.providers[0]!.accounts[0]!.key);
   });
 });

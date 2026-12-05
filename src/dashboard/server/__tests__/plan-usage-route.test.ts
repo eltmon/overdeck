@@ -33,12 +33,12 @@ const SNAPSHOT: PlanUsageSnapshot = {
   claudePolling: true,
   providers: [{
     id: 'claude', name: 'Claude', plan: 'Max 20x', planLong: 'Claude Max 20x',
-    manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native',
+    manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', preferredAccountKey: null,
     accounts: [{
       key: 'claude:native', provider: 'claude', label: 'Claude Code sign-in', email: 'someone@example.com',
       isNative: true, plan: 'Max 20x', status: 'ok', error: null, stale: false, source: 'oauth',
       checkedAt: '2026-12-05T11:59:00.000Z', lastGoodAt: '2026-12-05T11:59:00.000Z',
-      windows: [], credits: null, breakdown: [], routingRank: null,
+      windows: [], credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false,
     }],
   }],
 };

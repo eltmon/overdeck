@@ -20,6 +20,7 @@ function snapshot(weeklyUsed: number): PlanUsageSnapshot {
         planLong: "Claude Max 20x",
         manageUsageUrl: "https://claude.ai/settings/usage",
         activeAccountKey: "claude:native",
+        preferredAccountKey: null,
         accounts: [
           {
             key: "claude:native",
@@ -52,6 +53,12 @@ function snapshot(weeklyUsed: number): PlanUsageSnapshot {
             },
             breakdown: [{ key: "claude_code", label: "Claude Code", percentOfLimit: 20 }],
             routingRank: null,
+            resetCredits: {
+              availableCount: 2, nextExpiresAt: "2026-12-07T03:00:00.000Z", redeemable: false,
+              checkedAt: "2026-12-05T02:59:30.000Z",
+              options: [{ kind: "full", label: "Full reset", availableCount: 2, expiresAt: "2026-12-07T03:00:00.000Z" }],
+            },
+            needsSignIn: false,
           },
         ],
       },
@@ -62,12 +69,13 @@ function snapshot(weeklyUsed: number): PlanUsageSnapshot {
         planLong: null,
         manageUsageUrl: "https://chatgpt.com/#settings/Usage",
         activeAccountKey: null,
+        preferredAccountKey: null,
         accounts: [
           {
             key: "codex:native", provider: "codex", label: "Codex sign-in", email: null,
             isNative: true, plan: null, status: "not_configured", error: null, stale: false,
             source: null, checkedAt: null, lastGoodAt: null, windows: [], credits: null,
-            breakdown: [], routingRank: null,
+            breakdown: [], routingRank: null, resetCredits: null, needsSignIn: true,
           },
         ],
       },
@@ -118,6 +126,16 @@ describe("plan_usage.changed (PAN-6054)", () => {
       providers: Array<{ accounts: Array<{ windows: Array<Record<string, unknown>> }> }>
     }
     delete broken.providers[0]!.accounts[0]!.windows[0]!["usedPercent"]
+    expect(() => Schema.decodeUnknownSync(PlanUsageSnapshot)(broken)).toThrow()
+  })
+
+  // PAN-6058: reset credits, needsSignIn and the pinned account key.
+  it("decodes an account with resetCredits and rejects one without needsSignIn", () => {
+    const decoded = Schema.decodeUnknownSync(PlanUsageSnapshot)(snapshot(20))
+    expect(decoded.providers[0]!.accounts[0]!.resetCredits?.availableCount).toBe(2)
+    expect(decoded.providers[0]!.preferredAccountKey).toBeNull()
+    const broken = snapshot(20) as unknown as { providers: Array<{ accounts: Array<Record<string, unknown>> }> }
+    delete broken.providers[0]!.accounts[0]!["needsSignIn"]
     expect(() => Schema.decodeUnknownSync(PlanUsageSnapshot)(broken)).toThrow()
   })
 })

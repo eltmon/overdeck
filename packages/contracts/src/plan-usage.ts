@@ -60,6 +60,29 @@ export type PlanUsageAccountStatus = typeof PlanUsageAccountStatus.Type
 export const PlanUsageSource = Schema.Literals(["oauth", "app-server", "rollout", "statusline", "pool", "fixture"])
 export type PlanUsageSource = typeof PlanUsageSource.Type
 
+/** One kind of banked reset (PAN-6058): "Full reset", "5-hour reset", … */
+export const PlanUsageResetCreditOption = Schema.Struct({
+  /** 'full' | 'session' | 'weekly' | 'scoped' | 'other'. */
+  kind: Schema.String,
+  label: Schema.String,
+  availableCount: Schema.Number,
+  /** ISO; the earliest expiry among this option's credits. */
+  expiresAt: Schema.NullOr(Schema.String),
+})
+export type PlanUsageResetCreditOption = typeof PlanUsageResetCreditOption.Type
+
+/** Banked grants that clear rate-limit windows at once (PAN-6058). */
+export const PlanUsageResetCredits = Schema.Struct({
+  availableCount: Schema.Number,
+  nextExpiresAt: Schema.NullOr(Schema.String),
+  /** True only for codex:native: Overdeck redeems Codex credits and never Claude's (D-1). */
+  redeemable: Schema.Boolean,
+  /** ISO time of the reading. */
+  checkedAt: Schema.String,
+  options: Schema.Array(PlanUsageResetCreditOption),
+})
+export type PlanUsageResetCredits = typeof PlanUsageResetCredits.Type
+
 /** One signed-in identity at a provider. */
 export const PlanUsageAccount = Schema.Struct({
   /** 'claude:native' | 'codex:native' | 'claude:pool:<file>' | 'codex:pool:<file>'. */
@@ -86,6 +109,10 @@ export const PlanUsageAccount = Schema.Struct({
   breakdown: Schema.Array(PlanUsageBreakdownRow),
   /** 1 = highest CLIProxy priority within the provider; null for native accounts. */
   routingRank: Schema.NullOr(Schema.Number),
+  /** Banked reset credits (PAN-6058); null when the provider reports none or was not asked. */
+  resetCredits: Schema.NullOr(PlanUsageResetCredits),
+  /** The last read failed with 401/403, or the native login is missing. */
+  needsSignIn: Schema.Boolean,
 })
 export type PlanUsageAccount = typeof PlanUsageAccount.Type
 
@@ -98,6 +125,8 @@ export const PlanUsageProvider = Schema.Struct({
   planLong: Schema.NullOr(Schema.String),
   manageUsageUrl: Schema.NullOr(Schema.String),
   activeAccountKey: Schema.NullOr(Schema.String),
+  /** The pinned account (PAN-6058), masked like activeAccountKey; null = automatic order. */
+  preferredAccountKey: Schema.NullOr(Schema.String),
   accounts: Schema.Array(PlanUsageAccount),
 })
 export type PlanUsageProvider = typeof PlanUsageProvider.Type

@@ -38,6 +38,8 @@ export function account(over: Partial<PlanUsageAccount> & { key: string }): Plan
     credits: null,
     breakdown: [],
     routingRank: null,
+    resetCredits: null,
+    needsSignIn: false,
     ...over,
   };
 }
@@ -51,6 +53,7 @@ export function provider(id: 'claude' | 'codex', accounts: PlanUsageAccount[], o
     planLong: active?.plan ? `${id === 'claude' ? 'Claude' : 'ChatGPT'} ${active.plan}` : null,
     manageUsageUrl: id === 'claude' ? 'https://claude.ai/settings/usage' : 'https://chatgpt.com/#settings/Usage',
     activeAccountKey: active?.key ?? null,
+    preferredAccountKey: null,
     accounts,
     ...over,
   };
