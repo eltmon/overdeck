@@ -42,10 +42,19 @@ interface MemoryCheck {
   low: boolean;
 }
 
+/** PAN-6073: Linux only; the rows show only while agent isolation will be used (`inUse`). */
+interface IsolationCheck {
+  inUse: boolean;
+  ready: boolean;
+  bubblewrap: { found: boolean; command: string | null };
+  socat: { ready: boolean; command: string | null };
+}
+
 export interface GetSetUpReport extends PrerequisitesReport {
   auth?: { claude: AuthCheck; gh: GhLoginCheck };
   backend?: BackendCheck;
   memory?: MemoryCheck | null;
+  isolation?: IsolationCheck | null;
 }
 
 interface SetupStrings {
@@ -63,6 +72,10 @@ interface SetupStrings {
   terminalsTodo: string;
   dockerDone: string;
   dockerTodo: string;
+  bubblewrapDone: string;
+  bubblewrapTodo: string;
+  socatDone: string;
+  socatTodo: string;
   memoryPrefix: string;
   memoryLow: string;
   runThis: string;
@@ -78,6 +91,10 @@ const ADVANCED_SETUP_STRINGS: SetupStrings = {
   terminalsTodo: 'Install tmux (plain terminals)',
   dockerDone: 'Docker is installed',
   dockerTodo: 'Docker (optional)',
+  bubblewrapDone: 'bubblewrap is installed (agent isolation)',
+  bubblewrapTodo: 'Install bubblewrap (agent isolation)',
+  socatDone: 'socat is installed (agent isolation)',
+  socatTodo: 'Install socat (agent isolation)',
 };
 
 interface Row {
@@ -141,6 +158,23 @@ function buildRows(
     });
   }
 
+  // PAN-6073: the dashboard cannot ask for a sudo password, so it shows the exact command.
+  const isolation = report.isolation;
+  if (isolation?.inUse) {
+    rows.push({
+      id: 'bubblewrap',
+      done: isolation.bubblewrap.found,
+      label: isolation.bubblewrap.found ? strings.bubblewrapDone : strings.bubblewrapTodo,
+      commands: isolation.bubblewrap.found || !isolation.bubblewrap.command ? [] : [isolation.bubblewrap.command],
+    });
+    rows.push({
+      id: 'socat',
+      done: isolation.socat.ready,
+      label: isolation.socat.ready ? strings.socatDone : strings.socatTodo,
+      commands: isolation.socat.ready || !isolation.socat.command ? [] : [isolation.socat.command],
+    });
+  }
+
   const dockerCheck = findCheck(report.checks, 'docker');
   if (dockerCheck) {
     rows.push({
@@ -162,6 +196,8 @@ export function hasRequiredFailing(report: GetSetUpReport): boolean {
   if (report.checks.some((check) => check.required && !check.found)) return true;
   if (report.backend && !report.backend.available) return true;
   if (report.auth && !report.auth.claude.ok) return true;
+  // PAN-6073: while agent isolation will be used, isolated agents cannot start without these.
+  if (report.isolation?.inUse && !report.isolation.ready) return true;
   return false;
 }
 

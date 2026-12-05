@@ -47,9 +47,13 @@ describe('pan doctor: managed socat (PAN-6073)', () => {
     expect(row?.message).toContain(PINS.x86_64);
   });
 
-  it('warns when it is not installed, naming the path under the configured home', async () => {
+  it('shows no row for a missing socat while agent isolation will not be used', async () => {
+    expect(await checkManagedSocat({ ...deps(await homeWith()), isolationInUse: async () => false })).toEqual([]);
+  });
+
+  it('warns when it is not installed and isolation will be used, naming the path under the configured home', async () => {
     const home = await homeWith();
-    const [row] = await checkManagedSocat(deps(home));
+    const [row] = await checkManagedSocat({ ...deps(home), isolationInUse: async () => true });
     expect(row).toMatchObject({ status: 'warn', fix: 'pan sync' });
     expect(row?.message).toContain(managedSocatPath(home));
   });

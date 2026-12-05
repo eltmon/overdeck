@@ -130,6 +130,15 @@ describe('managed socat (PAN-6073)', () => {
     expect(await resolveManagedSocat(deps(home, fakeFetch(GOOD).impl))).toBe(managedSocatPath(home));
   });
 
+  it('refuses a download whose declared size is larger than any socat build, before reading it', async () => {
+    const home = await makeHome();
+    const huge = (async () => new Response(GOOD, { headers: { 'content-length': String(64 * 1024 * 1024) } })) as typeof fetch;
+    const outcome = await ensureSocatInstalled(deps(home, huge));
+    expect(outcome.status).toBe('failed');
+    expect(outcome.message).toContain('larger than any socat build');
+    expect(await readdir(socatPathEntry(home)).catch(() => [])).toEqual([]);
+  });
+
   it('reports an HTTP failure and writes nothing', async () => {
     const home = await makeHome();
     const outcome = await ensureSocatInstalled(deps(home, fakeFetch(GOOD, 404).impl));

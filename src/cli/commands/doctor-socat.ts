@@ -16,11 +16,18 @@ import {
   verifyManagedSocat,
   type SocatDeps,
 } from '../../lib/isolation-prereqs/socat.js';
+import { agentIsolationWillBeUsed } from '../../lib/isolation-prereqs/step.js';
 
 const NAME = 'socat (agent isolation)';
 
-/** The managed socat's version and whether its sha256 matches the pin. No row off Linux. */
-export async function checkManagedSocat(deps: SocatDeps = {}): Promise<CheckResult[]> {
+/**
+ * The managed socat's path, version and whether its sha256 matches the pin. No row off Linux, and
+ * no "not installed" row while agent isolation will not be used; a copy that does not verify is
+ * always reported.
+ */
+export async function checkManagedSocat(
+  deps: SocatDeps & { isolationInUse?: () => Promise<boolean> } = {},
+): Promise<CheckResult[]> {
   let verdict;
   try {
     verdict = await verifyManagedSocat(deps);
@@ -33,6 +40,7 @@ export async function checkManagedSocat(deps: SocatDeps = {}): Promise<CheckResu
     case 'unsupported-arch':
       return [{ name: NAME, status: 'warn', message: `No Overdeck socat build for ${verdict.arch}`, fix: "Install socat with your distribution's package manager" }];
     case 'missing':
+      if (!(await (deps.isolationInUse ?? (() => agentIsolationWillBeUsed()))().catch(() => false))) return [];
       return [{ name: NAME, status: 'warn', message: `socat ${SOCAT_VERSION} is not installed at ${verdict.path}`, fix: 'pan sync' }];
     case 'not-a-file':
       return [{

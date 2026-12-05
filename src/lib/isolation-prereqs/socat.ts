@@ -143,6 +143,8 @@ async function download(url: string, fetchImpl: typeof fetch): Promise<Uint8Arra
   try {
     const response = await fetchImpl(url, { signal: controller.signal, redirect: 'follow' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const declared = Number(response.headers.get('content-length') ?? '');
+    if (declared > MAX_DOWNLOAD_BYTES) throw new Error(`download is ${declared} bytes, larger than any socat build`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.byteLength > MAX_DOWNLOAD_BYTES) throw new Error(`download is ${bytes.byteLength} bytes, larger than any socat build`);
     return bytes;

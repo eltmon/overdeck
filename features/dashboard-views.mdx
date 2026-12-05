@@ -105,7 +105,8 @@ it is sent. `/` commands and file attachments work only inside a conversation.
 **The Get set up card** is titled "Get set up" with the subtitle "A few things make Overdeck work
 best. Nothing here stops you from starting." Its rows cover signing in to Claude, connecting GitHub,
 getting agents ready (shown only when the terminal backend is not tmux), installing a terminal
-helper, and Docker (optional); Advanced mode adds a row for reaching the machine remotely when no
+helper, and Docker (optional). On Linux, while agent isolation is on, it also has a row each for
+bubblewrap and socat, the agent sandbox's tools, with the exact command to install each; Advanced mode adds a row for reaching the machine remotely when no
 machine is linked and Tailscale is not ready yet. A memory line warns that new agents may wait when free memory is low. **Set up**
 expands a row to the command that fixes it (the card itself runs nothing; `pan install` installs the tools Overdeck needs), and
 **Re-check** re-runs the checks. The card shows at the top of Home while a required check fails.
