@@ -164,6 +164,7 @@ import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { planUsageRouteLayer } from './routes/plan-usage.js';
 import { planUsageAccountsRouteLayer } from './routes/plan-usage-accounts.js';
 import { planUsageCreditsRouteLayer } from './routes/plan-usage-credits.js';
+import { planUsageReadoutsRouteLayer } from './routes/plan-usage-readouts.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
@@ -499,6 +500,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   planUsageRouteLayer,
   planUsageAccountsRouteLayer,
   planUsageCreditsRouteLayer,
+  planUsageReadoutsRouteLayer,
   githubIdentitiesRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,

@@ -5,7 +5,8 @@
  *   the same email-free one the read model's `planUsage` carries (D-16: the
  *   service publishes only a redacted snapshot; `redactSnapshotEmails` here is
  *   a second guard). Records client interest, which keeps the poller out of
- *   idle. Before the service
+ *   idle, unless the query has `passive=1` (PAN-6058: another machine's
+ *   on-demand read must not keep this poller awake). Before the service
  *   has published (a peer dashboard) it answers 200 with no providers.
  * - `POST /api/plan-usage/refresh` (`operate`): refresh now (each source at
  *   most once per 60 s) and answer with the snapshot, waiting at most 20 s.
@@ -61,8 +62,9 @@ async function refreshBounded(): Promise<PlanUsageSnapshot | null> {
 const getPlanUsageRoute = HttpRouter.add(
   'GET',
   '/api/plan-usage',
-  httpHandler(Effect.sync(() => {
-    notePlanUsageInterest();
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (new URL(request.url, 'http://localhost').searchParams.get('passive') !== '1') notePlanUsageInterest();
     return jsonResponse(served(getPlanUsageSnapshot()));
   })),
 );

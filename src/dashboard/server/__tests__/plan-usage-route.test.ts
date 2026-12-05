@@ -76,6 +76,14 @@ describe('plan-usage routes (PAN-6054)', () => {
     expect(body.providers[0]!.accounts[0]!.key).toBe('claude:native');
   });
 
+  it('GET with passive=1 answers the snapshot without recording interest (PAN-6058)', async () => {
+    service.getPlanUsageSnapshot.mockReturnValue(SNAPSHOT);
+    const { status, body } = await call('GET', '/api/plan-usage?passive=1');
+    expect(status).toBe(200);
+    expect(body.providers[0]!.accounts[0]!.key).toBe('claude:native');
+    expect(service.notePlanUsageInterest).not.toHaveBeenCalled();
+  });
+
   it('GET before the service publishes answers 200 with no providers', async () => {
     service.getPlanUsageSnapshot.mockReturnValue(null);
     const { status, body } = await call('GET', '/api/plan-usage');
