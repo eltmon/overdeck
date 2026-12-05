@@ -108,5 +108,12 @@ describe('UsageSection S2 (PAN-6055)', () => {
     fireEvent.click(within(await screen.findByTestId('usage-credential-zai')).getByRole('radio', { name: 'bigmodel.cn' }));
     expect(onSettingsChange.mock.calls.at(-1)![0].usage).toEqual({ claude_polling: true, refresh_minutes: 5, zai_site: 'bigmodel' });
   });
+
+  it('says why the access, keys and sources blocks are missing when the setup read fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'untrusted origin' }, { status: 403 })));
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded: untrusted origin');
+    expect(screen.queryByTestId('usage-access-list')).toBeNull();
+  });
 });
 

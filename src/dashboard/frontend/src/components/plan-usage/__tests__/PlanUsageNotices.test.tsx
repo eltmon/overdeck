@@ -61,7 +61,7 @@ describe('PlanUsageNotices', () => {
     show(snapshot([kimiProvider(), copilotConsentProvider()]));
     act(() => { vi.advanceTimersByTime(1800); });
     fireEvent.click(screen.getByRole('button', { name: 'Allow…' }));
-    expect(settings.openSettingsSection).toHaveBeenCalledWith('usage');
+    expect(settings.openSettingsSection).toHaveBeenCalledWith('usage-access');
     expect(storedDismissed()).toEqual(['consent']);
     cleanup();
     window.localStorage.removeItem(PLAN_USAGE_PREFS_KEY);

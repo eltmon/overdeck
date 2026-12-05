@@ -62,13 +62,21 @@ function rowStatus(account: PlanUsageAccount | null): 'status' | 'loading' | 'da
   return (account.balances?.length ?? 0) > 0 ? 'balance' : 'status';
 }
 
-/** Allow one provider's usage access. Fire-and-forget: the change arrives on the read model. */
-function allowUsageAccess(providerId: string): Promise<void> {
-  return fetch(`/api/plan-usage/access/${encodeURIComponent(providerId)}`, {
+/**
+ * Allow one provider's usage access. On success the change arrives on the
+ * read model; otherwise resolves with the reason (the route is admin-only, so
+ * a viewer token gets a refusal).
+ */
+async function allowUsageAccess(providerId: string): Promise<string | null> {
+  const response = await fetch(`/api/plan-usage/access/${encodeURIComponent(providerId)}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ access: 'allowed' }),
-  }).then(() => undefined, () => undefined);
+  }).catch(() => null);
+  if (!response) return 'Could not reach the dashboard';
+  if (response.ok) return null;
+  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  return body?.error ?? `Could not allow usage access (HTTP ${response.status})`;
 }
 
 function Tile({ provider }: { provider: PlanUsageProvider }) {
@@ -93,7 +101,7 @@ type StatusAction = { label: string; section: string } | { label: 'Allow'; allow
 
 function statusAction(provider: PlanUsageProvider, account: PlanUsageAccount | null): StatusAction {
   if (account?.status === 'needs_consent') return { label: 'Allow', allow: true };
-  if (account?.status === 'not_configured' && account.error === USAGE_ACCESS_OFF) return { label: 'Usage settings', section: 'usage' };
+  if (account?.status === 'not_configured' && account.error === USAGE_ACCESS_OFF) return { label: 'Usage settings', section: 'usage-access' };
   if (!account || account.status === 'not_configured') {
     // Claude and Codex are set up in Settings → Providers; the S2 providers' keys live in Settings → Usage.
     return { label: 'Set up', section: provider.id === 'claude' || provider.id === 'codex' ? 'providers' : 'usage' };
@@ -104,16 +112,21 @@ function statusAction(provider: PlanUsageProvider, account: PlanUsageAccount | n
 
 function StatusRow({ provider, account }: { provider: PlanUsageProvider; account: PlanUsageAccount | null }) {
   const [allowing, setAllowing] = useState(false);
-  const message = account?.status === 'needs_consent'
+  const [allowError, setAllowError] = useState<string | null>(null);
+  const message = allowError ?? (account?.status === 'needs_consent'
     ? USAGE_ACCESS_ASK
     : !account
       ? 'Not set up'
-      : account.error ?? (account.status === 'not_configured' ? 'Not set up' : 'No usage reported');
+      : account.error ?? (account.status === 'not_configured' ? 'Not set up' : 'No usage reported'));
   const action = statusAction(provider, account);
   const onAction = () => {
     if ('allow' in action) {
       setAllowing(true);
-      void allowUsageAccess(provider.id).then(() => setAllowing(false));
+      setAllowError(null);
+      void allowUsageAccess(provider.id).then((error) => {
+        setAllowing(false);
+        setAllowError(error);
+      });
       return;
     }
     openSettingsSection(action.section);
@@ -123,8 +136,8 @@ function StatusRow({ provider, account }: { provider: PlanUsageProvider; account
       <Tile provider={provider} />
       <span className="shrink-0">{provider.name}</span>
       <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 text-[11.5px]">
-        <span className="min-w-0 truncate text-muted-foreground" title={message}>
-          {account?.status === 'error' && <TriangleAlert className="mr-1 inline h-[11px] w-[11px]" aria-hidden />}
+        <span className="min-w-0 truncate text-muted-foreground" title={message} role={allowError ? 'alert' : undefined}>
+          {(account?.status === 'error' || allowError) && <TriangleAlert className="mr-1 inline h-[11px] w-[11px]" aria-hidden />}
           {message}
         </span>
         <button type="button" className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" disabled={allowing} onClick={onAction}>

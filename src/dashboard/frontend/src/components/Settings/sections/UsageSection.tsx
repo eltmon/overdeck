@@ -56,9 +56,13 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
   const [prefs, setPrefs] = usePlanUsagePrefs();
   const snapshot = useDashboardStore(selectPlanUsage);
   const [setup, setSetup] = useState<PlanUsageSetup | null>(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    loadUsageSetup().then((body) => { if (live && Array.isArray(body.providers)) setSetup(body); }, () => undefined);
+    loadUsageSetup().then(
+      (body) => { if (live && Array.isArray(body.providers)) setSetup(body); },
+      (err: Error) => { if (live) setSetupError(err.message); },
+    );
     return () => { live = false; };
   }, []);
   const providers = snapshot && snapshot.providers.length > 0
@@ -152,6 +156,11 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
           />
         </div>
 
+        {!setup && setupError && (
+          <p className="px-4 py-3 text-xs text-muted-foreground" role="alert">
+            Usage access, provider keys and sources could not be loaded: {setupError}
+          </p>
+        )}
         {setup && (
           <>
             <UsageAccessList setup={setup} onSetup={setSetup} />

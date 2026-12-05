@@ -111,11 +111,20 @@ describe('PlanUsagePopover S2 providers (PAN-6055)', () => {
     const row = within(dialog).getByTestId('plan-usage-pop-row-codex');
     expect(row.textContent).toContain('Usage access is off');
     fireEvent.click(within(row).getByRole('button', { name: 'Usage settings' }));
-    expect(settings.openSettingsSection).toHaveBeenCalledWith('usage');
+    expect(settings.openSettingsSection).toHaveBeenCalledWith('usage-access');
   });
 
   it('shows a prepaid account row with its balances', () => {
     const { dialog } = openPopover(snapshot([deepseekProvider()]));
     expect(within(dialog).getByTestId('plan-usage-pop-row-deepseek').textContent).toContain('¥110.00 · $4.20');
   });
+
+  it('shows why Allow failed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'admin scope required' }, { status: 403 })));
+    const { dialog } = openPopover(snapshot([kimiProvider(), copilotConsentProvider()]));
+    const row = within(dialog).getByTestId('plan-usage-pop-row-copilot');
+    fireEvent.click(within(row).getByRole('button', { name: 'Allow' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('admin scope required');
+  });
 });
+

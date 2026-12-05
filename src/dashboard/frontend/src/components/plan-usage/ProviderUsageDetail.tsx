@@ -173,8 +173,9 @@ function ChatGptSharedRow({ provider }: { provider: PlanUsageProvider }) {
 
 function accountDetail(account: PlanUsageAccount): string {
   if (account.isNative) return `${account.label} · this machine`;
-  if (account.source === 'hub') return 'CLIProxy hub · read only';
-  if (account.source === 'http') return 'HTTP quota source';
+  // From the key: a hub or HTTP-source account with no reading has no source.
+  if (account.key.includes(':hub:')) return 'CLIProxy hub · read only';
+  if (account.key.startsWith('http:')) return 'HTTP quota source';
   return `CLIProxy pool · ${account.label}.json${account.routingRank === null ? '' : ` · routing rank ${account.routingRank}`}`;
 }
 

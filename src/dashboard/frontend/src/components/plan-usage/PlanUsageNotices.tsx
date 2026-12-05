@@ -28,6 +28,8 @@ interface Notice {
   title: string;
   body: string;
   action: string;
+  /** Where the action lands: the "Usage access" list for consent, else Settings → Usage. */
+  section: 'usage-access' | 'usage';
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -50,6 +52,7 @@ export function pickNotice(snapshot: PlanUsageSnapshot, dismissed: readonly stri
       title: "Show more agents' limits?",
       body: `${joinNames(asking)} can show ${one ? 'its' : 'their'} usage here if you allow ${one ? 'it' : 'them'} to read ${one ? 'its sign-in' : 'their sign-ins'}.`,
       action: 'Allow…',
+      section: 'usage-access',
     };
   }
   const reporting = namesWith(snapshot, (id, status) => id !== 'claude' && id !== 'codex' && status === 'ok');
@@ -59,6 +62,7 @@ export function pickNotice(snapshot: PlanUsageSnapshot, dismissed: readonly stri
       title: 'More agents report usage',
       body: `${joinNames(reporting)} now show their limits here. Hide any in Usage settings.`,
       action: 'Usage settings',
+      section: 'usage',
     };
   }
   return null;
@@ -104,7 +108,7 @@ export function PlanUsageNotices({ snapshot }: { snapshot: PlanUsageSnapshot }) 
       <div className="mb-1 text-[13px] font-medium text-foreground">{notice.title}</div>
       <p className="mb-2.5 text-muted-foreground">{notice.body}</p>
       <div className="flex items-center gap-2">
-        <Button variant="primary" size="sm" onClick={() => { openSettingsSection('usage'); dismiss(); }}>{notice.action}</Button>
+        <Button variant="primary" size="sm" onClick={() => { openSettingsSection(notice.section); dismiss(); }}>{notice.action}</Button>
         <Button variant="ghost" size="sm" onClick={dismiss}>Got it</Button>
       </div>
     </div>

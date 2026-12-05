@@ -80,7 +80,8 @@ function poolLine(account: PlanUsageAccount): string {
   const rank = account.routingRank === null ? '' : `  rank ${account.routingRank}`;
   const weekly = account.windows.find((window) => window.kind === 'weekly');
   const usage = weekly ? `  weekly ${Math.round(weekly.usedPercent)}%` : account.error ? `  ${account.error}` : '';
-  const kind = account.source === 'hub' ? 'hub' : account.source === 'http' ? 'http' : 'pool';
+  // From the key: a hub or HTTP-source account with no reading has no source.
+  const kind = account.key.includes(':hub:') ? 'hub' : account.key.startsWith('http:') ? 'http' : 'pool';
   return `  ${kind} ${account.label}${rank}${usage}`;
 }
 
