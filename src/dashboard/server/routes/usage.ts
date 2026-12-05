@@ -10,7 +10,7 @@
  * only. Building this layer starts the ledger's first full scan so the first
  * page open does not wait for it.
  */
-import { Effect, Layer, Option } from 'effect';
+import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { isUsagePeriod } from '../../../lib/costs/usage-rollup-totals.js';
@@ -21,6 +21,14 @@ import { buildUsageSpend, buildWindowIssues } from '../services/usage-spend.js';
 import { httpHandler } from './http-handler.js';
 
 export const PERIOD_ERROR = 'period must be 24h, 7d, 30d or 90d';
+
+/** Reading the usage ledger or a linked machine failed. */
+class UsageReadError extends Data.TaggedError('UsageReadError')<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+const usageReadError = (cause: unknown) => new UsageReadError({ message: cause instanceof Error ? cause.message : String(cause), cause });
 
 function queryParams(request: HttpServerRequest.HttpServerRequest): URLSearchParams {
   const url = HttpServerRequest.toURL(request);
@@ -46,7 +54,7 @@ const getUsageSpendRoute = HttpRouter.add(
         const { merged, coverage } = await readFleetSpend(self, period, providers, peers);
         return jsonResponse({ ...merged, coverage });
       },
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+      catch: usageReadError,
     });
   })),
 );
@@ -64,7 +72,7 @@ const getWindowIssuesRoute = HttpRouter.add(
     const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 50) : 5;
     return yield* Effect.tryPromise({
       try: async () => jsonResponse(await buildWindowIssues(accountKeys, sinceMs, limit)),
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+      catch: usageReadError,
     });
   })),
 );
