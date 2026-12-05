@@ -29,7 +29,7 @@ once [Experimental features](#experimental-features) is turned on.
 
 | View | Path | Purpose |
 | --- | --- | --- |
-| Home | `/` | The landing page: Simple or Advanced briefing, and the composer. |
+| Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
@@ -59,15 +59,32 @@ in either mode. A fresh browser profile opens in Simple; a browser that has used
 (it already has a last-viewed tab) opens in Advanced. The choice is stored per browser and is not a
 server setting.
 
-**Simple Home** leads with a headline that counts what needs you (or reads "Hello."), three stats
-(`being worked on`, `ready to merge`, `finished this week`), the composer, and the Get set up card.
-Below that, sections appear in order: Needs you, Ready to start (only when non-empty), Having trouble
-(only when non-empty), Just filed, Working now, Ready to merge, and Finished (up to 8 rows); only Needs you and Working now show when empty. Simple
-Home never merges on its own; you click **Merge to main** yourself.
+Both modes are one sheet. The heading "How can I help you?" sits above a status line of counts;
+click a count to scroll to its section. The composer comes next, then one list ordered by what each
+item needs from you: what needs you first, then work waiting for your go-ahead, then what is running,
+then what finished. Each row has at most one action.
 
-**Advanced Home** leads with the title "System briefing", the composer and the Get set up card, then
-summary tiles for Agents working, Paused, Ready to merge, Needs you and Cost today, followed by the
-Activity Feed, Workspaces, Knowledge Registry and Projects sections.
+**Simple Home** has four sections: **Needs you** (every item the top bar counts, so the two numbers
+always agree), **Ready when you are** (subgroups Ready to merge, Plan is written and Just filed),
+**Working now** (work in motion, rows that hit a problem with a button to nudge them, and agents you
+paused, with **Resume**) and **Finished this week**. Long groups show two rows and a **Show more**
+button. A Needs-you row for a single permission request offers **Allow once**; other permission
+prompts open the conversation view to answer there. Simple Home never merges on its own; you click
+**Merge to main** yourself. Before any work exists, Simple Home shows an "Add your first project"
+card (when no project is registered), "Things to try" starters that fill in the composer, and a line
+that says where work will appear.
+
+**Advanced Home** is the same sheet, made denser. Its status line also shows paused agents, today's
+cost and free memory. A memory-extraction failure shows as an alert at the top. Then come **Needs
+you** (a table with the agent and how long it has waited), **Ready for a go-ahead** (Ready to merge
+with **Diff** and **Merge**, Planned, not started, and Just filed), **Working now** (one row per
+running agent or conversation; expand a row to read its workspace's memory status and latest
+observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
+**Finished this week**. **Projects** (busiest first) and **Memory activity** (the latest actionable
+memory observations) sit side by side at the bottom. The summary tiles, the Activity Feed and the
+Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
+their content is in Memory activity and Working now. The Feature registry moved to the
+[Knowledge](#knowledge) page; Memory activity shows its size and links there.
 
 Home is the global landing page at `/`. It is not the same thing as **Project home**, which is one
 project's pane inside the Command Deck.
@@ -85,9 +102,11 @@ getting agents ready (shown only when the terminal backend is not tmux), install
 helper, and Docker (optional); Advanced mode adds a row for reaching the machine remotely when no
 machine is linked and Tailscale is not ready yet. A memory line warns that new agents may wait when free memory is low. **Set up**
 expands a row to the commands to run yourself (the card never installs anything for you), and
-**Re-check** re-runs the checks. The **Hide** (×) button dismisses the card for your browser, but it
-comes back while a required check still fails. On every other view, a top banner offers the same
-checklist whenever a required tool is missing.
+**Re-check** re-runs the checks. The card shows at the top of Home while a required check fails.
+Once every required check passes it shrinks to one line at the bottom of Home, with **Re-check**,
+**Set up Anywhere** while no machine is linked, and the name of a missing optional tool (such as
+Docker) with a **Set up** button that brings the full card back. There is no Hide button. On every
+other view, a top banner offers the same checklist whenever a required tool is missing.
 
 ## Board
 
@@ -281,6 +300,11 @@ Knowledge (`/knowledge`) embeds the selected project's OKF knowledge bundle in a
 With no bundle configured it shows "No knowledge bundle configured" and the command `/okf init`.
 Edits go through `/okf author`; anything typed in the viewer itself is discarded. From the CLI, use
 `pan knowledge` or `pan knowledge open`. See [Knowledge](/configuration/knowledge).
+
+Below the viewer, in every state of the page, the **Feature registry** section lists feature
+ownership across issues, workspaces and agents (feature, issue, workspace, agent, status, last
+update and tags). Add an entry with `pan registry tag <issueId> <feature>`. It used to be the
+Knowledge Registry table on Advanced Home.
 
 ## Context
 
