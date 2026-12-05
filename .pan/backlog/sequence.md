@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
+_Last sequenced: 2026-12-05T22:27:43Z · model: claude-opus-5-5 · open: 763_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 | 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
 | 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
 | 1 | PAN-6136 | M | critical | ok |  |  | In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min. |
+| 1 | PAN-6137 | XS | high | ok |  |  | In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -786,6 +787,10 @@ New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids
 
 New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.
 
+### PAN-6137 (rank 1)
+
+New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn main red and stall merges, and the body names the exact file, line and fix.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1086,10 +1091,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-4555 (rank 26)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1097,10 +1098,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T22:17:00Z",
+  "generatedAt": "2026-12-05T22:27:43Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 762,
+  "openCount": 763,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1153,6 +1154,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min.",
       "rationale": "New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6137",
+      "rank": 1,
+      "size": "XS",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes.",
+      "rationale": "New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn main red and stall merges, and the body names the exact file, line and fix.",
       "gate": "auto",
       "planning": "auto"
     },
