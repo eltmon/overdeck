@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6090",
   "created": "2026-12-05T14:40:20.430Z",
-  "updated": "2026-12-05T14:51:58.663Z",
+  "updated": "2026-12-05T15:00:38.140Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-05T14:51:49.368Z"
     },
     "archive-keys": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6090",
-      "claimedAt": "2026-12-05T14:51:58.663Z"
+      "claimedAt": "2026-12-05T14:51:58.663Z",
+      "doneAt": "2026-12-05T15:00:38.140Z"
+    },
+    "archive-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:38.140Z"
+    },
+    "archive-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:38.140Z"
+    },
+    "archive-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:38.140Z"
+    },
+    "archive-keys.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:38.140Z"
     }
   }
 }
