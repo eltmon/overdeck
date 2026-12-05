@@ -30,10 +30,15 @@ export const SOCAT_RELEASE_TAG = `socat-v${SOCAT_VERSION}`;
 
 export type SocatArch = 'x86_64' | 'aarch64';
 
-/** sha256 of each asset of release `SOCAT_RELEASE_TAG`, as socat-build.yml published it. */
+/**
+ * sha256 of each asset of release `SOCAT_RELEASE_TAG`, as socat-build.yml published it at
+ * b70111df023ae1b4e0e99d96de8d70957feabd04 (run 47515588782). Both match the release's
+ * SHA256SUMS and pass `gh attestation verify --signer-workflow
+ * eltmon/overdeck/.github/workflows/socat-build.yml --source-digest b70111df…`.
+ */
 export const SOCAT_SHA256: Readonly<Record<SocatArch, string>> = {
-  x86_64: 'PENDING-PUBLISH',
-  aarch64: 'PENDING-PUBLISH',
+  x86_64: '15f79af48a37ece9e039fa6f4b7aa58cd48470fd21b79c64db034d3cea462e81',
+  aarch64: '849b787bde2cab428a90b421208159061e09359728da22e46215035c20413914',
 };
 
 const DOWNLOAD_TIMEOUT_MS = 60_000;
