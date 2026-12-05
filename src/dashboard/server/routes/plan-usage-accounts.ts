@@ -1,0 +1,160 @@
+/**
+ * PAN-6058: plan-usage account actions from the usage drill-in.
+ *
+ * - `POST /api/plan-usage/accounts/switch` `{ provider, accountKey }`: pin an
+ *   account (`usage.preferred_accounts.<provider>` in config.yaml) so
+ *   reset-first routing ranks it first, re-read the pool at once (at most
+ *   20 s) and list the live conversations still on the old account.
+ *   `accountKey: null` clears the pin ("Use automatic order").
+ *
+ * Every route here is admin-only: deliberately absent from ROUTE_SCOPES, so
+ * agent, phone and connector tokens cannot switch accounts (D-9). A browser
+ * must send a trusted Origin; `pan` carries the internal token. A peer
+ * dashboard (plan-usage service not running here, no fixture) answers 409
+ * (D-2a). In fixture mode every action answers from the fixture and touches
+ * nothing real: no config write, no CLIProxy call, no conversation (D-12).
+ */
+import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@overdeck/contracts';
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+
+import { getPoolSnapshot } from '../../../lib/cliproxy-routing.js';
+import { savePreferredAccount } from '../../../lib/plan-usage/preferred-accounts.js';
+import { jsonResponse } from '../http-helpers.js';
+import { affectedConversations } from '../services/plan-usage-affected.js';
+import { maskEmails } from '../services/plan-usage-redact.js';
+import {
+  getPlanUsageSnapshot,
+  isPlanUsageFixtureMode,
+  isPlanUsageServiceRunning,
+  publishPlanUsageOverride,
+  redactSnapshotEmails,
+  refreshPoolNow,
+} from '../services/plan-usage-service.js';
+import { httpHandler } from './http-handler.js';
+import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
+
+/** The longest a switch waits for the pool re-read before answering with the current snapshot. */
+export const PLAN_USAGE_SWITCH_WAIT_MS = 20_000;
+
+const CLAUDE_POOL_NOTE = 'Overdeck starts Claude models with the Claude Code sign-in, so the pool order applies to other CLIProxy clients.';
+
+const readJsonBody = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const text = yield* request.text;
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+});
+
+/** Internal token, or a trusted browser Origin; null when allowed. */
+function refuseOrigin(request: HttpServerRequest.HttpServerRequest): string | null {
+  if (hasInternalToken(request.headers as HeaderMap)) return null;
+  const check = validateOrigin(request);
+  return check.ok ? null : check.error ?? 'Origin not allowed';
+}
+
+/** D-2a: only the dashboard that runs the plan-usage service (or a fixture-mode one) acts. */
+function refusePeer(): HttpServerResponse.HttpServerResponse | null {
+  if (isPlanUsageServiceRunning() || isPlanUsageFixtureMode()) return null;
+  return jsonResponse({ error: 'Plan usage runs on the primary dashboard only' }, { status: 409 });
+}
+
+function isProvider(value: unknown): value is 'claude' | 'codex' {
+  return value === 'claude' || value === 'codex';
+}
+
+async function refreshPoolBounded(): Promise<PlanUsageSnapshot | null> {
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    handle = setTimeout(() => resolve(null), PLAN_USAGE_SWITCH_WAIT_MS);
+  });
+  try {
+    return (await Promise.race([refreshPoolNow(), timeout])) ?? getPlanUsageSnapshot();
+  } finally {
+    clearTimeout(handle);
+  }
+}
+
+/** Fixture mode: the switch as the fixture would show it, published as an override. */
+function fixtureSwitch(snapshot: PlanUsageSnapshot, provider: 'claude' | 'codex', accountKey: string | null): PlanUsageSnapshot {
+  const swap = (entry: PlanUsageProvider): PlanUsageProvider => {
+    const target = entry.accounts.find((account) => account.key === accountKey);
+    const firstRank = entry.accounts.find((account) => account.routingRank === 1);
+    const rank = (account: PlanUsageAccount): number | null => {
+      if (!target || !firstRank || target === firstRank) return account.routingRank;
+      if (account === target) return 1;
+      return account === firstRank ? target.routingRank : account.routingRank;
+    };
+    return {
+      ...entry,
+      preferredAccountKey: accountKey,
+      activeAccountKey: provider === 'codex' ? accountKey ?? 'codex:native' : entry.activeAccountKey,
+      accounts: entry.accounts.map((account) => ({ ...account, routingRank: rank(account) })),
+    };
+  };
+  return publishPlanUsageOverride({
+    ...snapshot,
+    providers: snapshot.providers.map((entry) => (entry.id === provider ? swap(entry) : entry)),
+  });
+}
+
+/** The unmasked pool key for a masked snapshot key, from the latest pool reading. */
+function unmaskedPoolKey(provider: 'claude' | 'codex', maskedKey: string): string | null {
+  const account = getPoolSnapshot()?.accounts.find((entry) =>
+    entry.provider === provider && maskEmails(`${provider}:pool:${entry.name}`) === maskedKey);
+  return account ? `${provider}:pool:${account.name}` : null;
+}
+
+const switchAccountRoute = HttpRouter.add(
+  'POST',
+  '/api/plan-usage/accounts/switch',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuseOrigin(request);
+    if (refused) return jsonResponse({ error: refused }, { status: 403 });
+    const body = (yield* readJsonBody) as { provider?: unknown; accountKey?: unknown } | undefined;
+    const provider = body?.provider;
+    const accountKey = body?.accountKey;
+    if (!isProvider(provider) || (accountKey !== null && typeof accountKey !== 'string')) {
+      return jsonResponse({ error: 'Expected { provider: "claude" | "codex", accountKey: string | null }' }, { status: 400 });
+    }
+    const peer = refusePeer();
+    if (peer) return peer;
+    const current = getPlanUsageSnapshot();
+    if (current === null) return jsonResponse({ error: 'Plan usage is still loading' }, { status: 409 });
+    const entry = current.providers.find((candidate) => candidate.id === provider);
+    const account = accountKey === null ? null : entry?.accounts.find((candidate) => candidate.key === accountKey) ?? null;
+    if (accountKey !== null && account === null) return jsonResponse({ error: 'No such account' }, { status: 404 });
+
+    if (isPlanUsageFixtureMode()) {
+      const snapshot = fixtureSwitch(current, provider, accountKey);
+      return jsonResponse({ snapshot, changed: true, stillOnOld: [], note: null });
+    }
+
+    if (account !== null && entry?.activeAccountKey === account.key && entry.preferredAccountKey === account.key) {
+      return jsonResponse({ snapshot: redactSnapshotEmails(current), changed: false, stillOnOld: [], note: null });
+    }
+    let saveKey: string | null = null;
+    if (account !== null && account.isNative) {
+      // Claude's native login has no pool copy to rank: clearing the pin is what selects it.
+      saveKey = provider === 'claude' ? null : 'codex:native';
+    } else if (account !== null) {
+      if (account.status !== 'ok') {
+        return jsonResponse({ error: account.error ?? 'This account cannot take traffic now' }, { status: 409 });
+      }
+      saveKey = unmaskedPoolKey(provider, account.key);
+      if (saveKey === null) return jsonResponse({ error: 'Account list changed; refresh and try again' }, { status: 409 });
+    }
+    yield* Effect.promise(() => savePreferredAccount(provider, saveKey));
+    const snapshot = yield* Effect.promise(() => refreshPoolBounded());
+    const stillOnOld = yield* Effect.promise(() => affectedConversations(provider, 'pool'));
+    const note = provider === 'claude' && accountKey !== null && !accountKey.endsWith(':native') ? CLAUDE_POOL_NOTE : null;
+    return jsonResponse({ snapshot: snapshot ? redactSnapshotEmails(snapshot) : null, changed: true, stillOnOld, note });
+  })),
+);
+
+export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute);
