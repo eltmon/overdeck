@@ -11,12 +11,12 @@
  * A prepaid account's row shows its balances.
  */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@overdeck/contracts';
-import { ChevronRight, Gauge, RefreshCw, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { ChevronRight, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { openSettingsSection } from '../../lib/settingsSection';
-import { anyFetching, MiniBar, minutesSince, PlanUsageLogo, PopoverFooter, requestPlanUsageRefresh, UnitToggle } from './planUsageShared';
+import { anyFetching, MiniBar, minutesSince, PACE_ICON, PlanUsageLogo, PopoverFooter, requestPlanUsageRefresh, UnitToggle } from './planUsageShared';
 import { ProviderUsageDetail } from './ProviderUsageDetail';
 import {
   activeAccount,
@@ -32,7 +32,6 @@ import {
   sortProvidersByTightest,
   unitWord,
   USAGE_CRIT_PERCENT,
-  type PaceKey,
   type UsageUnit,
 } from './usageFormat';
 import { usePlanUsagePrefs } from './usePlanUsagePrefs';
@@ -49,7 +48,6 @@ export interface PlanUsagePopoverProps {
   onClose: (restoreFocus: boolean) => void;
 }
 
-const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
 
 
 const USAGE_ACCESS_OFF = 'Usage access is off';

@@ -1,0 +1,644 @@
+{
+  "version": "1",
+  "issueId": "PAN-6056",
+  "created": "2026-12-05T11:03:11.284Z",
+  "updated": "2026-12-05T17:57:25.494Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:57Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-05T17:57:25.494Z"
+    }
+  ],
+  "items": {
+    "archive-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T11:03:11.284Z",
+      "doneAt": "2026-12-05T11:06:01.129Z"
+    },
+    "archive-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:06:01.129Z"
+    },
+    "archive-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:06:01.129Z"
+    },
+    "archive-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:06:01.129Z"
+    },
+    "account-key": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:13:43.949Z"
+    },
+    "account-key-storage": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-storage.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:13.487Z"
+    },
+    "account-key-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T11:41:54.795Z",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-collectors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T11:50:15.317Z",
+      "doneAt": "2026-12-05T12:19:54.712Z"
+    },
+    "account-key-collectors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:19:54.712Z"
+    },
+    "account-key-collectors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:19:54.712Z"
+    },
+    "account-key-collectors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:19:54.712Z"
+    },
+    "account-key-collectors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:19:54.712Z"
+    },
+    "price-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:20:08.010Z",
+      "doneAt": "2026-12-05T12:20:39.024Z"
+    },
+    "price-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:20:39.024Z"
+    },
+    "price-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:20:39.024Z"
+    },
+    "price-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:20:39.024Z"
+    },
+    "price-config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:20:39.024Z"
+    },
+    "unpriced-record": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:20:46.880Z",
+      "doneAt": "2026-12-05T12:25:54.879Z"
+    },
+    "unpriced-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:54.879Z"
+    },
+    "unpriced-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:54.879Z"
+    },
+    "unpriced-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:54.879Z"
+    },
+    "unpriced-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:54.879Z"
+    },
+    "litellm": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:26:01.080Z",
+      "doneAt": "2026-12-05T12:30:56.722Z"
+    },
+    "litellm.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:56.722Z"
+    },
+    "litellm.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:56.722Z"
+    },
+    "litellm.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:56.722Z"
+    },
+    "litellm.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:56.722Z"
+    },
+    "read-pricing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:31:04.444Z",
+      "doneAt": "2026-12-05T12:33:27.430Z"
+    },
+    "read-pricing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:33:27.430Z"
+    },
+    "read-pricing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:33:27.430Z"
+    },
+    "read-pricing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:33:27.430Z"
+    },
+    "read-pricing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:33:27.430Z"
+    },
+    "summary-reprice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:33:32.754Z",
+      "doneAt": "2026-12-05T12:37:32.427Z"
+    },
+    "summary-reprice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:37:32.427Z"
+    },
+    "summary-reprice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:37:32.427Z"
+    },
+    "summary-reprice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:37:32.427Z"
+    },
+    "ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:37:39.611Z",
+      "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "ledger.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "ledger.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "rollup-totals": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:53:23.583Z",
+      "doneAt": "2026-12-05T12:53:48.070Z"
+    },
+    "rollup-totals.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:53:48.070Z"
+    },
+    "rollup-totals.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:53:48.070Z"
+    },
+    "rollup-totals.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:53:48.070Z"
+    },
+    "rollup-totals.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:53:48.070Z"
+    },
+    "rollup-breakdowns": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:53:55.046Z",
+      "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "rollup-breakdowns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "rollup-breakdowns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "rollup-breakdowns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "rollup-breakdowns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "rollup-breakdowns.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "spend-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:01:05.409Z",
+      "doneAt": "2026-12-05T13:22:22.452Z"
+    },
+    "spend-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:22:22.452Z"
+    },
+    "spend-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:22:22.452Z"
+    },
+    "spend-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:22:22.452Z"
+    },
+    "spend-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:22:22.452Z"
+    },
+    "fleet-spend": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:22:32.815Z",
+      "doneAt": "2026-12-05T13:32:22.104Z"
+    },
+    "fleet-spend.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:32:22.104Z"
+    },
+    "fleet-spend.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:32:22.104Z"
+    },
+    "fleet-spend.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:32:22.104Z"
+    },
+    "plan-capacity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:32:34.262Z",
+      "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "plan-capacity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "plan-capacity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "plan-capacity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "plan-capacity.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "plan-capacity.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "usage-shell": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:48:31.462Z",
+      "doneAt": "2026-12-05T14:35:56.182Z"
+    },
+    "usage-shell.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:56.182Z"
+    },
+    "usage-shell.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:56.182Z"
+    },
+    "usage-shell.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:56.182Z"
+    },
+    "usage-shell.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:56.182Z"
+    },
+    "limits-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T14:36:03.931Z",
+      "doneAt": "2026-12-05T14:46:14.162Z"
+    },
+    "limits-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:46:14.162Z"
+    },
+    "limits-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:46:14.162Z"
+    },
+    "limits-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:46:14.162Z"
+    },
+    "limits-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:46:14.162Z"
+    },
+    "limits-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:46:14.162Z"
+    },
+    "spend-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T14:46:21.892Z",
+      "doneAt": "2026-12-05T15:00:17.227Z"
+    },
+    "spend-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:17.227Z"
+    },
+    "spend-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:17.227Z"
+    },
+    "spend-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:17.227Z"
+    },
+    "spend-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:00:17.227Z"
+    },
+    "breakdown": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:00:25.760Z",
+      "doneAt": "2026-12-05T15:12:17.571Z"
+    },
+    "breakdown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:12:17.571Z"
+    },
+    "breakdown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:12:17.571Z"
+    },
+    "breakdown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:12:17.571Z"
+    },
+    "breakdown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:12:17.571Z"
+    },
+    "costs-retire": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:12:26.586Z",
+      "doneAt": "2026-12-05T15:21:07.515Z"
+    },
+    "costs-retire.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:21:07.515Z"
+    },
+    "costs-retire.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:21:07.515Z"
+    },
+    "costs-retire.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:21:07.515Z"
+    },
+    "costs-retire.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:21:07.515Z"
+    },
+    "entry-points": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:21:15.897Z",
+      "doneAt": "2026-12-05T15:33:34.001Z"
+    },
+    "entry-points.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:33:34.001Z"
+    },
+    "entry-points.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:33:34.001Z"
+    },
+    "entry-points.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:33:34.001Z"
+    },
+    "entry-points.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:33:34.001Z"
+    },
+    "model-prices-dialogs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:33:44.784Z",
+      "doneAt": "2026-12-05T15:38:15.653Z"
+    },
+    "model-prices-dialogs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:38:15.653Z"
+    },
+    "model-prices-dialogs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:38:15.653Z"
+    },
+    "model-prices-dialogs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:38:15.653Z"
+    },
+    "model-prices-dialogs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:38:15.653Z"
+    },
+    "sessions-stats-share": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:38:24.115Z",
+      "doneAt": "2026-12-05T15:45:21.278Z"
+    },
+    "sessions-stats-share.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:45:21.278Z"
+    },
+    "sessions-stats-share.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:45:21.278Z"
+    },
+    "sessions-stats-share.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:45:21.278Z"
+    },
+    "sessions-stats-share.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:45:21.278Z"
+    },
+    "deep-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:45:32.228Z",
+      "doneAt": "2026-12-05T15:56:55.916Z"
+    },
+    "deep-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:56:55.916Z"
+    },
+    "deep-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:56:55.916Z"
+    },
+    "deep-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:56:55.916Z"
+    },
+    "deep-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:56:55.916Z"
+    },
+    "docs-usage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:57:56.575Z",
+      "doneAt": "2026-12-05T15:59:51.094Z"
+    },
+    "docs-usage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:59:51.094Z"
+    },
+    "docs-usage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:59:51.094Z"
+    },
+    "docs-usage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:59:51.094Z"
+    },
+    "docs-usage.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:59:51.094Z"
+    },
+    "docs-sweep": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:59:57.780Z",
+      "doneAt": "2026-12-05T16:03:46.759Z"
+    },
+    "docs-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:03:46.759Z"
+    },
+    "docs-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:03:46.759Z"
+    },
+    "docs-sweep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:03:46.759Z"
+    },
+    "docs-sweep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:03:46.759Z"
+    },
+    "uat-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T16:03:56.028Z",
+      "doneAt": "2026-12-05T16:13:03.899Z"
+    },
+    "uat-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:13:03.899Z"
+    },
+    "uat-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:13:03.899Z"
+    },
+    "uat-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:13:03.899Z"
+    },
+    "uat-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:13:03.899Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T17:57:25Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6056\n\nPull request: https://github.com/eltmon/overdeck/pull/6107 (head `0b01d5ea`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145767843620/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47550184707/job/145767843620  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m [ tests/unit/dashboard/no-loss-audit.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: Failed to resolve import \"../../../src/dashboard/frontend/src/components/CostsPage.js\" from \"tests/unit/dashboard/no-loss-audit.test.ts\". Does the file exist?\u001b[39m\n  Plugin: \u001b[35mvite:import-analysis\u001b[39m\n  File: \u001b[36m/home/runner/work/overdeck/overdeck/tests/unit/dashboard/no-loss-audit.test.ts\u001b[39m:110:29\n\u001b[33m  98  |  \t});\n  99  |  \tit(\"cost view affordance resolves\", async () => {\n  100 |  \t\tconst mod = await import(\"../../../src/dashboard/frontend/src/components/CostsPage.js\");\n      |                             ^\n  101 |  \t\texpect(typeof mod.CostsPage).toBe(\"function\");\n  102 |  \t});\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m TransformPluginContext._formatLog node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m8736:39\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m TransformPluginContext.error node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m8733:14\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m normalizeUrl node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m26423:18\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m26493:30\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m TransformPluginContext.transform node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m26459:4\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m EnvironmentPluginContainer.transform node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m8515:14\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m loadAndTransform node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m19998:26\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m804 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (807)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

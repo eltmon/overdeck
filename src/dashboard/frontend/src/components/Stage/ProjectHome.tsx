@@ -26,6 +26,8 @@ import { StartIssueDialog } from './HomePane/StartIssueDialog'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
+import { navigateToUsage } from '../usage/navigateToUsage'
+import { projectSpendUsageQuery } from '../usage/OpenInUsageLink'
 
 export interface ProjectHomeProps {
   /** Project key/name shown as the Home title. */
@@ -189,7 +191,7 @@ export function ProjectHome({
             onNeedsYou={() => needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
             onInReview={() => inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
             onLanded={() => api.openDock?.({ tab: 'changes' })}
-            onSpend={() => navigate('/costs', 'costs')}
+            onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
           />
         )}
 

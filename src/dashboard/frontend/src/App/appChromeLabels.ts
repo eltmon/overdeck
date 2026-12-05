@@ -27,7 +27,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   autopreso: 'Autopreso',
   activity: 'Activity',
   metrics: 'Metrics',
-  costs: 'Costs',
+  usage: 'Usage',
   skills: 'Skills',
   context: 'Context',
   health: 'Health',

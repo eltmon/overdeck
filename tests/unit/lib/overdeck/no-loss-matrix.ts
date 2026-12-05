@@ -336,6 +336,10 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/costs/background',                 kind: 'http', disposition: 'READ',        door: 'CostResolver.byBackgroundSource' },
   { surface: 'GET /api/costs/rolling',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary(window) — rolling window over cost_events; Pipeline Spend tile (PAN-6098)' },
 
+  // ── usage.ts ──────────────────────────────────────────────────────────────
+  { surface: 'GET /api/usage/spend',                      kind: 'http', disposition: 'READ',        door: 'usage-ledger rows + usage-rollup folds (PAN-6056)' },
+  { surface: 'GET /api/usage/window-issues',              kind: 'http', disposition: 'READ',        door: 'usage-ledger rows + usage-rollup folds (PAN-6056)' },
+
   // ── diffs.ts ──────────────────────────────────────────────────────────────
   { surface: 'GET /api/diffs/:sessionName',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs domain' },
   { surface: 'GET /api/diffs/:sessionName/full',          kind: 'http', disposition: 'RELOCATE',    door: 'Diffs domain' },

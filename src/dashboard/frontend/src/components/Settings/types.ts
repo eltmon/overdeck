@@ -11,6 +11,15 @@ export type HarnessOverride = Harness | '';
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
 export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
 
+/** One `usage.model_prices` row (PAN-6056): a read-time price override or model mapping, USD per 1M tokens. */
+export interface ModelPriceRow {
+  map_to?: string;
+  input?: number;
+  output?: number;
+  cache_read?: number;
+  cache_write?: number;
+}
+
 export interface ProvidersConfig {
   anthropic: boolean;
   openai: boolean;
@@ -349,6 +358,6 @@ export interface SettingsConfig {
   harnesses?: { auto_update?: boolean };
   /** PAN-6010: the currency/locale costs display in. */
   display?: { currency?: string; locale?: string };
-  usage?: { claude_polling?: boolean; refresh_minutes?: number; zai_site?: 'z.ai' | 'bigmodel' }; // PAN-6054, PAN-6055
+  usage?: { claude_polling?: boolean; refresh_minutes?: number; zai_site?: 'z.ai' | 'bigmodel'; model_prices?: Record<string, ModelPriceRow> }; // PAN-6054, PAN-6055, PAN-6056
   tiered_execution?: TieredExecutionConfig;
 }

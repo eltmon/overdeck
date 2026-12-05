@@ -41356,6 +41356,35 @@ const CONVERSATION_STARTED_BY_BACKFILL_SQL = `UPDATE conversations SET started_b
     ELSE 'unknown' END
   WHERE started_by IS NULL`;
 //#endregion
+//#region ../../src/lib/overdeck/cost-archive-event.ts
+/**
+* Normalizes a cost event into the `events.jsonl` archive record shape.
+*
+* Moved out of `infra.ts` (PAN-6056) so that file stays under its size limit.
+*/
+function toCostArchiveEvent(event) {
+	return {
+		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
+		type: "cost",
+		agentId: typeof event.agentId === "string" ? event.agentId : "unknown",
+		issueId: typeof event.issueId === "string" ? event.issueId : "UNKNOWN",
+		sessionType: typeof event.sessionType === "string" ? event.sessionType : "unknown",
+		provider: typeof event.provider === "string" ? event.provider : "unknown",
+		model: typeof event.model === "string" ? event.model : "unknown",
+		input: typeof event.input === "number" ? event.input : 0,
+		output: typeof event.output === "number" ? event.output : 0,
+		cacheRead: typeof event.cacheRead === "number" ? event.cacheRead : 0,
+		cacheWrite: typeof event.cacheWrite === "number" ? event.cacheWrite : 0,
+		cost: typeof event.cost === "number" ? event.cost : 0,
+		...typeof event.requestId === "string" ? { requestId: event.requestId } : {},
+		...typeof event.sessionId === "string" ? { sessionId: event.sessionId } : {},
+		...typeof event.sourceFile === "string" ? { source: event.sourceFile } : {},
+		...Array.isArray(event.warnings) ? { warnings: event.warnings } : {},
+		...typeof event.effort === "string" ? { effort: event.effort } : {},
+		...typeof event.accountKey === "string" ? { accountKey: event.accountKey } : {}
+	};
+}
+//#endregion
 //#region ../../src/lib/overdeck/cost-issue-rollup.ts
 const COST_ISSUE_ROLLUP_TABLE = "cost_issue_rollup";
 /** Every object the v1 install creates; the install is complete only when all exist. */
@@ -41660,6 +41689,7 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `skill_overrides` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text");
 	runSchemaTopUp(db, "ALTER TABLE `cost_events` ADD COLUMN `effort` text");
+	runSchemaTopUp(db, "ALTER TABLE `cost_events` ADD COLUMN `account_key` text");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_pull_requests_key` ON `conversation_pull_requests` (`host`, `repository`, `number`)");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `conversation_bookmarks` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `label` text NOT NULL, `message_created_at` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)");
@@ -42009,27 +42039,6 @@ var CostArchive = class extends Service()("overdeck/CostArchive") {};
 function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
-function toCostArchiveEvent(event) {
-	return {
-		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
-		type: "cost",
-		agentId: typeof event.agentId === "string" ? event.agentId : "unknown",
-		issueId: typeof event.issueId === "string" ? event.issueId : "UNKNOWN",
-		sessionType: typeof event.sessionType === "string" ? event.sessionType : "unknown",
-		provider: typeof event.provider === "string" ? event.provider : "unknown",
-		model: typeof event.model === "string" ? event.model : "unknown",
-		input: typeof event.input === "number" ? event.input : 0,
-		output: typeof event.output === "number" ? event.output : 0,
-		cacheRead: typeof event.cacheRead === "number" ? event.cacheRead : 0,
-		cacheWrite: typeof event.cacheWrite === "number" ? event.cacheWrite : 0,
-		cost: typeof event.cost === "number" ? event.cost : 0,
-		...typeof event.requestId === "string" ? { requestId: event.requestId } : {},
-		...typeof event.sessionId === "string" ? { sessionId: event.sessionId } : {},
-		...typeof event.sourceFile === "string" ? { source: event.sourceFile } : {},
-		...Array.isArray(event.warnings) ? { warnings: event.warnings } : {},
-		...typeof event.effort === "string" ? { effort: event.effort } : {}
-	};
-}
 succeed$1(CostArchive, CostArchive.of((() => {
 	let seen = null;
 	const loadSeen = () => {
@@ -42065,8 +42074,8 @@ function insertCostEvent(event, db = getOverdeckDatabase()) {
 	const tsMillis = new Date(event.ts).getTime();
 	return db.prepare(`INSERT OR IGNORE INTO cost_events
         (ts, issue_id, agent_id, session_id, session_type, provider, model,
-         input, output, cache_read, cache_write, cost, request_id, source_file, effort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(tsMillis, event.issueId ?? null, event.agentId ?? null, event.sessionId ?? null, event.sessionType ?? null, event.provider ?? null, event.model ?? null, event.input, event.output, event.cacheRead, event.cacheWrite, event.cost, event.requestId ?? null, event.source ?? null, event.effort ?? null).changes > 0;
+         input, output, cache_read, cache_write, cost, request_id, source_file, effort, account_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(tsMillis, event.issueId ?? null, event.agentId ?? null, event.sessionId ?? null, event.sessionType ?? null, event.provider ?? null, event.model ?? null, event.input, event.output, event.cacheRead, event.cacheWrite, event.cost, event.requestId ?? null, event.source ?? null, event.effort ?? null, event.accountKey ?? null).changes > 0;
 }
 Promise.resolve();
 //#endregion
@@ -42308,6 +42317,63 @@ function appendCostEvent(event, options = {}) {
 	}
 }
 //#endregion
+//#region ../../src/lib/cliproxy-endpoint.ts
+/**
+* The local CLIProxy sidecar's address, as a leaf module with no imports.
+*
+* `cliproxy.ts` re-exports these. Light modules (for example
+* `costs/account-key.ts`) import them from here so they do not load the whole
+* sidecar lifecycle module (PAN-6056).
+*/
+const CLIPROXY_HOST = "127.0.0.1";
+const CLIPROXY_PORT = 8317;
+`${CLIPROXY_HOST}${CLIPROXY_PORT}`;
+//#endregion
+//#region ../../src/lib/costs/account-key.ts
+/**
+* Account key: which subscription account (or API key) served a cost event
+* (PAN-6056).
+*
+* `claude:*` and `codex:*` keys are plan accounts, whose usage a subscription
+* covers; `api` is pay-as-you-go; `unknown` means the recorder could not tell.
+* `native` is the harness's own login; `pool` is the local CLIProxy sidecar's
+* account pool. This module stays a leaf: it imports only the CLIProxy
+* endpoint constants.
+*/
+const CLIPROXY_HOST_PORTS = new Set([`127.0.0.1:${CLIPROXY_PORT}`, `localhost:${CLIPROXY_PORT}`]);
+function isCliproxyUrl(value) {
+	try {
+		const url = new URL(value);
+		return CLIPROXY_HOST_PORTS.has(`${url.hostname}:${url.port}`);
+	} catch {
+		return false;
+	}
+}
+/**
+* Claude Code / background-AI path: decide the account from the process env
+* at record time. `provider` is the event's provider. First match wins:
+* 1. ANTHROPIC_BASE_URL points at the CLIProxy sidecar: anthropic ⇒
+*    claude:pool, openai ⇒ codex:pool, anything else ⇒ api.
+* 2. ANTHROPIC_BASE_URL points anywhere else ⇒ unknown.
+* 3. ANTHROPIC_API_KEY is non-empty ⇒ api.
+* 4. provider anthropic ⇒ claude:native.
+* 5. Otherwise ⇒ unknown.
+*/
+function accountKeyFromEnv(env, provider) {
+	const baseUrl = env["ANTHROPIC_BASE_URL"];
+	if (baseUrl) {
+		if (isCliproxyUrl(baseUrl)) {
+			if (provider === "anthropic") return "claude:pool";
+			if (provider === "openai") return "codex:pool";
+			return "api";
+		}
+		return "unknown";
+	}
+	if (env["ANTHROPIC_API_KEY"]) return "api";
+	if (provider === "anthropic") return "claude:native";
+	return "unknown";
+}
+//#endregion
 //#region ../../src/lib/overdeck/insert-only-db.ts
 /**
 * PAN-5879: an insert-only connection to overdeck.db for the Claude Code cost
@@ -42437,14 +42503,13 @@ for (const line of lines) {
 		else if (model.includes("gemini")) provider = "google";
 		else if (model.includes("kimi") || model.toLowerCase().startsWith("minimax")) provider = "custom";
 		const pricing = getPricing(provider, model);
-		if (!pricing) continue;
-		const cost = calculateCost({
+		const cost = pricing ? calculateCost({
 			inputTokens,
 			outputTokens,
 			cacheReadTokens,
 			cacheWriteTokens,
 			cacheTTL: "5m"
-		}, pricing);
+		}, pricing) : 0;
 		appendCostEvent({
 			ts: (/* @__PURE__ */ new Date()).toISOString(),
 			type: "cost",
@@ -42460,7 +42525,8 @@ for (const line of lines) {
 			cost,
 			...requestId ? { requestId } : {},
 			sessionId,
-			...cavemanVariant ? { cavemanVariant } : {}
+			...cavemanVariant ? { cavemanVariant } : {},
+			accountKey: accountKeyFromEnv(process.env, provider)
 		}, { db: costDatabase() });
 	} catch {}
 }

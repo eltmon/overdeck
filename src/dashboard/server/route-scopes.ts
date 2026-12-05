@@ -160,6 +160,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/costs/request-digest', scope: 'read:costs' },
   // PAN-6010: the resolved display currency, for the dashboard and phone.
   { method: 'GET', path: '/api/costs/display-currency', scope: 'read:costs' },
+  // PAN-6056: the Usage page's spend data and plan-window issues; a linked machine reads them for the machine filter.
+  { method: 'GET', path: '/api/usage/spend', scope: 'read:costs' },
+  { method: 'GET', path: '/api/usage/window-issues', scope: 'read:costs' },
   // PAN-4651 WI-25: resolved settings (secrets as set/not set) for a linked machine's Compare settings.
   { method: 'GET', path: '/api/settings/resolved', scope: 'read:settings' },
   // PAN-4651 WI-5: a linked machine follows (and stops) a worker it delegated here.

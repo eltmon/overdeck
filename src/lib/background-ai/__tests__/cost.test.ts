@@ -62,3 +62,20 @@ describe('recordBackgroundAiCost', () => {
     expect(cost).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('recordBackgroundAiCost accountKey (PAN-6056)', () => {
+  it('stamps claude:native when no ANTHROPIC_* env is set', () => {
+    for (const name of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY']) vi.stubEnv(name, '');
+    try {
+      recordBackgroundAiCost({
+        feature: 'conversationTitles',
+        provider: 'anthropic',
+        model: 'claude-haiku-4-5',
+        usage: { inputTokens: 10, outputTokens: 2 },
+      });
+      expect(captured[0]?.accountKey).toBe('claude:native');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

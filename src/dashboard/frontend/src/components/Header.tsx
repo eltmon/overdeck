@@ -17,7 +17,7 @@ export type Tab =
   | 'health'
   | 'activity'
   | 'metrics'
-  | 'costs'
+  | 'usage'
   | 'autopreso'
   | 'settings'
   | 'god-view'
