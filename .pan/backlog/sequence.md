@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T22:55:44Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-05T23:09:14Z · model: claude-opus-5-5 · open: 776_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,6 +13,7 @@ _Last sequenced: 2026-12-05T22:55:44Z · model: claude-opus-5-5 · open: 773_
 | 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
 | 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues → Queue → PRs landing view across projects; mockup first, then PRD, no new pipeline state. |
 | 1 | PAN-6144 | S | high | ok |  |  | In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever. |
+| 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -129,6 +130,7 @@ _Last sequenced: 2026-12-05T22:55:44Z · model: claude-opus-5-5 · open: 773_
 | 58 | PAN-4392 | XS | high | ok |  |  | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
 | 59 | PAN-3500 | S | critical | ok |  |  | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 60 | PAN-3313 | S | critical | ok |  |  | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 60 | PAN-6153 | S | high | ok |  |  | Composer judges "not found in transcript" from a stale live feed and prompts resends that duplicate prompts; re-read over HTTP first. |
 | 62 | PAN-4391 | S | high | ok |  |  | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
 | 66 | PAN-2706 | M | high | needs-refinement |  |  | Ghost test sessions absorb every test dispatch |
 | 67 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
@@ -338,6 +340,7 @@ _Last sequenced: 2026-12-05T22:55:44Z · model: claude-opus-5-5 · open: 773_
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6039 | L | medium | ok |  |  | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
 | 300 | PAN-6040 | L | medium | ok |  |  | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
+| 300 | PAN-6152 | M | medium | ok |  |  | Skill packs: author/alias search metadata, fix unresponsive per-skill toggles (repro first), live-load skills into running convs. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  |  | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
@@ -813,6 +816,10 @@ New in-pipeline UI-discoverability issue pinned at rank 1; the body requires an 
 
 New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).
 
+### PAN-6151 (rank 1)
+
+New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1097,10 +1104,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
 
 New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.
 
-### PAN-4675 (rank 22)
-
-New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1108,10 +1111,10 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T22:55:44Z",
+  "generatedAt": "2026-12-05T23:09:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 773,
+  "openCount": 776,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1216,6 +1219,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever.",
       "rationale": "New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6151",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 88,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in \"measuring\" for minutes.",
+      "rationale": "New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2727,6 +2743,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials.",
       "rationale": "New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6153",
+      "rank": 60,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Composer judges \"not found in transcript\" from a stale live feed and prompts resends that duplicate prompts; re-read over HTTP first.",
+      "rationale": "New operator-hit bug: a false delivery warning after pan reload led to a duplicate prompt. Small, well-specified fix in useComposerEchoes; the open feed-recovery question is out of scope.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5415,6 +5444,18 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038).",
       "rationale": "Re-entered the open backlog while in pipeline, so it is pinned at its prior rank 300 with its prior size, score and dependencies restored.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6152",
+      "rank": 300,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skill packs: author/alias search metadata, fix unresponsive per-skill toggles (repro first), live-load skills into running convs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11648,6 +11689,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5497",
+      "to": "PAN-6152",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-5532",
