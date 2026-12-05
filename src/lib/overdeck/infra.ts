@@ -25,6 +25,7 @@ import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
+import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
@@ -897,34 +898,6 @@ function archiveKey(event: { requestId?: unknown; sourceFile?: unknown; source?:
       ? event.source
       : null;
   return source ? `source:${source}` : null;
-}
-
-export function toCostArchiveEvent(event: Record<string, unknown>): Record<string, unknown> {
-  const ts = event.ts instanceof Date
-    ? event.ts.toISOString()
-    : typeof event.ts === 'string'
-      ? event.ts
-      : new Date().toISOString();
-
-  return {
-    ts,
-    type: 'cost',
-    agentId: typeof event.agentId === 'string' ? event.agentId : 'unknown',
-    issueId: typeof event.issueId === 'string' ? event.issueId : 'UNKNOWN',
-    sessionType: typeof event.sessionType === 'string' ? event.sessionType : 'unknown',
-    provider: typeof event.provider === 'string' ? event.provider : 'unknown',
-    model: typeof event.model === 'string' ? event.model : 'unknown',
-    input: typeof event.input === 'number' ? event.input : 0,
-    output: typeof event.output === 'number' ? event.output : 0,
-    cacheRead: typeof event.cacheRead === 'number' ? event.cacheRead : 0,
-    cacheWrite: typeof event.cacheWrite === 'number' ? event.cacheWrite : 0,
-    cost: typeof event.cost === 'number' ? event.cost : 0,
-    ...(typeof event.requestId === 'string' ? { requestId: event.requestId } : {}),
-    ...(typeof event.sessionId === 'string' ? { sessionId: event.sessionId } : {}),
-    ...(typeof event.sourceFile === 'string' ? { source: event.sourceFile } : {}),
-    ...(Array.isArray(event.warnings) ? { warnings: event.warnings } : {}),
-    ...(typeof event.effort === 'string' ? { effort: event.effort } : {}),
-  };
 }
 
 export const CostArchiveLive = Layer.succeed(
