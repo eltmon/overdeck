@@ -664,7 +664,8 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
   budget ran out. It also covers a refusal that only the operator can clear:
   a closed PR, a PR other than the one the gate judged, or `.planning/`
   files. For a polyrepo merge set the "head" is the merge-set head, which
-  changes only when a new review approval is recorded. A failed row is never re-armed at the same head; a
+  changes only when an approval records different member commits (re-approving
+  the same commits keeps it). A failed row is never re-armed at the same head; a
   new head re-arms it.
 - **`blocked`** means nothing was merged because something refused first, and
   the merge gate checks the same thing again before it re-arms the row. That

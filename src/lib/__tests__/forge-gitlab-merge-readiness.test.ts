@@ -22,6 +22,12 @@ describe('gitLabMergeReadiness requirePipelineRun (PAN-6070 review)', () => {
       .toEqual({ state: 'pending', reason: `pipeline is ${status}, so its jobs did not run` });
   });
 
+  it('waits for a pipeline to exist for an automatic merge, and reads none as ready otherwise (CodeRabbit 4812740322)', () => {
+    expect(gitLabMergeReadiness(view('success', { head_pipeline: null }), HEAD, { requirePipelineRun: true }))
+      .toEqual({ state: 'pending', reason: 'has no pipeline for its head yet' });
+    expect(gitLabMergeReadiness(view('success', { head_pipeline: null }), HEAD)).toEqual({ state: 'ready' });
+  });
+
   it('still reads a passed pipeline as ready and a canceled one as blocked for an automatic merge', () => {
     expect(gitLabMergeReadiness(view('success'), HEAD, { requirePipelineRun: true })).toEqual({ state: 'ready' });
     expect(gitLabMergeReadiness(view('canceled'), HEAD, { requirePipelineRun: true })).toEqual({ state: 'blocked', reason: 'pipeline canceled' });

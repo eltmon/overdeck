@@ -28,10 +28,11 @@ const mocks = vi.hoisted(() => ({
   doorMergeChainRefusal: vi.fn(),
   reviewedHeadsForMerge: vi.fn(),
   mergeSetDoorGate: vi.fn(),
+  vanishedReviewedChange: vi.fn(),
 }));
 
 // PAN-6070: an automatic polyrepo merge is gated on its whole merge set.
-vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: mocks.mergeSetDoorGate }));
+vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: mocks.mergeSetDoorGate, vanishedReviewedChange: mocks.vanishedReviewedChange }));
 
 // PAN-5782, PAN-5786: the reviewed head of each repo, as the server recorded it for the newest approval.
 vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
@@ -629,6 +630,7 @@ describe('polyrepo merge door (PAN-5815)', () => {
       vi.mocked(automaticMergeHead).mockImplementation((request) => request.expectedHeadSha || null);
       mocks.reviewedHeadsForMerge.mockReturnValue({ heads: { 'repo-a': 'old-a', 'repo-b': 'old-b' }, runId: 'r', anchor: ANCHOR });
       mocks.mergeSetDoorGate.mockResolvedValue({ refusal: null });
+      mocks.vanishedReviewedChange.mockResolvedValue(null);
     });
 
     afterEach(() => {
@@ -764,6 +766,33 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(result.deferred).toBeUndefined();
       expect(result.error).toContain('merged: repo-a; not merged: repo-b');
       expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'failed' }));
+    });
+
+    it('fails, never defers, when cleanup cannot read a member\'s merge state (CodeRabbit 4812740305)', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+      mocks.cancelAutoMerge.mockImplementation(async (input: { cwd?: string }) => {
+        if (input.cwd?.endsWith('repo-a')) throw new Error('gh: HTTP 502');
+        return 'not-armed';
+      });
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409 }));
+      expect(result.deferred).toBeUndefined();
+      expect(result.error).toContain('could not confirm merge state or cancel auto-merge on: repo-a (gh: HTTP 502)');
+    });
+
+    it('refuses when the final preflight skipped a member whose reviewed change its target lacks (CodeRabbit 4812740315)', async () => {
+      mocks.vanishedReviewedChange.mockResolvedValue("repo-b: the review approved old-b, which main does not contain, but feature/pan-5815 is gone from origin and no merged PR/MR was found, so the merge would leave that change out");
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, refused: true, error: expect.stringMatching(/^Cannot merge: repo-b: the review approved old-b/) }));
+      expect(mocks.bringMembersUpToDate).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.vanishedReviewedChange).toHaveBeenCalledWith(expect.objectContaining({ activeRepos: expect.any(Array) }), { 'repo-a': 'old-a', 'repo-b': 'old-b' });
     });
 
     it('asks for a pipeline that ran, in the wait and the merge, except on a ci: none member (CodeRabbit 4812282304, 4812282319)', async () => {

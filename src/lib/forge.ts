@@ -593,9 +593,15 @@ const githubForgeAdapter: ForgeAdapter = {
     return { state: 'ready' };
   },
 
-  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel.
-  async cancelAutoMerge() {
-    return 'not-armed';
+  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel. PAN-6070 review: it still
+  // reads whether the PR merged, so a polyrepo cleanup can tell a half-landed set; a failed read throws.
+  async cancelAutoMerge(input) {
+    const { stdout } = await execAsync(
+      `gh pr view ${buildGitHubReviewTarget(input)}${buildRepositoryFlag(input.repository)} --json state,mergedAt`,
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+    );
+    const pr = JSON.parse(stdout.trim()) as { state?: string; mergedAt?: string | null };
+    return pr.mergedAt || (pr.state ?? '').toUpperCase() === 'MERGED' ? 'merged' : 'not-armed';
   },
 
   async commentOnArtifact(input) {

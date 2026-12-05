@@ -94,8 +94,10 @@ export function gitLabMergeReadiness(view: GitLabMrView, pin: string | null, opt
     return { state: 'pending', reason: `shows head ${short(head)}, not the pinned ${short(pin)}` };
   }
 
-  // GitLab reports no head pipeline for a repo without CI; that is ready.
+  // GitLab reports no head pipeline for a repo without CI; that is ready, except for an automatic
+  // merge (PAN-6070 review), which waits until a pipeline exists for the head.
   const pipeline = view.head_pipeline;
+  if (!pipeline && options.requirePipelineRun) return { state: 'pending', reason: 'has no pipeline for its head yet' };
   if (pipeline) {
     const expected = pin ?? head;
     if (pipeline.sha && !MERGE_REF_PIPELINE.test(pipeline.ref ?? '') && !shaMatches(pipeline.sha, expected)) {

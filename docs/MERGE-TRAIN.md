@@ -194,10 +194,11 @@ The row's `head_sha` is the merge-set head, `sha1(anchor)` of the reviewed
 anchor (40 hex), and its `pr_url` is the set's stable artifact: the first
 member by `mergeOrder` that has an artifact, landed or not
 (`mergeSetPrimaryArtifact`). Neither moves when a member lands. The merge-set
-head changes only when a new review approval is recorded, so a failed
-automatic merge, including one that landed some members before another
-failed, stays failed until a new review, and a blocked one re-arms when the
-gate passes again.
+head changes only when a review approval records different member heads (a
+new approval of the same commits records the same anchor, so the same head).
+So a failed automatic merge, including one that landed some members before
+another failed, stays failed until the reviewed commits change; until then the
+operator merges it by hand. A blocked one re-arms when the gate passes again.
 
 Forge approval is required for every member and is never waived. A GitHub
 member's verdict marker stops counting once the PR head is newer than it, and

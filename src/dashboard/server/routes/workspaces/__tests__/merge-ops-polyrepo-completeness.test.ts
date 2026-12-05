@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // PAN-6070: an automatic polyrepo merge is gated on its whole merge set; it passes here.
-vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: vi.fn(async () => ({ refusal: null })) }));
+vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: vi.fn(async () => ({ refusal: null })), vanishedReviewedChange: vi.fn(async () => null) }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
 // reaches the record plane W3 is deleting. Stub the one constant it needs.

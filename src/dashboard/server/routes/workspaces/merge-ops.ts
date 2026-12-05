@@ -401,8 +401,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
       let mergeSet = preflight.mergeSet;
       // PAN-5963 backstop: a reviewed repo outside the set would be skipped and the set called merged.
-      const unknownRepos = unknownReviewedRepos(await reviewedHeadsForMerge(issueId), mergeSet);
+      const reviewedForSet = await reviewedHeadsForMerge(issueId);
+      const unknownRepos = unknownReviewedRepos(reviewedForSet, mergeSet);
       if (unknownRepos.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownRepos.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
+      // PAN-6070 review: on the preflight this merge acts on, a skipped member whose reviewed change its target lacks holds an automatic merge.
+      const vanished = approvedHead && 'heads' in reviewedForSet ? await (await import('../../services/merge-set-gate.js')).vanishedReviewedChange(preflight, reviewedForSet.heads) : null;
+      if (vanished) return { ...refuseMerge(`Cannot merge: ${vanished}`), refused: true };
 
       if (preflight.blockers.length > 0) {
         const error = preflight.blockers.join('; ');

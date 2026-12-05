@@ -232,15 +232,16 @@ async function defaultReviewedHeadLanded(repo: MergeSetRepoState, reviewedHead: 
 
 /**
  * The preflight treats a member whose source branch is gone, with no merged
- * PR/MR found, as having no changes, and skips it. That is right for a member
+ * PR/MR found, as having no changes, and skips it. The gate and the door's own
+ * final preflight both ask this (PAN-6070 review). That is right for a member
  * the issue never changed, whose reviewed head is already in its target, and
  * wrong for one whose reviewed change was never merged: the rest of the set
  * would land without it. The refusal for the first such member, or null.
  */
-async function vanishedReviewedChange(
+export async function vanishedReviewedChange(
   preflight: MergeSetMembers,
   reviewed: Readonly<Record<string, string>>,
-  deps: MergeSetGateDeps,
+  deps: Pick<MergeSetGateDeps, 'reviewedHeadLanded'> = {},
 ): Promise<string | null> {
   for (const repo of preflight.mergeSet.repos) {
     const reviewedHead = reviewed[repo.repoKey];
