@@ -62,24 +62,39 @@ function chipModel(provider: PlanUsageProvider, unit: UsageUnit, nowMs: number):
   return { provider, account, top, used, near, exhausted, text: value + overageSuffix(account), countdown };
 }
 
-/** Rough rendered widths (px) for the overflow fit; jsdom has no layout. */
+/**
+ * Chip widths for the overflow fit: the rendered width when layout has
+ * measured this exact chip content, else a rough estimate (test DOMs have
+ * no layout, and a hidden chip cannot be measured until it was shown once).
+ */
 const CHIP_BASE = 10 + 12 + 4;
 const CHAR = 7;
 const GAP = 4;
 const MORE_TAG = 32;
 
-function chipWidth(chip: ChipModel, tight: boolean): number {
+/** The measurement key: provider and whether countdowns are hidden. A content change resizes the chip and re-measures it. */
+export function chipKey(chip: ChipModel, tight: boolean): string {
+  return `${chip.provider.id}|${tight ? 't' : 'f'}`;
+}
+
+function chipWidth(chip: ChipModel, tight: boolean, measured: Readonly<Record<string, number>>): number {
+  const known = measured[chipKey(chip, tight)];
+  if (known !== undefined) return known;
   const stale = chip.account.stale ? 15 : 0;
   const countdown = !tight && chip.countdown ? 4 + (chip.countdown.length + 2) * 6.6 : 0;
   return CHIP_BASE + Math.max(3, chip.text.length) * CHAR + countdown + stale;
 }
 
 /** O12: which chips to hide so the row fits `width`. Calm chips go first, lowest used first. */
-export function fitChips(chips: readonly ChipModel[], width: number | null): { tight: boolean; hidden: Set<string> } {
+export function fitChips(
+  chips: readonly ChipModel[],
+  width: number | null,
+  measured: Readonly<Record<string, number>> = {},
+): { tight: boolean; hidden: Set<string> } {
   const hidden = new Set<string>();
   if (width === null || width <= 0) return { tight: false, hidden };
   const total = (tight: boolean, extra = 0) =>
-    chips.filter((chip) => !hidden.has(chip.provider.id)).reduce((sum, chip) => sum + chipWidth(chip, tight) + GAP, 0) + extra;
+    chips.filter((chip) => !hidden.has(chip.provider.id)).reduce((sum, chip) => sum + chipWidth(chip, tight, measured) + GAP, 0) + extra;
   if (total(false) <= width) return { tight: false, hidden };
   if (total(true) <= width) return { tight: true, hidden };
   const order = [...chips].sort((a, b) => Number(a.near) - Number(b.near) || a.used - b.used);
@@ -130,7 +145,7 @@ function Chip({ chip, unit, nowMs, hidden, tight }: { chip: ChipModel; unit: Usa
   const scoped = top.kind === 'scoped' ? ` ${top.shortLabel}` : '';
   const title = `${provider.name}${scoped} ${value}% ${unitWord(unit)}${chip.near && chip.countdown ? ` · resets in ${chip.countdown}` : ''}`;
   return (
-    <span className={base} title={title} data-testid={`plan-usage-chip-${provider.id}`} data-exhausted={chip.exhausted || undefined}>
+    <span className={base} title={title} data-testid={`plan-usage-chip-${provider.id}`} data-chip-key={chipKey(chip, tight)}>
       <PlanUsageLogo providerId={provider.id} name={provider.name} />
       <span className={`font-mono-ui text-[11.5px] ${tone}`}>
         {value}
@@ -247,20 +262,56 @@ function useRefreshOnView(): void {
   }, []);
 }
 
-/** The chip row's width, from a ResizeObserver. */
-function useRowWidth(ref: RefObject<HTMLElement | null>): number | null {
-  const [width, setWidth] = useState<number | null>(null);
+interface RowLayout {
+  /** The chip row's content width; null before the first observation. */
+  width: number | null;
+  /** Rendered chip widths by chipKey. */
+  chips: Readonly<Record<string, number>>;
+}
+
+/**
+ * The chip row's width and each chip's rendered width, from one
+ * ResizeObserver watching the row and every chip (state is set only from the
+ * observer callback). Observing an element twice is a no-op, so every render
+ * simply observes whatever row and chips are on screen.
+ */
+function useRowLayout(ref: RefObject<HTMLElement | null>): RowLayout {
+  const [layout, setLayout] = useState<RowLayout>({ width: null, chips: {} });
+  const observerRef = useRef<ResizeObserver | null>(null);
   useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
-      const next = entries[0]?.contentRect.width;
-      if (typeof next === 'number') setWidth(next);
+      let width: number | null = null;
+      const chips: Record<string, number> = {};
+      for (const entry of entries) {
+        const element = entry.target as HTMLElement;
+        const key = element.dataset.chipKey;
+        if (key) {
+          if (element.offsetWidth > 0) chips[key] = element.offsetWidth;
+        } else {
+          width = entry.contentRect.width;
+        }
+      }
+      setLayout((current) => {
+        const changedChips = Object.entries(chips).some(([key, value]) => current.chips[key] !== value);
+        if ((width === null || width === current.width) && !changedChips) return current;
+        return { width: width ?? current.width, chips: changedChips ? { ...current.chips, ...chips } : current.chips };
+      });
     });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
+    observerRef.current = observer;
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const observer = observerRef.current;
+    const row = ref.current;
+    if (!observer || !row) return;
+    observer.observe(row);
+    row.querySelectorAll('[data-chip-key]').forEach((chip) => observer.observe(chip));
+  });
+  return layout;
 }
 
 export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetProps) {
@@ -276,7 +327,7 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
       return toReset !== null && toReset <= 1;
     }));
   const nowMs = useNow(soon);
-  const rowWidth = useRowWidth(rowRef);
+  const rowLayout = useRowLayout(rowRef);
   useRefreshOnView();
 
   if (!snapshot || providers.length === 0) return null;
@@ -304,7 +355,7 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
   }
 
   const chips = providers.map((provider) => chipModel(provider, prefs.unit, nowMs)).filter((chip): chip is ChipModel => chip !== null);
-  const fit = fitChips(chips, rowWidth);
+  const fit = fitChips(chips, rowLayout.width, rowLayout.chips);
   const hiddenChips = chips.filter((chip) => fit.hidden.has(chip.provider.id));
   const spinning = anyFetching(snapshot);
 
