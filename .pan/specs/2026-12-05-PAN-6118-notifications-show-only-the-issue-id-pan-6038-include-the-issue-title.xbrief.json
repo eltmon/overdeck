@@ -1,0 +1,592 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T20:10:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6118: Notifications show only the issue id (PAN-6038); include the issue title",
+    "updated": "2026-12-05T20:25:52.859Z"
+  },
+  "plan": {
+    "id": "pan-6118",
+    "title": "Notifications show only the issue id (PAN-6038); include the issue title",
+    "status": "proposed",
+    "uid": "ed3a6bbb-568e-4e30-9614-9d541be2ebd1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 3,
+    "created": "2026-12-05T20:10:38Z",
+    "updated": "2026-12-05T21:15:00Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6118",
+        "label": "PAN-6118",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6118.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "notifications",
+      "activity-feed",
+      "tts",
+      "push",
+      "event-store"
+    ],
+    "narratives": {
+      "Problem": "Operator-facing notifications (activity feed, browser and Electron desktop notifications, TTS announcements, phone push) name an issue by its id alone, e.g. 'Verification failed for PAN-6038 at typecheck'. The operator cannot map dozens of ids across trackers to work, so every notification forces a lookup.",
+      "Proposal": "Add a shared pure formatter in @overdeck/contracts (issue-title.ts: truncateIssueTitle, issueRefWithTitle, withIssueTitle, withSpokenIssueTitle). Stamp the cached issue title into activity.entry message and activity.tts utterance at the dashboard event store's append chokepoint (next to withWorkspaceId, in append/appendAsync/emitOnly/appendOnce), using a registered resolver over IssueDataService.getTrackerIssue (cache only, registered by startSharedIssueService through a new leaf module cached-issue-title.ts). Add the title to needs-you push private titles (never publicTitle) and to frontend pending-input announcements. Document the titled form and add changelog.d/pan-6118.md. Full detail: .pan/drafts/PAN-6118.md.",
+      "NonGoals": "- Rewriting activity entries stored before this change\n- Adding an issueTitle field to the activity.entry or activity.tts event schema\n- Changing any notification tag, activity entry id, emitActivityEntryOnce idempotency key, or push dedupe key\n- Any tracker API call, refetch or cache warm-up to obtain titles\n- Changing Electron IPC.NOTIFY / sendNotification (it has no caller)\n- Putting issue titles into ntfy publicTitle or the iOS Live Activity\n- Changing toasts that react to the operator's own clicks, activity.detailed entries, conversation-titled notifications, or the frontend formatIssueRef in lib/issueLabel.ts\n- Prefixing an issue id onto messages that do not already name the issue\n- Editing src/dashboard/server/main.ts or raising scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Rewrite the notification text at one server chokepoint (the event store) instead of adding a structured issueTitle field.",
+        "rationale": "The issue allows either. ~335 call sites emit activity text; every producer process (dashboard, deacon over /api/internal/events) and every renderer (feed, God View, browser/Electron notifications, TTS playback and sidecar) reads the stored payload, and no code parses the message text, so a rewrite at append time covers all channels with one change and no schema change."
+      },
+      {
+        "summary": "Insert ' (<title>)' after the first standalone, case-sensitive upper-case id; leave the text unchanged when the id is absent.",
+        "rationale": "Existing messages put the id mid-sentence ('Verification failed for PAN-6038 at typecheck'); inserting in place reads naturally. Case-sensitive token matching avoids agent ids and branch names such as agent-pan-6038."
+      },
+      {
+        "summary": "Truncate titles to 60 characters including a trailing ellipsis, after collapsing whitespace.",
+        "rationale": "The issue asks for about 60 characters with an ellipsis; push classify.ts already uses the same truncate shape (LABEL_MAX = 60)."
+      },
+      {
+        "summary": "TTS uses a spoken form: ', <title>,' after 'pan 6038', no parentheses or ellipsis, cut at a word boundary.",
+        "rationale": "normalizeForSpeech already rewrites ids before the store sees the utterance, and punctuation such as an ellipsis reads badly aloud."
+      },
+      {
+        "summary": "Push: the issue title goes into the private title only; publicTitle (ntfy plain text) keeps the kind plus the id.",
+        "rationale": "configuration/push-notifications.mdx promises ntfy receives only the kind and the issue id; ntfy is not end-to-end encrypted."
+      },
+      {
+        "summary": "No change to Electron IPC.NOTIFY.",
+        "rationale": "git grep finds no renderer caller of window.overdeck.notify; the desktop app shows the renderer's web Notifications (features/desktop-app.mdx), which the activity and pending-input changes already cover."
+      },
+      {
+        "summary": "The resolver is registered from startSharedIssueService into a leaf module, not imported by event-store.ts or wired in main.ts.",
+        "rationale": "Keeps unit tests that build createEventStore(db) from constructing an IssueDataService, avoids a possible import cycle, and leaves main.ts (991 lines) under the 1000-line file-size ceiling."
+      },
+      {
+        "summary": "Already-stored activity entries are not backfilled.",
+        "rationale": "The requirement is about notifications as they are sent; rewriting history adds risk for no operator value."
+      },
+      {
+        "summary": "Fix the frontend title map to key by upper-case issue identifier instead of the tracker-internal issue.id.",
+        "rationale": "Plan critic round 1 showed the existing map never matches agent issue ids (PAN-<n>), so pending-input titles would never appear; the AskUserQuestion dialog's issueTitle, fed by the same map, starts resolving as an accepted side effect."
+      },
+      {
+        "summary": "Budget TTS utterances to 140 characters (the default tts.maxChars): shorten or omit the spoken title so the original action is never cut.",
+        "rationale": "Plan critic round 2 showed truncateForTts cuts the end of long utterances, which would drop commands such as 'pan merge cancel'."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches 19 files, well under the 25-file limit. The subsystem count of 10 comes from the two-segment path heuristic counting test and doc folders (tests/unit, tests/dashboard, configuration, features, docs, changelog.d) as separate subsystems; the code itself spans only packages/contracts, src/dashboard and src/lib. The issue requires every notification channel (activity feed, desktop, TTS, push) to show titles from one shared formatter, so splitting into sibling issues would ship the same formatter twice or leave channels inconsistent.",
+      "canonicalFilename": "2026-12-05-PAN-6118-notifications-show-only-the-issue-id-pan-6038-include-the-issue-title.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issue-title-formatter",
+        "title": "Add the shared issue-title formatter to @overdeck/contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:10:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6118",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "cached-issue-title",
+            "push-issue-titles",
+            "pending-input-labels"
+          ],
+          "files_scope": [
+            "packages/contracts/src/issue-title.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/issue-title.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/issue-title.test.ts",
+            "npm run typecheck:contracts"
+          ],
+          "expected_outputs": [
+            "packages/contracts/src/__tests__/issue-title.test.ts passes",
+            "typecheck:contracts completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "NFR-6"
+          ],
+          "acJustification": "Six criteria: the formatter carries four pure functions (written form, truncation, token boundary, spoken form) plus the critique-driven first-match idempotency and TTS length budget, each independently testable."
+        },
+        "narrative": {
+          "Action": "Create packages/contracts/src/issue-title.ts exporting ISSUE_TITLE_MAX_CHARS = 60, truncateIssueTitle(title, max?), issueRefWithTitle(issueId, title?), withIssueTitle(text, issueId, title?) and withSpokenIssueTitle(utterance, issueId, title?) exactly as specified in PRD WI-1 and Decisions 5-7 (.pan/drafts/PAN-6118.md). Export it from packages/contracts/src/index.ts next to './issue-sort'. Write packages/contracts/src/__tests__/issue-title.test.ts with one case per row of the PRD WI-1 example table. Idempotency is checked only immediately after the first matched id (text.slice(end).startsWith(' (<truncated>)')), never with a whole-string includes; add the repeated-id rows from the PRD table. Also export TTS_UTTERANCE_MAX_CHARS = 140; withSpokenIssueTitle takes an optional maxChars (default 140), never returns more than maxChars characters, shortens the spoken title at a word boundary to fit, never cuts the original utterance, and returns the utterance unchanged when fewer than 10 title characters fit (PRD Decision 7 length budget)."
+        },
+        "items": [
+          {
+            "id": "issue-title-formatter.ac1",
+            "title": "Given text 'Verification failed for PAN-6038 at typecheck' and title 'Browser stream protocol', withIssueTitle returns 'Verification failed for PAN-6038 (Browser stream protocol) at typecheck'; with a missing or blank title it returns the text unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-formatter.ac2",
+            "title": "truncateIssueTitle collapses whitespace and returns at most 60 characters ending in '…' for an 80-character title, and withIssueTitle applied to its own output returns it unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-formatter.ac3",
+            "title": "withIssueTitle returns the text unchanged for 'agent-pan-6038' and 'PAN-60381' with id PAN-6038, and returns 'MIN-663 (Kaia onboarding) merged' for 'MIN-663 merged'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-formatter.ac4",
+            "title": "withSpokenIssueTitle returns 'pan 6038, Browser stream protocol, has been merged' for 'pan 6038 has been merged', and 'Merge approved for pan 6038, Browser stream protocol' for 'Merge approved for pan 6038', with no parentheses or ellipsis",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-formatter.ac5",
+            "title": "withIssueTitle returns 'PAN-6038 (Browser stream protocol) failed; PAN-6038 (Browser stream protocol) retried' for 'PAN-6038 failed; PAN-6038 (Browser stream protocol) retried', stamping the first mention because idempotency is checked only right after the first match (spoken form likewise)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-formatter.ac6",
+            "title": "Given the 101-character strike utterance 'pan 6038 strike approved; merging in 5 minutes ahead of the queue; pan merge cancel pan 6038 to abort' and an 80-character title, withSpokenIssueTitle returns at most 140 characters that still end with 'pan merge cancel pan 6038 to abort', and returns a 135-character utterance unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cached-issue-title",
+        "title": "Add the cache-backed issue-title resolver module and register it at issue-service start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:10:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6118",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/cached-issue-title.ts",
+            "src/dashboard/server/services/issue-service-singleton.ts",
+            "src/dashboard/server/services/__tests__/cached-issue-title.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cached-issue-title.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "cached-issue-title.test.ts passes",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/services/cached-issue-title.ts with registerCachedIssueTitleResolver, issueTitleFromService, cachedIssueTitle and withActivityIssueTitle exactly as in PRD WI-2. It imports only @overdeck/contracts. In issue-service-singleton.ts startSharedIssueService (after the existing _startPromise early return), call registerCachedIssueTitleResolver(issueTitleFromService(getSharedIssueService())). withActivityIssueTitle touches only activity.entry (message, via withIssueTitle) and activity.tts (utterance, via withSpokenIssueTitle) events with a non-empty string payload.issueId, calls the resolver inside try/catch, and returns the original event when nothing changes."
+        },
+        "items": [
+          {
+            "id": "cached-issue-title.ac1",
+            "title": "cachedIssueTitle returns undefined when no resolver is registered and when the registered resolver throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-issue-title.ac2",
+            "title": "issueTitleFromService over a Proxy that throws on every property except getTrackerIssue returns the cached title, proving no other service method (no tracker fetch) is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-issue-title.ac3",
+            "title": "withActivityIssueTitle stamps an activity.entry message and an activity.tts utterance, and returns an agent.enrichment_changed event unchanged without calling the resolver spy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cached-issue-title.ac4",
+            "title": "npm run lint:circular exits 0, and cached-issue-title.ts imports nothing except @overdeck/contracts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "event-store-title-stamp",
+        "title": "Apply the issue-title stamp in all four event-store append paths",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:10:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6118",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/event-store.ts",
+            "tests/dashboard/event-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/event-store.test.ts tests/unit/event-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both event-store test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-8",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/event-store.ts add resolveIssueTitle?: (issueId) => string | null | undefined to CreateEventStoreOptions, default it to cachedIssueTitle, and replace 'event = withWorkspaceId(event, resolveWorkspaceId);' in append, appendAsync, emitOnly and appendOnce with 'event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);'. Add describe('issue title stamping (PAN-6118)') to tests/dashboard/event-store.test.ts (its makeDb() has the event_idempotency table appendOnce needs), building stores with createEventStore(makeDb(), { resolveWorkspaceId: () => undefined, resolveIssueTitle }). Cases are listed in PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "event-store-title-stamp.ac1",
+            "title": "Given resolveIssueTitle returns 'Browser stream protocol' for PAN-6038, when appendOnce stores activity.entry 'Verification failed for PAN-6038 at typecheck', then queryByType('activity.entry') and the subscriber both return 'Verification failed for PAN-6038 (Browser stream protocol) at typecheck', and a second appendOnce with the same key returns duplicate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-title-stamp.ac2",
+            "title": "append and emitOnly emit the same stamped activity.entry message, and appendAsync of activity.tts 'pan 6038 has been merged' emits 'pan 6038, Browser stream protocol, has been merged' to subscribers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-title-stamp.ac3",
+            "title": "When resolveIssueTitle returns undefined the message is stored unchanged, and an agent.started event with an issueId never calls the resolver",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-title-stamp.ac4",
+            "title": "Given resolver title 'Kaia onboarding', a MIN-663 activity.entry stores 'MIN-663 (Kaia onboarding) merged' and preserves the payload id field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-issue-titles",
+        "title": "Show the issue title in needs-you push private titles and document it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:10:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6118",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/push/classify.ts",
+            "src/dashboard/server/services/needs-you-push-service.ts",
+            "tests/unit/lib/push/classify.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "configuration/push-notifications.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/classify.test.ts src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "classify.test.ts and needs-you-push-service.test.ts pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-7"
+          ],
+          "acJustification": "Five criteria: private title, enrichment label, service wiring, lazy title lookup (critique round 2) and the ntfy privacy docs are separate observable behaviors."
+        },
+        "narrative": {
+          "Action": "In src/lib/push/classify.ts: pendingItemsFromEnrichment gains opts { issueTitle? } and builds the label from issueRefWithTitle(issueId, title); EdgeNotificationOptions gains issueTitle?; the agent.heartbeat_dead and pipeline.journal private titles use issueRefWithTitle; publicTitle, tag, url and body stay unchanged; a throwing issueTitle yields the bare id. In needs-you-push-service.ts startNeedsYouPushService deps gain issueTitle? defaulting to cachedIssueTitle and pass it to both classifier calls. Update configuration/push-notifications.mdx 'What you get', 'Optional: ntfy' and 'Privacy' per PRD WI-4. pendingItemsFromEnrichment computes a hasPending boolean from the payload up front (same three conditions as the items) and resolves the title through a safeTitle helper only when hasPending is true, so enrichment events without pending input never call issueTitle."
+        },
+        "items": [
+          {
+            "id": "push-issue-titles.ac1",
+            "title": "Given issueTitle returns 'Browser stream protocol', edgeNotificationFromEvent for a pipeline.journal merge.failed on PAN-6038 returns title 'Failed · PAN-6038 (Browser stream protocol)' and publicTitle 'Failed · PAN-6038', with the same tag as without a title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-issue-titles.ac2",
+            "title": "An enrichment AUQ for PAN-6038 with role work produces toNotification title 'Question · PAN-6038 (Browser stream protocol) work'; without issueTitle every pre-existing classify.test.ts expectation still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-issue-titles.ac3",
+            "title": "needs-you-push-service started with an issueTitle dep sends a merge.failed notification whose title contains the issue title and whose publicTitle does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-issue-titles.ac4",
+            "title": "configuration/push-notifications.mdx shows the example 'Failed · PAN-6038 (Browser stream protocol)' and states that ntfy titles never carry the issue title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-issue-titles.ac5",
+            "title": "An enrichment payload with no pending AskUserQuestion, plan or permission returns no items and never calls the issueTitle spy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pending-input-labels",
+        "title": "Show id and title in pending-input announcements using an identifier-keyed title map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:10:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6118",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/selectors/issueTitlesByIdentifier.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputAnnouncements.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputAnnouncements.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/hooks/usePendingInputAnnouncements.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "usePendingInputAnnouncements.test.tsx passes",
+            "typecheck:frontend completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/lib/selectors/issueTitlesByIdentifier.ts (WeakMap-cached map from upper-case issue.identifier to title, exact code in PRD WI-5). In usePendingInputDialogs.ts delete the local issueTitleCache/issueTitlesById (keyed by the tracker-internal issue.id, which never matches PAN-<n>) and use issueTitlesByIdentifier at line 49, keeping the issueTitleById variable and prop names. In usePendingInputAnnouncements.ts replace the agent AUQ label (line 54) and agent plan label (line 71) with 'x.issueId ? issueRefWithTitle(x.issueId, issueTitleById[x.issueId.toUpperCase()]) : x.id', importing issueRefWithTitle from @overdeck/contracts. Conversation rows and every announcement key stay unchanged. Add the PRD WI-5 tests to the existing usePendingInputAnnouncements.test.tsx (already in scripts/frontend-test-subset.txt); add no new test file."
+        },
+        "items": [
+          {
+            "id": "pending-input-labels.ac1",
+            "title": "Given rows [{ id: 'github-eltmon-overdeck-5604', identifier: 'PAN-5604', title: 'Close stale toasts' }], issueTitlesByIdentifier returns 'Close stale toasts' for key 'PAN-5604' and undefined for key 'github-eltmon-overdeck-5604'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-input-labels.ac2",
+            "title": "With the map built from those rows, an agent AskUserQuestion for PAN-5604 renders the toast title 'PAN-5604 (Close stale toasts) is waiting on you' with the unchanged agent:: key as the toast id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-input-labels.ac3",
+            "title": "An agent proposed plan for PAN-5604 renders 'PAN-5604 (Close stale toasts) has a plan awaiting approval'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-input-labels.ac4",
+            "title": "With issueTitleById {} the toast still renders 'PAN-5604 is waiting on you', and usePendingInputDialogs.ts no longer defines a map keyed by issue.id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document titled notifications and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:10:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6118",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/desktop-app.mdx",
+            "configuration/voice.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6118.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit features/desktop-app.mdx '## Notifications', configuration/voice.mdx (the paragraph at line 57 about issue ids read aloud) and docs/DASHBOARD-ARCHITECTURE.md '## Activity feed' with the exact content in PRD WI-6, and create changelog.d/pan-6118.md with the '#### Improved' bullet given there."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "features/desktop-app.mdx Notifications section shows the example 'PAN-5604 (Close stale toasts) is waiting on you' and states that an issue without a cached title shows its id alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "configuration/voice.mdx contains the example 'pan 123, Fix the login page, merged to main' and states that the title is shortened or left out to keep an announcement within 140 characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md Activity feed section contains withActivityIssueTitle in src/dashboard/server/services/cached-issue-title.ts as the append-time stamp for activity.entry and activity.tts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-6118.md exists with one '#### Improved' bullet linking #6118, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-title-formatter",
+        "to": "cached-issue-title",
+        "type": "blocks"
+      },
+      {
+        "from": "cached-issue-title",
+        "to": "event-store-title-stamp",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-title-formatter",
+        "to": "push-issue-titles",
+        "type": "blocks"
+      },
+      {
+        "from": "cached-issue-title",
+        "to": "push-issue-titles",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-title-formatter",
+        "to": "pending-input-labels",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
