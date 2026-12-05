@@ -151,6 +151,7 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
   it('answers invalid_name, profile_read_only, profile_not_found and the mutation guard', async () => {
     await callRoute('POST', '/api/browser/profiles', { name: 'Work' });
     expect(await callRoute('POST', '/api/browser/profiles', { name: 'WORK' })).toMatchObject({ status: 400, body: { error: 'invalid_name' } });
+    expect(await callRoute('POST', '/api/browser/profiles', { name: 'n'.repeat(49) })).toMatchObject({ status: 400, body: { error: 'invalid_name' } });
     expect(await callRoute('POST', '/api/browser/profiles', {})).toMatchObject({ status: 400, body: { error: 'bad_request' } });
     expect(await callRoute('PATCH', '/api/browser/profiles/default', { name: 'x' })).toMatchObject({ status: 409, body: { error: 'profile_read_only' } });
     expect(await callRoute('DELETE', '/api/browser/profiles/incognito')).toMatchObject({ status: 409, body: { error: 'profile_read_only' } });
