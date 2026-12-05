@@ -72,6 +72,8 @@ export interface ViewerState extends ViewerHandle {
   /** Keys and buttons held down, lifted when the viewer loses control. */
   readonly pressedKeys: Map<string, { readonly key: string; readonly code: string }>;
   readonly pressedButtons: Map<'left' | 'middle' | 'right' | 'back' | 'forward', { readonly x: number; readonly y: number }>;
+  /** Handle for the guarded `<select>` under a held left press; its release offers the menu (WI-7). */
+  selectPress: string | null;
 }
 
 /** The controller's answer to the pending dialog. Credentials go to Chromium only (NFR-3). */

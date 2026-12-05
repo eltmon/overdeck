@@ -26,6 +26,7 @@ import { Effect } from 'effect';
 
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
 import { normalizePreviewUrl } from './preview-url.js';
+import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
 import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, report, reportLoaded } from './tab-page.js';
 
@@ -88,6 +89,9 @@ export const releaseViewerInput = async (viewer: ViewerState) => {
       .catch(noop);
   }
   viewer.pressedButtons.clear();
+  const press = viewer.selectPress;
+  viewer.selectPress = null;
+  if (press) releaseSelectHandle(viewer, viewer.session, press);
   withdrawSelectMenu(viewer);
 };
 
@@ -120,19 +124,38 @@ export const dispatchViewerInput = async (
   const session = viewer.session;
   switch (message.type) {
     case 'mouse': {
+      const left = message.button === 'left';
+      // WI-7: a left press on a dropdown select is guarded so its native popup never opens.
+      if (left && message.action === 'down') {
+        const stale = viewer.selectPress;
+        viewer.selectPress = null;
+        if (stale) releaseSelectHandle(viewer, session, stale);
+        if (!tab.dialog) viewer.selectPress = await guardSelectPress(session, message.x, message.y).catch(() => null);
+      }
+      const guarded = left && message.action === 'down' ? viewer.selectPress : null;
       const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
-      await session.send('Input.dispatchMouseEvent', {
-        type,
-        x: message.x,
-        y: message.y,
-        button: message.button,
-        buttons: message.buttons,
-        clickCount: message.clickCount,
-        modifiers: message.modifiers,
-      });
+      try {
+        await session.send('Input.dispatchMouseEvent', {
+          type,
+          x: message.x,
+          y: message.y,
+          button: message.button,
+          buttons: message.buttons,
+          clickCount: message.clickCount,
+          modifiers: message.modifiers,
+        });
+      } finally {
+        if (guarded) await stopSelectGuard(session, guarded);
+      }
       if (message.button !== 'none') {
         if (message.action === 'down') viewer.pressedButtons.set(message.button, { x: message.x, y: message.y });
         else if (message.action === 'up') viewer.pressedButtons.delete(message.button);
+      }
+      const press = left && message.action === 'up' ? viewer.selectPress : null;
+      if (press) {
+        viewer.selectPress = null;
+        await offerSelectMenu(viewer, press);
+        releaseSelectHandle(viewer, session, press);
       }
       return;
     }
@@ -199,6 +222,9 @@ export const dispatchViewerInput = async (
       settleStoppedNavigation(tab, generation, deps);
       return;
     }
+    case 'selectMenu':
+      await chooseSelectOption(viewer, message.id, message.index);
+      return;
     default:
       return;
   }

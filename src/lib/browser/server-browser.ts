@@ -61,6 +61,7 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
+import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
 import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { createSqliteTabStore } from './tab-store.js';
@@ -428,6 +429,7 @@ export const make = (deps: ServerBrowserDeps) =>
           restoredHistory: null,
         };
         wirePage(internals, hooks, tab);
+        installSelectMenuWithdrawal(tab);
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
           throw new BrowserTabNotFoundError({ tabId: tab.tabId });

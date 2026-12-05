@@ -147,6 +147,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       selectMenu: null,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
+      selectPress: null,
       push: (next) => {
         if (ended) {
           if (next.type === 'frame') Effect.runFork(next.ack);
