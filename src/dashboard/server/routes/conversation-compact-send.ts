@@ -33,6 +33,12 @@ const defaultDeps: CompactAndSendDeps = {
     message: `Compact and send for "${conv.title || conv.name}": ${reason}; the message was sent anyway`,
     link: `/conv/${encodeURIComponent(conv.name)}`,
   }),
+  recordUndelivered: (conv, message, error) => emitActivityEntry({
+    source: 'dashboard',
+    level: 'error',
+    message: `Compact and send for "${conv.title || conv.name}": your message was not delivered (${error}). Send it again: ${message.length > 500 ? `${message.slice(0, 500)}…` : message}`,
+    link: `/conv/${encodeURIComponent(conv.name)}`,
+  }),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: () => Date.now(),
 };

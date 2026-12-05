@@ -13,6 +13,8 @@ import type { LegacyConversation } from '../conversations.js';
 function world(harness: string | null = 'claude-code', overrides: Partial<LegacyConversation> = {}) {
   const sent: string[] = [];
   const timeouts: string[] = [];
+  const undelivered: Array<[string, string]> = [];
+  let refuseMessage = false;
   let offset = 100;
   let polls = 0;
   let moveAfterPolls: number | null = 3;
@@ -27,12 +29,16 @@ function world(harness: string | null = 'claude-code', overrides: Partial<Legacy
       }
       return offset;
     },
-    sendMessage: async (_name, text) => { sent.push(text); return { ok: true }; },
+    sendMessage: async (_name, text) => {
+      sent.push(text);
+      return refuseMessage && text !== COMPACT_COMMAND ? { ok: false, error: 'permission-pending' } : { ok: true };
+    },
     recordTimeout: (_conv, reason) => void timeouts.push(reason),
+    recordUndelivered: (_conv, message, error) => void undelivered.push([message, error]),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
   };
-  return { deps, sent, timeouts, setNeverMoves: () => { moveAfterPolls = null; } };
+  return { deps, sent, timeouts, undelivered, setNeverMoves: () => { moveAfterPolls = null; }, setRefuseMessage: () => { refuseMessage = true; } };
 }
 
 beforeEach(() => {
@@ -42,6 +48,23 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('startCompactAndSend (PAN-6057)', () => {
+  it('records the message text when the message cannot be delivered after compaction (review)', async () => {
+    const { deps, undelivered, setRefuseMessage } = world();
+    setRefuseMessage();
+    const result = await startCompactAndSend('big', { message: 'next step' }, deps);
+    await vi.advanceTimersByTimeAsync(10 * COMPACT_POLL_MS);
+    await result.done;
+    expect(undelivered).toEqual([['next step', 'permission-pending']]);
+  });
+
+  it('records nothing undelivered when the message is sent', async () => {
+    const { deps, undelivered } = world();
+    const result = await startCompactAndSend('big', { message: 'next step' }, deps);
+    await vi.advanceTimersByTimeAsync(10 * COMPACT_POLL_MS);
+    await result.done;
+    expect(undelivered).toEqual([]);
+  });
+
   it('answers 202 and sends /compact before the message (compact-send-door.ac1)', async () => {
     const { deps, sent } = world();
     const result = await startCompactAndSend('big', { message: 'next step' }, deps);

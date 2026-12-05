@@ -7,7 +7,8 @@
  * works in the background: send `/compact`, poll the transcript's last
  * compact boundary every 2 s until it moves (at most 10 minutes), then send
  * the operator's message. When compaction never finishes the message is sent
- * anyway and an activity entry records it, so the message is never lost.
+ * anyway and an activity entry records it. When the message itself cannot be
+ * delivered, an activity entry carries its text, so it is never lost silently.
  *
  * The transcript reader and the message door are injected: they live in the
  * dashboard server, which this lib module may not import.
@@ -38,6 +39,8 @@ export interface CompactAndSendDeps {
   readonly boundaryOffset: (conv: Conversation) => Promise<number | null>;
   readonly sendMessage: (name: string, text: string) => Promise<{ ok: boolean; error?: string }>;
   readonly recordTimeout: (conv: Conversation, reason: string) => void;
+  /** The operator's message could not be delivered after compaction; record it with its text. */
+  readonly recordUndelivered: (conv: Conversation, message: string, error: string) => void;
   readonly sleep: (ms: number) => Promise<void>;
   readonly now: () => number;
 }
@@ -69,7 +72,11 @@ async function runCompactAndSend(conv: Conversation, message: string, deps: Comp
     }
   }
   if (reason) deps.recordTimeout(conv, reason);
-  await deps.sendMessage(conv.name, message).catch(() => undefined);
+  const sent = await deps.sendMessage(conv.name, message).catch((error: unknown) => ({
+    ok: false,
+    error: error instanceof Error ? error.message : String(error),
+  }));
+  if (!sent.ok) deps.recordUndelivered(conv, message, sent.error ?? 'delivery failed');
 }
 
 /** Validate and start a compact-and-send; Claude Code conversations only. */
