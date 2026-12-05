@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:57:58.289Z",
+  "updated": "2026-12-05T01:58:30.224Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -492,6 +492,11 @@
     "wi18-advanced-assembly.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T01:57:58.289Z"
+    },
+    "wi19-ci-test-subset": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:58:30.223Z"
     }
   }
 }
