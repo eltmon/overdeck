@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
+_Last sequenced: 2026-12-05T21:29:21Z · model: claude-opus-5-5 · open: 763_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,6 +13,7 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | ok |  |  | Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands. |
+| 8 | PAN-6134 | S | critical | ok |  |  | Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -33,6 +34,7 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
+| 14 | PAN-6135 | M | high | ok |  |  | Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -801,6 +803,10 @@ New substrate issue ranked in the critical tier: since agent isolation went live
 
 New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.
 
+### PAN-6134 (rank 8)
+
+New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.
+
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
@@ -880,6 +886,10 @@ New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a fal
 ### PAN-6006 (rank 14)
 
 Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
+
+### PAN-6135 (rank 14)
+
+New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.
 
 ### PAN-4547 (rank 15)
 
@@ -1081,14 +1091,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
-### PAN-5962 (rank 27)
-
-New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
-
-### PAN-4217 (rank 28)
-
-New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1096,10 +1098,10 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T21:16:53Z",
+  "generatedAt": "2026-12-05T21:29:21Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 761,
+  "openCount": 763,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1204,6 +1206,19 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands.",
       "rationale": "New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6134",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host.",
+      "rationale": "New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1464,6 +1479,19 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
       "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6135",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done.",
+      "rationale": "New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12163,6 +12191,13 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6134",
+      "to": "PAN-6133",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",
