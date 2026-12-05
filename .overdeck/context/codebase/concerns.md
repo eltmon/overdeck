@@ -559,7 +559,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   today|week|month|report` print `$0`. Budgets in `costs/budgets.json` never get spend
   added, and `getCostsByIssue` always returns `budgetWarning: false`. Live cost reads go
   through `cost_events` (`overdeck/cost.ts` `CostResolver`, `overdeck/cost-sync.ts`) or the
-  `events.jsonl` archive (`GET /api/costs/summary`); those two stores can differ slightly.
+  `events.jsonl` archive (`GET /api/costs/summary`); while #5879 is open the table holds about a tenth of the
+  archive's recent events (2026-12-05: 3,269 vs 28,452 lines for one week), so treat the archive as complete.
   Every dollar figure is tokens times the API price table; nothing writes the
   `subscription-covered` marker its readers check.
 - Reasoning effort resolves only through `resolveEffort` (`src/lib/agents/resolve-effort.ts`),
