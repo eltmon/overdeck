@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T02:33:15Z · model: claude-opus-5-5 · open: 729_
+_Last sequenced: 2026-12-05T02:51:38Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6033 | L | medium | ok |  |  | In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge. |
-| 1 | PAN-6034 | L | medium | ok |  | PAN-6032 | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
+| 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6036 | S | medium | ok |  |  | In pipeline: clickable mockup of browser pane, Design Mode, send popover and cookie import; gates all browser UI. |
 | 1 | PAN-6037 | L | medium | ok |  |  | In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on. |
 | 1 | PAN-6054 | L | medium | ok |  |  | In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it. |
@@ -377,7 +377,6 @@ _Last sequenced: 2026-12-05T02:33:15Z · model: claude-opus-5-5 · open: 729_
 | 405 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
 | 406 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
 | 406 | PAN-5976 | S | medium | ok |  |  | Home composer shrinks to ~120 px beside the project chip and the mode button clips to "Simpl" at 390 px phone width. |
-| 407 | PAN-6032 | L | medium | ok |  |  | Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands. |
 | 408 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 409 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 410 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -1064,10 +1063,10 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T02:33:15Z",
+  "generatedAt": "2026-12-05T02:51:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 729,
+  "openCount": 728,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1102,9 +1101,7 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6032"
-      ],
+      "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
       "gate": "auto",
@@ -5870,19 +5867,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "Home composer shrinks to ~120 px beside the project chip and the mode button clips to \"Simpl\" at 390 px phone width.",
       "rationale": "New UI layout bug on phone-width screens with a clear fix and test; useful for mobile use and the tutorial, but cosmetic, so it sits with other medium UI work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6032",
-      "rank": 407,
-      "size": "L",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands.",
-      "rationale": "New issue: ranked beside PAN-5976 (Home composer shrinks at phone width), which this redesign likely subsumes; needs-refinement until the PRD is committed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11354,27 +11338,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6032",
-      "to": "PAN-5976",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6032",
-      "to": "PAN-6033",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6032",
-      "to": "PAN-6034",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6035",
