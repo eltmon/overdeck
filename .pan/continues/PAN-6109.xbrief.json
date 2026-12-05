@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T20:56:01.580Z",
+  "updated": "2026-12-05T21:00:14.809Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6109",
       "claimedAt": "2026-12-05T20:56:01.580Z"
+    },
+    "paced-batch-writer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6109",
+      "claimedAt": "2026-12-05T21:00:14.809Z"
     }
   }
 }
