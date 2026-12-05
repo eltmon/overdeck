@@ -54,6 +54,7 @@ import { derivePromptTitle } from '../conversations/transcript-summary.js';
 import { captureRewindSnapshot, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
 import { isRewinding } from '../conversations/rewind-lock.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
+import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
 import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
@@ -222,7 +223,20 @@ export async function handleConversationImageUpload(
 ): Promise<ReturnType<typeof jsonResponse>> {
   const conv = getConversationByName(name);
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
+  return storeAttachmentUpload(name, filename, bytes, mimeType);
+}
 
+/**
+ * PAN-6034: validate one upload and write it into the attachment folder
+ * `dirName` (a conversation name or a draft's `draft-<id>`). Returns `{ path }`
+ * or the validation error the conversation upload route has always returned.
+ */
+export async function storeAttachmentUpload(
+  dirName: string,
+  filename: string,
+  bytes: Buffer,
+  mimeType: string,
+): Promise<ReturnType<typeof jsonResponse>> {
   if (!filename || !mimeType) {
     return jsonResponse({ error: 'filename and mimeType are required' }, { status: 400 });
   }
@@ -243,9 +257,7 @@ export async function handleConversationImageUpload(
   if (!extension) {
     return jsonResponse({ error: `Unsupported file type: ${extname(filename).toLowerCase() || mimeType}` }, { status: 400 });
   }
-  if (!getConversationByName(name)) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
-
-  const attachmentDir = await ensureConversationAttachmentDir(name);
+  const attachmentDir = await ensureConversationAttachmentDir(dirName);
   let resolvedDir: string;
   let attachmentsRoot: string;
   try {
@@ -314,19 +326,48 @@ export function checkConversationUploadRateLimit(remoteAddress: string): boolean
   return true;
 }
 
+function readUploadFile(filePath: string): Promise<Buffer> {
+  return Promise.race([
+    readFile(filePath),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Upload read timeout')), UPLOAD_READ_TIMEOUT_MS),
+    ),
+  ]);
+}
+
 export async function handleConversationImageUploadFile(
   name: string,
   filename: string,
   filePath: string,
   mimeType: string,
 ): Promise<ReturnType<typeof jsonResponse>> {
-  const bytes = await Promise.race([
-    readFile(filePath),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Upload read timeout')), UPLOAD_READ_TIMEOUT_MS),
-    ),
-  ]);
+  const bytes = await readUploadFile(filePath);
   return handleConversationImageUpload(name, filename, bytes, mimeType);
+}
+
+/** PAN-6034: upload into Home's draft folder `draft-<draftId>`, before any conversation exists. */
+export async function handleDraftImageUploadFile(
+  draftId: string,
+  filename: string,
+  filePath: string,
+  mimeType: string,
+): Promise<ReturnType<typeof jsonResponse>> {
+  if (!isValidDraftId(draftId)) return jsonResponse({ error: 'Invalid draftId' }, { status: 400 });
+  const bytes = await readUploadFile(filePath);
+  return storeAttachmentUpload(draftAttachmentDirName(draftId), filename, bytes, mimeType);
+}
+
+/** PAN-6034: the undo of a draft upload; removes only a file inside that draft's folder. */
+export async function handleDraftImageDelete(
+  draftId: string,
+  body: Record<string, unknown>,
+): Promise<ReturnType<typeof jsonResponse>> {
+  if (!isValidDraftId(draftId)) return jsonResponse({ error: 'Invalid draftId' }, { status: 400 });
+  const path = typeof body['path'] === 'string' ? body['path'].trim() : '';
+  if (!path) return jsonResponse({ error: 'path is required' }, { status: 400 });
+  const removed = await removeConversationAttachment(draftAttachmentDirName(draftId), path);
+  if (!removed) return jsonResponse({ error: 'Attachment not found for draft' }, { status: 404 });
+  return jsonResponse({ ok: true });
 }
 
 export async function handleConversationImageDelete(
