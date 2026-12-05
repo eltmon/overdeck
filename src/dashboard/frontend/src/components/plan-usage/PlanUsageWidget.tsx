@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
 import { chipKey, chipModel, fitChips, type ChipModel } from './planUsageChips';
+import { PlanUsageEmptyState } from './PlanUsageEmptyState';
 import { PlanUsagePopover } from './PlanUsagePopover';
 import {
   activeAccount,
@@ -299,7 +300,12 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
   const rowLayout = useRowLayout(rowRef);
   useRefreshOnMount();
 
-  if (!snapshot || providers.length === 0) return null;
+  if (!snapshot) return null;
+  if (providers.length === 0) {
+    // O17: nothing to show anywhere (not only hidden by the viewer) → the setup CTA, unless dismissed.
+    const nothingToShow = visibleProviders(snapshot, []).length === 0;
+    return nothingToShow && !prefs.emptyDismissed ? <PlanUsageEmptyState collapsed={collapsed} /> : null;
+  }
 
   const toggle = () => setOpen((value) => !value);
   const close = (restoreFocus: boolean) => {
