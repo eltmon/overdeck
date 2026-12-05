@@ -143,28 +143,27 @@ agents:
 
 ## Prerequisites on Linux: bubblewrap and socat
 
-Claude Code's sandbox needs `bwrap` and `socat` on `PATH`. Without them an isolated Claude Code launch is
-**refused** before any pane starts, with this message:
+Claude Code's sandbox needs `bwrap` and `socat`. `pan install` sets both up:
+
+- **socat:** `pan install` and `pan sync` install Overdeck's own checksum-verified build at
+  `~/.overdeck/bin/isolation/socat`, without sudo. An isolated launch installs it too when it is missing.
+- **bubblewrap:** an interactive `pan install` installs the `bubblewrap` package through your package manager,
+  and sudo asks for your password once. `pan sync`, and `pan install` without a terminal, never prompt: they
+  print the one command left.
+
+An isolated Claude Code launch puts the binaries it uses at the front of the agent's `PATH`: Overdeck's socat,
+and a `bwrap` found on `PATH`. It never uses a copy that the agent could change, that is, one in a directory the
+agent can write (such as a package manager's bin directory under `allow_write`) or one other users can write.
+
+Without usable binaries an isolated Claude Code launch is **refused** before any pane starts, with a message
+like this one:
 
 ```
-agent isolation: Claude Code sandbox unavailable (missing: socat). Install with: sudo apt-get install bubblewrap socat, or set agents.isolation.enabled: false to run agents unisolated
+agent isolation: Claude Code sandbox unavailable (missing: bwrap). Run pan install to set it up, or set agents.isolation.enabled: false in ~/.overdeck/config.yaml to run agents unisolated
 ```
 
-The message names only the missing binaries and the install command for your distribution. Overdeck never
-installs system packages, and it never runs an isolated agent without its sandbox. `pan doctor` reports the same
-condition as an error, and `pan install` and `pan sync` warn about it before any agent starts. Install both with
-your distribution's package manager:
-
-| Distribution | Command |
-|---|---|
-| Debian, Ubuntu | `sudo apt-get install bubblewrap socat` |
-| Fedora, RHEL, Rocky | `sudo dnf install bubblewrap socat` |
-| Arch, Manjaro | `sudo pacman -S bubblewrap socat` |
-| openSUSE, SLES | `sudo zypper install bubblewrap socat` |
-| Alpine | `sudo apk add bubblewrap socat` |
-
-**Before upgrading a Linux install to this release, install both**, or set `agents.isolation.enabled: false`
-first. Otherwise every isolated Claude Code agent is refused at launch until you do.
+Overdeck never runs an isolated agent without its sandbox. `pan doctor` reports the same condition as an error.
+To run agents unisolated instead, set `agents.isolation.enabled: false`.
 
 ## Pushing from an isolated agent
 

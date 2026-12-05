@@ -56,10 +56,16 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
   (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed.
-- **Launch.** `prepareAgentIsolation` (`agent-isolation/launch.ts`) checks `bwrap`/`socat` for a Linux Claude Code
-  launch (D-12), mints the token, builds the policy and writes the settings. The launcher
+- **Launch.** `prepareAgentIsolation` (`agent-isolation/launch.ts`) builds the policy, then, for a Linux Claude
+  Code launch, finds the sandbox binaries (D-12, `agent-isolation/prerequisites.ts`): Overdeck's socat once
+  `resolveManagedSocat()` verifies it (`ensureSocatInstalled()` runs first when it does not, PAN-6073), and the
+  first `bwrap` on `PATH` whose real file is outside every `allowWrite` root and not writable by other users (a
+  socat on `PATH` under the same rule only where the managed copy is unavailable). Without them it refuses,
+  pointing at `pan install`; then it mints the token and writes the settings. The launcher
   (`agent-isolation/launcher-lines.ts`) then creates the masked socket dirs, exports `OVERDECK_AGENT_TOKEN_FILE`,
-  `OVERDECK_DASHBOARD_SOCKET`, `OVERDECK_ISOLATED=1` and `NODE_USE_ENV_PROXY=1`, unsets `OVERDECK_INTERNAL_TOKEN`,
+  `OVERDECK_DASHBOARD_SOCKET`, `OVERDECK_ISOLATED=1` and `NODE_USE_ENV_PROXY=1`, prepends to `PATH` the
+  owner's `sandbox-bin` (links to the binaries taken from `PATH`) and `~/.overdeck/bin/isolation`, never
+  appending, so a copy the agent writes earlier on `PATH` never wins; unsets `OVERDECK_INTERNAL_TOKEN`,
   registers the root, and passes `--settings "$PAN_ISO_SETTINGS"`. Skill-override settings are merged into a
   per-launch copy (Claude Code keeps one `--settings` value). Every launch site calls `prepareAgentLaunchAccess`
   (`mcp/agent-injection.ts`); runtimes that build their own launch call `runtimeLaunchIsolation`
@@ -178,8 +184,8 @@ is possible).
 ## Planning checkpoints
 
 - CP-1 (live verification): the review-fix pass ran P25–P33 through `claude -p --settings` with a scratch `socat`
-  on `PATH`, P31 against the rendered settings of a real worktree; a full isolated agent launch on this host
-  still waits for `socat`.
+  on `PATH`, P31 against the rendered settings of a real worktree. The full isolated agent launch runs with the
+  managed socat from PAN-6073.
 - CP-3: `git push -u` with `.git/config` unwritable still pushes and exits 0 (only the upstream write fails), so
   work agents need no change.
 - CP-5: codex-cli 0.173 offers no read-deny setting; Codex stays `write-sandbox`.
