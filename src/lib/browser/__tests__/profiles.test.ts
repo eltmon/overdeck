@@ -219,6 +219,15 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     ]);
   });
 
+  it('the partition sweep deletes nothing when the linked machines cannot be told (re-check item 3)', async () => {
+    entries = ['default', 'p-1@0123456789abcdef'];
+    await runP((await service({ linkedEnvironmentIds: async () => null })).sweep);
+    expect(removed).toEqual([]);
+    // With a readable link list, a partition of an unlinked machine is deleted.
+    await runP((await service({ linkedEnvironmentIds: async () => ['env-still-linked'] })).sweep);
+    expect(removed).toEqual(['/test/browser/profiles/p-1@0123456789abcdef']);
+  });
+
   it('listing profiles never deletes a managed profile (security review)', async () => {
     settings = { ...settings, profileScope: 'workspace' };
     const profilesService = await service();

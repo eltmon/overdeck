@@ -154,7 +154,11 @@ export interface BrowserProfilesDeps {
   readonly readSettings: () => Promise<BrowserProfileSettings>;
   readonly saveSettings: (input: unknown) => Promise<BrowserProfileSettings>;
   readonly profilesDir: () => string;
-  readonly linkedEnvironmentIds: () => Promise<string[]>;
+  /**
+   * The linked machines' environment ids, or null when they cannot be told (no machine-link file,
+   * an unreadable one, or no links): the partition sweep then deletes nothing.
+   */
+  readonly linkedEnvironmentIds: () => Promise<string[] | null>;
   readonly readdir: (path: string) => Promise<readonly string[]>;
   readonly rm: (path: string, options: { recursive: true; force: true }) => Promise<void>;
   /** Whether an issue's workspace directory still exists; `unknown` when it cannot be told. */
@@ -214,8 +218,10 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     saveSettings: (input) => saveBrowserProfileSettings(input),
     profilesDir: browserProfilesDir,
     linkedEnvironmentIds: async () => {
+      // listLinks answers [] for a missing, unreadable or corrupt file alike, so no links means unknown.
       const { listLinks } = await import('../anywhere/link-store.js');
-      return (await listLinks()).map((link) => link.environmentId);
+      const links = await listLinks().catch(() => []);
+      return links.length === 0 ? null : links.map((link) => link.environmentId);
     },
     readdir: (path) => readdir(path),
     rm: (path, options) => rm(path, options),
@@ -432,14 +438,16 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     await deps
       .linkedEnvironmentIds()
       .then((linkedEnvironmentIds) =>
-        sweepUnlinkedPartitions({
-          profilesDir: deps.profilesDir(),
-          linkedEnvironmentIds,
-          // P8 opens only local partitions, which the sweep never matches.
-          inUse: new Set(),
-          readdir: deps.readdir,
-          rm: deps.rm,
-        }),
+        linkedEnvironmentIds === null
+          ? []
+          : sweepUnlinkedPartitions({
+              profilesDir: deps.profilesDir(),
+              linkedEnvironmentIds,
+              // P8 opens only local partitions, which the sweep never matches.
+              inUse: new Set(),
+              readdir: deps.readdir,
+              rm: deps.rm,
+            }),
       )
       .catch((error: unknown) => deps.warn('[browser] partition sweep failed:', error));
   });
