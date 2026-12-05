@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T21:02:33Z · model: claude-opus-5-5 · open: 759_
+_Last sequenced: 2026-12-05T21:09:41Z · model: claude-opus-5-5 · open: 760_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -107,6 +107,7 @@ _Last sequenced: 2026-12-05T21:02:33Z · model: claude-opus-5-5 · open: 759_
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 45 | PAN-6022 | L | high | ok |  |  | Change attribution misses Bash-made edits (edit records only), so no turn card and lines get credited to a sibling conversation. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
+| 46 | PAN-6132 | L | high | ok |  | PAN-6131, PAN-6129 | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
 | 48 | PAN-5167 | S | critical | ok |  |  | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
 | 49 | PAN-6083 | M | high | ok |  |  | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
@@ -1094,10 +1095,10 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T21:02:33Z",
+  "generatedAt": "2026-12-05T21:09:41Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 759,
+  "openCount": 760,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -2424,6 +2425,22 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "dependsOn": [],
       "why": "CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green.",
       "rationale": "New this pass. The CI test job runs root npm test, whose frontend leg is a hand-picked list of files, so two frontend test files were red on main for hours while every main CI run reported success. Green CI that does not mean green is worse than no CI, because every downstream gate and every close-out trusts it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6132",
+      "rank": 46,
+      "size": "L",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6131",
+        "PAN-6129"
+      ],
+      "why": "Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes.",
+      "rationale": "New substrate issue recording the decision to keep agent isolation off; it is the acceptance gate for re-enabling it, so it follows the open sandbox git fixes PAN-6131 and PAN-6129. Isolation being off means it does not block the pipeline today.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12097,11 +12114,25 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "confidence": 0.6
     },
     {
+      "from": "PAN-6129",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6130",
       "to": "PAN-6118",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6131",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
     },
     {
       "from": "PAN-750",
