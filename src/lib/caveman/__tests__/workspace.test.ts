@@ -155,6 +155,42 @@ describe('injectMemoryHookSettings', () => {
     const internalTokenFn = scriptContent.slice(scriptContent.indexOf('function internalToken()'));
     expect(internalTokenFn.indexOf('existsSync(path)')).toBeLessThan(internalTokenFn.indexOf('process.env.OVERDECK_INTERNAL_TOKEN'));
   });
+
+  it('PAN-5754: the generated memory hook sends the Bearer agent token when OVERDECK_AGENT_TOKEN_FILE is set', async () => {
+    const { createServer } = await import('node:http');
+    const { spawn } = await import('node:child_process');
+    await injectMemoryHookSettings(workspaceDir);
+    const settings = JSON.parse(readFileSync(join(workspaceDir, '.claude', 'settings.json'), 'utf-8'));
+    const scriptPath = settings.hooks.UserPromptSubmit[0].hooks[0].command.match(/node "([^"]+)" prompt-inject/)?.[1] as string;
+    const seen: Array<Record<string, string | string[] | undefined>> = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers);
+      req.resume();
+      req.on('end', () => res.end(JSON.stringify({ ok: true, context: '' })));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const tokenFile = join(testBase, 'mcp-token');
+      writeFileSync(tokenFile, `odk_${'e'.repeat(64)}\n`);
+      writeFileSync(join(testBase, 'internal-token'), 'operator-secret');
+      const run = (env: Record<string, string>) => new Promise<void>((resolve) => {
+        const child = spawn(process.execPath, [scriptPath, 'prompt-inject'], {
+          env: { ...process.env, OVERDECK_DASHBOARD_URL: `http://127.0.0.1:${port}`, OVERDECK_HOME: testBase, OVERDECK_INTERNAL_TOKEN: '', ...env },
+        });
+        child.on('close', () => resolve());
+        child.stdin.end(JSON.stringify({ prompt: 'hi', session_id: 's1' }));
+      });
+      await run({ OVERDECK_AGENT_TOKEN_FILE: tokenFile });
+      await run({ OVERDECK_AGENT_TOKEN_FILE: '' });
+      expect(seen[0]!.authorization).toBe(`Bearer odk_${'e'.repeat(64)}`);
+      expect(seen[0]!['x-overdeck-internal-token']).toBeUndefined();
+      expect(seen[1]!['x-overdeck-internal-token']).toBe('operator-secret');
+      expect(seen[1]!.authorization).toBeUndefined();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
 
 // ─── injectCavemanSettings ────────────────────────────────────────────────────

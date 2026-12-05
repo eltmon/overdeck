@@ -12,6 +12,7 @@ import { extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap } from './origin-validation.js';
+import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
@@ -745,6 +746,9 @@ const postConversationControlAckRoute = HttpRouter.add(
     if (!originCheck.ok) {
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
+    const params = yield* HttpRouter.params;
+    const selfAuth = authorizeControlAck(request, params['name'] ?? ''); // PAN-5754 WI-27
+    if (!selfAuth.ok) return selfAuth.response;
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
       try {

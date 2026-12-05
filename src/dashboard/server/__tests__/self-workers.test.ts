@@ -2,7 +2,9 @@
  * PAN-4938 (PAN-4927 W-DEL1): the self worker routes take the worker's issue
  * and parent from the agent token, never the body.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/config.js';
 
 import type { WorkerFacts } from '../../../lib/agents/worker/facts.js';
 import type { WorkerListing } from '../../../lib/agents/worker/list.js';
@@ -39,12 +41,29 @@ describe('POST /api/self/workers (PAN-4938 D-1, D-2)', () => {
   });
 
   it('an agent caller posts its own issue and id as parent, ignoring body issueId and parentId', async () => {
+    // Placement and model pass through with isolation off; PAN-5754 below covers it on.
+    _setAgentIsolationEnabledForTests(false);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
     const startFleetWorker = fleetStub();
     await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', issueId: 'PAN-9', parentId: 'evil', model: 'opus', machine: 'auto', needs: ['docker'] }, { caller: callerDeps(), startFleetWorker });
     expect(startFleetWorker).toHaveBeenCalledTimes(1);
     const [body, fleet] = startFleetWorker.mock.calls[0]!;
     expect(body).toEqual({ issueId: 'PAN-1', prompt: 'x', parentId: 'agent-pan-1', model: 'opus', machine: 'auto', needs: ['docker'] });
     expect(fleet).toMatchObject({ actor: { agentId: 'agent-pan-1' }, viaToken: true });
+  });
+
+  it('refuses an isolated caller\'s machine, placement or unsandboxed harness with 403 (PAN-5754)', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
+    for (const extra of [{ machine: 'auto' }, { needs: ['docker'] }, { harness: 'pi' }]) {
+      const startFleetWorker = fleetStub();
+      const result = await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', ...extra }, { caller: callerDeps(), startFleetWorker });
+      expect(result, JSON.stringify(extra)).toMatchObject({ status: 403, body: { code: 'isolated-launch' } });
+      expect(startFleetWorker).not.toHaveBeenCalled();
+    }
+    const startFleetWorker = fleetStub();
+    await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', harness: 'claude-code' }, { caller: callerDeps(), startFleetWorker });
+    expect(startFleetWorker).toHaveBeenCalledTimes(1);
   });
 
   it('a conversation caller posts its tmux session as parent', async () => {

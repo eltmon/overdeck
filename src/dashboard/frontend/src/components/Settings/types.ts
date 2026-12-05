@@ -352,6 +352,7 @@ export interface SettingsConfig {
   usage?: {
     claude_polling?: boolean;
     refresh_minutes?: number;
+    zai_site?: 'z.ai' | 'bigmodel'; // PAN-6055
     // PAN-6057: limit settings
     warn_percent?: number;
     notify?: boolean;
@@ -359,6 +360,6 @@ export interface SettingsConfig {
     snooze_limited?: boolean;
     fallback_model?: string | null;
     idle_compaction?: 'on_return' | 'before_cache_expiry' | 'never';
-  }; // PAN-6054
+  }; // PAN-6054, PAN-6055, PAN-6057
   tiered_execution?: TieredExecutionConfig;
 }

@@ -468,6 +468,29 @@ review (`gh pr ready <n>` on GitHub), then run `pan review request <id>`.
 finished reviewer's pane does not count as running. If nothing starts on its
 own, run `pan review request <id>`.
 
+### Pipeline row reads "WORK STOPPED", "AGENT IDLE" or "PLAN READY"
+
+**WORK STOPPED:** a work agent ran for the issue but no agent pane is alive
+now. Run `pan show <id>` to see why it stopped. Run `pan resume <id>` to
+continue its saved session; if that reports no saved session, run
+`pan start <id>` to start a fresh session in the existing workspace.
+
+**AGENT IDLE:** an agent pane for the issue is alive at its prompt but not
+working. It may be waiting on a background task, or idle; open the issue to
+read its conversation.
+
+**PLAN READY:** planning finished and no work agent has run. Unless
+auto-pickup or an active order book starts it, it waits for you: start it with
+`pan start <id>`, or release it from the Backlog page (this adds the
+`released` label, and the row then reads PLAN RELEASED). An issue whose
+branch carries only planning commits can sit in the Work lane with PLAN
+READY ([PAN-6072](https://github.com/eltmon/overdeck/issues/6072) tracks the
+lane).
+
+**WORK STARTING:** a work agent was launched in the last five minutes and its
+pane is not up yet. **NO AGENT:** the branch has commits but no Overdeck work
+agent or finished plan exists for the issue.
+
 ### Command Deck shows "Unknown project"
 
 A URL such as `/command-deck/<slug>` shows an **Unknown project** state when

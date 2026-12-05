@@ -204,6 +204,26 @@ describe('handleSessionStart', () => {
     expect(fetchCalls[0]!.headers['x-overdeck-internal-token']).toBe('test-token')
   })
 
+  it('PAN-5754: sends the Bearer agent token and no internal-token header when OVERDECK_AGENT_TOKEN_FILE is set', async () => {
+    mkdirSync(join(h.home, '.overdeck'), { recursive: true })
+    writeFileSync(join(h.home, '.overdeck', 'internal-token'), 'test-token\n')
+    const tokenFile = join(h.home, 'mcp-token')
+    writeFileSync(tokenFile, `odk_${'9'.repeat(64)}\n`)
+    const previous = process.env['OVERDECK_AGENT_TOKEN_FILE']
+    process.env['OVERDECK_AGENT_TOKEN_FILE'] = tokenFile
+    try {
+      await handleSessionStart(
+        { agentId: 'agent-pan-636', home: h.home, pid: 4242, now },
+        { reason: 'new', sessionId: 'sess-abc' },
+      )
+    } finally {
+      if (previous === undefined) delete process.env['OVERDECK_AGENT_TOKEN_FILE']
+      else process.env['OVERDECK_AGENT_TOKEN_FILE'] = previous
+    }
+    expect(fetchCalls[0]!.headers['authorization']).toBe(`Bearer odk_${'9'.repeat(64)}`)
+    expect(fetchCalls[0]!.headers['x-overdeck-internal-token']).toBeUndefined()
+  })
+
   it('buffers to pending-events.jsonl when dashboard returns 503', async () => {
     fetchResponse = { status: 503 }
     await handleSessionStart(

@@ -16,7 +16,8 @@
  */
 import { findExecutableOnPath } from './pan-cli-shim.js';
 
-export type HostToolName = 'docker' | 'tmux' | 'systemctl' | 'journalctl' | 'brew';
+/** PAN-5754: `bwrap` and `socat` are Claude Code's Linux sandbox prerequisites. */
+export type HostToolName = 'docker' | 'tmux' | 'systemctl' | 'journalctl' | 'brew' | 'bwrap' | 'socat';
 
 export const HOST_TOOL_MISSING_RECHECK_MS = 60_000;
 

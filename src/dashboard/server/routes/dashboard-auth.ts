@@ -12,7 +12,9 @@ import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
-import { publicIngressOf, publicIngressOfIncoming } from '../public-ingress.js';
+import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
+import { isIsolatedPeerSelfAuthRoute, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
+import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -414,7 +416,33 @@ function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): strin
  * path that runs ahead of the remote request gate middleware (which awaits it).
  */
 export function ensurePeerIdentityFresh(request: HttpServerRequest.HttpServerRequest): Promise<void> {
-  return ensureManagedTraefikIdentity(requestPeerAddress(request));
+  return Promise.all([ensureManagedTraefikIdentity(requestPeerAddress(request)), resolveIsolatedLoopbackPeer(request)]).then(() => undefined);
+}
+
+function requestPathname(request: { url?: string }): string {
+  try {
+    return new URL(request.url ?? '/', 'http://local').pathname;
+  } catch {
+    return '';
+  }
+}
+
+/** PAN-5754 D-10: a peer-rule exception route (its handler checks its own non-dashboard secret). */
+function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean {
+  return isIsolatedPeerSelfAuthRoute(request.method, requestPathname(request), request.headers as HeaderMap);
+}
+
+/**
+ * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
+ * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
+ */
+async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  const socket = socketOfRequest(request);
+  if (typeof socket !== 'object' || socket === null) return;
+  const addr = stripMappedPrefix(requestPeerAddress(request));
+  if (addr !== '127.0.0.1' && addr !== '::1') return;
+  if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
+  await markIsolatedPeer(socket as object & PeerSocket);
 }
 
 /**
@@ -447,14 +475,40 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
 function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
   // PAN-5492 NFR-1: a relay socket is a public visitor, whatever address it reports.
   if (publicIngressOf(request) === 'relay') return null;
+  // PAN-5754: a request carrying an agent token is judged by that token, whatever its peer
+  // (a local process that relays an agent's request is not a local caller).
+  if (carriesAgentToken(request)) return null;
   const raw = requestPeerAddress(request);
   if (!raw) return null;
   // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
   const addr = stripMappedPrefix(raw);
-  if (addr === '127.0.0.1' || addr === '::1') return 'loopback';
+  // PAN-5754 D-10: a connection owned by an isolated agent's process tree is not local.
+  if (addr === '127.0.0.1' || addr === '::1') return isSocketMarkedIsolated(socketOfRequest(request)) && !isPeerRuleExempt(request) ? null : 'loopback';
   if (dashboardRunsInContainer()) return peerIsLocalContainerNetwork(addr, networkInterfaces()) ? 'container' : null;
-  return peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity()) ? 'traefik' : null;
+  if (!peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity())) return null;
+  // PAN-5754 D-11: an isolated agent reaches Traefik through the sandbox proxy at a bridge
+  // gateway, so while isolation is on an uncredentialed Traefik-forwarded request is not local.
+  return agentIsolationEnabled() ? null : 'traefik';
 }
+
+function carriesAgentToken(request: HttpServerRequest.HttpServerRequest): boolean {
+  const credential = resolveRequestCredential(request);
+  return credential?.kind === 'token' && typeof credential.agentId === 'string' && credential.agentId !== '';
+}
+
+/** PAN-5754 D-11: a Traefik-forwarded local client that isolation no longer trusts without a credential. */
+function traefikTrustWithheld(request: HttpServerRequest.HttpServerRequest): boolean {
+  if (dashboardRunsInContainer() || publicIngressOf(request) !== null) return false;
+  const addr = stripMappedPrefix(requestPeerAddress(request));
+  return addr !== '127.0.0.1' && addr !== '::1'
+    && peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity())
+    && agentIsolationEnabled();
+}
+
+export const ISOLATION_SIGN_IN = {
+  error: 'sign in: open http://localhost:<port> on this machine, or use a #overdeck_token= link from `pan serve`',
+  code: 'isolation-sign-in',
+} as const;
 
 /**
  * THE answer to "is this a browser or process on this machine?" — used by the
@@ -487,7 +541,13 @@ export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerReques
 export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string } }): boolean {
   // PAN-5492: the substitute request below has no socket, so the relay tag is read here.
   if (publicIngressOfIncoming(request) !== null) return false;
-  return isTrustedLocalCaller({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '' } as unknown as HttpServerRequest.HttpServerRequest);
+  return isTrustedLocalCaller({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '', source: { socket: request.socket } } as unknown as HttpServerRequest.HttpServerRequest);
+}
+
+/** PAN-5754: {@link isTrustedLocalNodeRequest} after resolving the peer rule for the raw request's connection. */
+export async function isTrustedLocalNodeRequestAsync(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string }; method?: string; url?: string }): Promise<boolean> {
+  await resolveIsolatedLoopbackPeer({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '', source: { socket: request.socket }, method: request.method ?? 'GET', url: request.url ?? '/' } as unknown as HttpServerRequest.HttpServerRequest);
+  return isTrustedLocalNodeRequest(request);
 }
 
 /**
@@ -514,7 +574,7 @@ export function rejectUnauthorizedDashboardSessionMintRequest(
   // a forwarded loopback request is not local: a local reverse proxy makes a
   // remote visitor look like one (PAN-3762 D-3762-9, PAN-5344).
   if (!hasDashboardInternalToken(request) && !isTrustedLocalCaller(request)) {
-    return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    return jsonResponse(traefikTrustWithheld(request) ? ISOLATION_SIGN_IN : { error: 'unauthorized' }, { status: 401 });
   }
   return null;
 }

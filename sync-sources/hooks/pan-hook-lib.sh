@@ -270,11 +270,22 @@ pan_llm_rate_check() {
 # OVERDECK_INTERNAL_TOKEN from a long-lived terminal-backend server
 # (PAN-4628); the env value is the fallback for a home with no file. Empty
 # token => same 403/drop as before (no regression).
+#
+# PAN-5754: an isolated agent (OVERDECK_AGENT_TOKEN_FILE set by its launcher)
+# authenticates with its own agent token and never reads internal-token.
+# PAN_AUTH_HEADER is the one header every hook curl sends.
 PAN_INTERNAL_TOKEN=""
-_pan_token_path="${OVERDECK_HOME:-$HOME/.overdeck}/internal-token"
-[ -f "$_pan_token_path" ] && PAN_INTERNAL_TOKEN=$(cat "$_pan_token_path" 2>/dev/null || true)
-if [ -z "$PAN_INTERNAL_TOKEN" ]; then
-  PAN_INTERNAL_TOKEN="${OVERDECK_INTERNAL_TOKEN:-}"
+PAN_AGENT_TOKEN=""
+if [ -n "${OVERDECK_AGENT_TOKEN_FILE:-}" ]; then
+  PAN_AGENT_TOKEN=$(cat "$OVERDECK_AGENT_TOKEN_FILE" 2>/dev/null || true)
+  PAN_AUTH_HEADER="Authorization: Bearer $PAN_AGENT_TOKEN"
+else
+  _pan_token_path="${OVERDECK_HOME:-$HOME/.overdeck}/internal-token"
+  [ -f "$_pan_token_path" ] && PAN_INTERNAL_TOKEN=$(cat "$_pan_token_path" 2>/dev/null || true)
+  if [ -z "$PAN_INTERNAL_TOKEN" ]; then
+    PAN_INTERNAL_TOKEN="${OVERDECK_INTERNAL_TOKEN:-}"
+  fi
+  PAN_AUTH_HEADER="x-overdeck-internal-token: $PAN_INTERNAL_TOKEN"
 fi
 
 # Resolve the current agent ID without a "main-cli" fallback (PAN-69).
@@ -363,7 +374,7 @@ pan_emit_event() {
   local http_code
   http_code=$(curl -s -m "$PAN_CURL_TIMEOUT" -o /dev/null -w '%{http_code}' \
     -X POST "$url" -H 'Content-Type: application/json' \
-    -H "x-overdeck-internal-token: $PAN_INTERNAL_TOKEN" --data "$body" 2>/dev/null || echo '000')
+    -H "$PAN_AUTH_HEADER" --data "$body" 2>/dev/null || echo '000')
 
   if [[ "$http_code" =~ ^2 ]]; then
     return 0
@@ -414,7 +425,7 @@ pan__drain_pending() {
       local code
       code=$(curl -s -m "$PAN_CURL_TIMEOUT" -o /dev/null -w '%{http_code}' \
         -X POST "$url" -H 'Content-Type: application/json' \
-        -H "x-overdeck-internal-token: $PAN_INTERNAL_TOKEN" --data "$line" 2>/dev/null || echo '000')
+        -H "$PAN_AUTH_HEADER" --data "$line" 2>/dev/null || echo '000')
       if [[ "$code" =~ ^2 ]]; then
         : # drained successfully
       elif [[ "$code" =~ ^4 ]]; then

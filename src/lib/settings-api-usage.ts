@@ -1,16 +1,27 @@
-/** PAN-6054: the `usage` (plan-usage collector) block of the settings API, kept out of settings-api.ts (a god file). PAN-6057 adds the limit settings. */
+/**
+ * PAN-6054: the `usage` (plan-usage collector) block of the settings API, kept out of settings-api.ts (a god file).
+ *
+ * PAN-6055 D-3: the settings API carries only `claude_polling`,
+ * `refresh_minutes` and `zai_site`, and (PAN-6057) the limit settings.
+ * `usage.access` and `usage.sources` are written by the plan-usage admin
+ * routes (`plan-usage/config-write.ts`), so any other key in a settings PUT
+ * is refused rather than written back.
+ */
 import {
   isPlanUsageFallbackModel,
   isPlanUsageIdleCompaction,
   isPlanUsageRefreshMinutes,
   isPlanUsageWarnPercent,
+  isPlanUsageZaiSite,
   readPlanUsageConfig,
   type PlanUsageIdleCompaction,
+  type PlanUsageZaiSite,
 } from './plan-usage/config.js';
 
 export interface ApiUsageConfig {
   claude_polling?: boolean;
   refresh_minutes?: number;
+  zai_site?: PlanUsageZaiSite;
   warn_percent?: number;
   notify?: boolean;
   auto_continue?: boolean;
@@ -19,6 +30,10 @@ export interface ApiUsageConfig {
   idle_compaction?: PlanUsageIdleCompaction;
 }
 
+const SETTINGS_USAGE_KEYS = new Set([
+  'claude_polling', 'refresh_minutes', 'zai_site',
+  'warn_percent', 'notify', 'auto_continue', 'snooze_limited', 'fallback_model', 'idle_compaction',
+]);
 const BOOLEAN_KEYS = ['claude_polling', 'notify', 'auto_continue', 'snooze_limited'] as const;
 
 export function validateUsageSettings(value: unknown, errors: string[]): void {
@@ -26,6 +41,9 @@ export function validateUsageSettings(value: unknown, errors: string[]): void {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     errors.push('usage must be an object');
     return;
+  }
+  for (const key of Object.keys(value)) {
+    if (!SETTINGS_USAGE_KEYS.has(key)) errors.push(`usage.${key} is not a settings field`);
   }
   const usage = value as ApiUsageConfig;
   for (const key of BOOLEAN_KEYS) {
@@ -35,6 +53,9 @@ export function validateUsageSettings(value: unknown, errors: string[]): void {
   }
   if (usage.refresh_minutes !== undefined && !isPlanUsageRefreshMinutes(usage.refresh_minutes)) {
     errors.push('usage.refresh_minutes must be 5 or 15');
+  }
+  if (usage.zai_site !== undefined && !isPlanUsageZaiSite(usage.zai_site)) {
+    errors.push('usage.zai_site must be z.ai or bigmodel');
   }
   if (usage.warn_percent !== undefined && !isPlanUsageWarnPercent(usage.warn_percent)) {
     errors.push('usage.warn_percent must be a whole number from 50 to 99');
@@ -51,12 +72,13 @@ export function validateUsageSettings(value: unknown, errors: string[]): void {
   }
 }
 
-/** Every usage key with its default when the `usage:` block is absent; `fallback_model` is null when unset. */
+/** Every settings-API usage key with its default when the `usage:` block is absent; `fallback_model` is null when unset. */
 export function usageSettingsFromConfig(): ApiUsageConfig {
   const config = readPlanUsageConfig();
   return {
     claude_polling: config.claudePolling,
     refresh_minutes: config.refreshMinutes,
+    zai_site: config.zaiSite,
     warn_percent: config.warnPercent,
     notify: config.notify,
     auto_continue: config.autoContinue,

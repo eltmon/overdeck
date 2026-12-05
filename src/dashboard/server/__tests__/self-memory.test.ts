@@ -3,7 +3,9 @@
  * validation order, caller checks and running/done answers, with injected
  * deps (model: self-jobs-routes.test.ts's "self job handlers" block).
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/config.js';
 
 import type { SelfCallerDeps } from '../self-caller.js';
 import type { SelfJobRunInput, SelfJobRunResult } from '../services/self-jobs.js';
@@ -231,5 +233,30 @@ describe('the gate', () => {
 
   it('needs read:state for POST /api/self/memory/search', () => {
     expect(requiredScopeFor('POST', '/api/self/memory/search')).toBe('read:state');
+  });
+});
+
+describe('memory_add from an isolated agent (PAN-5754)', () => {
+  beforeEach(() => _setAgentIsolationEnabledForTests(true));
+  afterEach(() => _setAgentIsolationEnabledForTests(null));
+
+  it.each([
+    [{ store: 'user' }],
+    [{ store: 'machine' }],
+    [{ type: 'user' }],
+  ])('refuses the operator and machine stores (%o) with 403, starting no job', async (extra) => {
+    const { jobs, getInput } = controlledJobs();
+    const body = JSON.stringify({ id: 'my-fact', type: 'feedback', description: 'd', ...extra });
+    const result = await handleSelfMemoryAdd(agentCredential('agent-pan-1'), body, undefined, { jobs, caller: callerDeps });
+    expect(result).toMatchObject({ status: 403, body: { code: 'store-not-allowed' } });
+    expect(getInput()).toBeUndefined();
+  });
+
+  it('still writes the project store', async () => {
+    const { jobs, finish, getInput } = controlledJobs();
+    const promise = handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify({ id: 'my-fact', type: 'feedback', description: 'd' }), undefined, { jobs, caller: callerDeps });
+    finish(0, { stdout: '{}' });
+    await promise;
+    expect(getInput()?.args).not.toContain('--user');
   });
 });

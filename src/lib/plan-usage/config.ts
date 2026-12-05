@@ -11,6 +11,18 @@
  *     snooze_limited: false  # snooze a held conversation until its reset
  *     fallback_model: null   # model for new conversations when the default is out of usage; null = off
  *     idle_compaction: on_return # on_return | before_cache_expiry | never
+ *     zai_site: z.ai         # z.ai | bigmodel: which z.ai host reads the GLM Coding Plan (PAN-6055)
+ *     access:                # per-provider usage access, allowed | denied (PAN-6055 D-4)
+ *       copilot: allowed
+ *     sources:               # external CLIProxy hubs and HTTP quota sources (PAN-6055 D-6)
+ *       - id: 3f9c2a1b       # 8 hex chars
+ *         kind: hub          # hub | http
+ *         url: https://hub.example.ts.net:8318
+ *         label: Home hub    # optional
+ *
+ * `access` and `sources` are written only by `config-write.ts` (the plan-usage
+ * admin routes); the settings API never returns them, so a Settings save
+ * cannot overwrite them.
  *
  * Copies `../currency/display-config.ts`: a sync read, cached until a
  * Settings save calls `invalidatePlanUsageConfig()`. It is sync because its
@@ -25,6 +37,19 @@ import { join } from 'node:path';
 import yaml from 'js-yaml';
 
 import { getOverdeckHome } from '../paths.js';
+import { isUsageProviderId } from './providers.js';
+import { validateSourceUrl } from './source-url.js';
+
+export type PlanUsageAccessValue = 'allowed' | 'denied';
+export type PlanUsageZaiSite = 'z.ai' | 'bigmodel';
+export type PlanUsageSourceKind = 'hub' | 'http';
+
+export interface YamlPlanUsageSource {
+  id: string;
+  kind: PlanUsageSourceKind;
+  url: string;
+  label?: string;
+}
 
 export type PlanUsageIdleCompaction = 'on_return' | 'before_cache_expiry' | 'never';
 
@@ -37,6 +62,16 @@ export interface YamlPlanUsageConfig {
   snooze_limited?: boolean;
   fallback_model?: string | null;
   idle_compaction?: PlanUsageIdleCompaction;
+  zai_site?: PlanUsageZaiSite;
+  access?: Record<string, PlanUsageAccessValue>;
+  sources?: YamlPlanUsageSource[];
+}
+
+export interface PlanUsageSourceConfig {
+  id: string;
+  kind: PlanUsageSourceKind;
+  url: string;
+  label: string | null;
 }
 
 export type PlanUsageRefreshMinutes = 5 | 15;
@@ -51,9 +86,15 @@ export interface PlanUsageConfig {
   /** Unset (null) means no fallback substitution ever; there is no default model (repo rule). */
   fallbackModel: string | null;
   idleCompaction: PlanUsageIdleCompaction;
+  zaiSite: PlanUsageZaiSite;
+  access: Readonly<Record<string, PlanUsageAccessValue>>;
+  sources: readonly PlanUsageSourceConfig[];
 }
 
 export const PLAN_USAGE_REFRESH_MINUTES: readonly PlanUsageRefreshMinutes[] = [5, 15];
+export const PLAN_USAGE_ZAI_SITES: readonly PlanUsageZaiSite[] = ['z.ai', 'bigmodel'];
+export const PLAN_USAGE_MAX_SOURCES = 10;
+const SOURCE_ID_PATTERN = /^[0-9a-f]{8}$/;
 export const PLAN_USAGE_IDLE_COMPACTION: readonly PlanUsageIdleCompaction[] = ['on_return', 'before_cache_expiry', 'never'];
 export const PLAN_USAGE_WARN_PERCENT_MIN = 50;
 export const PLAN_USAGE_WARN_PERCENT_MAX = 99;
@@ -68,6 +109,9 @@ const DEFAULTS: PlanUsageConfig = {
   snoozeLimited: false,
   fallbackModel: null,
   idleCompaction: 'on_return',
+  zaiSite: 'z.ai',
+  access: {},
+  sources: [],
 };
 
 let cached: PlanUsageConfig | undefined;
@@ -97,6 +141,42 @@ function boolOr(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+export function isPlanUsageZaiSite(value: unknown): value is PlanUsageZaiSite {
+  return typeof value === 'string' && (PLAN_USAGE_ZAI_SITES as readonly string[]).includes(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Known provider ids with `allowed` or `denied`; anything else is dropped. */
+function readAccess(value: unknown): Record<string, PlanUsageAccessValue> {
+  if (!isRecord(value)) return {};
+  const access: Record<string, PlanUsageAccessValue> = {};
+  for (const [id, entry] of Object.entries(value)) {
+    if (isUsageProviderId(id) && (entry === 'allowed' || entry === 'denied')) access[id] = entry;
+  }
+  return access;
+}
+
+/** Valid sources only (8-hex id, known kind, D-7 URL), first of each id, at most 10. */
+function readSources(value: unknown): PlanUsageSourceConfig[] {
+  if (!Array.isArray(value)) return [];
+  const sources: PlanUsageSourceConfig[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const { id, kind, url, label } = entry;
+    if (typeof id !== 'string' || !SOURCE_ID_PATTERN.test(id)) continue;
+    if (kind !== 'hub' && kind !== 'http') continue;
+    if (sources.some((source) => source.id === id)) continue;
+    const checked = validateSourceUrl(url);
+    if (!checked.ok) continue;
+    sources.push({ id, kind, url: checked.url, label: typeof label === 'string' && label.trim() !== '' ? label.trim() : null });
+    if (sources.length === PLAN_USAGE_MAX_SOURCES) break;
+  }
+  return sources;
+}
+
 export function readPlanUsageConfig(): PlanUsageConfig {
   if (cached) return cached;
   let config = DEFAULTS;
@@ -107,7 +187,7 @@ export function readPlanUsageConfig(): PlanUsageConfig {
       | undefined;
     const usage = parsed?.usage;
     config = {
-      claudePolling: boolOr(usage?.claude_polling, DEFAULTS.claudePolling),
+      claudePolling: typeof usage?.claude_polling === 'boolean' ? usage.claude_polling : DEFAULTS.claudePolling,
       refreshMinutes: isPlanUsageRefreshMinutes(usage?.refresh_minutes) ? usage.refresh_minutes : DEFAULTS.refreshMinutes,
       warnPercent: isPlanUsageWarnPercent(usage?.warn_percent) ? usage.warn_percent : DEFAULTS.warnPercent,
       notify: boolOr(usage?.notify, DEFAULTS.notify),
@@ -115,6 +195,9 @@ export function readPlanUsageConfig(): PlanUsageConfig {
       snoozeLimited: boolOr(usage?.snooze_limited, DEFAULTS.snoozeLimited),
       fallbackModel: isPlanUsageFallbackModel(usage?.fallback_model) ? usage.fallback_model : DEFAULTS.fallbackModel,
       idleCompaction: isPlanUsageIdleCompaction(usage?.idle_compaction) ? usage.idle_compaction : DEFAULTS.idleCompaction,
+      zaiSite: isPlanUsageZaiSite(usage?.zai_site) ? usage.zai_site : DEFAULTS.zaiSite,
+      access: readAccess(usage?.access),
+      sources: readSources(usage?.sources),
     };
   } catch {
     // Missing or unreadable config.yaml keeps the defaults.

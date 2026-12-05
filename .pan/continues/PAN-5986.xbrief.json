@@ -1,0 +1,156 @@
+{
+  "version": "1",
+  "issueId": "PAN-5986",
+  "created": "2026-12-05T10:36:19.853Z",
+  "updated": "2026-12-05T11:10:44.394Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T11:10Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-05T11:10:44.394Z"
+    }
+  ],
+  "items": {
+    "request-records-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:36:19.853Z",
+      "doneAt": "2026-12-05T10:38:45.189Z"
+    },
+    "request-records-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:38:45.189Z"
+    },
+    "request-records-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:38:45.189Z"
+    },
+    "request-records-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:38:45.189Z"
+    },
+    "request-records-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:38:45.189Z"
+    },
+    "store-write-through": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:38:50.346Z",
+      "doneAt": "2026-12-05T10:41:07.860Z"
+    },
+    "store-write-through.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:41:07.860Z"
+    },
+    "store-write-through.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:41:07.860Z"
+    },
+    "store-write-through.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:41:07.860Z"
+    },
+    "store-write-through.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:41:07.860Z"
+    },
+    "store-write-through.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:41:07.860Z"
+    },
+    "singleton-restart": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:41:16.918Z",
+      "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "singleton-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "singleton-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "singleton-restart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "singleton-restart.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "singleton-restart.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "wait-404-wording": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:43:01.325Z",
+      "doneAt": "2026-12-05T10:43:57.256Z"
+    },
+    "wait-404-wording.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:43:57.256Z"
+    },
+    "wait-404-wording.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:43:57.256Z"
+    },
+    "wait-404-wording.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:43:57.256Z"
+    },
+    "user-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:43:58.512Z",
+      "doneAt": "2026-12-05T10:44:33.332Z"
+    },
+    "user-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:44:33.332Z"
+    },
+    "user-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:44:33.332Z"
+    },
+    "user-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:44:33.332Z"
+    },
+    "dev-docs-notes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:44:34.991Z",
+      "doneAt": "2026-12-05T10:45:17.687Z"
+    },
+    "dev-docs-notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:45:17.687Z"
+    },
+    "dev-docs-notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:45:17.687Z"
+    },
+    "dev-docs-notes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T10:45:17.687Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T11:10:44Z",
+      "markdownBody": "# CodeRabbit findings for PAN-5986 (PR #6074)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4810658546 · configuration/mcp.mdx:159 [Minor]: The restart guarantee does not cover requests made on a peer dashboard.\n  https://github.com/eltmon/overdeck/pull/6074#discussion_r4810658546\n- Thread 4810658555 · configuration/mcp.mdx:160 [Minor]: Explain how to resume an interrupted wait.\n  https://github.com/eltmon/overdeck/pull/6074#discussion_r4810658555\n- Thread 4810658562 · src/dashboard/server/routes/self-requests.ts:70 [Minor]: The unknown-request messages name the wrong cause for requests that expire before a restart.\n  https://github.com/eltmon/overdeck/pull/6074#discussion_r4810658562\n- Thread 4810658572 · src/lib/mcp/tools-self.ts:205 [Minor]: Do not state these as the only causes of a 404.\n  https://github.com/eltmon/overdeck/pull/6074#discussion_r4810658572\n- Thread 4810658582 · src/lib/overdeck/agent-request-records.ts:88 [Minor]: Mark the table ready only after creation succeeds.\n  https://github.com/eltmon/overdeck/pull/6074#discussion_r4810658582\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6074/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-5986 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6074 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

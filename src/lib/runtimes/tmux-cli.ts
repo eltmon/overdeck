@@ -1,7 +1,7 @@
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ensureOverdeckTmuxServerAsync, getManagedTmuxSocketName } from '../tmux.js';
-import { buildChildEnv, redactEnvValues } from '../child-env.js';
+import { buildPaneServerEnv, redactEnvValues } from '../child-env.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -40,7 +40,7 @@ export async function tmuxCreateSession(agentId: string, workspace: string, comm
   args.push(`bash -lc ${shellQuote(command)}`);
   // PAN-5743 (PAN-1798): the managed server must already live in its own unit, so this
   // session never founds it and the server never inherits this spawn's environment.
-  await ensureOverdeckTmuxServerAsync(buildChildEnv());
+  await ensureOverdeckTmuxServerAsync(buildPaneServerEnv());
   try {
     await execFileAsync('tmux', args);
   } catch (error) {

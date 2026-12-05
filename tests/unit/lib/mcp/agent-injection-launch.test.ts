@@ -43,7 +43,7 @@ function expectOverdeckMcp(launcherContent: string, agentId: string) {
   expect(launcherContent).toContain(`--mcp-config='${join(dir, 'overdeck-mcp.json')}'`);
   expect(launcherContent).toContain('--allowedTools=mcp__overdeck');
   expect(launcherContent).not.toContain('odk_');
-  expect(statSync(join(dir, 'mcp-token')).mode & 0o777).toBe(0o600);
+  expect(statSync(join(home, 'agent-tokens', 'agent', agentId, 'mcp-token')).mode & 0o777).toBe(0o600);
 }
 
 describe('buildAgentLaunchConfig overdeck MCP (PAN-4932)', () => {
@@ -88,6 +88,6 @@ describe('buildAgentLaunchConfig overdeck MCP (PAN-4932)', () => {
     expect(launcherContent).toContain(`--mcp-config '${join(dir, 'overdeck-mcp.json')}'`);
     expect(launcherContent).not.toContain('odk_');
     expect(launcherContent).not.toContain('--allowedTools');
-    expect(statSync(join(dir, 'mcp-token')).mode & 0o777).toBe(0o600);
+    expect(statSync(join(home, 'agent-tokens', 'agent', agentId, 'mcp-token')).mode & 0o777).toBe(0o600);
   });
 });

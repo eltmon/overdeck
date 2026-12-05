@@ -85,7 +85,7 @@ describe('ActiveAgentPanel', () => {
     expect(screen.queryByText('→ starting task')).not.toBeInTheDocument();
   });
 
-  it('shows loading for an undefined spend (ac3)', () => {
+  it('shows a dash for an undefined spend (PAN-832)', () => {
     useDashboardStore.setState({
       agentsById: {
         'agent-pan-2499-slot-2': makeAgent({ id: 'agent-pan-2499-slot-2' }),
@@ -94,7 +94,7 @@ describe('ActiveAgentPanel', () => {
 
     renderPanel();
 
-    expect(screen.getByText(/spend loading/)).toBeInTheDocument();
+    expect(screen.getByText(/spend —/)).toBeInTheDocument();
   });
 
   it('shows $0.00 for a zero spend (ac3)', () => {

@@ -3,6 +3,10 @@
  * and providers hidden from the sidebar — in localStorage, shared by the
  * widget, the popover and Settings → Usage. Every subscriber updates on a
  * change, also from another tab (the `storage` event).
+ *
+ * PAN-6055: `emptyDismissed` (the "Configure usage tracking" CTA was hidden),
+ * `dismissedNotices` (one-time notices already seen) and `template` (the
+ * chip text template; '' means the built-in chip).
  */
 import { useSyncExternalStore } from 'react';
 
@@ -14,11 +18,26 @@ export interface PlanUsagePrefs {
   unit: UsageUnit;
   mode: 'compact' | 'detailed';
   hidden: string[];
+  emptyDismissed: boolean;
+  dismissedNotices: string[];
+  template: string;
   /** PAN-6057: the limits readout beside the composer's context meter. */
   composerReadout: boolean;
 }
 
-export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = { unit: 'used', mode: 'compact', hidden: [], composerReadout: true };
+export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
+  unit: 'used',
+  mode: 'compact',
+  hidden: [],
+  emptyDismissed: false,
+  dismissedNotices: [],
+  template: '',
+  composerReadout: true,
+};
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+}
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
@@ -39,7 +58,10 @@ function parse(raw: string | null): PlanUsagePrefs {
     return {
       unit: value.unit === 'left' ? 'left' : 'used',
       mode: value.mode === 'detailed' ? 'detailed' : 'compact',
-      hidden: Array.isArray(value.hidden) ? value.hidden.filter((id): id is string => typeof id === 'string') : [],
+      hidden: strings(value.hidden),
+      emptyDismissed: value.emptyDismissed === true,
+      dismissedNotices: strings(value.dismissedNotices),
+      template: typeof value.template === 'string' ? value.template : '',
       composerReadout: value.composerReadout !== false,
     };
   } catch {

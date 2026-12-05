@@ -12,6 +12,8 @@ import { EFFORT_LEVELS, isEffortLevel, type AgentStatus, type EffortLevel } from
 
 import { jsonResponse } from '../../http-helpers.js';
 import { getHeaderFromMap } from '../origin-validation.js';
+import { resolveRequestCredential } from '../dashboard-auth.js';
+import { agentTokenIdentity, NOT_SELF, tokenSpeaksFor } from '../self-or-internal.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { normalizeModelOverride } from '../../../../lib/model-validation.js';
 import { buildHostOverrideConfirmation } from '../../../../lib/agents/host-override.js';
@@ -232,19 +234,29 @@ async function readInternalTokenForRequest(): Promise<string | null> {
   return fromEnv && fromEnv.length > 0 ? fromEnv : null;
 }
 
+/**
+ * The internal token, or (PAN-5754 D-16) an agent token speaking for `subjectAgentId` itself —
+ * an isolated agent's hooks hold no internal token. `null` subject: internal token only.
+ */
 export async function validateAgentRuntimeEventAuth(
   request: HttpServerRequest.HttpServerRequest,
+  subjectAgentId: string | null = null,
 ) {
   const expected = await readInternalTokenForRequest();
+  const provided = getHeaderFromMap(request.headers as Record<string, string | string[] | undefined>, INTERNAL_TOKEN_HEADER);
+  if (expected && constantTimeTokenEqual(provided, expected)) return { ok: true as const };
+
+  const token = agentTokenIdentity(resolveRequestCredential(request));
+  if (token !== null) {
+    if (subjectAgentId !== null && tokenSpeaksFor(token, subjectAgentId)) return { ok: true as const };
+    return { ok: false as const, response: jsonResponse({ success: false, ...NOT_SELF }, { status: 403 }) };
+  }
   if (!expected) {
     return {
       ok: false as const,
       response: jsonResponse({ success: false, error: 'internal token not configured' }, { status: 503 }),
     };
   }
-
-  const provided = getHeaderFromMap(request.headers as Record<string, string | string[] | undefined>, INTERNAL_TOKEN_HEADER);
-  if (constantTimeTokenEqual(provided, expected)) return { ok: true as const };
   return {
     ok: false as const,
     response: jsonResponse({ success: false, error: 'forbidden' }, { status: 403 }),
