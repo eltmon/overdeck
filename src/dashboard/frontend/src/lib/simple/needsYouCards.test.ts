@@ -4,7 +4,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { deriveSimpleIssue, type SimpleIssueDerivation } from './derive';
-import { coveredIssueIds, issueIdOfItem, simpleNeedsYouCards, simpleSecondarySections } from './needsYouCards';
+import { allowOnceTarget, coveredIssueIds, issueIdOfItem, simpleNeedsYouCards, simpleSecondarySections } from './needsYouCards';
+import type { PendingInputSubject } from '../store';
 import type { NeedsYouItem } from '../selectors/needsYou';
 import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
 
@@ -192,5 +193,27 @@ describe('simpleNeedsYouCards', () => {
     const sections = simpleSecondarySections(bucketNeedsYou, [flyItem]);
 
     expect(sections.readyToStart).toEqual([startWork]);
+  });
+});
+
+describe('allowOnceTarget (PAN-6033 FR-7)', () => {
+  const subject = (over: Partial<PendingInputSubject> = {}): PendingInputSubject => ({
+    agentId: 'agent-1',
+    source: 'agent',
+    kinds: ['permission'],
+    permissionRequestIds: ['req-1'],
+    since: '2026-12-04T00:00:00Z',
+    ...over,
+  });
+
+  it('returns the agent and request for one Channels request', () => {
+    expect(allowOnceTarget(subject())).toEqual({ agentId: 'agent-1', requestId: 'req-1' });
+  });
+
+  it('returns null for two requests, a terminal prompt, or no subject', () => {
+    expect(allowOnceTarget(subject({ permissionRequestIds: ['req-1', 'req-2'] }))).toBeNull();
+    expect(allowOnceTarget(subject({ permissionView: 'terminal' }))).toBeNull();
+    expect(allowOnceTarget(subject({ permissionRequestIds: [] }))).toBeNull();
+    expect(allowOnceTarget(undefined)).toBeNull();
   });
 });
