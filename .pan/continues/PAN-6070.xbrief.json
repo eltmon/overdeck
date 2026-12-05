@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T13:31:33.088Z",
+  "updated": "2026-12-05T13:41:37.812Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,9 +78,26 @@
       "doneAt": "2026-12-05T13:31:24.308Z"
     },
     "scheduler-merge-sets": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6070",
-      "claimedAt": "2026-12-05T13:31:33.088Z"
+      "claimedAt": "2026-12-05T13:31:33.088Z",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
     }
   }
 }
