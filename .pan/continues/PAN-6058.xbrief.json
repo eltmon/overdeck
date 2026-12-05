@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T13:14:29.582Z",
+  "updated": "2026-12-05T13:14:37.277Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "contracts-fields.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T13:14:29.582Z"
+    },
+    "contracts-tightest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6058",
+      "claimedAt": "2026-12-05T13:14:37.276Z"
     }
   }
 }
