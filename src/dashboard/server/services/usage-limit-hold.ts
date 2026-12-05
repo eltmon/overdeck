@@ -15,41 +15,37 @@
  * from the menu text anchored at the time the session was first seen. Agent
  * enrichment is not used: its pane read is tmux-only on Herdr hosts (PAN-5685).
  *
+ * PAN-6057: every harness with usage-limit detection is scanned, not only
+ * Claude Code's menu. Listing and detection live in `usage-limit-hold-sources.ts`;
+ * a `transcript` or `pane-text` entry has no menu to answer, so its resume
+ * sends the continue message directly.
+ *
  * The hold set lives in memory only; a dashboard restart rebuilds it from the
  * panes on the next scan. The service runs in the primary dashboard only. Its
  * shape (module state, a `deps` object with production defaults, a start
  * function and a test reset) follows `backend-restart-recovery.ts` (PAN-5091),
  * whose Needs-you offer and Resume all this copies.
  */
-import { Effect } from 'effect';
-
 import {
-  indexPanesByAgentKey,
+  exhaustedResetAt,
+  type PlanUsageSnapshot,
   type UsageLimitHoldEntry,
   type UsageLimitHoldResult,
   type UsageLimitHoldRun,
   type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 
-import { listRunningAgents } from '../../../lib/agents.js';
 import { getIssuePause } from '../../../lib/agents/agent-state.js';
 import { messageAgent } from '../../../lib/agents/messaging.js';
-import { resolveJsonlPath } from '../../../lib/agents/transcript-resolver.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { assessMemoryPressure, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
-import { isSupersededConversation } from '../../../lib/overdeck/conversation-clear-chain.js';
-import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
-import { providerErrorFromTranscriptTail, readTranscriptTail } from '../../../lib/overdeck/conversation-provider-error.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { headScheduledMessage, type ScheduledMessageStatus } from '../../../lib/overdeck/conversation-scheduled-messages.js';
-import {
-  conversationSupportsScheduledMessages,
-  harnessHasUsageLimitReader,
-  readConversationUsageLimit,
-} from '../../../lib/overdeck/conversation-usage-limit.js';
-import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { usageLimitDetectionFor, type UsageLimitDetection } from '../../../lib/overdeck/conversation-usage-limit.js';
+import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { kimiUsageLimitFromPane } from '../../../lib/overdeck/kimi-pane-usage-limit.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
 import {
   decodeDoorResponse,
@@ -67,7 +63,21 @@ import {
   stopAndWaitOptionIndex,
   usageLimitWindowOf,
 } from '../../../lib/usage-limit-hold.js';
-import { getBackendPanes } from './backend-inventory.js';
+import { getPlanUsageSnapshot } from './plan-usage-service.js';
+import {
+  detectedEntryFacts,
+  holdProvider,
+  listLiveHoldAgents,
+  listLiveHoldConversations,
+  readAgentTranscriptLimit,
+  readConversationTranscriptLimit,
+  transcriptDetection,
+  type HoldDetection,
+  type LiveHoldAgent,
+  type TranscriptLimit,
+} from './usage-limit-hold-sources.js';
+
+export type { LiveHoldAgent, TranscriptLimit } from './usage-limit-hold-sources.js';
 
 /** How often the hold set is rebuilt from the panes. */
 export const USAGE_LIMIT_HOLD_TICK_MS = 30_000;
@@ -89,30 +99,19 @@ export const MAX_MESSAGE_ATTEMPTS = 3;
 /** The env switch that turns off automatic resumes only (D12). */
 export const DISABLE_AUTO_RESUME_ENV = 'OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME';
 
-export interface LiveHoldAgent {
-  readonly id: string;
-  readonly issueId: string | null;
-  readonly role: string | null;
-  readonly workspace: string | null;
-}
-
-export interface TranscriptLimit {
-  readonly resetsAt: string | null;
-  readonly window: string | null;
-  readonly source: 'quota-limits' | 'message-text' | null;
-}
-
 export interface UsageLimitHoldDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
-  /** Live Claude Code agents; may throw, which skips the whole scan. */
+  /** Live agents of every detected harness; may throw, which skips the whole scan. */
   listLiveAgents: () => Promise<LiveHoldAgent[]>;
-  /** Live Claude Code conversations; may throw, which skips the whole scan. */
+  /** Live conversations of every detected harness; may throw, which skips the whole scan. */
   listLiveConversations: () => Promise<LegacyConversation[]>;
   /** The session's screen; a throw means the pane could not be read. */
   readPane: (session: string, kind: 'agent' | 'conversation') => Promise<string>;
   readAgentTranscriptLimit: (agentId: string, workspace: string | null) => Promise<TranscriptLimit | null>;
   readConversationTranscriptLimit: (conv: LegacyConversation) => Promise<TranscriptLimit | null>;
+  /** PAN-6057: the plan-usage snapshot, for the reset of an exhausted window. */
+  readSnapshot: () => PlanUsageSnapshot | null;
   isFrozen: () => boolean;
   pressureBand: () => Promise<MemoryPressureBand>;
   issuePaused: (issueId: string) => boolean;
@@ -134,6 +133,8 @@ export interface DeliveryResult {
 /** One held session and the facts the service keeps beside the contract entry. */
 interface HoldRecord {
   readonly entry: UsageLimitHoldEntry;
+  /** The detection's identity (D-6): menu headline, limit record timestamp, or pane line. */
+  readonly limitKey: string;
   /** When the last resume attempt for this entry ended (the `failed` TTL counts from it). */
   readonly lastAttemptAtMs: number | null;
   /** Continue-message deliveries made so far (D6). */
@@ -158,45 +159,11 @@ interface MutableRun {
 interface ScanSubject {
   readonly session: string;
   readonly kind: 'agent' | 'conversation';
+  readonly detection: UsageLimitDetection;
+  readonly harness: string | null;
+  readonly model: string | null;
   readonly agent?: LiveHoldAgent;
   readonly conversation?: LegacyConversation;
-}
-
-async function listLiveClaudeAgents(): Promise<LiveHoldAgent[]> {
-  const agents = await Effect.runPromise(listRunningAgents());
-  const panes = await getBackendPanes();
-  // The live filter of agent-enrichment-service.ts: a live pane and a stored
-  // running/starting status (a stopped agent's pane can outlive the stop on Herdr).
-  const livePaneIds = new Set(
-    [...indexPanesByAgentKey(panes)].filter(([, pane]) => pane.state !== 'exited').map(([key]) => key),
-  );
-  return agents
-    .filter((agent) => livePaneIds.has(agent.id) && (agent.status === 'running' || agent.status === 'starting'))
-    .filter((agent) => !agent.id.startsWith('conv-'))
-    .filter((agent) => harnessHasUsageLimitReader(agent.harness))
-    .map((agent) => ({
-      id: agent.id,
-      issueId: agent.issueId || null,
-      role: agent.role ?? null,
-      workspace: agent.workspace || null,
-    }));
-}
-
-async function listLiveClaudeConversations(): Promise<LegacyConversation[]> {
-  // The live filter of getConversationsPendingInputFeed (conversation-reads.ts),
-  // whose route passes listLiveConversationSessions as listSessionNames.
-  // Unknown liveness (the backend did not answer) is not "nothing is live":
-  // throw, so the scan is skipped and every entry kept.
-  const sessions = await listLiveConversationSessions();
-  if (sessions === null) throw new Error('conversation liveness is unknown');
-  const live = new Set(sessions);
-  return listConversations({ limit: 1000 }).filter(
-    (conv) =>
-      !conv.forkStatus &&
-      !isSupersededConversation(conv) &&
-      live.has(conv.tmuxSession) &&
-      conversationSupportsScheduledMessages(conv),
-  );
 }
 
 /**
@@ -208,27 +175,15 @@ export async function readHoldPane(session: string, backend?: TerminalBackend): 
   return (await resolveAgentPaneIo(session, backend)).read(PANE_READ_LINES);
 }
 
-async function readAgentTranscriptLimit(agentId: string, workspace: string | null): Promise<TranscriptLimit | null> {
-  const path = await resolveJsonlPath(agentId, workspace ?? '');
-  if (!path) return null;
-  const tail = await readTranscriptTail(path);
-  if (!tail) return null;
-  return providerErrorFromTranscriptTail(tail.text, tail.cutFirstLine)?.usageLimit ?? null;
-}
-
-async function readConversationTranscriptLimit(conv: LegacyConversation): Promise<TranscriptLimit | null> {
-  const limit = await readConversationUsageLimit(conv);
-  return limit ? { resetsAt: limit.resetsAt, window: limit.window, source: limit.source } : null;
-}
-
 const defaultDeps: UsageLimitHoldDeps = {
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  listLiveAgents: listLiveClaudeAgents,
-  listLiveConversations: listLiveClaudeConversations,
+  listLiveAgents: listLiveHoldAgents,
+  listLiveConversations: listLiveHoldConversations,
   readPane: (session) => readHoldPane(session),
   readAgentTranscriptLimit,
   readConversationTranscriptLimit,
+  readSnapshot: getPlanUsageSnapshot,
   isFrozen: isDeaconGloballyPaused,
   pressureBand: async () => (await assessMemoryPressure()).band,
   issuePaused: (issueId) => getIssuePause(issueId).status !== 'unpaused',
@@ -279,51 +234,118 @@ let run: MutableRun | null = null;
 let runDone: Promise<void> = Promise.resolve();
 /** The reset instant of each session's last automatic attempt (D4: one per reset). */
 const lastAutoAttempt = new Map<string, string | null>();
+/** D-6: the limit key each session was last resumed from; the same failed turn is not held again. */
+const resumedKeys = new Map<string, string>();
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 function subjectsOf(agents: readonly LiveHoldAgent[], conversations: readonly LegacyConversation[]): ScanSubject[] {
-  return [
-    ...agents.map((agent): ScanSubject => ({ session: agent.id, kind: 'agent', agent })),
-    ...conversations.map((conversation): ScanSubject => ({
+  const subjects: ScanSubject[] = [];
+  for (const agent of agents) {
+    const detection = usageLimitDetectionFor(agent.harness as Parameters<typeof usageLimitDetectionFor>[0]);
+    if (detection) subjects.push({ session: agent.id, kind: 'agent', detection, harness: agent.harness ?? null, model: agent.model ?? null, agent });
+  }
+  for (const conversation of conversations) {
+    const detection = usageLimitDetectionFor(conversation.harness);
+    if (!detection) continue;
+    subjects.push({
       session: conversation.tmuxSession,
       kind: 'conversation',
+      detection,
+      harness: conversation.harness ?? null,
+      model: conversation.model ?? null,
       conversation,
-    })),
-  ];
+    });
+  }
+  return subjects;
 }
 
+/** The subject's transcript limit; a throw means the transcript could not be read. */
+async function readSubjectTranscript(subject: ScanSubject): Promise<TranscriptLimit | null> {
+  if (subject.agent) return deps.readAgentTranscriptLimit(subject.agent.id, subject.agent.workspace);
+  return subject.conversation ? deps.readConversationTranscriptLimit(subject.conversation) : null;
+}
+
+/**
+ * Find one session's usage limit (WI-10 step 2): Claude Code's menu on the
+ * pane, else its transcript; Codex and ACP from the transcript only; Kimi
+ * Code from the pane text. `unreadable` keeps what is there and creates nothing.
+ */
+async function detectSubject(subject: ScanSubject): Promise<HoldDetection | null | 'unreadable'> {
+  try {
+    if (subject.detection === 'codex' || subject.detection === 'acp') {
+      return transcriptDetection(await readSubjectTranscript(subject));
+    }
+    const screen = await deps.readPane(subject.session, subject.kind);
+    if (subject.detection === 'kimi-pane') {
+      const found = kimiUsageLimitFromPane(screen);
+      return found ? { kind: 'pane-text', key: found.key, line: found.headline } : null;
+    }
+    const menu = paneChoiceFromText(screen)?.usageLimit;
+    if (menu) return { kind: 'pane-menu', key: menu.headline, headline: menu.headline, resetsAtText: menu.resetsAt };
+    return transcriptDetection(await readSubjectTranscript(subject));
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/** The pane-menu path's transcript read: a failure only loses the structured reset. */
 async function readTranscriptLimit(subject: ScanSubject): Promise<TranscriptLimit | null> {
   try {
-    if (subject.agent) return await deps.readAgentTranscriptLimit(subject.agent.id, subject.agent.workspace);
-    if (subject.conversation) return await deps.readConversationTranscriptLimit(subject.conversation);
+    return await readSubjectTranscript(subject);
   } catch (error) {
     console.warn(`[usage-limit-hold] transcript read failed for ${subject.session}: ${errorText(error)}`);
   }
   return null;
 }
 
-/** A new entry for a session first seen at the menu (FR-2). */
-async function newEntry(
-  subject: ScanSubject,
-  usageLimit: { headline: string; resetsAt: string | null },
-): Promise<UsageLimitHoldEntry> {
-  const sinceMs = deps.now();
+/** The plan-usage snapshot's reset for the subject's exhausted provider, or null. */
+function snapshotResetsAt(subject: ScanSubject, nowMs: number): string | null {
+  const provider = holdProvider(subject.detection, subject.harness, subject.model);
+  if (!provider) return null;
+  try {
+    return exhaustedResetAt(deps.readSnapshot(), provider, nowMs, subject.model);
+  } catch {
+    return null;
+  }
+}
+
+/** The entry facts of a session first seen at Claude Code's menu (FR-2); the PAN-5856 shape, unchanged. */
+async function paneMenuFacts(subject: ScanSubject, menu: { headline: string; resetsAtText: string | null }, sinceMs: number) {
   const transcript = await readTranscriptLimit(subject);
-  const reset = resolveHoldResetAt({ transcript, paneResetsText: usageLimit.resetsAt, firstSeenAtMs: sinceMs });
-  const shared = {
+  const reset = resolveHoldResetAt({
+    transcript,
+    snapshotResetsAt: snapshotResetsAt(subject, sinceMs),
+    paneResetsText: menu.resetsAtText,
+    firstSeenAtMs: sinceMs,
+  });
+  return {
     session: subject.session,
-    window: usageLimitWindowOf(transcript?.window ?? null, usageLimit.headline),
-    headline: usageLimit.headline,
+    window: usageLimitWindowOf(transcript?.window ?? null, menu.headline),
+    headline: menu.headline,
     resetsAt: reset.resetsAt,
-    resetsAtText: usageLimit.resetsAt,
+    resetsAtText: menu.resetsAtText,
     resetSource: reset.source,
-    since: new Date(sinceMs).toISOString(),
-    state: 'blocked' as const,
-    lastError: null,
   };
+}
+
+/** A new entry for a session first seen on a usage limit (FR-2, WI-10 step 5). */
+async function newEntry(subject: ScanSubject, detected: HoldDetection): Promise<UsageLimitHoldEntry> {
+  const sinceMs = deps.now();
+  const facts = detected.kind === 'pane-menu'
+    ? await paneMenuFacts(subject, detected, sinceMs)
+    : detectedEntryFacts({
+        session: subject.session,
+        detection: detected,
+        detectionKind: subject.detection,
+        harness: subject.harness,
+        model: subject.model,
+        snapshotResetsAt: snapshotResetsAt(subject, sinceMs),
+        sinceMs,
+      });
+  const shared = { ...facts, since: new Date(sinceMs).toISOString(), state: 'blocked' as const, lastError: null };
   if (subject.agent) {
     const { id, issueId, role } = subject.agent;
     return {
@@ -349,9 +371,9 @@ async function newEntry(
 }
 
 /**
- * Rebuild the hold set from the live panes (FR-1). A record that changed while
- * the panes were read (a resume run moved it) is left alone: the read is older
- * than the change.
+ * Rebuild the hold set from the live sessions (FR-1, PAN-6057 FR-3). A record
+ * that changed while the sessions were read (a resume run moved it) is left
+ * alone: the read is older than the change.
  */
 export async function scanUsageLimitHolds(): Promise<void> {
   let subjects: ScanSubject[];
@@ -363,13 +385,7 @@ export async function scanUsageLimitHolds(): Promise<void> {
   }
   const seen = new Map(holds);
   const reads = await withConcurrencyLimit(
-    subjects.map((subject) => async () => {
-      try {
-        return { subject, screen: await deps.readPane(subject.session, subject.kind) };
-      } catch {
-        return { subject, screen: null };
-      }
-    }),
+    subjects.map((subject) => async () => ({ subject, detected: await detectSubject(subject) })),
     PANE_READ_CONCURRENCY,
   );
 
@@ -377,25 +393,29 @@ export async function scanUsageLimitHolds(): Promise<void> {
   for (const [session, record] of seen) {
     if (!live.has(session) && record.entry.state === 'blocked' && holds.get(session) === record) holds.delete(session);
   }
+  for (const session of resumedKeys.keys()) if (!live.has(session)) resumedKeys.delete(session);
 
   const created: Array<Promise<void>> = [];
-  for (const { subject, screen } of reads) {
-    if (screen === null) continue; // Unreadable: keep what is there, create nothing.
+  for (const { subject, detected } of reads) {
+    if (detected === 'unreadable') continue; // Keep what is there, create nothing.
     const before = seen.get(subject.session);
     if (holds.get(subject.session) !== before) continue;
     if (before?.entry.state === 'answering') continue;
-    const usageLimit = paneChoiceFromText(screen)?.usageLimit;
-    if (!usageLimit) {
+    if (!detected) {
       if (before?.entry.state === 'blocked') holds.delete(subject.session);
       continue;
     }
-    // The same headline is the same limit event: keep the entry, its reset and
-    // (for an answered menu still on screen) its delivery history. A different
-    // headline is a new limit event and starts a new entry.
-    if (before && before.entry.headline === usageLimit.headline) continue;
+    // The same key is the same limit event: keep the entry, its reset and its
+    // delivery history. A different key is a new limit event and a new entry.
+    if (before && before.limitKey === detected.key) continue;
+    // D-6: the failed turn this session was resumed from, until the new turn starts.
+    if (detected.kind !== 'pane-menu' && resumedKeys.get(subject.session) === detected.key) continue;
+    // A menu the hold answered leaves its limit record at the transcript tail
+    // until the continue message lands: that is the same event, not a new one.
+    if (before && before.entry.state !== 'blocked' && !before.entry.detection && detected.kind === 'transcript') continue;
     created.push(
-      newEntry(subject, usageLimit).then((entry) => {
-        if (holds.get(subject.session) === before) holds.set(subject.session, newRecord(entry));
+      newEntry(subject, detected).then((entry) => {
+        if (holds.get(subject.session) === before) holds.set(subject.session, newRecord(entry, detected.key));
       }),
     );
   }
@@ -409,8 +429,8 @@ export async function scanUsageLimitHolds(): Promise<void> {
   }
 }
 
-function newRecord(entry: UsageLimitHoldEntry): HoldRecord {
-  return { entry, lastAttemptAtMs: null, attempts: 0, nextAttemptAtMs: null };
+function newRecord(entry: UsageLimitHoldEntry, limitKey: string): HoldRecord {
+  return { entry, limitKey, lastAttemptAtMs: null, attempts: 0, nextAttemptAtMs: null };
 }
 
 function findRecord(id: string): HoldRecord | undefined {
@@ -428,6 +448,12 @@ function removeRecord(record: HoldRecord): void {
   if (holds.get(record.entry.session) === record) holds.delete(record.entry.session);
 }
 
+/** Remove a record whose session was resumed, and remember its key so the scan does not hold it again (D-6). */
+function removeResumed(record: HoldRecord): void {
+  removeRecord(record);
+  resumedKeys.set(record.entry.session, record.limitKey);
+}
+
 function result(id: string, outcome: UsageLimitHoldResult['outcome'], reason?: string): UsageLimitHoldResult {
   return reason ? { id, outcome, reason } : { id, outcome };
 }
@@ -440,7 +466,7 @@ async function deliverContinueMessage(record: HoldRecord): Promise<UsageLimitHol
     : await deps.deliverToConversation(entry.id, USAGE_LIMIT_RESUME_MESSAGE);
   const nowMs = deps.now();
   if (delivered.ok) {
-    removeRecord(record);
+    removeResumed(record);
     return result(entry.id, 'resumed');
   }
   const reason = delivered.error ?? 'delivery failed';
@@ -472,16 +498,16 @@ async function resumeWithScheduledMessage(
   const { entry } = record;
   if (trigger === 'reset-time') {
     // The stated reset has passed, so the scheduled-message tick sends it.
-    removeRecord(record);
+    removeResumed(record);
     return result(entry.id, 'menu-only', 'the queued scheduled message is sent by its own tick');
   }
   const sent = await deps.sendScheduledNow(entry.id).catch(() => 'unknown' as const);
   if (sent === 'sent') {
-    removeRecord(record);
+    removeResumed(record);
     return result(entry.id, 'resumed', 'sent the queued scheduled message');
   }
   if (sent === 'not-claimed') {
-    removeRecord(record);
+    removeResumed(record);
     return result(entry.id, 'menu-only', 'the scheduled-message tick owns the queued message');
   }
   const lastError = `queued scheduled message not sent (${sent})`;
@@ -505,6 +531,11 @@ async function resumeEntry(id: string, trigger: UsageLimitHoldRun['trigger']): P
   if (entry.state === 'failed') return result(id, 'skipped', entry.lastError ?? 'not re-sent');
   if (entry.state === 'answering') return result(id, 'skipped', 'already being answered');
   if (entry.state === 'message-owed') return deliverContinueMessage(record);
+  // PAN-6057: a transcript or pane-text entry has no menu to answer.
+  if (entry.detection && entry.detection !== 'pane-menu') {
+    record = updateRecord(record, { attempts: 0, nextAttemptAtMs: null, entry: { state: 'message-owed', lastError: null } });
+    return deliverOwedMessage(record, trigger);
+  }
 
   let screen: string;
   try {
@@ -538,8 +569,13 @@ async function resumeEntry(id: string, trigger: UsageLimitHoldRun['trigger']): P
   // Let the dialog close before anything is typed into the session (H3).
   await deps.sleep(DIALOG_CLOSE_WAIT_MS);
   if (findRecord(id) !== record) return result(id, 'skipped', 'a new usage limit replaced the entry');
-  if (entry.kind === 'conversation') {
-    const head = deps.scheduledHeadStatus(entry.id);
+  return deliverOwedMessage(record, trigger);
+}
+
+/** D7: a conversation's queued scheduled message goes first; otherwise the continue message. */
+function deliverOwedMessage(record: HoldRecord, trigger: UsageLimitHoldRun['trigger']): Promise<UsageLimitHoldResult> {
+  if (record.entry.kind === 'conversation') {
+    const head = deps.scheduledHeadStatus(record.entry.id);
     if (head === 'pending' || head === 'sending') return resumeWithScheduledMessage(record, trigger);
   }
   return deliverContinueMessage(record);
@@ -712,6 +748,7 @@ export function _resetUsageLimitHoldForTests(overrides: Partial<UsageLimitHoldDe
   runDone = Promise.resolve();
   holds.clear();
   lastAutoAttempt.clear();
+  resumedKeys.clear();
   deps = { ...defaultDeps, ...overrides };
 }
 
