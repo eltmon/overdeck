@@ -3,8 +3,10 @@ import { Schema } from "effect"
 // ─── Plan usage (PAN-6054) ───────────────────────────────────────────────────
 //
 // The server's merged view of subscription plan usage: one entry per provider
-// (Claude, Codex), each with its accounts (the native login plus CLIProxy pool
-// logins) and every allowance window the provider reports. The plan-usage
+// (twelve providers: Claude, Codex, Kimi Code, Grok, z.ai, OpenCode Go, Cursor,
+// Copilot, MiniMax, DeepSeek, Antigravity, Muse), each with its accounts (the
+// native login, CLIProxy pool logins, external hubs and HTTP quota sources) and
+// every allowance window the provider reports. The plan-usage
 // service (`src/lib/plan-usage/`) builds it and pushes it as the emit-only
 // `plan_usage.changed` read-model event; `GET /api/plan-usage`, `pan usage`
 // and the `get_plan_usage` MCP tool return the same object with emails nulled.
@@ -29,6 +31,10 @@ export const PlanUsageWindow = Schema.Struct({
   windowMinutes: Schema.NullOr(Schema.Number),
   modelScope: Schema.NullOr(Schema.String),
   limitReached: Schema.Boolean,
+  /** Pool group name the window belongs to, e.g. "Gemini" (PAN-6055). */
+  group: Schema.optional(Schema.String),
+  /** True when the provider marks this window as the one it routes to first. */
+  preferred: Schema.optional(Schema.Boolean),
 })
 export type PlanUsageWindow = typeof PlanUsageWindow.Type
 
@@ -54,10 +60,37 @@ export const PlanUsageBreakdownRow = Schema.Struct({
 })
 export type PlanUsageBreakdownRow = typeof PlanUsageBreakdownRow.Type
 
-export const PlanUsageAccountStatus = Schema.Literals(["ok", "fetching", "error", "unavailable", "not_configured"])
+/** A prepaid balance (DeepSeek, Kimi API). Amounts are in major units. */
+export const PlanUsageBalance = Schema.Struct({
+  currency: Schema.String,
+  total: Schema.Number,
+  granted: Schema.NullOr(Schema.Number),
+  toppedUp: Schema.NullOr(Schema.Number),
+})
+export type PlanUsageBalance = typeof PlanUsageBalance.Type
+
+export const PlanUsageAccountStatus = Schema.Literals([
+  "ok",
+  "fetching",
+  "error",
+  "unavailable",
+  "not_configured",
+  "needs_consent",
+])
 export type PlanUsageAccountStatus = typeof PlanUsageAccountStatus.Type
 
-export const PlanUsageSource = Schema.Literals(["oauth", "app-server", "rollout", "statusline", "pool", "fixture"])
+export const PlanUsageSource = Schema.Literals([
+  "oauth",
+  "app-server",
+  "rollout",
+  "statusline",
+  "pool",
+  "fixture",
+  "api",
+  "cli",
+  "hub",
+  "http",
+])
 export type PlanUsageSource = typeof PlanUsageSource.Type
 
 /** One signed-in identity at a provider. */
@@ -86,6 +119,8 @@ export const PlanUsageAccount = Schema.Struct({
   breakdown: Schema.Array(PlanUsageBreakdownRow),
   /** 1 = highest CLIProxy priority within the provider; null for native accounts. */
   routingRank: Schema.NullOr(Schema.Number),
+  /** Prepaid balances, when the provider reports them. */
+  balances: Schema.optional(Schema.Array(PlanUsageBalance)),
 })
 export type PlanUsageAccount = typeof PlanUsageAccount.Type
 
@@ -109,3 +144,36 @@ export const PlanUsageSnapshot = Schema.Struct({
   providers: Schema.Array(PlanUsageProvider),
 })
 export type PlanUsageSnapshot = typeof PlanUsageSnapshot.Type
+
+// ─── HTTP quota sources (PAN-6055) ───────────────────────────────────────────
+//
+// The body an operator-run quota service returns to `GET <url>` (optional
+// bearer token). Version 1 is the only accepted version.
+
+export const HttpQuotaWindow = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["session", "weekly", "monthly", "other"]),
+  label: Schema.String,
+  /** 0..100. */
+  usedPercent: Schema.Number,
+  /** ISO timestamp. */
+  resetsAt: Schema.optional(Schema.NullOr(Schema.String)),
+  windowDurationMins: Schema.optional(Schema.NullOr(Schema.Number)),
+  group: Schema.optional(Schema.String),
+})
+export type HttpQuotaWindow = typeof HttpQuotaWindow.Type
+
+export const HttpQuotaAccount = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  provider: Schema.optional(Schema.String),
+  plan: Schema.optional(Schema.NullOr(Schema.String)),
+  windows: Schema.Array(HttpQuotaWindow),
+})
+export type HttpQuotaAccount = typeof HttpQuotaAccount.Type
+
+export const HttpQuotaResponse = Schema.Struct({
+  version: Schema.Literal(1),
+  accounts: Schema.Array(HttpQuotaAccount),
+})
+export type HttpQuotaResponse = typeof HttpQuotaResponse.Type
