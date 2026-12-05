@@ -1,0 +1,727 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T20:12:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6109: pan cost backfill --write commits one row at a time into overdeck.db and starved the dashboard into a 28-minute restart loop",
+    "updated": "2026-12-05T20:30:40.554Z"
+  },
+  "plan": {
+    "id": "pan-6109",
+    "title": "pan cost backfill --write commits one row at a time into overdeck.db and starved the dashboard into a 28-minute restart loop",
+    "status": "proposed",
+    "uid": "482e62e9-4eb1-41b0-a1e6-ffdad8d9af66",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 3,
+    "created": "2026-12-05T20:12:21Z",
+    "updated": "2026-12-05T20:30:40.554Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6109",
+        "label": "PAN-6109",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6086",
+        "label": "PAN-6086 (blocked by this)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6109.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "costs",
+      "sqlite",
+      "backfill",
+      "dashboard-stability",
+      "performance"
+    ],
+    "metadata": {
+      "sizeJustification": "One write path: a new batch primitive (cost-batch.ts) and the five callers that must use it for pan cost backfill and the dashboard sweep to stop starving the lock. Files stay at 25; the subsystem count is above 6 only because each doc location (features/, cli/, sync-sources/, changelog.d/, .overdeck/context/) counts as its own subsystem under the two-segment rule. Splitting the callers into sibling issues would ship a primitive nobody calls, and PAN-6086 needs the whole backfill path safe at once.",
+      "canonicalFilename": "2026-12-05-PAN-6109-pan-cost-backfill-write-commits-one-row-at-a-time-into-overdeck-db-and-starved-the-dashboard-into-a-28-minute-restart-loop.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan cost backfill --write wrote ~643k reconstructed events one at a time: each event opened its own SQLite connection, made an autocommit INSERT into cost_events plus a second autocommit INSERT into events, and appended one archive line, with no pause. The dashboard's synchronous node:sqlite writes waited on the lock on its event loop (busy_timeout 5 s), boots overran the watchdog's grace period, and the supervisor restarted the dashboard every ~7 minutes from 17:49 to 18:17 UTC on 2026-12-05. The same per-event pattern exists in CostWriter.reconcile's source loops, reconcilePiTranscripts and the dashboard's 5-minute sweep.",
+      "Proposal": "Add src/lib/overdeck/cost-batch.ts: a synchronous BEGIN IMMEDIATE ... COMMIT transaction of at most 1,000 rows that stops at the remaining lock-hold budget, and a pacer that sleeps 150 ms once 100 ms of lock time is spent (longer than SQLite's 100 ms busy-handler poll, so waiting writers get in). Expose it as CostWriter.recordAll (archive written once per call, the record() dedup rule, no bus emit) on a new Db.raw handle, route every bulk caller through it, and make pan cost backfill --write print the expected write time up front (from a dry-run count) and progress every 5 s. Full detail: .pan/drafts/PAN-6109.md.",
+      "NonGoals": "- Running the backfill inside the dashboard's db-job lane or through a dashboard route\n- Converting pan cost sync (src/lib/costs/sync-wal.ts) to batched writes; it remains a follow-up\n- Deleting the 84,789 cost.event_recorded rows the aborted run left in the events table (7-day retention removes them by 2026-12-12)\n- Adding an index on cost_events.source_file or any other schema change\n- Changing record()'s single-event behavior, including its cost.event_recorded emit\n- Setting synchronous = NORMAL on makeDbLive connections\n- A dashboard-health probe or adaptive pacing\n- New CLI flags for the pacing numbers\n- Raising any scripts/file-size-allowlist.txt row\n- Pacing the skip-cache writes (recordSkipVerdict); they stay one sub-millisecond autocommit per transcript"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the backfill in the CLI process; do not move it into the dashboard's db-job lane (issue fix item 3).",
+        "rationale": "The issue says 'consider'. A db-job worker thread opens its own SQLite connection, so it would not share the server's writer, and agents' cost hooks write from other processes anyway. Pacing fixes the cause wherever the writer runs."
+      },
+      {
+        "summary": "Pacing constants: at most 1,000 rows per transaction, a 100 ms lock-hold budget, then a 150 ms pause.",
+        "rationale": "Benchmarked 0.06-0.13 ms per row (about 80 ms per 1,000 rows) on a scratch DB with the real schema and triggers. 150 ms is longer than SQLite's default busy handler's 100 ms maximum poll interval, so a waiting writer always wakes up while the lock is free."
+      },
+      {
+        "summary": "The up-front duration estimate comes from a read-only dry-run pass that counts each request id (or source file) once per run via the pacer's seenKeys set, using ESTIMATED_INSERT_MS_PER_EVENT = 0.1; the count is reported as an estimate and the final line shows the actual count.",
+        "rationale": "The issue asks for the expected duration up front. extractCostEvents does not dedupe request ids and Claude Code repeats them across assistant lines, so a run-level seen set is needed for an exact count. The dry run did not hurt the dashboard on 2026-12-05; reading transcripts twice is the cost."
+      },
+      {
+        "summary": "Batched writes (recordAll) do not emit cost.event_recorded into the events table.",
+        "rationale": "Verified: no live consumer reads events rows another process writes (the dashboard event store streams only its own appends). The aborted run left 84,789 such dead rows."
+      },
+      {
+        "summary": "pan cost sync (sync-wal.ts) stays out of scope.",
+        "rationale": "The issue is about the backfill. Per-project WAL files are small, and including it would push the plan past the 25-file limit."
+      },
+      {
+        "summary": "The transaction body runs synchronously on a new Db.raw handle, never through the async drizzle proxy.",
+        "rationale": "An await inside a transaction would let the dashboard event loop run while the lock is held, and a synchronous write on another connection would then busy-wait up to 5 s on a lock that cannot be released until that wait ends."
+      }
+    ],
+    "items": [
+      {
+        "id": "archive-append-many",
+        "title": "Add CostArchive.appendMany so a batch writes the cost archive once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/__tests__/cost-archive-live.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-live.test.ts src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-archive-live.test.ts and cost-archive-keys.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/overdeck/infra.ts add appendMany(events) to CostArchiveServiceShape and CostArchiveLive: normalize each event with toCostArchiveEvent, skip keys already in the seen set or earlier in the same call, write all remaining lines with ONE appendFileSync, and add the keys to the seen set only after the write. append(event) becomes appendMany([event]). Use the exact before/after snippet in .pan/drafts/PAN-6109.md WI-1. Then check wc -l src/lib/overdeck/infra.ts. If it is over 1000, move the CostArchive block into src/lib/overdeck/cost-archive.ts and re-export it from infra.ts (PRD CP-2). Add the two tests in WI-1 to src/lib/overdeck/__tests__/cost-archive-live.test.ts."
+        },
+        "items": [
+          {
+            "id": "archive-append-many.ac1",
+            "title": "Given 3 new events plus 1 event repeated in the same call, when appendMany runs, then the archive gains exactly 3 lines and appendFileSync is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-append-many.ac2",
+            "title": "Given events whose keys already exist in events.jsonl, when appendMany runs, then it writes no line and makes no appendFileSync call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-append-many.ac3",
+            "title": "When append(event) is called for a new key, it produces exactly one archive line, the same result as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-append-many.ac4",
+            "title": "After the change, wc -l src/lib/overdeck/infra.ts returns 1000 or fewer lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "paced-batch-writer",
+        "title": "Create cost-batch.ts: the BEGIN IMMEDIATE transaction primitive and the pacer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "deep",
+          "difficulty": "expert",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "costwriter-record-all",
+            "reconcile-loops-batched",
+            "claude-reconciler-batched",
+            "dashboard-sweep-batched",
+            "backfill-cli-estimate-progress"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/cost-batch.ts",
+            "src/lib/overdeck/__tests__/cost-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-batch.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "cost-batch.test.ts passes all five cases",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Creates two new files that no other item edits; archive-append-many edits infra.ts only.",
+          "acJustification": "Six criteria: the pacer has six independently observable properties (row cap, hold budget, concurrent writer, dedup, estimate, lazy clock) and splitting the module would separate tightly coupled code."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/overdeck/cost-batch.ts with CostEventRowSource, toCostEventRow, COST_EVENT_COLUMNS (satisfies Record<keyof CostEventRow,string>), DEFAULT_COST_WRITE_PACING {maxRowsPerTx:1000,maxLockHoldMs:100,pauseMs:150}, ESTIMATED_INSERT_MS_PER_EVENT=0.1, insertCostEventsTx (sync: raw.exec('BEGIN IMMEDIATE') ... 'COMMIT', at most maxRows rows, stop after the row that reaches budgetMs, at least one row, rollback-and-rethrow on error, dedup rule D6, inserted = changes===1), createCostWritePacer (remainingBudgetMs, afterCommit, finish, onProgress every 5000 ms, idle >= pauseMs counts as a pause), writeCostEventsPaced (loops transactions; no await between BEGIN and COMMIT) and estimateCostWriteDurationMs. Exact signatures and rules are in .pan/drafts/PAN-6109.md WI-2. The module must NOT import from ./cost.js (D10). Never use SqliteDatabase.transaction() (deferred BEGIN, D2). Write src/lib/overdeck/__tests__/cost-batch.test.ts with tests (a)-(e) on a real temp DB from tests/helpers/overdeck-test-db.ts. Use vi.useFakeTimers() + vi.advanceTimersByTimeAsync for the pause test (repo fake-timers rule). The pacer also exposes seenKeys: Set<string>, the run-level set of dedup keys a dry run has already counted (used only by recordAll's dry-run branch). Test (c) injects a counting sleep that still waits on setTimeout. The pacer's elapsed clock starts at its first remainingBudgetMs() call, never at construction; add test (f)."
+        },
+        "items": [
+          {
+            "id": "paced-batch-writer.ac1",
+            "title": "Given 2,500 unique events and a clock that never advances, when writeCostEventsPaced runs, then it commits exactly 3 transactions (1,000, 1,000, 500 rows) and persists 2,500 cost_events rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paced-batch-writer.ac2",
+            "title": "Given a clock that advances 1 ms per call, maxLockHoldMs 20 and pauseMs 150 under vi.useFakeTimers(), when 500 events are written, then every transaction's heldMs is at most 21 and the held time between two sleeps never exceeds 21",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paced-batch-writer.ac3",
+            "title": "Given the same run, when a second connection with PRAGMA busy_timeout = 0 runs BEGIN IMMEDIATE, an INSERT and COMMIT during each pause, then every one of those commits succeeds without SQLITE_BUSY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paced-batch-writer.ac4",
+            "title": "Given the same 10 events written twice, the second write returns inserted false for all 10; an event with a null requestId and an existing sourceFile is rejected as a duplicate; an event with both null is accepted every time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paced-batch-writer.ac5",
+            "title": "estimateCostWriteDurationMs(643000) returns 160750 and estimateCostWriteDurationMs(0) returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paced-batch-writer.ac6",
+            "title": "Given a pacer whose clock advances 10,000 ms before its first write, when 10 events are written, then the elapsedMs it reports to onProgress is under 10,000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "costwriter-record-all",
+        "title": "Add CostWriter.recordAll on Db.raw and share the row mapper with record()",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "reconcile-loops-batched",
+            "claude-reconciler-batched",
+            "dashboard-sweep-batched",
+            "backfill-cli-estimate-progress"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/overdeck/__tests__/cost-record-all.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-record-all.test.ts tests/unit/lib/overdeck/cost.test.ts src/lib/overdeck/__tests__/cost-archive-live.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "cost-record-all.test.ts, cost.test.ts and cost-archive-live.test.ts pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/overdeck/infra.ts add `readonly raw: SqliteDatabase` to DbServiceShape and pass raw from makeDbLive. In src/lib/overdeck/cost.ts add recordAll(events, { dryRun?, pacer? }) => Effect<CostBatchResult, CostIngestError> to the CostWriter service type and CostWriterLive: empty input returns zeros; dryRun builds each event's key (request:<id>, else source:<file>, else none), counts it as a duplicate if opts.pacer?.seenKeys has it, otherwise runs the existing checkDuplicate and adds non-duplicate keys to seenKeys (keyless events always count as new); otherwise use one pacer (opts.pacer ?? createCostWritePacer()), split events into chunks of pacer.pacing.maxRowsPerTx (1,000), and for each chunk call archive.appendMany(chunk) then Effect.tryPromise(() => writeCostEventsPaced(db.raw, chunk, pacer)) mapping errors to CostIngestError, so no archive write exceeds about 1,000 lines (PRD D4). Compute inserted/duplicates/earliestEventTs/latestEventTs from the flags. recordAll emits NO cost.event_recorded (D5). Change record()'s insert to .values(toCostEventRow(event)) with the same key set. Add recordAll to CostWriter.of. Write src/lib/overdeck/__tests__/cost-record-all.test.ts with tests (a)-(e) from WI-3."
+        },
+        "items": [
+          {
+            "id": "costwriter-record-all.ac1",
+            "title": "Given 1,200 new events, when recordAll runs, then it returns inserted 1200 and duplicates 0 with correct earliest/latest ISO timestamps, and the archive receives exactly 2 appendMany calls of 1,000 and 200 events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costwriter-record-all.ac2",
+            "title": "Given the same 1,200 events again, when recordAll runs, then it returns inserted 0 and duplicates 1200 and the cost_events row count stays 1,200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costwriter-record-all.ac3",
+            "title": "When recordAll runs with dryRun true, it returns the inserts it would make, persists no cost_events row and no archive line, and two dry-run calls sharing one pacer count a repeated requestId once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costwriter-record-all.ac4",
+            "title": "Given a recordAll write of new events, then the events table row count stays the same, so no cost.event_recorded row persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costwriter-record-all.ac5",
+            "title": "tests/unit/lib/overdeck/cost.test.ts passes without edits: record() still produces the same insertedValues key set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reconcile-loops-batched",
+        "title": "Route every CostWriter.reconcile source loop through recordAll",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/cost.ts",
+            "tests/unit/lib/overdeck/cost-reconcile.test.ts",
+            "src/lib/overdeck/__tests__/cost-backfill-roots.test.ts",
+            "src/lib/overdeck/__tests__/cost-codex-reconcile.test.ts",
+            "src/lib/overdeck/__tests__/cost-grok-reconcile.test.ts",
+            "src/lib/overdeck/__tests__/cost-prime-agent-reconcile.test.ts",
+            "src/lib/overdeck/__tests__/cost-antigravity-reconcile.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/cost-reconcile.test.ts src/lib/overdeck/__tests__/cost-backfill-roots.test.ts src/lib/overdeck/__tests__/cost-codex-reconcile.test.ts src/lib/overdeck/__tests__/cost-grok-reconcile.test.ts src/lib/overdeck/__tests__/cost-prime-agent-reconcile.test.ts src/lib/overdeck/__tests__/cost-antigravity-reconcile.test.ts src/lib/overdeck/__tests__/cost-reconcile-harnesses.integration.test.ts tests/unit/lib/overdeck/cost-reconcile-fixtures.integration.test.ts tests/unit/lib/costs/codex-skip-cache.test.ts src/lib/cloister/__tests__/pi-cost-reconciler.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all ten listed test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-4"
+          ],
+          "parallelSafeReason": "Touches only cost.ts's reconcile implementation and test files no other item edits; claude-reconciler-batched edits reconciler.ts, a different file."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/overdeck/cost.ts add `pacer?: CostWritePacer` to reconcile's options and create one pacer per call. Replace the per-event `yield* record(event, …)` loops in the prime-agent/grok/antigravity branch and the codex branch with one recordAll call each. In the ohmypi branch collect one session file's CostEvents (warnings handling unchanged) and call recordAll once per session file, merging counts and coverage. Add `appendMany` to every CostArchive.of({ append }) fake in the six test files. In tests/unit/lib/overdeck/cost-reconcile.test.ts and src/lib/overdeck/__tests__/cost-backfill-roots.test.ts move the row assertions that read the fake q.insert (insertedValues) to a real DB from setupOverdeckTestDb() (odb.dbLayer), keeping each assertion's meaning. Add the 1,500-event ohmypi case. Tests that write more than a few hundred events must pass a pacer built with createCostWritePacer({ sleep: async () => {} }) (or spy on afterCommit with that sleep) so no test waits on a real 150 ms pause (fake-timers repo rule)."
+        },
+        "items": [
+          {
+            "id": "reconcile-loops-batched.ac1",
+            "title": "Given an ohmypi session file with 1,500 usage events, when CostWriter.reconcile({ source: 'ohmypi' }) runs with a spied pacer, then it imports 1,500 rows in at least 2 transactions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-loops-batched.ac2",
+            "title": "Given an already imported codex rollout, when reconcile({ source: 'codex' }) runs again unchanged, then it returns cacheSkipped 1 and duplicatesSkipped 0; when the rollout grows by one turn, it imports only that turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-loops-batched.ac3",
+            "title": "When ohmypi reconcile meets an unpriced model, the archive still receives the event with its warnings metadata, the same assertion cost-reconcile.test.ts made before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconcile-loops-batched.ac4",
+            "title": "When the grok, prime-agent and antigravity reconcile tests run, each returns the same imported counts and rows it returned before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-reconciler-batched",
+        "title": "Batch the Claude reconciler and reconcilePiTranscripts through recordAll",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/reconciler-batching.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/reconciler-batching.test.ts src/cli/commands/__tests__/cost-backfill.test.ts src/cli/commands/__tests__/cost-backfill-streaming.test.ts src/lib/cloister/__tests__/pi-cost-reconciler.test.ts",
+            "npm run typecheck",
+            "npm run lint:overdeck-boundaries"
+          ],
+          "expected_outputs": [
+            "reconciler-batching.test.ts and the backfill/pi reconciler tests pass",
+            "typecheck completes without errors",
+            "lint:overdeck-boundaries reports no new violation"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/lib/costs/reconciler.ts add exported recordOverdeckCostEvents(events, { dryRun?, pacer? }) that runs CostWriter.recordAll once under Effect.provide(CostDoorLive). Make recordCostEventsThroughOverdeck map all events and call it once (same exported name and return shape). Add exported recordCollectedCostEvents(collected, opts). Make reconcilePiTranscripts(opts) use one recordCollectedCostEvents call. Give reconcile(opts) a `pacer?` option (one default pacer per call) and pass it to both recordCostEventsThroughOverdeck call sites and to reconcilePiTranscripts. Write src/lib/costs/__tests__/reconciler-batching.test.ts with tests (a) and (b) from WI-5. Set HOME/OVERDECK_HOME before a vi.resetModules() dynamic import, because DbLive resolves the DB path at module load. Tests that write more than a few hundred events must pass a pacer built with createCostWritePacer({ sleep: async () => {} }) (or spy on afterCommit with that sleep) so no test waits on a real 150 ms pause (fake-timers repo rule)."
+        },
+        "items": [
+          {
+            "id": "claude-reconciler-batched.ac1",
+            "title": "Given a Claude transcript with 2,500 assistant entries with unique requestIds and a pacer with now: () => 0, when reconcile({ includePi: false, pacer }) runs, then it imports 2,500 events in exactly 3 transactions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reconciler-batched.ac2",
+            "title": "Given a run whose pacer sleep throws after the first commit, when reconcile runs and then runs again with a normal pacer, then cost_events holds exactly 2,500 rows and the archive holds exactly 2,500 lines for those request ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reconciler-batched.ac3",
+            "title": "When reconcilePiTranscripts imports collected pi events, it makes one recordAll call for the collection instead of one call per event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-sweep-batched",
+        "title": "Write the dashboard cost sweep one batch per collected batch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-reconcile-service.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/dashboard/server/services/cost-reconcile-service.ts create one createCostWritePacer() per runCostReconcileOnce. Replace the pi per-event loop with one `await recordCollectedCostEvents(batch.events, { pacer })` per batch, and the codex per-event writer.record loop with one `await recordOverdeckCostEvents(batch.events.map((e) => ({ ...e, ts: new Date(e.ts) })), { pacer })` per batch. Keep RECONCILE_BATCH_EVENTS = 250, the skip-verdict writes and the log lines. Remove imports that become unused. Write src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts as described in WI-6, with vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "dashboard-sweep-batched.ac1",
+            "title": "Given the db-job lane reports one pi batch of 250 events, when the startup sweep runs, then recordCollectedCostEvents is called exactly once with all 250 events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-sweep-batched.ac2",
+            "title": "Given the db-job lane reports one codex batch of 250 events, when the startup sweep runs, then recordOverdeckCostEvents is called exactly once with 250 events whose ts values are Date instances",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-sweep-batched.ac3",
+            "title": "When the sweep finishes, the skip verdicts in each batch are still persisted through recordSkipVerdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backfill-cli-estimate-progress",
+        "title": "Print the expected write time and progress in pan cost backfill --write",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/cost.ts",
+            "src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/cost-backfill.test.ts src/cli/commands/__tests__/cost-backfill-streaming.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-backfill.test.ts and cost-backfill-streaming.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/cli/commands/cost.ts split runCostBackfill's body into runBackfillPass(dryRun, pacers?) that passes a pacer to reconcileClaudeTranscripts({ dryRun, includePi: false, pacer }) and to writer.reconcile({ ..., pacer }) for ohmypi and codex. For --write: run the dry pass silently, print the per-source counts and the two exact lines from WI-7 (counts with toLocaleString('en-US'), seconds = Math.ceil(estimateCostWriteDurationMs(total)/1000)) or `No new cost events to write.` when the total is 0, build one pacer per source whose onProgress prints formatBackfillProgress(source, progress, sourceTotal), run the write pass, call pacer.finish() per source, print the write summary and return the write-pass summaries. Export the pure formatBackfillProgress helper with the exact format in WI-7 test (c). Keep the dry-run output byte-for-byte. Add tests (a)-(c) to src/cli/commands/__tests__/cost-backfill.test.ts. For --write, create one dry-run pacer per source and pass them to runBackfillPass(true, dryPacers), so each source's seenKeys set spans all its transcript files and counts each request id once per run (PRD D8). Add WI-7 test (d): two Claude transcript files sharing one new requestId. Treat the dry-run number as an estimate: cap the percentage at 100%, build each source's write pacer immediately before that source runs, and after pacer.finish() print the final line from the exported pure helper formatBackfillFinish(source, totals, estimate), e.g. `[claude] finished: 0 new events written in 2 s (estimated 1)`. Add WI-7 test (e): a row inserted between the passes. Keep the dry-run output byte-for-byte unchanged (existing cost-backfill.test.ts dry-run assertions must keep passing)."
+        },
+        "items": [
+          {
+            "id": "backfill-cli-estimate-progress.ac1",
+            "title": "Given a fixture home with one new Claude event, when runCostBackfill({ write: true }) runs, then it prints `Writing 1 new cost events` and an `Expected database write time:` line before any cost_events row exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-cli-estimate-progress.ac2",
+            "title": "Given the same home after a successful write, when runCostBackfill({ write: true }) runs again, then it prints `No new cost events to write.` and exactly one row with request_id req-pan-2389-backfill-1 remains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-cli-estimate-progress.ac5",
+            "title": "Given two Claude transcript files that share one new requestId, when runCostBackfill({ write: true }) runs, then the announced new-event count equals the inserted row count and exactly one row with that request_id persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-cli-estimate-progress.ac3",
+            "title": "formatBackfillProgress('claude', { inserted: 50, duplicates: 0, transactions: 1, elapsedMs: 10000 }, 200) returns `[claude] 50 / 200 new events written (25.0%) · 10 s elapsed · about 30 s left`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-cli-estimate-progress.ac4",
+            "title": "Given a cost_events row with the fixture's request_id inserted after the dry pass and before the write pass, when runCostBackfill({ write: true }) finishes, then it prints `[claude] finished: 0 new events written` with `(estimated 1)` and exactly one row with that request_id persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-paced-backfill",
+        "title": "Document the paced backfill in user docs, the skill, the changelog and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:12:21Z",
+        "metadata": {
+          "issueLabel": "pan-6109",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/costs.mdx",
+            "cli/core-commands.mdx",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "changelog.d/pan-6109.md",
+            ".overdeck/context/codebase/architecture.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "lint:last-verified completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Edit features/costs.mdx (the paragraph starting 'Every event is written to two places'), cli/core-commands.mdx (the pan cost backfill table row), sync-sources/dev-skills/token-spend-report/SKILL.md (the 'Run `pan cost backfill` first' bullet), create changelog.d/pan-6109.md (#### Fixed, one bullet, issue link), and update .overdeck/context/codebase/architecture.md (Cost metering bullet: recordAll and cost-batch.ts) and .overdeck/context/codebase/concerns.md (explicit-list writers bullet: toCostEventRow and COST_EVENT_COLUMNS). The wording to use is in .pan/drafts/PAN-6109.md WI-8. Do not change any <!-- last-verified: --> line. Use &#36; for dollar signs in mdx."
+        },
+        "items": [
+          {
+            "id": "docs-paced-backfill.ac1",
+            "title": "features/costs.mdx states that pan cost backfill --write prints the expected write time first, writes in transactions of at most 1,000 rows with a 150 ms pause after each 100 ms of lock time, prints progress every 5 seconds, and can be rerun after an interruption without duplicates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-paced-backfill.ac2",
+            "title": "The pan cost backfill row in cli/core-commands.mdx shows --write as persisting paced batches that prints the expected write time first, then progress",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-paced-backfill.ac3",
+            "title": "changelog.d/pan-6109.md contains one #### Fixed bullet linking https://github.com/eltmon/overdeck/issues/6109, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-paced-backfill.ac4",
+            "title": "The codebase map's Cost metering bullet contains recordAll() and overdeck/cost-batch.ts, and the concerns.md explicit-list bullet contains toCostEventRow and COST_EVENT_COLUMNS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "archive-append-many",
+        "to": "costwriter-record-all",
+        "type": "blocks"
+      },
+      {
+        "from": "paced-batch-writer",
+        "to": "costwriter-record-all",
+        "type": "blocks"
+      },
+      {
+        "from": "costwriter-record-all",
+        "to": "reconcile-loops-batched",
+        "type": "blocks"
+      },
+      {
+        "from": "costwriter-record-all",
+        "to": "claude-reconciler-batched",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-reconciler-batched",
+        "to": "dashboard-sweep-batched",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-reconciler-batched",
+        "to": "backfill-cli-estimate-progress",
+        "type": "blocks"
+      },
+      {
+        "from": "reconcile-loops-batched",
+        "to": "backfill-cli-estimate-progress",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
