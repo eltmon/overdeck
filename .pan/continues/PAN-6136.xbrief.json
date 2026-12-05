@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:21:36.039Z",
+  "updated": "2026-12-05T22:28:09.279Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-05T22:21:33.909Z"
     },
     "wi3-bounded-inodes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6136",
-      "claimedAt": "2026-12-05T22:21:36.039Z"
+      "claimedAt": "2026-12-05T22:21:36.039Z",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi3-bounded-inodes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi3-bounded-inodes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi3-bounded-inodes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:28:09.279Z"
     }
   }
 }
