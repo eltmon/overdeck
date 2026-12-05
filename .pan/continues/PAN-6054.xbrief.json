@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T05:40:40.369Z",
+  "updated": "2026-12-05T05:43:45.932Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -394,9 +394,26 @@
       "doneAt": "2026-12-05T05:39:51.967Z"
     },
     "drill-in": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6054",
-      "claimedAt": "2026-12-05T05:40:40.369Z"
+      "claimedAt": "2026-12-05T05:40:40.369Z",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
     }
   }
 }
