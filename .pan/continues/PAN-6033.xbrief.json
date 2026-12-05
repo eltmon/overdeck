@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:16:04.970Z",
+  "updated": "2026-12-05T01:18:00.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,9 +132,26 @@
       "doneAt": "2026-12-05T01:16:03.704Z"
     },
     "wi7-feature-registry-knowledge": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T01:16:04.970Z"
+      "claimedAt": "2026-12-05T01:16:04.970Z",
+      "doneAt": "2026-12-05T01:18:00.739Z"
+    },
+    "wi7-feature-registry-knowledge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:18:00.739Z"
+    },
+    "wi7-feature-registry-knowledge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:18:00.739Z"
+    },
+    "wi7-feature-registry-knowledge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:18:00.739Z"
+    },
+    "wi7-feature-registry-knowledge.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:18:00.739Z"
     }
   }
 }
