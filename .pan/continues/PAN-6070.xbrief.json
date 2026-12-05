@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T13:31:24.309Z",
+  "updated": "2026-12-05T13:31:33.088Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "merge-set-gate.ac6": {
       "status": "completed",
       "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "scheduler-merge-sets": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T13:31:33.088Z"
     }
   }
 }
