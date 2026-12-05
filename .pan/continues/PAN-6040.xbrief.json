@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-05T21:41:36.611Z",
+  "updated": "2026-12-05T21:53:47.123Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,9 +96,22 @@
       "doneAt": "2026-12-05T21:41:20.044Z"
     },
     "grab-payload": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6040",
-      "claimedAt": "2026-12-05T21:41:36.610Z"
+      "claimedAt": "2026-12-05T21:41:36.610Z",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "grab-payload.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "grab-payload.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "grab-payload.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:53:47.123Z"
     }
   }
 }
