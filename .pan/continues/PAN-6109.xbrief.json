@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:08:33.460Z",
+  "updated": "2026-12-05T23:08:39.511Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,7 +34,8 @@
       "doneAt": "2026-12-05T23:08:33.460Z"
     },
     "dashboard-sweep-batched": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
     },
     "backfill-cli-estimate-progress": {
       "status": "pending"
@@ -129,6 +130,18 @@
     "claude-reconciler-batched.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T23:08:33.460Z"
+    },
+    "dashboard-sweep-batched.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
+    },
+    "dashboard-sweep-batched.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
+    },
+    "dashboard-sweep-batched.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
     }
   }
 }
