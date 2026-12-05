@@ -67,6 +67,7 @@ import {
 } from '../../lib/docker-bridge-pool.js';
 import { isXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { buildDoctorJsonReport, printDoctorTextReport, withStdoutReserved } from './doctor-report.js';
+import { checkAgentIsolation } from './doctor-agent-isolation.js';
 export { checkKimi };
 // Minimum supported omp harness version (PAN-1989); its lineage differs from pi and was baselined at 16.1.16.
 export const SUPPORTED_OMP_VERSION_MIN = '16.1.0';
@@ -753,6 +754,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   for (const c of await checkAtlassianMcp()) checks.push(c); // PAN-5165: Rovo MCP endpoint + credentials
   for (const c of await checkPrimeAgent()) checks.push(c); // PAN-3668: version pin + orphaned daemons
   for (const c of await checkClaudeCode()) checks.push(c); // PAN-4359: version vs model minimums + shadows
+  for (const c of await checkAgentIsolation()) checks.push(c); // PAN-5754
 
   // Ollama (PAN-1641): silent unless a local model is configured or installed.
   for (const c of await checkOllama({ config: loadYamlConfig().config })) checks.push(c);

@@ -204,7 +204,10 @@ describe('POST /api/planning/:issueId/message (M1)', () => {
     expect(JSON.stringify(mocks.launcherConfigs[0])).not.toContain('odk_');
     const agentDir = join(mocks.projectPath, 'home', 'agents', PLANNER);
     expect(await readFile(join(agentDir, 'continuation-launcher.sh'), 'utf8')).not.toContain('odk_');
-    expect((await stat(join(agentDir, 'mcp-token'))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(mocks.projectPath, 'home', 'agent-tokens', 'agent', PLANNER, 'mcp-token'))).mode & 0o777).toBe(0o600);
+    // PAN-5754 WI-8: the continued planner is an isolated role.
+    expect((mocks.launcherConfigs[0] as { isolation?: { env: Record<string, string> } }).isolation?.env.OVERDECK_AGENT_TOKEN_FILE)
+      .toBe(join(mocks.projectPath, 'home', 'agent-tokens', 'agent', PLANNER, 'mcp-token'));
   });
 
   it('records the relaunched claude-code harness, so the oracle probes the right process next time', async () => {

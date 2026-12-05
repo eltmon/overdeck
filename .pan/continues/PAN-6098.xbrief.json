@@ -1,0 +1,101 @@
+{
+  "version": "1",
+  "issueId": "PAN-6098",
+  "created": "2026-12-05T15:42:52.412Z",
+  "updated": "2026-12-05T16:11:46.373Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "rolling-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T15:42:52.412Z",
+      "doneAt": "2026-12-05T15:52:57.409Z"
+    },
+    "rolling-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:52:57.409Z"
+    },
+    "rolling-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:52:57.409Z"
+    },
+    "rolling-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:52:57.409Z"
+    },
+    "rolling-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:52:57.409Z"
+    },
+    "rolling-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T15:53:04.270Z",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "rolling-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "rolling-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "rolling-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "rolling-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "rolling-hook.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "rolling-hook.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "pipeline-tile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T16:01:30.755Z",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "pipeline-tile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "pipeline-tile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "pipeline-tile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "spend-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T16:10:40.491Z",
+      "doneAt": "2026-12-05T16:11:46.373Z"
+    },
+    "spend-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:11:46.373Z"
+    },
+    "spend-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:11:46.373Z"
+    },
+    "spend-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:11:46.373Z"
+    }
+  }
+}

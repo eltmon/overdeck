@@ -56,3 +56,33 @@ describe('redactSnapshotEmails', () => {
     expect(redacted.providers[0]!.activeAccountKey).toBe(redacted.providers[0]!.accounts[0]!.key);
   });
 });
+
+describe('redactSnapshotEmails, every field (PAN-6055)', () => {
+  it('masks emails in provider names, plans, windows, errors and credits too', () => {
+    const snapshot: PlanUsageSnapshot = {
+      generatedAt: '2026-12-05T12:00:00.000Z', refreshMinutes: 5, claudePolling: true,
+      providers: [{
+        id: 'http:0a1b2c3d', name: 'Quota of ann@x.io', plan: 'Team ann@x.io', planLong: 'Team ann@x.io',
+        manageUsageUrl: null, activeAccountKey: 'http:0a1b2c3d:a',
+        accounts: [{
+          key: 'http:0a1b2c3d:a', provider: 'http:0a1b2c3d', label: 'A', email: 'ann@x.io', isNative: false,
+          plan: 'membership ann@x.io', status: 'error', error: 'rejected for ann@x.io', stale: false, source: 'http',
+          checkedAt: null, lastGoodAt: null,
+          windows: [{
+            id: 'pool:ann@x.io', kind: 'pool', label: 'ann@x.io pool', shortLabel: 'ann@x.io', usedPercent: 1,
+            resetsAt: null, windowMinutes: null, modelScope: null, limitReached: false, group: 'ann@x.io',
+          }],
+          credits: { title: 'Credits ann@x.io', enabled: true, currency: 'USD', used: null, limit: null, balance: 1, unlimited: false, percent: null },
+          breakdown: [{ key: 'ann@x.io', label: 'ann@x.io', percentOfLimit: 1 }],
+          routingRank: null,
+        }],
+      }],
+    };
+    const redacted = redactSnapshotEmails(snapshot);
+    expect(JSON.stringify(redacted)).not.toContain('@');
+    expect(redacted.providers[0]!.accounts[0]!.email).toBeNull();
+    expect(redacted.providers[0]!.accounts[0]!.windows[0]!.usedPercent).toBe(1);
+    expect(redacted.generatedAt).toBe('2026-12-05T12:00:00.000Z');
+  });
+});
+

@@ -1,0 +1,1 @@
+{ "type": "error", "error": { "type": "EntitlementError", "message": "OpenCode Go subscription required." }, "metadata": { "workspace": "wrk_redacted", "reason": "ended" } }

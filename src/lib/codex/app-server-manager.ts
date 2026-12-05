@@ -15,6 +15,7 @@ import {
   type AppServerTransport,
 } from './app-server-transport.js';
 import { compareVersions } from './model-floors.js';
+import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 
 // Re-exported so existing callers of these pure pieces need no import
 // change; the definitions live in the `ws`-free leaf module model-floors.ts
@@ -399,7 +400,8 @@ export class CodexAppServerManager extends EventEmitter {
     const binary = this.options.codexBinary ?? 'codex';
     const child = this.options.spawnProcess?.(args) ?? spawn(binary, args, {
       cwd: this.options.cwd,
-      env: { ...process.env, ...(this.options.codexHome ? { CODEX_HOME: this.options.codexHome } : {}) },
+      // PAN-5754: the agent's own git runs the repository's hooks; only the dashboard's git skips them.
+      env: withoutGitRepoExecGuard({ ...process.env, ...(this.options.codexHome ? { CODEX_HOME: this.options.codexHome } : {}) }),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child = child;

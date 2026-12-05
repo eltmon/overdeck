@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
+_Last sequenced: 2026-12-05T16:44:45Z · model: claude-opus-5-5 · open: 742_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6067 | S | high | ok |  |  | In pipeline: Pipeline badges come from phase alone, so WORK RUNNING/PLANNING show with no live agent; derive from liveness. |
 | 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
+| 1 | PAN-6098 | S | high | ok |  |  | In pipeline: Pipeline '24h spend' tile sums only events streamed since page load; compute a server-side 24h sum. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -48,6 +48,7 @@ _Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
 | 16 | PAN-6087 | S | high | ok |  |  | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
+| 16 | PAN-6099 | S | high | ok |  |  | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -202,6 +203,7 @@ _Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
 | 176 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
 | 178 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
 | 179 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
+| 180 | PAN-6102 | S | high | ok |  | PAN-6055 | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
 | 181 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
 | 182 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
@@ -659,7 +661,6 @@ _Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
 | 753 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
 | 754 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
 | 755 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 757 | PAN-832 | M | low | needs-refinement |  |  | state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity |
 | 758 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
 | 759 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 760 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
@@ -753,13 +754,13 @@ _Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
-### PAN-6067 (rank 1)
-
-New in-pipeline substrate bug, pinned at rank 1. Badges contradicted the agent column for 9-34 hours on live issues, hiding stalls like PAN-5986.
-
 ### PAN-6070 (rank 1)
 
 New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.
+
+### PAN-6098 (rank 1)
+
+New in-pipeline issue pinned at rank 1; small substrate bug with a clear fix and test, informed by the PAN-6093 cost-scope question.
 
 ### PAN-5567 (rank 5)
 
@@ -921,6 +922,10 @@ Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked;
 
 New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.
 
+### PAN-6099 (rank 16)
+
+New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1065,10 +1070,6 @@ New bug: cross-process reconcile appends duplicate rows to the JSONL archive whi
 
 New issue: every fresh install shows a false red tracker error from a one-line default; small fix with large first-run impact, sibling of PAN-4629.
 
-### PAN-4240 (rank 43)
-
-A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1076,10 +1077,10 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T14:45:22Z",
+  "generatedAt": "2026-12-05T16:44:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 741,
+  "openCount": 742,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1095,19 +1096,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6067",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Pipeline badges come from phase alone, so WORK RUNNING/PLANNING show with no live agent; derive from liveness.",
-      "rationale": "New in-pipeline substrate bug, pinned at rank 1. Badges contradicted the agent column for 9-34 hours on live issues, hiding stalls like PAN-5986.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6070",
       "rank": 1,
       "size": "L",
@@ -1117,6 +1105,19 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "dependsOn": [],
       "why": "In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head.",
       "rationale": "New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6098",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: Pipeline '24h spend' tile sums only events streamed since page load; compute a server-side 24h sum.",
+      "rationale": "New in-pipeline issue pinned at rank 1; small substrate bug with a clear fix and test, informed by the PAN-6093 cost-scope question.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1637,6 +1638,19 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "dependsOn": [],
       "why": "pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session.",
       "rationale": "New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6099",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home",
+      "rationale": "New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3633,6 +3647,21 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "rationale": "Re-ranked up. It carries the substrate-improvement label, which the ranking rules floor at high importance regardless of how small the change reads. The substance is modest — a stale commitlint scope-enum — but it warns on the majority of legitimate commits and trains every agent to ignore commitlint output, which quietly disarms a gate.",
       "gate": "auto",
       "planning": "skip"
+    },
+    {
+      "issue": "PAN-6102",
+      "rank": 180,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6055"
+      ],
+      "why": "Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests.",
+      "rationale": "New follow-up from the PAN-6055 review (PR #6096, still open): a substrate-labeled bug with exact file pointers, ranked high but after PAN-6055 lands.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-2642",
@@ -9379,19 +9408,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "planning": "interactive"
     },
     {
-      "issue": "PAN-832",
-      "rank": 757,
-      "size": "M",
-      "importance": "low",
-      "score": 18,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity",
-      "rationale": "Triage: references the pre-rename hook pipeline; verify against liveness.ts, which now owns state.json exclusively. Rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4347",
       "rank": 758,
       "size": "S",
@@ -11738,6 +11754,13 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "confidence": 1
     },
     {
+      "from": "PAN-6055",
+      "to": "PAN-6102",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6056",
       "to": "PAN-3333",
       "type": "unblocks",
@@ -11757,13 +11780,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6067",
-      "to": "PAN-6072",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6070",
@@ -11801,6 +11817,13 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "confidence": 0.7
     },
     {
+      "from": "PAN-6093",
+      "to": "PAN-6098",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6094",
       "to": "PAN-6091",
       "type": "informs",
@@ -11808,18 +11831,18 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
       "confidence": 0.4
     },
     {
+      "from": "PAN-6099",
+      "to": "PAN-5754",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-750",
       "to": "PAN-769",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-832",
-      "to": "PAN-6093",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     }
   ]
 }

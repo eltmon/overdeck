@@ -52,6 +52,11 @@ describe('PipelineView', () => {
           count: 2,
         }), { status: 200 });
       }
+      if (String(input).startsWith('/api/costs/rolling')) {
+        return new Response(JSON.stringify({
+          project: null, window: 'day', totalCost: 234.91, totalTokens: 0, entryCount: 2608, byModel: {},
+        }), { status: 200 });
+      }
       return new Response(JSON.stringify({}), { status: 200 });
     }));
     useDashboardStore.setState({
@@ -251,7 +256,7 @@ describe('PipelineView', () => {
     ).toEqual(['PAN-6', 'PAN-7', 'PAN-2']);
   });
 
-  it('renders reactive metric tiles from store state and the cost event stream', async () => {
+  it('renders reactive metric tiles from store state and the rolling spend total', async () => {
     renderPipelineView();
 
     const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
@@ -261,7 +266,7 @@ describe('PipelineView', () => {
     expect(within(strip).getByText('Review running')).toBeInTheDocument();
     expect(within(strip).getByText('Ship')).toBeInTheDocument();
     expect(within(strip).getByText('Spend')).toBeInTheDocument();
-    expect(await within(strip).findByText('$1.75')).toBeInTheDocument();
+    expect(await within(strip).findByText('$234.91')).toBeInTheDocument();
 
     const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
     expect(tiles.map((tile) => tile.getAttribute('data-signal'))).toEqual(['info', 'info', 'review', 'success', 'cost']);
@@ -273,10 +278,32 @@ describe('PipelineView', () => {
       '1',
       '1',
       '1',
-      '$1.75',
+      '$234.91',
     ]);
     expect(fetch).toHaveBeenCalledWith('/api/costs/stream?limit=500');
     expect(within(strip).getByText('issues with a working agent')).toBeInTheDocument();
+  });
+
+  it('shows an em dash in the Spend tile when the rolling total is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/costs/stream')) {
+        return new Response(JSON.stringify({ events: [], byIssue: {}, count: 0 }), { status: 200 });
+      }
+      if (String(input).startsWith('/api/costs/rolling')) {
+        return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }));
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const spendTile = within(strip).getByText('Spend').closest('[data-component="metric-tile"]') as HTMLElement;
+
+    await waitFor(() => {
+      expect(spendTile.querySelector('[data-component="metric-tile-value"]')).toHaveTextContent('—');
+    });
+    expect(screen.queryByText('$0.00')).toBeNull();
   });
 
   it('an agent record stuck at starting and an idle work pane contribute 0 to the Work running tile (PAN-6067)', () => {

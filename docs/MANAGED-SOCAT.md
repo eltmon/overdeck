@@ -61,7 +61,7 @@ distribution package installs as root, so a copy in user space would not work.
 
 - **Sudo only when it will be used.** `pan install` asks for sudo only when agent isolation will be
   used (`agentIsolationWillBeUsed` in `step.ts`): the build contains it (`AGENT_ISOLATION_IN_BUILD`,
-  false until #5993 lands) and the raw `~/.overdeck/config.yaml` does not set
+  true since #5993) and the raw `~/.overdeck/config.yaml` does not set
   `agents.isolation.enabled: false`. Otherwise it prints the command as information.
 - **Interactive `pan install`.** With a person at the terminal, it runs the install command for the
   detected package manager (apt-get, dnf, pacman, zypper or apk; detection is

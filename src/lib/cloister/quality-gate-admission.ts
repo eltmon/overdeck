@@ -6,6 +6,7 @@ import { getOverdeckHome } from '../paths.js'
 import { readCpuPsi, type CpuPsi } from '../system-health/cpu-psi.js'
 import { readProcessTreeRssBytes } from '../system-health/process-tree-rss.js'
 import { fileAgeMs, isErrnoException, publishExclusive, readJson, replaceFile, unlinkIfExists } from './quality-gate-admission-files.js'
+import { currentPidNamespace, recordLiveness, type RecordLiveness } from './quality-gate-admission-pidns.js'
 import {
   clearQueueCpuBlock,
   DEFAULT_QUALITY_GATE_PSI_START_AVG10,
@@ -159,6 +160,8 @@ export interface QualityGateAdmissionHandle {
 interface AdmissionTicket extends QualityGateAdmissionRequest {
   ticketId: string
   pid: number
+  /** PAN-5754 D-17: the writer's PID namespace; absent on tickets from older checkouts. */
+  pidNs?: string
   createdAt: number
   footprintBytes?: number
   /** PAN-5285: absent on tickets from older checkouts. */
@@ -184,6 +187,7 @@ interface AdmissionOwner extends AdmissionTicket {
 interface AdmissionBreaker {
   pid: number
   acquiredAt: number
+  pidNs?: string
 }
 
 export interface QualityGateAdmissionDeps {
@@ -192,6 +196,8 @@ export interface QualityGateAdmissionDeps {
   sleep?: (ms: number) => Promise<void>
   pid?: number
   isProcessAlive?: (pid: number) => boolean
+  /** PAN-5754 D-17: this process's PID namespace; defaults to /proc/self/ns/pid. */
+  pidNs?: string
   /** Called with the configured PSI start threshold. */
   samplePressure?: (psiStartAvg10: number) => Promise<QualityGatePressureSample>
   pollMs?: number
@@ -316,9 +322,9 @@ function ownerIsStale(
   owner: AdmissionOwner,
   now: number,
   staleMs: number,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
 ): boolean {
-  return now - owner.acquiredAt > staleMs || !isProcessAlive(owner.pid)
+  return now - owner.acquiredAt > staleMs || !isProcessAlive(owner.pid, owner.pidNs)
 }
 
 async function acquireBreaker(
@@ -326,12 +332,12 @@ async function acquireBreaker(
   slot: number,
   now: () => number,
   staleMs: number,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
 ): Promise<boolean> {
   const path = slotBreakerPath(root, slot)
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      await publishExclusive(path, { pid: process.pid, acquiredAt: now() })
+      await publishExclusive(path, { pid: process.pid, acquiredAt: now(), pidNs: currentPidNamespace() })
       return true
     } catch (error) {
       if (!isErrnoException(error) || error.code !== 'EEXIST') throw error
@@ -339,7 +345,7 @@ async function acquireBreaker(
       if (
         existing
         && now() - existing.acquiredAt <= staleMs
-        && isProcessAlive(existing.pid)
+        && isProcessAlive(existing.pid, existing.pidNs)
       ) return false
       await unlinkIfExists(path)
     }
@@ -353,7 +359,7 @@ async function clearStaleOwner(
   observed: AdmissionOwner | null,
   now: () => number,
   staleMs: number,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
 ): Promise<void> {
   if (!await acquireBreaker(root, slot, now, staleMs, isProcessAlive)) return
   const path = slotOwnerPath(root, slot)
@@ -373,7 +379,7 @@ async function clearStaleOwner(
 
 async function listLiveTickets(
   root: string,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
   tornGraceMs: number,
 ): Promise<AdmissionTicket[]> {
   const entries = await readdir(root)
@@ -393,7 +399,7 @@ async function listLiveTickets(
       if (ageMs != null && ageMs > tornGraceMs) await unlinkIfExists(path)
       continue
     }
-    if (!isProcessAlive(ticket.pid)) {
+    if (!isProcessAlive(ticket.pid, ticket.pidNs, ticket.createdAt)) {
       await unlinkIfExists(path)
       continue
     }
@@ -533,9 +539,9 @@ export async function readQualityGateQueue(deps: {
 } = {}): Promise<QualityGateQueueSnapshot> {
   const slots = deps.slots ?? await resolveQualityGateSlots()
   const empty: QualityGateQueueSnapshot = { slots, owners: [], waiters: [] }
-  const isProcessAlive = deps.isProcessAlive ?? processIsAlive
   const now = deps.now ?? Date.now
   const staleMs = deps.staleMs ?? QUALITY_GATE_ADMISSION_STALE_MS
+  const isProcessAlive = recordLiveness(deps.isProcessAlive ?? processIsAlive, currentPidNamespace(), now, staleMs)
   const root = admissionRoot(deps.rootDir)
   try {
     const owners: QualityGateQueueEntry[] = []
@@ -549,7 +555,7 @@ export async function readQualityGateQueue(deps: {
     for (const entry of await readdir(root)) {
       if (!entry.startsWith('waiter-') || !entry.endsWith('.json')) continue
       const ticket = await readJson<AdmissionTicket>(join(root, entry))
-      if (!isTicketShape(ticket) || !isProcessAlive(ticket.pid)) continue
+      if (!isTicketShape(ticket) || !isProcessAlive(ticket.pid, ticket.pidNs, ticket.createdAt)) continue
       waiters.push(ticket)
     }
     waiters.sort((left, right) => left.createdAt - right.createdAt
@@ -597,11 +603,12 @@ export async function acquireQualityGateAdmission(
   const now = deps.now ?? Date.now
   const sleep = deps.sleep ?? delay
   const pid = deps.pid ?? process.pid
-  const isProcessAlive = deps.isProcessAlive ?? processIsAlive
   const samplePressure = deps.samplePressure ?? ((psi: number) => sampleQualityGatePressure(sleep, readCpuPsi, psi))
   const pollMs = deps.pollMs ?? QUALITY_GATE_ADMISSION_POLL_MS
   const settleMs = deps.settleMs ?? QUALITY_GATE_ADMISSION_SETTLE_MS
   const staleMs = deps.staleMs ?? QUALITY_GATE_ADMISSION_STALE_MS
+  const pidNs = 'pidNs' in deps ? deps.pidNs : currentPidNamespace() // PAN-5754 D-17
+  const isProcessAlive = recordLiveness(deps.isProcessAlive ?? processIsAlive, pidNs, now, staleMs)
   const tornGraceMs = deps.tornGraceMs ?? QUALITY_GATE_ADMISSION_TORN_GRACE_MS
   const headBypassMs = deps.headBypassMs ?? QUALITY_GATE_HEAD_BYPASS_MS
   const slots = Number.isInteger(deps.slots) && deps.slots! >= 1 ? deps.slots! : await resolveQualityGateSlots()
@@ -618,6 +625,7 @@ export async function acquireQualityGateAdmission(
     ...request,
     ticketId,
     pid,
+    ...(pidNs !== undefined ? { pidNs } : {}),
     createdAt,
     admissionVersion: ADMISSION_TICKET_VERSION,
     ...(footprintKey ? { footprintBytes: await readFootprintEstimate(footprintKey) } : {}),

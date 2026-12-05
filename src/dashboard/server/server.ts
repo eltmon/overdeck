@@ -41,6 +41,7 @@ import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/k
 import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
+import { installAgentApiSocket } from './agent-api-socket.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
 import { currentApprovalService } from './services/directory-approval.js';
@@ -61,6 +62,7 @@ import { agentDirectoryRouteLayer } from './routes/agent-directory.js'
 import { workersRegisterRouteLayer } from './routes/workers-register.js'
 import { workersRouteLayer } from './routes/workers.js'
 import { selfJobsRouteLayer } from './routes/self-jobs.js'
+import { selfCliRouteLayer } from './routes/self-cli.js'
 import { selfLanesRouteLayer } from './routes/self-lanes.js'
 import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
@@ -162,6 +164,7 @@ import { prereqsRouteLayer } from './routes/prereqs.js';
 import { cliproxyRouteLayer } from './routes/cliproxy.js';
 import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { planUsageRouteLayer } from './routes/plan-usage.js';
+import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
@@ -240,6 +243,14 @@ export function installRawNodeHandlers(nodeServer: NodeServer): void {
   });
 }
 
+/** PAN-5754 D-6: serve the HTTP app on the agent socket for as long as the dashboard server lives. */
+function bindAgentApiSocket(nodeServer: NodeServer): void {
+  installAgentApiSocket().then(
+    (close) => nodeServer.once('close', () => void close()),
+    (error: unknown) => console.warn(`[agent-api] could not bind the agent socket: ${(error as Error).message}`),
+  );
+}
+
 // ─── Dual-runtime layers ──────────────────────────────────────────────────────
 
 const HttpServerLive = Layer.unwrap(
@@ -258,6 +269,7 @@ const HttpServerLive = Layer.unwrap(
       const nodeServer = NodeHttp.createServer();
       holdRequestsUntilServed(nodeServer);
       installRawNodeHandlers(nodeServer);
+      if (hostsMachineLinks()) bindAgentApiSocket(nodeServer); // PAN-5754 D-6
       return nodeServer;
     }, {
       host: config.host,
@@ -435,6 +447,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   workersRegisterRouteLayer,
   workersRouteLayer,
   selfJobsRouteLayer,
+  selfCliRouteLayer,
   selfWorkersRouteLayer,
   selfLanesRouteLayer,
   selfWorkflowRouteLayer,
@@ -495,6 +508,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   cliproxyRouteLayer,
   githubQuotaRouteLayer,
   planUsageRouteLayer,
+  planUsageSetupRouteLayer,
   githubIdentitiesRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,

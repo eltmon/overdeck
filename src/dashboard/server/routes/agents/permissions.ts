@@ -39,9 +39,9 @@ import {
   processPermissionResponse,
 } from '../agent-permissions.js';
 import {
-  constantTimeTokenEqual,
   getAgentPendingQuestions,
   readJsonBody,
+  validateAgentRuntimeEventAuth,
 } from './shared.js';
 
 interface AgentPaneChoiceDeps {
@@ -289,19 +289,9 @@ export const postInternalAgentPermissionRequestRoute = HttpRouter.add(
     }
 
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const { INTERNAL_TOKEN_HEADER, getInternalToken } = yield* Effect.promise(() =>
-      import('../../../../lib/internal-token.js'),
-    );
-    const expected = getInternalToken();
-    if (!expected) {
-      return jsonResponse({ ok: false, error: 'internal token not configured' }, { status: 503 });
-    }
-    const headers = request.headers as Record<string, string | string[] | undefined>;
-    const rawHeader = headers[INTERNAL_TOKEN_HEADER];
-    const provided = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
-    if (!constantTimeTokenEqual(provided, expected)) {
-      return jsonResponse({ ok: false, error: 'forbidden' }, { status: 403 });
-    }
+    // PAN-5754 D-16: the internal token, or the agent's own agent token (an isolated agent has no internal token).
+    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request, id));
+    if (!auth.ok) return auth.response;
 
     const body = (yield* readJsonBody) as Record<string, unknown>;
     const normalized = normalizePermissionRequestBody(body);

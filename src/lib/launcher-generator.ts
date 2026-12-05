@@ -18,6 +18,7 @@ import { getClaudeCodeLaunchModel } from './kimi-claude-routing.js';
 import { harnessLaunchLines } from './launcher-job-control.js';
 import { workspaceEnvLauncherLines } from './workspace-env.js';
 import { panCliShimLauncherLines } from './pan-cli-shim.js';
+import { isolationLauncherLines, isolationPathFilterLines, isolationSettingsArg, launcherOwnPanPrefix, type LaunchIsolation } from './agent-isolation/launcher-lines.js';
 
 export type LauncherSpawnMode = 'conversation' | 'remote' | 'resume';
 
@@ -263,6 +264,8 @@ export interface LauncherConfig extends CodexNativeEndpointOption {
   useSupervisor?: boolean;
   /** Absolute path to dist/pty-supervisor.js. Required when useSupervisor=true. */
   supervisorScriptPath?: string;
+  /** PAN-5754: set for an isolated agent (`prepareAgentIsolation`); undefined leaves the script unchanged. */
+  isolation?: LaunchIsolation;
 }
 
 /**
@@ -319,6 +322,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
 
   // Shebang
   lines.push('#!/bin/bash');
+  lines.push(...isolationPathFilterLines(config.isolation)); // PAN-5754: before any command runs
 
   // Strip tmux/screen host-shell artifacts so nested tmux operations don't fail
   // with "sessions should be nested with care" (PAN-912). Preserve the pane's
@@ -349,7 +353,8 @@ export function generateLauncherScript(config: LauncherConfig): string {
   // concurrent agent workspaces stampedes the host to OOM. Release/publish
   // builds the index through a separate path that never sources this launcher.
   lines.push('export SKIP_DOCS_INDEX=1');
-  if (config.spawnMode !== 'remote') lines.push(...workspaceEnvLauncherLines(config.workingDir)); // PAN-5062
+  // PAN-5062; PAN-5754: never for an isolated launch, whose agent can write the .env (see workspace-env.ts).
+  if (config.spawnMode !== 'remote' && !config.isolation) lines.push(...workspaceEnvLauncherLines(config.workingDir));
 
   // Terminal env (TERM/COLORTERM/LANG/LC_ALL)
   if (config.setTerminalEnv) {
@@ -422,6 +427,8 @@ export function generateLauncherScript(config: LauncherConfig): string {
   if (config.codexHome) {
     lines.push(`export CODEX_HOME=${shellQuote(config.codexHome)}`);
   }
+
+  if (config.isolation) lines.push(...isolationLauncherLines(config.isolation)); // PAN-5754
 
   // Change directory (after env setup, before command)
   if (config.changeDir !== false) {
@@ -554,6 +561,7 @@ function buildCommand(config: LauncherConfig): string[] {
       let cmd = config.baseCommand;
       cmd += buildChannelsArgs(config);
       cmd += overdeckMcpArgs(config.overdeckMcpConfig, cmd, { serverNames: config.overdeckMcpServerNames, strict: config.mcpStrict, forceAllow: config.overdeckMcpForceAllow });
+      cmd += isolationSettingsArg(config.isolation);
       for (const file of systemPromptFiles(config)) {
         cmd += ` --append-system-prompt-file ${shellQuote(file)}`;
       }
@@ -605,6 +613,7 @@ function buildReviewSubRoleCommand(config: LauncherConfig): string[] {
   const out = sig.outputPath;
   const role = sig.subRole;
   const pidFile = shellQuote(sig.launcherPidPath);
+  const pan = `${launcherOwnPanPrefix(config.isolation)}pan`;
 
   return [
     // Record this launcher's pid so Deacon's convoy watchdog can check the
@@ -614,11 +623,11 @@ function buildReviewSubRoleCommand(config: LauncherConfig): string[] {
     claudeCmd,
     'CLAUDE_EXIT=$?',
     `if [ "$CLAUDE_EXIT" = "124" ]; then`,
-    `  pan tell ${synth} "REVIEWER_TIMEOUT ${role} reviewer exceeded ${sig.timeoutSeconds}s deadline" || true`,
+    `  ${pan} tell ${synth} "REVIEWER_TIMEOUT ${role} reviewer exceeded ${sig.timeoutSeconds}s deadline" || true`,
     `elif [ -s ${shellQuote(out)} ]; then`,
-    `  pan tell ${synth} "REVIEWER_READY ${role} ${out}" || true`,
+    `  ${pan} tell ${synth} "REVIEWER_READY ${role} ${out}" || true`,
     `else`,
-    `  pan tell ${synth} "REVIEWER_FAILED ${role} reviewer exited (code $CLAUDE_EXIT) without writing report" || true`,
+    `  ${pan} tell ${synth} "REVIEWER_FAILED ${role} reviewer exited (code $CLAUDE_EXIT) without writing report" || true`,
     `fi`,
     // PAN-3848 (W26, FR-21): the transition writes its own state — the launcher
     // records the reviewer's exit instead of a patrol inferring it from a
@@ -629,7 +638,7 @@ function buildReviewSubRoleCommand(config: LauncherConfig): string[] {
     // row from session liveness on its next sweep.
     `PAN_EXIT_RECORDED=false`,
     `for PAN_EXIT_ATTEMPT in 1 2 3; do`,
-    `  if pan admin agents exited ${shellQuote(sig.agentId)} --code "$CLAUDE_EXIT"; then`,
+    `  if ${pan} admin agents exited ${shellQuote(sig.agentId)} --code "$CLAUDE_EXIT"; then`,
     `    PAN_EXIT_RECORDED=true`,
     `    break`,
     `  fi`,
@@ -687,6 +696,7 @@ function buildNonConversationCommand(config: LauncherConfig, useExec: boolean): 
   // Append channels bridge args (no-op when channelsBridgeMcpConfig unset)
   cmd += buildChannelsArgs(config);
   cmd += overdeckMcpArgs(config.overdeckMcpConfig, cmd, { serverNames: config.overdeckMcpServerNames, strict: config.mcpStrict, forceAllow: config.overdeckMcpForceAllow });
+  cmd += isolationSettingsArg(config.isolation);
 
   // Append session args
   if (config.resumeSessionId) {

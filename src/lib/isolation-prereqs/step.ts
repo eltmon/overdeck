@@ -19,10 +19,10 @@ import { ensureBubblewrap, formatBubblewrapOutcome, type BubblewrapDeps } from '
 import { ensureSocatInstalled, formatSocatInstallOutcome, SOCAT_VERSION, verifyManagedSocat, type SocatDeps } from './socat.js';
 
 /**
- * Whether this build contains agent isolation (PAN-5754, #5993). It does not yet, so no run asks
- * for sudo for bubblewrap; #5993 sets this to true when it lands.
+ * Whether this build contains agent isolation (PAN-5754, #5993). It does, so an interactive
+ * `pan install` may ask for sudo to install bubblewrap, unless the config turns isolation off.
  */
-export const AGENT_ISOLATION_IN_BUILD = false;
+export const AGENT_ISOLATION_IN_BUILD = true;
 
 /** ~/.overdeck/config.yaml as plain data, or null when it is missing or unreadable. */
 async function readRawGlobalConfig(): Promise<unknown> {

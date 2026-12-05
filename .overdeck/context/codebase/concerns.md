@@ -548,6 +548,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
   install: there is no delete trigger.
+- **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
+  passed 500 MB in December 2026 and V8 cannot build a string over
+  536,870,888 characters. Read it with `scanJsonlLinesSync`
+  (`costs/jsonl-line-scan.ts`); the archive seen set comes from
+  `loadCostArchiveKeys` (`overdeck/cost-archive-keys.ts`). Month rotation was
+  considered and rejected in PAN-6090: dedup must span every month, and
+  byte-offset readers would all change.
 - **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
   `pan_append_session_index` on every PostToolUse, so a long-lived conversation's index
   reaches 5–9 MB (32k lines, one session id). Readers must not re-parse it whole per call
@@ -985,9 +992,31 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` still say it blocks
   destructive commands (#5566). The real guardrails are the agent `git`/`gh` PATH shims
   (`launcher-git-guard.ts`), the workspace deny rules (`claude-settings-overlay.ts`), the
-  tmux-send-keys guard and the primary-checkout `--cwd` refusals; none is a sandbox. A project's
+  tmux-send-keys guard and the primary-checkout `--cwd` refusals; none is a sandbox. Since PAN-5754 an
+  isolated Claude Code agent (any token role but `conversation`/`flywheel`) runs Bash in Claude Code's
+  sandbox with `allowUnsandboxedCommands: false`, and its `--settings` deny rules hold even when this hook
+  answers allow (`agent-isolation/claude-settings.ts`); operator conversations and the Flywheel keep the
+  old behaviour. A project's
   `.pan.yaml` can also set `claude.permissionMode` / `codex.permissionMode` (`stripProjectSecurity`
-  keeps them), resolved from the launching process's cwd.
+  keeps them), resolved from the launching process's cwd. `stripProjectSecurity`
+  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use` and `mcp.public`,
+  so a committed `.pan.yaml` can set any `agents.*` key (PAN-5754 adds `agents.isolation` to it).
+- **Any local process is the operator on the dashboard** (verified 2026-12-03, PAN-5754 planning) —
+  an uncredentialed loopback peer passes gate rule 4 and always mints the root session
+  (`isTrustedLocalCaller`), so an agent needs no token file: `curl -X POST
+  127.0.0.1:3011/api/dashboard/session` is enough. Claude Code's Bash sandbox does not close
+  this: its proxy forwards to host loopback when `NO_PROXY` is cleared, `deniedDomains` ignores
+  CIDR (`127.0.0.0/8` blocks nothing), and Traefik is reachable through a Docker bridge gateway
+  the dashboard trusts as a local client. Name entries (`127.0.0.1`, `localhost`, `*.localhost`)
+  are checked after DNS resolution. Other sandbox facts from the same probes: permission rules
+  need `Read(//abs/path)` (a single `/` is relative to the settings file and silently matches
+  nothing); `denyWrite` on a directory does not stop `connect()` to a Unix socket inside it, but
+  `denyRead` masks it; `allowUnixSockets` path lists do nothing on Linux; hooks and stdio MCP
+  servers run outside the sandbox; sandboxed commands get their own PID namespace.
+- **Gate admission misreads pids from a PID namespace** (found planning PAN-5754) —
+  `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
+  sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own
+  pids are namespace-local. Records need the PID namespace before liveness can be trusted.
 - **Codex app-server threads ignore `codex.permissionMode`** (verified 2026-11-18, #5567) —
   `codex/app-server-host.ts` `threadOptions` always passes `runtimeMode: 'default'`, which
   `app-server-manager.ts` `mapRuntimeMode` turns into on-request approval and `workspace-write`;
@@ -1029,10 +1058,15 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   Resources agent stats also matched Herdr pane ids (`w2F7:p8`) against tmux census session names and
   cost `agent_id`s, so every row read 0; key by `paneAgentKey`, and get a Herdr root pid from
   `pane.process_info` `shell_pid` (not in `pane.list` or `session.snapshot`).
-- **Claude Code spend is missing from `cost_events` after 2026-09-19** (#5879) — the cost hook writes
-  `~/.overdeck/costs/events.jsonl` and then fails its `cost_events` insert silently, so every database
-  reader (Resources, `getAgentCostStats`, `cost_issue_rollup`) reads $0 for Claude Code work. Before
-  trusting a $0 from the table, compare with the JSONL.
+- **Claude Code spend was missing from `cost_events` between 2026-09-19 and the #5879/#5104 fix**
+  (landed on main as #6078) — the committed `sync-sources/hooks/record-cost-event.js` bundle had gone
+  stale: it still treated a missing `agents` table as a fresh database (the source moved that sentinel
+  to `events` in PAN-3917), so every Claude Code cost insert read a migration file that did not exist
+  under `~/.overdeck/` and threw; the same stale bundle had no `claude-opus-5*` price row, skipping
+  Opus 5.x pricing too (#5104). The current bundle is rebuilt, uses `openOverdeckDatabaseForInsert`,
+  checks the `events` table, and prices Opus 5.x correctly; CI's `lint:hook-bundles` now fails a PR
+  whose source change leaves the committed bundle stale. A `$0` row for Claude Code work at or before
+  2026-12-05 may still reflect this historical gap — compare with `~/.overdeck/costs/events.jsonl`.
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.

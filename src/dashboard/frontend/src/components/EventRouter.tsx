@@ -325,7 +325,16 @@ export function EventRouter() {
     }
 
     function drainDeferredEvents() {
-      const deferred = pendingBatch.current.splice(0).sort((a, b) => a.sequence - b.sequence)
+      // -1 (emitOnly events, e.g. agent.live_figures_changed) must apply
+      // after every sequenced event in this batch: sorting numerically
+      // would put -1 first, which can land it before the agent.created it
+      // depends on and have the reducer silently drop it (PAN-832). Stable
+      // sort keeps multiple -1 events in their original arrival order.
+      const deferred = pendingBatch.current.splice(0).sort((a, b) => {
+        const rankA = a.sequence === -1 ? Infinity : a.sequence
+        const rankB = b.sequence === -1 ? Infinity : b.sequence
+        return rankA - rankB
+      })
       const applyBatch: DomainEvent[] = []
       for (const event of deferred) {
         const classification = coordinator.classifyDomainEvent(event.sequence)

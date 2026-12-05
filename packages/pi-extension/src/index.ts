@@ -232,6 +232,20 @@ async function readInternalToken(env: HookEnv): Promise<string | null> {
   }
 }
 
+/**
+ * PAN-5754 D-19: an isolated agent (OVERDECK_AGENT_TOKEN_FILE set by its launcher) sends its own
+ * agent token and never reads internal-token; otherwise the internal-token header as before.
+ */
+async function dashboardAuthHeaders(env: HookEnv): Promise<Record<string, string>> {
+  const tokenFile = process.env['OVERDECK_AGENT_TOKEN_FILE']
+  if (tokenFile) {
+    const token = (await readFile(tokenFile, 'utf8').catch(() => '')).trim()
+    return token ? { authorization: `Bearer ${token}` } : {}
+  }
+  const token = await readInternalToken(env)
+  return token ? { [INTERNAL_TOKEN_HEADER]: token } : {}
+}
+
 async function postEvent(env: HookEnv, body: Record<string, unknown>): Promise<void> {
   await postDashboard(env, HEARTBEAT_PATH(env.agentId), body)
 }
@@ -254,9 +268,7 @@ async function postWithTimeout(env: HookEnv, url: string, body: Record<string, u
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), POST_TIMEOUT_MS)
   try {
-    const token = await readInternalToken(env)
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (token) headers[INTERNAL_TOKEN_HEADER] = token
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(await dashboardAuthHeaders(env)) }
     const res = await fetch(url, {
       method: 'POST',
       headers,
@@ -277,9 +289,7 @@ async function postJsonWithTimeout(env: HookEnv, url: string, body: Record<strin
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), POST_TIMEOUT_MS)
   try {
-    const token = await readInternalToken(env)
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (token) headers[INTERNAL_TOKEN_HEADER] = token
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(await dashboardAuthHeaders(env)) }
     const res = await fetch(url, {
       method: 'POST',
       headers,

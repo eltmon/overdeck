@@ -6,6 +6,7 @@
  */
 import { getDashboardLoopbackApiUrl } from '../config.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
+import { dashboardAuthHeaders, isIsolatedAgentContext } from '../dashboard-client/agent-credential.js';
 import { wrapCodexTurnContext } from '../codex-rollout-message.js';
 
 export const CODEX_PROMPT_MEMORY_TIMEOUT_MS = 1500;
@@ -30,6 +31,19 @@ export interface CodexPromptMemoryResult {
   contextChars: number;
 }
 
+/** PAN-5754: the agent token when isolated (never internal-token there); else the internal token, or null to skip. */
+function promptMemoryAuthHeaders(deps: CodexPromptMemoryDeps, env: NodeJS.ProcessEnv): Record<string, string> | null {
+  if (!deps.token && isIsolatedAgentContext(env)) {
+    try {
+      return dashboardAuthHeaders(env);
+    } catch {
+      return null;
+    }
+  }
+  const token = (deps.token ?? getInternalToken)();
+  return token ? { [INTERNAL_TOKEN_HEADER]: token } : null;
+}
+
 export async function applyCodexPromptMemory(
   input: CodexPromptMemoryInput,
   deps: CodexPromptMemoryDeps = {},
@@ -37,15 +51,15 @@ export async function applyCodexPromptMemory(
   const unchanged = { text: input.prompt, contextChars: 0 };
   const env = deps.env ?? process.env;
   if (!input.prompt.trim() || env.OVERDECK_BARE_CONTEXT === '1') return unchanged;
-  const token = (deps.token ?? getInternalToken)();
-  if (!token) return unchanged;
+  const authHeaders = promptMemoryAuthHeaders(deps, env);
+  if (!authHeaders) return unchanged;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? CODEX_PROMPT_MEMORY_TIMEOUT_MS);
   try {
     const baseUrl = deps.baseUrl ? deps.baseUrl() : (env.OVERDECK_DASHBOARD_URL || getDashboardLoopbackApiUrl());
     const response = await (deps.fetchImpl ?? fetch)(`${baseUrl}/api/memory/inject`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: token },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         prompt: input.prompt,
         sessionId: input.sessionId,

@@ -6,8 +6,12 @@
  * Manage usage link, Claude's weekly breakdown by surface, and a read-only
  * accounts list. The snapshot carries no emails (D-16): clicking the account
  * fetches its email from the admin-only `GET /api/plan-usage/emails`.
+ *
+ * PAN-6055: prepaid balances (one row per currency), the Codex "ChatGPT
+ * shared usage" row (D-12), and hub/HTTP-source accounts in the list. The
+ * Manage usage link shows only when the provider has one.
  */
-import type { PlanUsageAccount, PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
+import type { PlanUsageAccount, PlanUsageBalance, PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
 import { Check, ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
@@ -16,6 +20,7 @@ import {
   activeAccount,
   evenPaceLeft,
   formatClock,
+  formatBalance,
   formatDuration,
   formatMoney,
   health,
@@ -126,15 +131,61 @@ function CreditsBlock({ provider, credits }: { provider: PlanUsageProvider; cred
   );
 }
 
+function BalancesBlock({ balances }: { balances: readonly PlanUsageBalance[] }) {
+  return (
+    <div className="pb-0.5 pt-1" data-testid="plan-usage-balances">
+      <div className="text-xs font-medium">Prepaid balance</div>
+      {balances.map((balance) => (
+        <div key={balance.currency} className="flex justify-between text-[12px]" data-testid={`plan-usage-balance-${balance.currency}`}>
+          <span className="font-mono-ui">{formatBalance(balance.total, balance.currency)}</span>
+          <span className="text-muted-foreground">
+            {balance.granted !== null && <>granted <span className="font-mono-ui">{formatBalance(balance.granted, balance.currency)}</span></>}
+            {balance.granted !== null && balance.toppedUp !== null && ' · '}
+            {balance.toppedUp !== null && <>topped up <span className="font-mono-ui">{formatBalance(balance.toppedUp, balance.currency)}</span></>}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** D-12: Codex draws on the ChatGPT plan, so ChatGPT use counts against the same limits. */
+function ChatGptSharedRow({ provider }: { provider: PlanUsageProvider }) {
+  return (
+    <div className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-border px-3 py-2" data-testid="plan-usage-chatgpt-shared">
+      <span className="flex min-w-0 flex-1 flex-col leading-snug">
+        <span className="text-xs font-medium">ChatGPT shared usage</span>
+        <span className="text-[11.5px] text-muted-foreground">Codex uses your ChatGPT plan, so ChatGPT and Codex draw on these same limits.</span>
+      </span>
+      {provider.manageUsageUrl && (
+        <a
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground"
+          href={provider.manageUsageUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Manage usage <ExternalLink className="h-[11px] w-[11px]" aria-hidden />
+        </a>
+      )}
+    </div>
+  );
+}
+
+function accountDetail(account: PlanUsageAccount): string {
+  if (account.isNative) return `${account.label} · this machine`;
+  // From the key: a hub or HTTP-source account with no reading has no source.
+  if (account.key.includes(':hub:')) return 'CLIProxy hub · read only';
+  if (account.key.startsWith('http:')) return 'HTTP quota source';
+  return `CLIProxy pool · ${account.label}.json${account.routingRank === null ? '' : ` · routing rank ${account.routingRank}`}`;
+}
+
 function tightest(account: PlanUsageAccount): PlanUsageWindow | null {
   return account.windows.reduce<PlanUsageWindow | null>((best, window) => (!best || window.usedPercent > best.usedPercent ? window : best), null);
 }
 
 function AccountRow({ account, active, unit }: { account: PlanUsageAccount; active: boolean; unit: UsageUnit }) {
   const top = tightest(account);
-  const detail = account.isNative
-    ? `${account.label} · this machine`
-    : `CLIProxy pool · ${account.label}.json${account.routingRank === null ? '' : ` · routing rank ${account.routingRank}`}`;
+  const detail = accountDetail(account);
   return (
     <div className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px]" data-testid={`plan-usage-account-${account.key}`}>
       <span className="inline-flex w-3.5 text-foreground">{active && <Check className="h-3.5 w-3.5" aria-label="Active account" />}</span>
@@ -178,6 +229,8 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
     setEmailError(false);
   };
   const account = activeAccount(provider);
+  const balances = account?.balances ?? [];
+  const sharedChatGpt = provider.id === 'codex' && account !== null && account.status !== 'not_configured' && account.status !== 'unavailable';
   const updated = minutesSince(account?.checkedAt ?? null, nowMs);
   const lastGood = minutesSince(account?.lastGoodAt ?? null, nowMs);
   return (
@@ -227,13 +280,15 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
               <span>Refresh failed{lastGood === null ? '' : <> · last good reading <span className="font-mono-ui">{lastGood}m</span> ago</>}</span>
             </div>
           )}
-          {account.windows.length === 0 && (
+          {account.windows.length === 0 && balances.length === 0 && (
             <div className="py-1 text-[11.5px] text-muted-foreground">{account.error ?? (account.status === 'fetching' ? 'Loading usage…' : 'No usage reported')}</div>
           )}
           {account.windows.map((window) => <WindowBlock key={window.id} window={window} unit={unit} nowMs={nowMs} />)}
+          {balances.length > 0 && <BalancesBlock balances={balances} />}
           {account.credits && <CreditsBlock provider={provider} credits={account.credits} />}
         </div>
       )}
+      {sharedChatGpt && <ChatGptSharedRow provider={provider} />}
       {account && account.breakdown.length > 0 && (
         <div className="mx-1 mt-2.5" data-testid="plan-usage-breakdown">
           <div className="eyebrow px-2 pb-1">This week by surface</div>

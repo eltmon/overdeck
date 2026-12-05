@@ -108,9 +108,13 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   (`rest-meter.ts`), the cross-process pause gate, the GraphQL `rateLimit`
   sampler (REST `/rate_limit` for the REST bucket) and the quota snapshot.
   Policy: `docs/PIPELINE-GATES.md` "GitHub quota policy".
-- `plan-usage/` (PAN-6054) — Claude/Codex plan-usage parsers, clients, the `usage:` config and
-  live drops; `src/dashboard/server/services/plan-usage-service.ts` polls them, applies pool
-  reset-first routing and emits `plan_usage.changed`. See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
+- `plan-usage/` (PAN-6054, PAN-6055) — Claude/Codex plan-usage parsers, clients, the `usage:` config and
+  live drops, plus the twelve-provider table (`providers.ts`), one collector per other provider
+  (`collector.ts` interface), usage access (`access.ts`), the usage credential store
+  (`credentials.ts`), config writes (`config-write.ts`) and HTTP quota sources (`http-source.ts`);
+  `src/dashboard/server/services/plan-usage-service.ts` polls them (collector, hub and HTTP units in
+  `plan-usage-collectors.ts`), applies pool reset-first routing and emits `plan_usage.changed`.
+  See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
 - `agents/permission-prompt.ts` + `overdeck/conversation-permission*.ts` (PAN-4278) —
   parse Claude Code's terminal permission prompt from a pane, the in-memory
   PermissionRequest hook registry, the conversation `pendingPermission` feed field,
