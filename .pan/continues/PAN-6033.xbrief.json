@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:48:43.311Z",
+  "updated": "2026-12-05T03:50:43.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,16 @@
       "reason": "resume",
       "agentModel": "claude-opus-5-5",
       "timestamp": "2026-12-05T02:48:43.310Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T03:40:44.666Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T03:50Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-05T03:50:43.453Z"
     }
   ],
   "items": {
@@ -638,6 +648,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-05T02:41:09Z",
       "markdownBody": "VERIFICATION FAILED for PAN-6033 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/DASHBOARD-ARCHITECTURE.md\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6033 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T03:50:43Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6033 (PR #6059)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4808889799 · src/dashboard/frontend/src/components/home/advanced/AdvancedWorkingSection.tsx:140 [Minor]: Paused issues can also appear as trouble rows in Advanced Home.\n  https://github.com/eltmon/overdeck/pull/6059#discussion_r4808889799\n- Thread 4808889800 · src/dashboard/frontend/src/components/home/advanced/workspaceRollups.ts:57 [Minor]: Mixed-case issue IDs can overwrite each other in the Advanced rollups.\n  https://github.com/eltmon/overdeck/pull/6059#discussion_r4808889800\n- Thread 4808889804 · src/dashboard/frontend/src/components/home/SetupStrip.tsx:36 [Minor]: Keep Anywhere setup available after opening Docker setup.\n  https://github.com/eltmon/overdeck/pull/6059#discussion_r4808889804\n- Thread 4808889808 · src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx:82 [Minor]: Enter can send a duplicate answer while one is pending.\n  https://github.com/eltmon/overdeck/pull/6059#discussion_r4808889808\n- Thread 4808889822 · src/dashboard/frontend/src/lib/simple/justFiled.ts:17 [Minor]: Sort “Just filed” issues by parsed time.\n  https://github.com/eltmon/overdeck/pull/6059#discussion_r4808889822\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6059/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6033 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6059 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
     }
   ],
   "agentModel": "claude-opus-5-5"
