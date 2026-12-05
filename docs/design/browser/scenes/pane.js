@@ -14,6 +14,9 @@
 //   opts.control  'you' (default) | 'agent': the agent strip sits under the
 //                 toolbar, uses --info and offers Take control
 //   opts.menuOpen / opts.omniFocused / opts.device {w, h, preset}
+//   opts.title    title override for the active tab (error pages)
+//   opts.bare     true: header and viewport only, no tabs, toolbar or strip
+//                 (the engine-missing state has no browser to show)
 // Returns { frame, pane, header, tabstrip, toolbar, omnibox, menuButton,
 //   stage, viewport, page, overlay, strip }. `overlay` is an absolutely
 //   positioned layer over the viewport for prompts, outlines and pins; its
@@ -175,11 +178,16 @@
     return Mock.state.width === 'narrow';
   }
 
-  function tabsFor(active) {
+  function tabsFor(active, title) {
     var tabs = fx().tabs.map(function (t) {
       return Object.assign({}, t, { active: t.id === active, loading: t.loading && t.id !== active });
     });
     if (active === 'newtab') tabs.push({ id: 'newtab', title: 'New tab', page: null, url: '', active: true, driver: 'human' });
+    if (title) {
+      tabs.forEach(function (t) {
+        if (t.active) t.title = title;
+      });
+    }
     return tabs;
   }
 
@@ -296,11 +304,11 @@
     ui.style('pane', CSS);
     var f = fx();
     var active = opts.tab || 'orders';
-    var tabs = tabsFor(active);
+    var tabs = tabsFor(active, opts.title);
     var activeTab = tabs.filter(function (t) { return t.active; })[0];
     var stageTabs = Mock.state.tabs === 'stage';
 
-    var paneTabs = stageTabs
+    var paneTabs = stageTabs && !opts.bare
       ? tabs.map(function (t) {
           return {
             label: t.title,
@@ -320,8 +328,8 @@
       '<div class="browser-head">' + icon('globe', 13) + '<span class="browser-head-title">Browser</span><span class="browser-head-scope">' + esc(scope) + '</span>' +
         '<a href="#" class="btn-icon" data-go="entry.conversation" aria-label="Close the browser pane" title="Close the browser pane">' + icon('x', 13) + '</a></div>'
     );
-    if (!stageTabs) pane.insertAdjacentHTML('beforeend', tabStripHtml(tabs));
-    pane.insertAdjacentHTML('beforeend', toolbarHtml(opts, activeTab));
+    if (!stageTabs && !opts.bare) pane.insertAdjacentHTML('beforeend', tabStripHtml(tabs));
+    if (!opts.bare) pane.insertAdjacentHTML('beforeend', toolbarHtml(opts, activeTab));
     if (opts.control === 'agent') {
       pane.insertAdjacentHTML(
         'beforeend',
@@ -344,7 +352,7 @@
         '<span class="browser-strip-right mono">Streamed · ' + f.stream.latencyMs + ' ms</span>' +
       '</div>'
     );
-    pane.appendChild(strip);
+    if (!opts.bare) pane.appendChild(strip);
     frame.body.appendChild(pane);
 
     if (opts.design) viewport.setAttribute('data-design', 'on');
