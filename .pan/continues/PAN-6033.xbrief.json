@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:58:56.056Z",
+  "updated": "2026-12-05T01:58:57.710Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -510,6 +510,11 @@
     "wi19-ci-test-subset.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T01:58:56.056Z"
+    },
+    "wi20-ratchet-baselines": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:58:57.710Z"
     }
   }
 }
