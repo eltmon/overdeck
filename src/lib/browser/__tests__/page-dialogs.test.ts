@@ -127,3 +127,34 @@ describe('pageOrigin', () => {
     expect(pageOrigin('not a url')).toBe('');
   });
 });
+
+describe('attaching while a dialog holds the page (PAN-6038)', () => {
+  it('gives a new viewer control and the pending dialog while the click that opened it is still dispatching', async () => {
+    const harness = hostHarness()
+    const { snapshot, page } = await openTab(harness)
+    const host = await harness.host()
+    const scope = await Effect.runPromise(Scope.make())
+    const first = await Effect.runPromise(
+      host.attachViewer({ tabId: snapshot.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
+    )
+    const cdp = harness.context.viewerCdps.get(page)!.at(-1)!
+    // The page's click handler calls confirm(): Chromium answers the release only after the dialog closes.
+    const dialog = new FakeDialog('confirm', 'Delete order 1042?')
+    cdp.hold = (method, params) => {
+      if (method !== 'Input.dispatchMouseEvent' || (params as { type?: string }).type !== 'mouseReleased') return undefined
+      page.emit('dialog', dialog)
+      return new Promise<void>(() => {})
+    }
+    void Effect.runPromise(first.input({ type: 'mouse', action: 'down', x: 5, y: 5, button: 'left', buttons: 1, clickCount: 1, modifiers: 0 }))
+    void Effect.runPromise(first.input({ type: 'mouse', action: 'up', x: 5, y: 5, button: 'left', buttons: 0, clickCount: 1, modifiers: 0 }))
+    await settle()
+    // The pane reconnects (a resize grew its frame cap): the old stream closes, a new one attaches.
+    void Effect.runPromise(Scope.close(scope, Exit.void))
+    await settle()
+    const second = await attach(harness, snapshot.tabId)
+    const control = await second.control()
+    expect(control).toMatchObject({ controller: 'you', dialog: { type: 'confirm', message: 'Delete order 1042?' } })
+    await second.send({ type: 'dialog', accept: true })
+    expect(dialog.answers).toEqual([{ accept: true, text: undefined }])
+  })
+})

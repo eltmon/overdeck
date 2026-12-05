@@ -115,15 +115,20 @@ export const offerPendingPrompts = (tab: ServerTab) => {
   }
 };
 
-/** Makes the viewer the controller (from nobody, an agent or another viewer) once running work drains. */
+/**
+ * Makes the viewer the controller (from nobody, an agent or another viewer). The owner changes at
+ * once; the returned promise settles when running work drains. Viewers are told, and pending
+ * prompts offered, before that: running work may be a click waiting on the very dialog the new
+ * controller must answer.
+ */
 export const takeControl = async (tab: ServerTab, viewer: ViewerHandle) => {
   if (!viewer.canOperate) return;
   const previous = controllingViewer(tab);
   const taking = tab.control.take(viewer.id);
   if (previous && previous !== viewer) withdrawSelectMenu(previous);
   broadcastControl(tab);
-  await taking;
   offerPendingPrompts(tab);
+  await taking;
 };
 
 /** Gives up control; `afterDrain` runs once the viewer's queued work has finished (WI-6 lifts held keys). */
@@ -138,14 +143,20 @@ export const releaseControl = async (tab: ServerTab, viewer: ViewerHandle, after
 export const disconnectViewer = async (tab: ServerTab, viewer: ViewerHandle, afterDrain?: () => Promise<void>) => {
   tab.viewerSet.delete(viewer);
   viewer.selectMenu = null;
-  await tab.control.disconnect(viewer.id, afterDrain).catch(noop);
+  // Control is released at once; draining may wait on a dialog, so the others are told first.
+  const disconnecting = tab.control.disconnect(viewer.id, afterDrain).catch(noop);
   broadcastControl(tab);
+  await disconnecting;
 };
 
-/** D-6: the first operating viewer of an unclaimed tab takes control; others watch. */
-export const autoTakeOnAttach = async (tab: ServerTab, viewer: ViewerHandle) => {
+/**
+ * D-6: the first operating viewer of an unclaimed tab takes control; others watch. The attach
+ * never waits for running work: a click waiting on a dialog would otherwise hold the viewer
+ * that has to answer it.
+ */
+export const autoTakeOnAttach = (tab: ServerTab, viewer: ViewerHandle) => {
   if (viewer.canOperate && tab.control.agentId === null && tab.control.controller === null) {
-    await tab.control.take(viewer.id).catch(noop);
+    void tab.control.take(viewer.id).catch(noop);
   }
   broadcastControl(tab);
   offerPendingPrompts(tab);

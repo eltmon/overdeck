@@ -200,7 +200,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     const snapshot = yield* manager.get(input.tabId);
     viewer.push({ type: 'tab', snapshot });
     viewer.push({ type: 'viewport', width: snapshot.viewport.width, height: snapshot.viewport.height });
-    yield* Effect.promise(() => autoTakeOnAttach(tab, viewer));
+    autoTakeOnAttach(tab, viewer);
 
     const pushStill = async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
