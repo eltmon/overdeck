@@ -224,8 +224,8 @@
         '<span class="muted" style="margin-left:auto;font-size:11.5px">' + note.targets.length + ' selected</span></div>' +
       '<div class="dm-editor-body">' +
         '<div class="dm-comment" role="textbox" aria-label="Note" aria-placeholder="Describe the change…">' + (note.typed ? esc(note.comment) : '<span class="dm-comment-placeholder">Describe the change…</span>') + '</div>' +
-        '<div class="dm-row"><span class="dm-row-label">Intent</span>' + seg(intents, 'Change', 'Intent') + '</div>' +
-        '<div class="dm-row"><span class="dm-row-label">Priority</span>' + seg(priorities, null, 'Priority') + '</div>' +
+        '<div class="dm-row"><span class="dm-row-label">Intent</span>' + seg(intents, note.intent, 'Intent') + '</div>' +
+        '<div class="dm-row"><span class="dm-row-label">Priority</span>' + seg(priorities, note.priority, 'Priority') + '</div>' +
         '<p class="dm-context">Sent with: selector, source line <span class="mono">' + esc(note.source) + '</span>, computed styles and a screenshot.</p>' +
       '</div>' +
       (withStyle ? withStyle : '') +

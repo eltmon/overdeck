@@ -171,7 +171,7 @@ window.MOCK_FIXTURES = {
   notes: [
     {
       n: 1,
-      intent: 'Fix',
+      intent: 'Change',
       priority: 'Blocking',
       targets: ['button.checkout-btn', 'div.cart-summary'],
       els: ['checkout-btn', 'cart-summary'],

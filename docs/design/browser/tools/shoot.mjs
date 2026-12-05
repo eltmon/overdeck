@@ -155,7 +155,7 @@ try {
       for (const p of problems) stateFailures.push(`${where}: ${p}`);
       if (!reached.has(id)) {
         reached.set(id, { config: config.name, steps });
-        await page.screenshot({ path: path.join(allDir, `${id}.png`) });
+        await page.screenshot({ path: path.join(allDir, `${id}.png`), animations: 'disabled' });
       }
       for (const next of info.gos) {
         if (seen.has(next) || !catalog.includes(next)) continue;
@@ -212,7 +212,7 @@ try {
   problems = [];
   for (const [name, hash] of CURATED) {
     await load(hash);
-    await page.screenshot({ path: path.join(curatedDir, `${name}.png`) });
+    await page.screenshot({ path: path.join(curatedDir, `${name}.png`), animations: 'disabled' });
   }
   check('curated screenshots: no console error, page error or failed request', problems.length === 0, problems.join('\n  '));
   const expected = CURATED.map(([name]) => `${name}.png`).sort();

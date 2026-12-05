@@ -310,6 +310,20 @@ A few controls change local UI instead of moving to another catalog state:
   (the last state of another scene), which stays fixed while the user moves
   between `import.*` steps.
 
+- `entry.project-home`: the recent page on `staging.acme.test` opens
+  `pane.cert-error`, as it does from the new-tab page; the PRD sent every
+  Home recent page to `pane.page`.
+- `design.grab-copied`: the held pick ("Copy" / "Screenshot") hangs as a
+  second row under the palette instead of inside it, so the palette fits the
+  pane at both widths.
+- `pane.passkey-banner`: the banner text follows the OS control (Linux: USB
+  security keys only; macOS: Touch ID passkeys open in the system browser;
+  Windows: Windows Hello or a security key), matching the passkey line in
+  Settings → Browser.
+- The note editor (`design.selected`, `design.style`) shows the note that
+  becomes note 1 in the tray: intent Change (the PRD's default) and priority
+  Blocking.
+
 ## Conformance deltas from pan-style-guide
 
 - The failure line on `pane.load-failed` and `pane.cert-error` is marked by a
@@ -340,3 +354,9 @@ copy was refreshed.
 Changes made after the exchange: none to the design. The status line now
 records the approval, and the tabs section records the decision.
 `Mock.state.tabs` already defaults to `inpane` in `app.js`.
+
+Follow-up the same day, after the approval (no design change): `tools/shoot.mjs`
+now takes screenshots with animations disabled, so a re-run reproduces the
+curated PNGs (the Sign in tab's loading spinner changed them on every run);
+the editor and the tray now show the same intent and priority for note 1; and
+the four smaller deviations above were added to this spec.
