@@ -1,0 +1,618 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T10:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6066: Deacon-lite patrol takes ~45 min per pass: the closed-issue reaper starves deferred-start retries and other recovery routines",
+    "updated": "2026-12-05T10:47:40.351Z"
+  },
+  "plan": {
+    "id": "pan-6066",
+    "title": "Deacon-lite patrol takes ~45 min per pass: the closed-issue reaper starves deferred-start retries and other recovery routines",
+    "status": "proposed",
+    "uid": "318f9334-6413-4f2d-8758-8e1671bc5f6e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T10:55:00Z",
+    "updated": "2026-12-05T10:47:40.351Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6066",
+        "label": "PAN-6066",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6066.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "deacon-lite",
+      "closed-issue-reaper",
+      "patrol",
+      "performance",
+      "cloister"
+    ],
+    "narratives": {
+      "Problem": "After every deacon child start (each pan reload), the in-memory 6-hour reaped-residue memo is empty. The closed-issue reaper's first pass then revisits ~733 closed issues found from kept agent-<issue> dirs. For each one it runs a tracker read, a merge check and ~7 Docker CLI calls, about 3 s per issue, so the pass takes 36-45 minutes. The patrol awaits it serially, so retryDeferredHandoffs, recoverStalledReviews and the other routines after it wait the whole time. PAN-6054's deferred hand-off ran 85 minutes late. Nothing logs routine duration.",
+      "Proposal": "(1) Run the reaper beside the patrol as a single-flight pass that each tick starts but never awaits, inside deacon-lite.ts so it keeps the Deacon freeze and deacon.log. (2) Build one per-pass residue snapshot (Docker objects, sessions, branch refs per project, prunable agent-state entries, workspace dirs) and skip agent-dir issues with no residue before any tracker read or merge check. (3) In the patrol path, run Docker teardown only when the snapshot shows something to remove, and return no lines from a reap call that did nothing. (4) Log any routine (and the reaper pass) that outlasts the 60 s interval, plus still-running lines when a tick joins a long patrol or reaper pass.",
+      "NonGoals": "- Persisting the reaped-residue memo or any reaper state to disk or the database\n- Deleting remote feature branches that have no local origin/ tracking ref\n- Changing teardownWorkspaceDockerByName, its other five callers, or handleIssueStatusChangedClosed\n- Changing verifyBranchMergedImpl's merge-proof rules or what the reaper deletes for a merged issue\n- Reordering or detaching any patrol routine other than the closed-issue reaper\n- Moving the reaper into hygiene-scheduler.ts or outside the Deacon freeze\n- Reducing how often pan reload restarts the deacon child\n- Closing untokened Herdr shell panes from the reaper's residue gate\n- Editing scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Derive 'nothing to reap' from a per-pass local snapshot instead of persisting the 6-hour memo",
+        "rationale": "Overdeck stores no status it can derive; one Docker snapshot, one session list and one git for-each-ref per project answer it for every issue at O(1) cost per pass."
+      },
+      {
+        "summary": "Detach the reaper inside deacon-lite.ts as a single-flight pass, not in hygiene-scheduler.ts",
+        "rationale": "The reaper is destructive and must honor the Deacon freeze and log to deacon.log; the hygiene scheduler runs outside the freeze and logs only to stdout."
+      },
+      {
+        "summary": "Gate only the agent-dir scan; workspace and devnet scans keep their discovery",
+        "rationale": "A workspace dir or a devnet network is residue by definition; only the agent-dir source (dirs kept forever) lacks proof of residue."
+      },
+      {
+        "summary": "Count kept volumes and prunable agent-state entries as residue",
+        "rationale": "Never skip work the reaper could do; the few dozen issues this admits cost one merge check per process per 6 h, off the patrol, and log nothing when nothing is done."
+      },
+      {
+        "summary": "Branch residue reads local refs only (refs/heads and refs/remotes/origin)",
+        "rationale": "A remote-only branch probe would cost a network call per project per pass; branches unknown locally are left to close-out and forge auto-delete."
+      },
+      {
+        "summary": "Patrol-path reap calls that do nothing return no lines; the reactive close path is unchanged",
+        "rationale": "The close-time verdict is logged once by handleIssueStatusChangedClosed; repeating it after every restart produced ~1,400 lines of noise per pass."
+      },
+      {
+        "summary": "Log still-running lines on joined ticks, in addition to post-return durations",
+        "rationale": "A routine that never returns (or a pass a restart kills) would otherwise leave no trace in deacon.log."
+      },
+      {
+        "summary": "Leave the codebase-map correction (concerns.md 'every 60 s') to the docs work item",
+        "rationale": "Planning finalize commits the map on main; editing the same line on main and on the feature branch would conflict."
+      },
+      {
+        "summary": "An unreadable Docker snapshot is no evidence of residue in the gate",
+        "rationale": "Counting it as residue would resend ~733 issues through tracker reads and merge checks on a Docker-less host after every restart (the PAN-5001 quota burn); teardown would fail there anyway."
+      },
+      {
+        "summary": "A live (unarchived) workspace registry row counts as residue",
+        "rationale": "reapIssueResidue archives that row when the folder is gone (PAN-5233); without this rule such a row would never be archived for an agent-dir-only issue."
+      }
+    ],
+    "items": [
+      {
+        "id": "residue-snapshot",
+        "title": "Add the per-pass closed-issue residue snapshot module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6066",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-residue.ts",
+            "src/lib/cloister/__tests__/closed-issue-residue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-residue.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "closed-issue-residue.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "reap-docker-hint",
+            "reaper-gate"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6066.md). Create src/lib/cloister/closed-issue-residue.ts exporting IssueDockerResidue, ClosedIssueResidueSnapshot, collectClosedIssueResidueSnapshot(liveAgentIds), issueDockerResidue(snapshot, issueId), createBranchRefIndex(), hasClosedIssueResidue(snapshot, hasBranch, projectPath, issueId). One snapshot = three parallel async docker reads (ps -a / network ls with compose-project label, volume ls filtered by label) via promisified execFile with 30 s timeouts; any failure sets docker:null (the gate treats it as NO Docker residue, D12; reapIssueResidue treats null as unconditional teardown). Sessions = liveAgentIds union tmux listSessionNames() (Effect, failure -> empty). Branch index runs `git for-each-ref --format=%(refname) refs/heads/feature refs/remotes/origin/feature` once per projectPath (failure caches an empty set). Residue rules exactly as FR-4 (a)-(f); (f) is a live registry row from getWorkspaceForIssue (../workspaces/resolver.js), a throw counting as no residue, using exact delimiters so pan-60 never matches pan-601. Prunable agent-state rule mirrors pruneAgentStateDir: pending.lock, *.sock, or a codex-home* dir with a child other than sessions, in AGENTS_DIR/agent-<id> or planning-<id>. Imports limited to node:*, effect, ../paths.js, ../tmux.js, ../workspaces/resolver.js. No execSync."
+        },
+        "items": [
+          {
+            "id": "residue-snapshot.ac1",
+            "title": "Given an issue with no Docker objects, no session, no workspace dir, no feature ref and no prunable agent-state entry, hasClosedIssueResidue returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "residue-snapshot.ac2",
+            "title": "Given Docker objects named for feature-pan-601 only, issueDockerResidue for PAN-60 returns { stack: false, volumes: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "residue-snapshot.ac3",
+            "title": "Given any of the three docker reads rejects and no other rule holds, issueDockerResidue returns null and hasClosedIssueResidue returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "residue-snapshot.ac4",
+            "title": "Given residue from each single source (labeled container, devnet network, labeled volume, live session, workspace dir, live registry row, worker branch, origin/ tracking ref, pending.lock, codex-home child), hasClosedIssueResidue returns true for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "residue-snapshot.ac5",
+            "title": "Given 20 issues in one project, the branch index invokes git for-each-ref exactly once for that project path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reap-docker-hint",
+        "title": "Gate Docker teardown in reapIssueResidue on the patrol's Docker snapshot and silence no-op calls",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6066",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/cloister/__tests__/reap-issue-residue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/reap-issue-residue.test.ts src/lib/cloister/__tests__/reap-issue-residue-polyrepo.test.ts src/lib/cloister/__tests__/reap-issue-residue-forge-merged.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three reap-issue-residue test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add optional third parameter options: ReapIssueResidueOptions = {} to reapIssueResidue with dockerResidue?: IssueDockerResidue | null and silentWhenNothingDone?: boolean (type imported from ./closed-issue-residue.js). Track didWork (a tmux session kill succeeded, closeIssuePanes returned a name, or teardown ran). Teardown runs when dockerResidue is undefined or null, or docker.stack, or (docker.volumes && reapDisk); the teardown body and its action lines are unchanged. In the !reapDisk branch, return the (empty) actions before pushing the skip line when silentWhenNothingDone && !didWork. Merged path unchanged. Calls without options behave exactly as before."
+        },
+        "items": [
+          {
+            "id": "reap-docker-hint.ac1",
+            "title": "Given dockerResidue { stack: false, volumes: false }, reapIssueResidue does not call teardownWorkspaceDockerByName",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reap-docker-hint.ac2",
+            "title": "Given dockerResidue { stack: false, volumes: true } and a proven merge, teardownWorkspaceDockerByName is called with wipeVolumes true; for an unproven merge it is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reap-docker-hint.ac3",
+            "title": "Given dockerResidue null or omitted, teardownWorkspaceDockerByName is called as before and every pre-existing reap-issue-residue test still passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reap-docker-hint.ac4",
+            "title": "Given silentWhenNothingDone true, no session, no pane, no Docker residue and an unproven merge, reapIssueResidue returns an empty array; when teardown ran it still returns the skipped-disk-reap line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reaper-gate",
+        "title": "Gate the agent-dir scan on local residue before the tracker read and pass the Docker hint through the reaper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6066",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "closed-issue-reaper.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In reconcileClosedIssueAgentsMetered, after sessionNames is read, build the snapshot once (collectClosedIssueResidueSnapshot(sessionNames)) and one createBranchRefIndex(). Thread an options argument through reapClosedIssueResidue and reapResolvedIssueResidue so every patrol-path reapIssueResidue call receives { dockerResidue: issueDockerResidue(snapshot, issueId), silentWhenNothingDone: true }. handleIssueStatusChangedClosed passes no options. Rewrite the AGENTS_DIR loop: skip memoized issues; resolve the project and skip without a tracker read when none resolves (D8); skip when hasClosedIssueResidue is false; only then call isClosedIssue and reap. Workspace and devnet loops keep their discovery. Tests mock ../closed-issue-residue.js (hasClosedIssueResidue defaults to true); update the three existing toHaveBeenCalledWith assertions to expect the options object; rewrite 'remembers a closed agent dir whose issue resolves to no project' to expect zero isIssueClosed calls. Planning verified that only the no-project test (line 363) breaks under D8; the other agent-dir tests (325, 375, 395) set a resolved project, and the workspace/devnet tests keep their assertions apart from the added options argument."
+        },
+        "items": [
+          {
+            "id": "reaper-gate.ac1",
+            "title": "Given an agent-<issue> dir whose issue has no residue, reconcileClosedIssueAgents calls neither isIssueClosed nor reapIssueResidue for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-gate.ac2",
+            "title": "Given an agent-<issue> dir whose issue resolves to no project, reconcileClosedIssueAgents makes no isIssueClosed call for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-gate.ac3",
+            "title": "Given 50 agent dirs in one pass, collectClosedIssueResidueSnapshot is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-gate.ac4",
+            "title": "Given a closed issue found by the workspace, agent-dir or devnet scan, reapIssueResidue receives an options object with silentWhenNothingDone true, while handleIssueStatusChangedClosed calls it with no options",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detach-reaper",
+        "title": "Run the closed-issue reaper as a single-flight pass beside the patrol instead of awaiting it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6066",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/deacon-lite.ts",
+            "tests/unit/lib/cloister/deacon-lite.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/deacon-lite.test.ts src/lib/cloister/__tests__/deacon-lite-boot-deferred-handoff.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both deacon-lite test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "slow-reaper-test",
+            "routine-timing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In runDeaconLite replace `logActions(await reapClosedIssueAgents());` with `void runClosedIssueReapPass();` (with the PAN-6066 comment). Add module state closedIssueReap {promise,startedAt}|null, exported runClosedIssueReapPass() (join if in flight; otherwise reapClosedIssueAgents().then(logActions).catch(log to console.error and logDeaconEvent '[deacon-lite] reapClosedIssueAgents failed: <message>').finally(clear only if slot still holds this promise)), and test seam __resetClosedIssueReapForTests(). stopDeaconLite clears closedIssueReap next to patrolInFlight. Add one sentence to the module header docstring. Update deacon-lite.test.ts: reset seam in beforeEach; rename 'awaits all four routines in order' to 'starts the closed-issue reaper pass each tick'; in 'logs each routine action line' await runClosedIssueReapPass() and assert with arrayContaining + toHaveLength(3); add the three new tests from PRD WI-4. deacon-lite.ts must stay <= 1000 lines."
+        },
+        "items": [
+          {
+            "id": "detach-reaper.ac1",
+            "title": "Given reconcileClosedIssueAgents returns a never-resolving promise, await runDeaconLite() resolves and retryDeferredHandoffs is called once in that tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-reaper.ac2",
+            "title": "Given a reaper pass still pending, a second runDeaconLite() call does not call reconcileClosedIssueAgents again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-reaper.ac3",
+            "title": "Given reconcileClosedIssueAgents rejects, runClosedIssueReapPass resolves and logDeaconEvent receives '[deacon-lite] reapClosedIssueAgents failed: <message>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-reaper.ac4",
+            "title": "Given the Deacon freeze is set, runDeaconLite does not call reconcileClosedIssueAgents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slow-reaper-test",
+        "title": "Add the fake-timer test proving a slow reaper does not delay deferred hand-off retries",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6066",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/__tests__/deacon-lite-slow-reaper.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/deacon-lite-slow-reaper.test.ts"
+          ],
+          "expected_outputs": [
+            "deacon-lite-slow-reaper.test.ts passes with 3 tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. New test file modeled on src/lib/cloister/__tests__/deacon-lite-boot-deferred-handoff.test.ts (same vi.hoisted mocks, seedPlanningState, temp OVERDECK_HOME/workspace, vi.useFakeTimers + vi.setSystemTime(T0); afterEach calls stopDeaconLite() and __resetClosedIssueReapForTests()). Seed the deferral with recordHandoffDeferred({..., now: T0}) so nextRetryAt is T0+2min. Mock reconcileClosedIssueAgents as a promise resolving [] after a 45-minute fake setTimeout. Use only vi.advanceTimersByTimeAsync; no real waits."
+        },
+        "items": [
+          {
+            "id": "slow-reaper-test.ac1",
+            "title": "Given a 45-minute reaper pass started at T0 and a deferral due at T0+2min, after advancing fake time 3 minutes spawnWorkAgentThroughAgentsEndpoint has been called once and the last handoff.* journal entry is handoff.started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slow-reaper-test.ac2",
+            "title": "Given the same setup, reconcileClosedIssueAgents has been called exactly once across the four ticks up to T0+3min, and twice by T0+47min",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slow-reaper-test.ac3",
+            "title": "Given the Deacon freeze is set, advancing three patrol intervals calls reconcileClosedIssueAgents zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routine-timing",
+        "title": "Log each patrol routine's duration when it outlasts the interval, and still-running lines on joined ticks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6066",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/deacon-lite.ts",
+            "tests/unit/lib/cloister/deacon-lite.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/deacon-lite.test.ts src/lib/cloister/__tests__/deacon-lite-slow-reaper.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add currentRoutine state, elapsedSeconds(), and runRoutine(name, run) that logs actions and, in finally, logs '[deacon-lite] <name> took <N>s, longer than the 60s patrol interval' when elapsed > DEACON_LITE_INTERVAL_MS. Replace each `logActions(await X());` in runDeaconLite with `await runRoutine('X', X);` keeping order and comments; a throwing routine still ends the patrol. runClosedIssueReapPass logs its own duration in the same format (without touching currentRoutine) and, on join of a pass older than the interval, logs '[deacon-lite] reapClosedIssueAgents still running: <N>s'. runDeaconLitePatrol, on join while currentRoutine has run longer than the interval, logs '[deacon-lite] patrol still running: <name> has run <N>s'. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "routine-timing.ac1",
+            "title": "Given retryDeferredHandoffs resolves after 90 s of fake time, logDeaconEvent receives '[deacon-lite] retryDeferredHandoffs took 90s, longer than the 60s patrol interval'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routine-timing.ac2",
+            "title": "Given every routine resolves within the interval, logDeaconEvent receives no line containing 'longer than the 60s patrol interval'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routine-timing.ac3",
+            "title": "Given a routine pending for 120 s of fake time, a second runDeaconLitePatrol() call logs '[deacon-lite] patrol still running: <routine> has run 120s'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routine-timing.ac4",
+            "title": "Given a reaper pass pending for 120 s, a joining runClosedIssueReapPass() call logs '[deacon-lite] reapClosedIssueAgents still running: 120s'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the detached reaper, residue gate and duration lines, and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6066",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-6066.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6066' docs/PIPELINE-GATES.md .overdeck/context/codebase/concerns.md changelog.d/pan-6066.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints PAN-6066 lines from all three files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. docs/PIPELINE-GATES.md: rewrite routine-list item 4 (anchor '4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.') to say it runs beside the patrol as a single-flight pass started by each tick and never awaited (PAN-6066); change '(the deacon's 60-second closed-issue reaper)' near line 2339 to 'the deacon's closed-issue reaper, started every 60-second patrol tick'; after the PAN-5001 memo bullet add the residue-gate bullet; after the patrol-join bullet add a bullet with the exact FR-7/FR-8 line formats. .overdeck/context/codebase/concerns.md line ~233: replace 'every 60 s' with 'a single-flight pass beside the 60 s deacon-lite patrol (PAN-6066)', leaving the last-verified line untouched. Create changelog.d/pan-6066.md with the exact #### Fixed entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/PIPELINE-GATES.md routine item 4 contains the words 'single-flight' and 'PAN-6066' and states the reaper is never awaited by the patrol",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md contains the literal formats 'took <N>s, longer than the 60s patrol interval' and 'patrol still running: <routine> has run <N>s'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6066.md exists with exactly one '#### Fixed' heading and a bullet linking issue #6066, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": ".overdeck/context/codebase/concerns.md no longer contains 'reap-issue-residue.ts`, every 60 s)' and its last-verified date line is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "residue-snapshot",
+        "to": "reap-docker-hint",
+        "type": "blocks"
+      },
+      {
+        "from": "residue-snapshot",
+        "to": "reaper-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "reap-docker-hint",
+        "to": "reaper-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "detach-reaper",
+        "to": "slow-reaper-test",
+        "type": "blocks"
+      },
+      {
+        "from": "detach-reaper",
+        "to": "routine-timing",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6066-deacon-lite-patrol-takes-45-min-per-pass-the-closed-issue-reaper-starves-deferred-start-retries-and-other-recovery-routines.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
