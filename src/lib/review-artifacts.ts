@@ -16,6 +16,7 @@ import {
 } from './merge-set.js';
 import { emitActivityEntry } from './activity-logger.js';
 import { linkCreatedPullRequestToIssueConversations } from './overdeck/conversation-pull-requests.js';
+import { formatReviewArtifactTitle, readPlanIssueTitle } from './review-artifact-title.js';
 
 const execAsync = promisify(exec);
 
@@ -108,6 +109,7 @@ export async function createReviewArtifactsForIssue(
   }
 
   const body = await buildRichReviewArtifactBody(issueId, workspacePath);
+  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
 
   for (const repo of mergeSet.repos) {
@@ -128,7 +130,7 @@ export async function createReviewArtifactsForIssue(
 
     const adapter = getForgeAdapter(repo.forge);
     const artifact = await adapter.createReviewArtifact({
-      title: issueId,
+      title,
       body,
       sourceBranch: repo.sourceBranch,
       targetBranch: repo.targetBranch,
