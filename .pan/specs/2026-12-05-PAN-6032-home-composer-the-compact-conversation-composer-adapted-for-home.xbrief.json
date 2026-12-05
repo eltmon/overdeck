@@ -4,17 +4,17 @@
     "created": "2026-12-05T00:48:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6032: Home composer: the compact conversation composer, adapted for Home",
-    "updated": "2026-12-05T00:50:26.877Z"
+    "updated": "2026-12-05T00:53:47.093Z"
   },
   "plan": {
     "id": "pan-6032",
     "title": "Home composer: the compact conversation composer, adapted for Home",
-    "status": "proposed",
+    "status": "running",
     "uid": "f8d4e422-58e3-487c-893d-f88f2033a0fe",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T00:48:14Z",
-    "updated": "2026-12-05T00:50:26.877Z",
+    "updated": "2026-12-05T00:53:47.093Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6032",
@@ -1145,5 +1145,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
