@@ -138,6 +138,7 @@ describe('peer rule (fake /proc)', () => {
 describe('peer rule at the gate (real /proc, this process as a registered root)', () => {
   let scope: Scope.Closeable;
   let port: number;
+  let setIsolationEnabled: (value: boolean | null) => void;
 
   function post(path: string, headers: Record<string, string> = {}): Promise<number> {
     return new Promise((resolve, reject) => {
@@ -156,6 +157,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     const { _resetDashboardSessionTokenForTests } = await import('../routes/dashboard-auth.js');
     _resetInternalTokenCacheForTests();
     _resetDashboardSessionTokenForTests();
+    // PAN-6136: pin the isolation switch on, whatever config.yaml says, so the peer rule runs.
+    setIsolationEnabled = (await import('../../../lib/agent-isolation/config.js'))._setAgentIsolationEnabledForTests;
+    setIsolationEnabled(true);
     const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
     const { dashboardSessionRouteLayer } = await import('../routes/dashboard-session.js');
     const { jsonResponse } = await import('../http-helpers.js');
@@ -174,6 +178,7 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
 
   afterAll(async () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
+    setIsolationEnabled(null);
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(home, { recursive: true, force: true });
@@ -192,5 +197,15 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     expect(await post('/api/dashboard/session')).toBe(401);
     expect(await post('/api/agents/agent-test/lifecycle', { 'x-overdeck-pty-token': 'pty-secret' })).toBe(200);
     expect(await post('/api/agents/agent-test/lifecycle')).toBe(401);
+  });
+
+  it('mints for a registered isolated tree when the isolation switch is off', async () => {
+    setIsolationEnabled(false);
+    try {
+      expect(await post('/api/dashboard/session')).toBe(200);
+    } finally {
+      setIsolationEnabled(true);
+    }
+    expect(await post('/api/dashboard/session')).toBe(401);
   });
 });

@@ -435,8 +435,12 @@ function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean
 /**
  * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
  * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
+ * The rule runs only while `agents.isolation.enabled` is on (PAN-6136 D-1): with the switch off
+ * nothing is isolated, so it records no mark and reads neither the roots nor /proc.
  */
 async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  // PAN-6136 D-1: with the switch off nothing is isolated, so the rule decides nothing.
+  if (!agentIsolationEnabled()) return;
   const socket = socketOfRequest(request);
   if (typeof socket !== 'object' || socket === null) return;
   const addr = stripMappedPrefix(requestPeerAddress(request));
