@@ -14,6 +14,7 @@ import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
 import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
+import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
 
@@ -21,10 +22,26 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function reapIssueResidue(projectPath: string, issueId: string): Promise<string[]> {
+export interface ReapIssueResidueOptions {
+  /**
+   * PAN-6066: the patrol's per-pass Docker snapshot for this issue. `undefined`
+   * (the reactive close path) or `null` (Docker unreadable) tears down
+   * unconditionally, as before.
+   */
+  dockerResidue?: IssueDockerResidue | null;
+  /** PAN-6066: return no lines when the call did nothing (patrol path only). */
+  silentWhenNothingDone?: boolean;
+}
+
+export async function reapIssueResidue(
+  projectPath: string,
+  issueId: string,
+  options: ReapIssueResidueOptions = {},
+): Promise<string[]> {
   const actions: string[] = [];
   const issueLower = issueId.toLowerCase();
   const branchName = `feature/${issueLower}`;
+  let didWork = false;
 
   try {
     const sessions = await Effect.runPromise(listSessionNames());
@@ -39,6 +56,7 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
       try {
         await Effect.runPromise(killSession(session));
         actions.push(`killed tmux session ${session}`);
+        didWork = true;
       } catch {
         // Session may already be gone.
       }
@@ -53,6 +71,7 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     const { closeIssuePanes } = await import('../terminal-backends/launch.js');
     for (const agentName of await closeIssuePanes(issueId)) {
       actions.push(`closed Herdr pane ${agentName}`);
+      didWork = true;
     }
   } catch {
     // Backend unavailable — nothing more to close.
@@ -105,18 +124,31 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
   // or not the workspace dir still exists: leaked containers and `_devnet`
   // networks eventually exhaust Docker's address pools. Only a reapable issue
   // also loses its named volumes; an unmerged one keeps them for recovery.
-  try {
-    const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk });
-    if (teardownResult.networkRemoved) {
-      actions.push(`removed Docker stack for feature-${issueLower}${reapDisk ? '' : ' (volumes kept)'}`);
-    } else {
-      actions.push(`Docker network for feature-${issueLower} still present`);
+  // PAN-6066: in the patrol path, the per-pass Docker snapshot says whether
+  // there is anything to tear down; `undefined`/`null` (reactive close path,
+  // or Docker unreadable) tears down unconditionally as before.
+  const docker = options.dockerResidue;
+  const runTeardown = !docker || docker.stack || (docker.volumes && reapDisk);
+  if (runTeardown) {
+    didWork = true;
+    try {
+      const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk });
+      if (teardownResult.networkRemoved) {
+        actions.push(`removed Docker stack for feature-${issueLower}${reapDisk ? '' : ' (volumes kept)'}`);
+      } else {
+        actions.push(`Docker network for feature-${issueLower} still present`);
+      }
+    } catch (err) {
+      actions.push(`Docker teardown failed for ${issueId}: ${(err as Error).message}`);
     }
-  } catch (err) {
-    actions.push(`Docker teardown failed for ${issueId}: ${(err as Error).message}`);
   }
 
   if (!reapDisk) {
+    // PAN-6066: a patrol-path call that did nothing (no session killed, no
+    // pane closed, no teardown run) reports nothing — repeating the "merge
+    // not proven" verdict after every restart is noise; the reactive close
+    // path still reports it once, at close time.
+    if (options.silentWhenNothingDone && !didWork) return actions;
     actions.push(dirtyReason
       ? `skipped disk reap for ${issueId} — work kept (${dirtyReason})`
       : `skipped disk reap for ${issueId} — merge not proven (${mergeProof})`);
