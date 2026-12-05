@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:28:13.304Z",
+  "updated": "2026-12-05T22:39:21.046Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,30 @@
       "doneAt": "2026-12-05T22:28:09.279Z"
     },
     "wi4-coalesced-scan": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6136",
-      "claimedAt": "2026-12-05T22:28:13.303Z"
+      "claimedAt": "2026-12-05T22:28:13.303Z",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
     }
   }
 }
