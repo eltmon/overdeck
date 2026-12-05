@@ -1,5 +1,6 @@
 /** Number formats the Usage page shares (PAN-6056). Money goes through `useMoneyFormat`. */
 import { PROVIDER_BRANDS } from '../shared/branding';
+import type { UsagePeriod } from './usageTypes';
 
 /** Compact token count: 980, 12.3K, 4.5M, 1.2B. */
 export function formatTokenCount(tokens: number): string {
@@ -43,3 +44,11 @@ export const USAGE_PROVIDER_NAMES: Record<string, string> = {
 };
 
 export const providerName = (id: string) => USAGE_PROVIDER_NAMES[id] ?? id;
+
+/** The period as prose: "past 30 days". */
+export const PERIOD_PHRASE: Record<UsagePeriod, string> = {
+  '24h': 'past 24 hours',
+  '7d': 'past 7 days',
+  '30d': 'past 30 days',
+  '90d': 'past 90 days',
+};

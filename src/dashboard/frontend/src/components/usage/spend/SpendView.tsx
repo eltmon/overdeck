@@ -11,22 +11,19 @@ import { Info, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { formatShare, formatTokenCount, providerColor, providerName } from '../format';
+import { formatShare, formatTokenCount, PERIOD_PHRASE, providerColor, providerName } from '../format';
 import type { UsageSpendState } from '../UsagePage';
-import type { UsageBucket, UsageCoverage, UsagePeriod } from '../usageTypes';
+import type { UsageBucket, UsageCoverage } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
 import { ModelDialog } from './ModelDialog';
+import { OverdeckStats } from './OverdeckStats';
+import { RecentSessions } from './RecentSessions';
+import { ShareCard } from './ShareCard';
 import { ShareBar } from './ShareBars';
 import { UsageChart } from './UsageChart';
 
-export const PERIOD_PHRASE: Record<UsagePeriod, string> = {
-  '24h': 'past 24 hours',
-  '7d': 'past 7 days',
-  '30d': 'past 30 days',
-  '90d': 'past 90 days',
-};
 
 interface SummaryWindow { totalCost: number }
 interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow }
@@ -171,6 +168,9 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
         onBreakdown={(next) => state.update({ breakdown: next, focus: null })}
         onModel={setModelOpen}
       />
+      <RecentSessions sessions={data.sessions} />
+      <OverdeckStats stats={data.stats} />
+      {isCost && <ShareCard data={data} />}
       <MachinesSection />
       {modelOpen && data.models[modelOpen] && (
         <ModelDialog
