@@ -2209,6 +2209,21 @@ records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
 server-only and the frontend never imports it.
 
+**Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
+(`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
+→ `CostResolver.summary('day')`, a SUM over `cost_events` with
+`ts >= now - 24 h`. It refetches 5 s after a `cost.event_recorded` domain
+event (a trailing throttle, so a burst of events causes one refetch) and
+every 60 s while the tab is visible (the app QueryClient default
+`refetchIntervalInBackground: false`; returning to the tab refetches through
+react-query's `refetchOnWindowFocus`), because `appendCostEvent` writes emit
+no event and a rolling window shrinks with time even with no new rows. It
+renders an em dash until a total arrives and whenever the latest fetch
+failed, so a failed refetch after a success never shows a stale amount. The
+route is not in `ROUTE_SCOPES`, so it needs `admin` (agent tokens never read
+it; see PAN-6093). The per-row ledger cost on Pipeline rows still comes from
+`useCostStream`, unchanged.
+
 ## Deft pipeline routes (PAN-4849)
 
 PAN-4820 shipped the per-issue Deft pipeline as library and CLI code

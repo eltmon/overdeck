@@ -3,6 +3,7 @@ import { currencySymbol } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 
 import { useCostStream, type CostEvent } from '../../hooks/useCostStream';
+import { useRollingSpend } from '../../hooks/useRollingSpend';
 import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
 import {
   agentActivityByIssue,
@@ -59,13 +60,6 @@ type ProjectOption = {
   id: string;
   name: string;
 };
-
-function costEventsTotal(eventsByIssue: Record<string, CostEvent[]>) {
-  return Object.values(eventsByIssue).reduce(
-    (total, events) => total + events.reduce((sum, event) => sum + event.cost, 0),
-    0,
-  );
-}
 
 function priorityForIssue(priority: number): IssueRowPriority {
   return PRIORITY_MAP[priority] ?? 'low';
@@ -248,6 +242,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   // PAN-1234: keyboard navigation focus target on the Pipeline lens.
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const { eventsByIssue } = useCostStream({ limit: 500 });
+  const { totalCost: spend24h } = useRollingSpend();
   const now = useSharedTick(30000);
   // PAN-6067: plain consts, like liveReviewerIssueIds above — React Compiler memoizes.
   const agentActivity = agentActivityByIssue(Object.values(backendPanesById));
@@ -415,14 +410,13 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   }).length;
   const metricTilesWorkRunning = Array.from(agentActivity.values()).filter((activity) => activity.workActive).length;
   const metricTilesReadyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
-  const metricTilesSpend = costEventsTotal(eventsByIssue);
 
   const metricTiles = [
     { id: 'active', eyebrow: 'Active issues', value: metricTilesActiveIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
     { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'issues with a working agent', icon: <MetricIcon label="▶" />, signal: 'info' as const },
     { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
     { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
-    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend, { mode: 'compact' }), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },
+    { id: 'spend', eyebrow: 'Spend', value: spend24h === undefined ? '—' : formatCost(spend24h, { mode: 'compact' }), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },
   ];
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
