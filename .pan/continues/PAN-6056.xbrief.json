@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T13:48:16.899Z",
+  "updated": "2026-12-05T13:48:31.462Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -356,6 +356,11 @@
     "plan-capacity.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T13:48:16.899Z"
+    },
+    "usage-shell": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:48:31.462Z"
     }
   }
 }
