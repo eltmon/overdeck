@@ -945,3 +945,9 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Merged but not yet deployed: #6106 (PAN-6038, 103c9086a), #6122 (isolation hotfix PAN-6110, b3c35995a), #6097 (PAN-6070, 3f8d84639). After main CI on 3f8d84639 (or newer) is green: `pan reload`, `pan restart approve`, verify buildCommit contains 3f8d84639, then `pan close PAN-6038 --force`, `pan close PAN-6110 --force --accept-review`, `pan close PAN-6070 --force`.
 - After the deploy: `pan start` PAN-6109, PAN-6118, PAN-6126 (workspace creation was blocked by the isolation regression).
 - Isolation stopgap: `agents.isolation.enabled: false` in ~/.overdeck/config.yaml (backup in the Flywheel scratchpad). Turn it back on after the deploy once agent-pan-6038-review, agent-pan-6056-review and agent-pan-6058-review are no longer running with the old policy (a reboot ends them). Check for a 0-byte 0444 /home/eltmon/Projects/overdeck/.git/config.lock after boot and remove it if present (the watcher dies with the reboot).
+
+## 2026-12-05 evening: post-reboot learnings
+
+- Never `git pull --no-rebase` on main to push a state-file commit. It made merge commit 2bcd4f8 that put the real main line (3f8d84639, green CI) on the second parent, and the close-out gate's `--first-parent` walk then refused PAN-6038 ("0 newest default-branch commits"). Instead: `git fetch && git merge --ff-only origin/main` BEFORE committing, then push; if the push races, fetch, `git reset --soft origin/main`, re-commit, push. Gate fragility filed as PAN-6127.
+- Converting held PRs to draft is a hold that survives reboots (merge-gate.ts refuses drafts), and the pipeline still reviews drafts. Mark ready only when merging pinned.
+- The isolation hotfix (PAN-6110, #6122) is live in build 3eb58fb56; workspace creation verified working (PAN-6109/6118/6126 workspaces created). Isolation is back on (stopgap removed from ~/.overdeck/config.yaml).
