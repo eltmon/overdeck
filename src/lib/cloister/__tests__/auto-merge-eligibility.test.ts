@@ -178,6 +178,16 @@ describe('auto-merge eligibility', () => {
   });
 });
 
+describe('auto-merge eligibility when labels cannot be read (PAN-6070 review)', () => {
+  it('holds instead of treating the labels as empty', async () => {
+    const d = { ...deps(readyFacts()), getIssueLabels: vi.fn(async () => { throw new Error('tracker down'); }) };
+    await expect(isAutoMergeEligible('PAN-1486', d)).resolves.toEqual({
+      eligible: false,
+      reason: "held: PAN-1486's labels could not be read (tracker down), so a hold-for-uat or blocker label cannot be ruled out",
+    });
+  });
+});
+
 describe('auto-merge eligibility with an injected readiness (PAN-6070: a polyrepo merge set)', () => {
   it('uses the readiness reason and never reads single-PR facts', async () => {
     const d = { ...deps(readyFacts()), readiness: vi.fn(async () => ({ ready: false, reason: 'x' })) };
