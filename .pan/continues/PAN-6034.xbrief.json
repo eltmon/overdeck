@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T22:59:09.621Z",
+  "updated": "2026-12-05T22:59:20.327Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -426,6 +426,11 @@
     "home-skill-warning.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T22:59:09.620Z"
+    },
+    "home-send-mode": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:59:20.327Z"
     }
   }
 }
