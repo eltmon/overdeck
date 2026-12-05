@@ -9,8 +9,6 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const DISMISS_KEY = 'overdeck:get-set-up-dismissed';
-
 function baseReport(overrides: Record<string, unknown> = {}) {
   return {
     platform: 'linux',
@@ -83,18 +81,18 @@ describe('GetSetUpCard', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/prerequisites?refresh=1'));
   });
 
-  it('renders nothing when dismissed and every required row passes', async () => {
-    localStorage.setItem(DISMISS_KEY, '1');
+  it('renders no Hide (×) button (PAN-6033)', async () => {
     renderCard(baseReport());
-
-    await waitFor(() => expect(screen.queryByText('Get set up')).not.toBeInTheDocument());
+    await screen.findByText('Get set up');
+    expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((b) => b.textContent?.trim())).not.toContain('');
   });
 
-  it('renders even when dismissed if Claude is not signed in', async () => {
-    localStorage.setItem(DISMISS_KEY, '1');
+  it('renders its rows while Claude is not signed in', async () => {
     renderCard(baseReport({ auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } } }));
 
     expect(await screen.findByText('Get set up')).toBeInTheDocument();
+    expect(screen.getByText('Log in to Claude Code')).toBeInTheDocument();
   });
 
   it('shows the low-memory sentence when memory is low', async () => {

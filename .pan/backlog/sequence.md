@@ -1,15 +1,15 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
+_Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6033 | L | medium | ok |  |  | In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge. |
-| 1 | PAN-6034 | L | medium | ok |  | PAN-6032 | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6036 | S | medium | ok |  |  | In pipeline: clickable mockup of browser pane, Design Mode, send popover and cookie import; gates all browser UI. |
+| 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6037 | L | medium | ok |  |  | In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on. |
+| 1 | PAN-6054 | L | medium | ok |  |  | In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -22,6 +22,7 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
+| 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -197,7 +198,6 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
 | 184 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
 | 185 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
-| 186 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
 | 189 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 190 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
 | 193 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
@@ -275,36 +275,43 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 277 | PAN-4926 | XS | medium | ok |  |  | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
 | 278 | PAN-2243 | S | high | ok |  |  | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
 | 279 | PAN-2202 | S | high | ok |  |  | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
+| 280 | PAN-2065 | XL | medium | ok | ✓ |  | Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 already in pipeline. |
 | 280 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
+| 282 | PAN-6057 | L | high | ok |  | PAN-6054 | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 284 | PAN-6056 | L | medium | ok |  | PAN-6054 | Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 286 | PAN-6055 | L | medium | ok |  | PAN-6054 | Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
+| 287 | PAN-570 | XS | medium | ok |  | PAN-2642, PAN-6056 | PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host already in pipeline. |
-| 297 | PAN-6038 | L | medium | ok |  | PAN-6036, PAN-6037 | /ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16. |
+| 297 | PAN-6038 | L | medium | ok |  | PAN-6037 | /ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6039 | L | medium | ok |  | PAN-6036, PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; needs P0 mockup and P2 stream. |
-| 300 | PAN-6040 | L | medium | ok |  | PAN-6036, PAN-6038 | Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs P0 and P2. |
+| 300 | PAN-6039 | L | medium | ok |  | PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
+| 300 | PAN-6040 | L | medium | ok |  | PAN-6038 | Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); P0 merged, needs P2. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
-| 303 | PAN-6041 | M | medium | ok |  | PAN-6036, PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
-| 304 | PAN-6044 | L | medium | ok |  | PAN-6036, PAN-6037 | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; needs P0/P1. |
+| 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
+| 304 | PAN-6044 | L | medium | ok |  | PAN-6037 | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 merged, needs P1. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
-| 308 | PAN-6045 | L | medium | ok |  | PAN-6036, PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
+| 308 | PAN-6045 | L | medium | ok |  | PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
 | 310 | PAN-6047 | L | medium | ok |  | PAN-6038, PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
 | 315 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
 | 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
+| 316 | PAN-6058 | L | medium | ok |  | PAN-6054 | Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray. |
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
+| 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 320 | PAN-6049 | M | low | ok |  | PAN-6038 | DevTools docked in the browser pane; needs P2 stream. |
@@ -312,7 +319,7 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 325 | PAN-6046 | L | low | ok |  | PAN-6036, PAN-6044 | Password manager and passkeys/security keys in browser profiles; needs P8. |
+| 325 | PAN-6046 | L | low | ok |  | PAN-6044 | Password manager and passkeys/security keys in browser profiles; needs P8. |
 | 325 | PAN-6052 | M | low | ok |  | PAN-6038 | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
@@ -370,7 +377,6 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 405 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
 | 406 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
 | 406 | PAN-5976 | S | medium | ok |  |  | Home composer shrinks to ~120 px beside the project chip and the mode button clips to "Simpl" at 390 px phone width. |
-| 407 | PAN-6032 | L | medium | ok |  |  | Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands. |
 | 408 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 409 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 410 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -503,10 +509,8 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 550 | PAN-3767 | S | medium | ok |  |  | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
 | 551 | PAN-3615 | S | medium | needs-refinement |  |  | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
 | 552 | PAN-3558 | S | medium | ok |  |  | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 554 | PAN-3333 | M | medium | ok |  |  | Model pickers show $/1M, which says nothing under a subscription; show relative plan-quota drain among sibling models. |
 | 555 | PAN-3058 | M | medium | ok |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
 | 556 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 557 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
 | 561 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
 | 562 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 563 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
@@ -744,13 +748,13 @@ New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
-### PAN-6036 (rank 1)
-
-New in-pipeline pillar pinned at rank 1; the operator approves this mockup before any browser UI pillar starts.
-
 ### PAN-6037 (rank 1)
 
 New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.
+
+### PAN-6054 (rank 1)
+
+New in-pipeline slice S1 of the re-scoped PAN-2065 epic; pinned at rank 1 like other in-pipeline work. It is the foundation every other plan-usage slice reads, so it ships first.
 
 ### PAN-5567 (rank 5)
 
@@ -799,6 +803,10 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
+
+### PAN-6062 (rank 11)
+
+New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the earlier, silent half of the same post-restart review stall, so it ranks beside PAN-5925 at 11 as critical pipeline-recovery work.
 
 ### PAN-4733 (rank 12)
 
@@ -1048,10 +1056,6 @@ New this pass. computeWorkspaceRepoRoots builds its fallback candidate by joinin
 
 New substrate bug placed in a freed critical-tier slot. One transient fetch failure leaves a merged issue in_review with a live agent and needs manual kill plus pan close --force, the same failure class as PAN-4675.
 
-### PAN-3085 (rank 50)
-
-New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1059,10 +1063,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T01:33:20Z",
+  "generatedAt": "2026-12-05T04:03:22Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 724,
+  "openCount": 728,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1097,24 +1101,9 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6032"
-      ],
+      "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6036",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: clickable mockup of browser pane, Design Mode, send popover and cookie import; gates all browser UI.",
-      "rationale": "New in-pipeline pillar pinned at rank 1; the operator approves this mockup before any browser UI pillar starts.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1128,6 +1117,19 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on.",
       "rationale": "New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6054",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it.",
+      "rationale": "New in-pipeline slice S1 of the re-scoped PAN-2065 epic; pinned at rank 1 like other in-pipeline work. It is the foundation every other plan-usage slice reads, so it ships first.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1284,6 +1286,19 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
       "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6062",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line.",
+      "rationale": "New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the earlier, silent half of the same post-restart review stall, so it ranks beside PAN-5925 at 11 as critical pipeline-recovery work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3554,21 +3569,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
-      "issue": "PAN-570",
-      "rank": 186,
-      "size": "XS",
-      "importance": "high",
-      "score": 77,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-2642"
-      ],
-      "why": "Show PLAN badge on costs when under a subscription/plan",
-      "rationale": "Show PLAN badge on costs under a subscription — folds into the billing-mode work that makes headline spend honest.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3775",
       "rank": 189,
       "size": "S",
@@ -4530,6 +4530,20 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-2065",
+      "rank": 280,
+      "size": "XL",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 already in pipeline.",
+      "rationale": "Re-scoped on 2026-12-05 from a single headroom panel into an epic with an approved PRD and mockup; ranked by its children, led by S4 (limit warnings that would have caught the 10-hour z.ai outage) and S3 (Usage page).",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-2237",
       "rank": 280,
       "size": "S",
@@ -4551,6 +4565,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked.",
       "rationale": "Moved up from rank 277 into the vacated PAN-4743 slot: its only dependency PAN-4743 closed as completed on 2026-11-02, so startFlyTarget exists and lane provisioning can start.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6057",
+      "rank": 282,
+      "size": "L",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls.",
+      "rationale": "New slice. Near-limit warnings and auto-continue address the motivating incident (the fleet stalled 10 hours on an exhausted z.ai plan), so it leads the post-S1 slices and is high importance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4581,6 +4610,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-6056",
+      "rank": 284,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570.",
+      "rationale": "New slice. Operator decision D-3 replaces the Costs page with it, and it absorbs the PLAN badge (#570), so it ranks right after S4.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -4594,6 +4638,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-6055",
+      "rank": 286,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent.",
+      "rationale": "New slice. Covers z.ai and Kimi, which the fleet routes to, so most chips go live here; depends only on S1.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2211",
       "rank": 287,
       "size": "M",
@@ -4603,6 +4662,22 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11).",
       "rationale": "Rank held at 280; triage sharpened the fix to one missing caller; siblings PAN-2212/2213 closed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-570",
+      "rank": 287,
+      "size": "XS",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-2642",
+        "PAN-6056"
+      ],
+      "why": "PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it.",
+      "rationale": "PAN-2065's re-scope states the PLAN badge is delivered in S3 (PAN-6056); moved next to S3 and given a dependency so it is not built twice.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4665,11 +4740,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 60,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6037"
       ],
       "why": "/ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16.",
-      "rationale": "First pillar after P0/P1 and the hub of the epic: nine later pillars depend on it, so it ranks first among the unstarted ones.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4706,11 +4780,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 54,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6038"
       ],
-      "why": "Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; needs P0 mockup and P2 stream.",
-      "rationale": "Core user-facing chrome on top of P2; ranked right after it in the epic order.",
+      "why": "Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4722,11 +4795,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 56,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6038"
       ],
-      "why": "Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs P0 and P2.",
-      "rationale": "Design Mode is the headline annotate-to-agent capability; ranked with P3 right after P2.",
+      "why": "Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); P0 merged, needs P2.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4777,11 +4849,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 54,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6040"
       ],
       "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4.",
-      "rationale": "Completes the annotate-to-agent loop once P4 lands.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4793,11 +4864,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6037"
       ],
-      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; needs P0/P1.",
-      "rationale": "Profiles gate cookie import, passwords and extensions (P9, P10, P12); depends only on P0/P1.",
+      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 merged, needs P1.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4836,11 +4906,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6044"
       ],
       "why": "Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles.",
-      "rationale": "Cookie import is a named operator want in the epic but needs P8 profiles first.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4923,6 +4992,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-6058",
+      "rank": 316,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray.",
+      "rationale": "New slice. Polishes accounts and secondary surfaces after the core widget, page and warnings, so it ranks last among the plan-usage slices.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1915",
       "rank": 317,
       "size": "M",
@@ -4931,6 +5015,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "condition": "ok",
       "dependsOn": [],
       "why": "enhancement(security): API key at-rest hardening",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-3333",
+      "rank": 318,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6056"
+      ],
+      "why": "Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table.",
+      "rationale": "The plan-usage epic names it as related and S3 (PAN-6056) adds the plan-capacity table it reads, so it now has a concrete prerequisite and moves up behind S3.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5034,11 +5133,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "score": 40,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6036",
         "PAN-6044"
       ],
       "why": "Password manager and passkeys/security keys in browser profiles; needs P8.",
-      "rationale": "Parity pillar with security weight; after profiles and cookie import.",
+      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5762,19 +5860,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "Home composer shrinks to ~120 px beside the project chip and the mode button clips to \"Simpl\" at 390 px phone width.",
       "rationale": "New UI layout bug on phone-width screens with a clear fix and test; useful for mobile use and the tutorial, but cosmetic, so it sits with other medium UI work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6032",
-      "rank": 407,
-      "size": "L",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands.",
-      "rationale": "New issue: ranked beside PAN-5976 (Home composer shrinks at phone width), which this redesign likely subsumes; needs-refinement until the PRD is committed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7433,18 +7518,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
-      "issue": "PAN-3333",
-      "rank": 554,
-      "size": "M",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Model pickers show $/1M, which says nothing under a subscription; show relative plan-quota drain among sibling models.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3058",
       "rank": 555,
       "size": "M",
@@ -7465,18 +7538,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "condition": "ok",
       "dependsOn": [],
       "why": "tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-2065",
-      "rank": 557,
-      "size": "M",
-      "importance": "medium",
-      "score": 43,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter)",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10271,6 +10332,41 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "confidence": 0.4
     },
     {
+      "from": "PAN-2065",
+      "to": "PAN-6054",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6055",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6056",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6057",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6058",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-2079",
       "to": "PAN-2080",
       "type": "unblocks",
@@ -11188,6 +11284,13 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "confidence": 0.9
     },
     {
+      "from": "PAN-5925",
+      "to": "PAN-6062",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -11235,34 +11338,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6032",
-      "to": "PAN-5976",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6032",
-      "to": "PAN-6033",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6032",
-      "to": "PAN-6034",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6036",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6035",
@@ -11375,55 +11450,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6038",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6039",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6040",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6041",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6044",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6045",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6036",
-      "to": "PAN-6046",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6037",
@@ -11543,6 +11569,48 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6055",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6056",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6057",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6058",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6056",
+      "to": "PAN-3333",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6056",
+      "to": "PAN-570",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",

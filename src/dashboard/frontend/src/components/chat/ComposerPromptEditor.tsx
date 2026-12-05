@@ -5,6 +5,7 @@
  * - Enter submits (calls onCommandKeyDown with 'Enter')
  * - Ctrl+Enter / Cmd+Enter steers (calls onCommandKeyDown with 'SteerEnter', PAN-4292)
  * - Shift+Enter inserts a newline
+ * - Ctrl/Cmd+Shift+Enter calls onShiftCommandEnter when given (PAN-6032); without it, a newline
  * - Auto-expands up to max-h-[200px], scrollable beyond that
  * - Draft persisted to localStorage (300ms debounce)
  * - Undo/redo via Lexical HistoryPlugin
@@ -56,6 +57,7 @@ export { loadDraft } from '../../lib/composerDraft';
 interface InnerPluginProps {
   conversationName: string;
   onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
+  onShiftCommandEnter?: () => void;
   /** `beforeCaret` is the caret text node's text up to a collapsed caret, else null (PAN-5662). */
   onTextChange: (text: string, beforeCaret: string | null, root: HTMLElement | null) => void;
   onSlashKey: (root: HTMLElement) => void;
@@ -64,6 +66,7 @@ interface InnerPluginProps {
 function ComposerPlugin({
   conversationName,
   onCommandKeyDown,
+  onShiftCommandEnter,
   onTextChange,
   onSlashKey,
 }: InnerPluginProps) {
@@ -82,6 +85,12 @@ function ComposerPlugin({
     return editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event: KeyboardEvent | null) => {
+        // Ctrl/Cmd+Shift+Enter: Home's "Ask Codex" chord. Without the prop it inserts a new line as before.
+        if (event && event.shiftKey && (event.ctrlKey || event.metaKey) && onShiftCommandEnter) {
+          event.preventDefault();
+          onShiftCommandEnter();
+          return true;
+        }
         if (event?.shiftKey) return false; // Allow Shift+Enter to insert newline
 
         // Consume the event and delegate to the submit handler
@@ -91,7 +100,7 @@ function ComposerPlugin({
       },
       COMMAND_PRIORITY_HIGH,
     );
-  }, [editor, onCommandKeyDown]);
+  }, [editor, onCommandKeyDown, onShiftCommandEnter]);
 
   // Register / key handler to trigger slash menu
   useEffect(() => {
@@ -197,6 +206,10 @@ export interface ComposerPromptEditorProps {
   disabled?: boolean;
   placeholder?: string;
   onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
+  /** Ctrl/Cmd+Shift+Enter handler (PAN-6032). Absent: the chord inserts a newline, as Shift+Enter does. */
+  onShiftCommandEnter?: () => void;
+  /** Rendered as data-testid on the content-editable element (PAN-6032); absent = no attribute. */
+  contentEditableTestId?: string;
   /** Exposed so parent can read current text on submit */
   editorRef?: React.RefObject<LexicalEditor | null>;
   /** Callback whenever text content changes */
@@ -347,6 +360,8 @@ export function ComposerPromptEditor({
   disabled = false,
   placeholder,
   onCommandKeyDown,
+  onShiftCommandEnter,
+  contentEditableTestId,
   editorRef,
   onChange,
   onPaste,
@@ -573,6 +588,7 @@ export function ComposerPromptEditor({
               <ContentEditable
                 className={styles.composerEditable}
                 onPaste={onPaste}
+                data-testid={contentEditableTestId}
                 aria-placeholder={effectivePlaceholder}
                 placeholder={() =>
                   !text ? (
@@ -587,6 +603,7 @@ export function ComposerPromptEditor({
           <ComposerPlugin
             conversationName={conversationName}
             onCommandKeyDown={onCommandKeyDown}
+            onShiftCommandEnter={onShiftCommandEnter}
             onTextChange={handleChange}
             onSlashKey={handleSlashKey}
           />

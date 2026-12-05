@@ -29,7 +29,10 @@ vi.mock('./SimpleActivityFeed', () => ({
 }));
 // Avoids ModelPicker's async model-catalog fetch (unrelated to this test) racing teardown.
 vi.mock('../home/HomeComposer', () => ({ HomeComposer: () => null }));
-vi.mock('../home/GetSetUpCard', () => ({ GetSetUpCard: () => null }));
+vi.mock('../home/GetSetUpCard', () => ({
+  GetSetUpCard: () => null,
+  useGetSetUpReport: () => ({ report: undefined, valid: false, requiredFailing: false, dockerMissing: false, recheck: async () => {}, isRefreshing: false }),
+}));
 
 import { SimpleHomePage } from './SimpleHomePage';
 import { useDashboardStore } from '../../lib/store';
