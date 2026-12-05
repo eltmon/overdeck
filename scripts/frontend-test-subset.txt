@@ -299,6 +299,7 @@ src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.promptHint.test.tsx
+src/components/chat/__tests__/ComposerPromptEditor.recents.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.test.tsx
@@ -329,6 +330,7 @@ src/components/chat/__tests__/VaultBrowseCopy.test.tsx
 src/components/chat/__tests__/VaultContinueDialog.test.tsx
 src/components/chat/__tests__/composerHeldMessages.test.tsx
 src/components/chat/__tests__/composerPathDrop.test.ts
+src/components/chat/__tests__/composerTriggers.recents.test.ts
 src/components/chat/__tests__/composerTriggers.test.ts
 src/components/chat/__tests__/conversationHistory.test.ts
 src/components/chat/__tests__/conversationMachineState.test.ts

@@ -173,4 +173,21 @@ describe('ComposerPromptEditor skill scope and menu chrome (PAN-6034)', () => {
     expect(screen.getByText('Skill settings')).toBeInTheDocument();
     expect(menuChrome).toHaveBeenLastCalledWith({ char: '/', filter: 'bug', skillRowsShown: 1, skillTotal: 2 });
   });
+
+  it('lists a recent skill first in the Skills group and reports a / menu insert', async () => {
+    const onSkillInserted = vi.fn();
+    const editorRef = { current: mockEditor } as unknown as React.RefObject<import('lexical').LexicalEditor | null>;
+    render(
+      <ComposerPromptEditor conversationName="home-composer" onCommandKeyDown={vi.fn()} skillContext={{ global: true }}
+        skillRecents={['docx']} onSkillInserted={onSkillInserted} editorRef={editorRef} />,
+    );
+
+    openSlashMenu();
+    await waitFor(() => expect(screen.getByText('Skills')).toBeInTheDocument());
+    const skillOptions = screen.getAllByRole('option').filter((option) => /^\/(docx|bug-fix)/.test(option.textContent ?? ''));
+    expect(skillOptions.map((option) => option.textContent?.split(' ')[0]?.slice(0, 5))).toEqual(['/docx', '/bug-']);
+
+    fireEvent.click(skillOptions[0]!);
+    expect(onSkillInserted).toHaveBeenCalledWith('docx');
+  });
 });

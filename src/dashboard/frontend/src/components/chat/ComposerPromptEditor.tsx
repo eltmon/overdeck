@@ -39,8 +39,11 @@ import { useSkillMentionCommands, useSkillSlashCommands, type SkillSlashContext 
 import { TriggerMenu, caretAnchorRect, useTriggerMenuKeys } from './TriggerMenu';
 import {
   composerPromptHint,
+  groupMentionSkillsByRecency,
   isWordStart,
   mentionTriggerContext,
+  orderSlashSkillsByRecency,
+  skillNameOfRow,
   slashTriggerContext,
   toSkillMentionItems,
   type TriggerContext,
@@ -223,6 +226,10 @@ export interface ComposerPromptEditorProps {
    * counts the skill rows on screen; `skillTotal` the skills this editor fetched.
    */
   menuChrome?: (menu: ComposerMenuChromeInput) => { header?: ReactNode; footer?: ReactNode };
+  /** PAN-6034: skill names to list first while a menu's filter is empty, most recent first. */
+  skillRecents?: readonly string[];
+  /** PAN-6034: called with the bare skill name after a skill row from either menu is inserted. */
+  onSkillInserted?: (name: string) => void;
 }
 
 export interface ComposerMenuChromeInput {
@@ -385,6 +392,8 @@ export function ComposerPromptEditor({
   onChange,
   onPaste,
   menuChrome,
+  skillRecents,
+  onSkillInserted,
 }: ComposerPromptEditorProps) {
   const draft = loadDraft(conversationName);
 
@@ -467,10 +476,13 @@ export function ComposerPromptEditor({
 
   const slashContext = useMemo(() => slashTriggerContext(text), [text]);
 
-  const slashCommands = useMemo(
-    () => slashCommandsEnabled ? getSlashCommands(harness, skillCommands, { excludeConversationOnly: excludeConversationOnlyCommands }) : [],
-    [harness, slashCommandsEnabled, skillCommands, excludeConversationOnlyCommands],
-  );
+  // PAN-6034: with an empty filter, recent skills lead the Skills group.
+  const slashFilterEmpty = !slashContext?.filter;
+  const slashCommands = useMemo(() => {
+    if (!slashCommandsEnabled) return [];
+    const commands = getSlashCommands(harness, skillCommands, { excludeConversationOnly: excludeConversationOnlyCommands });
+    return skillRecents && slashFilterEmpty ? orderSlashSkillsByRecency(commands, skillRecents) : commands;
+  }, [harness, slashCommandsEnabled, skillCommands, excludeConversationOnlyCommands, skillRecents, slashFilterEmpty]);
   const filteredCommands = useMemo(
     () => filterCommands(slashCommands, slashContext?.filter ?? ''),
     [slashCommands, slashContext],
@@ -505,8 +517,9 @@ export function ComposerPromptEditor({
       setIsSlashMenuOpen(false);
       pendingSlashTriggerRef.current = false;
       setSelectedIndex(0);
+      if (command.id.startsWith('skill-')) onSkillInserted?.(command.id.slice('skill-'.length));
     },
-    [editorRef, slashContext],
+    [editorRef, slashContext, onSkillInserted],
   );
 
   const handleSlashClose = useCallback(() => {
@@ -537,9 +550,13 @@ export function ComposerPromptEditor({
     context: skillContext,
     active: mentionOpen && mentionContext.char === '$',
   });
-  const skillItems = mentionContext?.char === '$' && skillMention
+  const mentionSkillRows = mentionContext?.char === '$' && skillMention
     ? toSkillMentionItems(mentionSkills, skillMention, mentionContext.filter)
     : NO_MENTION_ITEMS;
+  // PAN-6034: with an empty filter, "Recently used" then "All skills".
+  const skillItems = skillRecents && mentionContext?.char === '$' && mentionContext.filter === ''
+    ? groupMentionSkillsByRecency(mentionSkillRows, skillRecents)
+    : mentionSkillRows;
   const mentionItems = mentionContext?.char === '@' ? fileItems : mentionContext?.char === '$' ? skillItems : NO_MENTION_ITEMS;
   const mentionHint = mentionContext?.char === '@' && mentionContext.filter === '' ? 'Type to search files' : undefined;
   // Keys are captured only while a menu is on screen: a $ token matching no skill shows nothing and leaves keys alone.
@@ -563,6 +580,8 @@ export function ComposerPromptEditor({
       node.spliceText(start, token.length + tokenTail, item.insert, true);
     });
     setMentionSelectedIndex(0);
+    const skillName = item.id.startsWith('mention-') ? skillNameOfRow(item) : null;
+    if (skillName) onSkillInserted?.(skillName);
   };
   const handleMentionSelectIndex = (index: number) => {
     const item = mentionItems[index];
