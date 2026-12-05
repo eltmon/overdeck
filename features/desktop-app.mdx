@@ -99,6 +99,11 @@ The app shows the dashboard's own notifications as native system notifications, 
 - a conversation hit a permission prompt: **Permission needed**, repeated 5 and 30 minutes later if it is still waiting;
 - memory or disk pressure warnings.
 
+A notification about an issue names it by id and title, for example
+`PAN-5604 (Close stale toasts) is waiting on you`. Titles longer than 60
+characters are shortened with `…`. An issue whose title Overdeck has not
+cached shows the id alone.
+
 Clicking one reopens that question, plan or permission dialog, or brings the dashboard to the front.
 
 **Settings → Desktop App → Notifications** has six switches (**Input Needed**, **Stuck Agents**, **Merge Failures**, **Work Complete**, **Planning Done**, **Merge Ready**), but none of them controls these notifications yet ([#5556](https://github.com/eltmon/overdeck/issues/5556)). To silence them, use your operating system's notification settings for Overdeck.

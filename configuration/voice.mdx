@@ -54,7 +54,7 @@ If you installed Overdeck with npm or the install script, `pan install` cannot b
 
 ## How text-to-speech works
 
-Overdeck components emit a short announcement when something happens: a planning session starts, a work agent finishes, a pull request merges, an agent waits for your input. Issue IDs are rewritten so they read well aloud: `PAN-123` becomes "pan 123".
+Overdeck components emit a short announcement when something happens: a planning session starts, a work agent finishes, a pull request merges, an agent waits for your input. Issue IDs are rewritten so they read well aloud: `PAN-123` becomes "pan 123". The issue's title follows the id when Overdeck knows it, for example "pan 123, Fix the login page, merged to main". Long titles are cut at a word, without an ellipsis; the title is shortened, or left out, so the announcement stays within 140 characters and the end of the announcement is never cut off.
 
 When **Enable TTS** is on, the dashboard server queues each announcement and sends it to the local Qwen3-TTS daemon. The daemon keeps the `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` model loaded on the GPU, turns the text into speech, and plays it through the default PipeWire output with `pw-play`. The sound comes from the speakers of the machine that runs the daemon. The browser plays nothing.
 

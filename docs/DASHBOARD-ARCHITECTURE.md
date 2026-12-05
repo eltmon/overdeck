@@ -2029,6 +2029,15 @@ Git, Files and Comments tabs are gone because no source ever wrote rows for
 them; a stored hidden tab falls back to All. The Command Deck has no feed
 column, and the top bar has no feed toggle.
 
+**Issue titles in notifications (PAN-6118).** The event store stamps the
+issue title into `activity.entry` `message` and `activity.tts` `utterance` at
+append time (`withActivityIssueTitle`,
+`src/dashboard/server/services/cached-issue-title.ts`), from the issue cache
+only, in all four append paths (`append`, `appendAsync`, `emitOnly`,
+`appendOnce`). The formatter is `@overdeck/contracts` `issue-title.ts`.
+Entries stored before PAN-6118 keep their bare ids; the stamp only applies
+going forward.
+
 Sources, merged in `useMergedFeed.ts`:
 
 - `GET /api/conversations`, polled every 30 s (`useConversationFeed.ts`).
