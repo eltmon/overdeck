@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:16:03.705Z",
+  "updated": "2026-12-05T01:16:04.970Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "wi5-needs-you-row.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T01:16:03.704Z"
+    },
+    "wi7-feature-registry-knowledge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:16:04.970Z"
     }
   }
 }
