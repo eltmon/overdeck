@@ -1,15 +1,17 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
+_Last sequenced: 2026-12-05T21:02:33Z · model: claude-opus-5-5 · open: 759_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
+| 1 | PAN-6109 | M | high | ok |  |  | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
 | 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
+| 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -234,7 +236,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first. |
+| 200 | PAN-6086 | M | medium | ok |  | PAN-6109 | Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
@@ -769,6 +771,10 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
+### PAN-6109 (rank 1)
+
+New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.
+
 ### PAN-6130 (rank 1)
 
 New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.
@@ -784,6 +790,10 @@ New bug: operators choose Auto believing it gates destructive calls, and a proje
 ### PAN-5385 (rank 8)
 
 New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.
+
+### PAN-6131 (rank 8)
+
+New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.
 
 ### PAN-5685 (rank 9)
 
@@ -1077,14 +1087,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
 
-### PAN-6124 (rank 30)
-
-New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
-
-### PAN-6126 (rank 30)
-
-New issue: two pickers disagree on agent counts because of a projectKey resolution mismatch, which misreports polyrepo work; it carries the substrate label floor but is UI consistency, so it ranks at the bottom of the high band.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1092,10 +1094,10 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T20:55:59Z",
+  "generatedAt": "2026-12-05T21:02:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 757,
+  "openCount": 759,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1107,6 +1109,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6109",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086.",
+      "rationale": "New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1159,6 +1174,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix",
       "rationale": "New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6131",
+      "rank": 8,
+      "size": "M",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver.",
+      "rationale": "New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4065,9 +4093,11 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6109"
+      ],
       "why": "Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first.",
-      "rationale": "Rank kept at 200; dropped PAN-6109 from dependsOn because it left the backlog into planned work, but the backfill should still wait for it.",
+      "rationale": "Rank kept at 200; PAN-6109 is back in the open backlog (in pipeline) and its body says it blocks this backfill re-run, so it is restored as a dependency.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11995,6 +12025,13 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6109",
+      "to": "PAN-6086",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6111",
