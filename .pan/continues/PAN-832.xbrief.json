@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T13:18:20.231Z",
+  "updated": "2026-12-05T13:21:50.567Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -178,9 +178,18 @@
       "doneAt": "2026-12-05T12:42:28.388Z"
     },
     "active-agent-spend-dash": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-832",
-      "claimedAt": "2026-12-05T13:18:20.231Z"
+      "claimedAt": "2026-12-05T13:18:20.231Z",
+      "doneAt": "2026-12-05T13:21:50.567Z"
+    },
+    "active-agent-spend-dash.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:21:50.567Z"
+    },
+    "active-agent-spend-dash.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:21:50.567Z"
     }
   }
 }
