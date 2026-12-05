@@ -31,6 +31,17 @@ vi.mock('../issue-service-singleton.js', () => ({
 vi.mock('../../../../lib/cloister/merge-gate.js', () => ({
   evaluateIssueMergeGate: vi.fn(async () => ({ ready: true, facts: { headSha: null } })),
 }));
+// PAN-6070: the executor's defaults are the automatic-merge dispatchers. They
+// delegate to the mocked one-PR gate and eligibility, as the real ones do for
+// a single-repo issue, so every test that injects neither keeps its behavior.
+vi.mock('../merge-set-gate.js', async () => {
+  const { evaluateIssueMergeGate } = await import('../../../../lib/cloister/merge-gate.js');
+  const { isAutoMergeEligible } = await import('../../../../lib/cloister/auto-merge-eligibility.js');
+  return {
+    automaticMergeGate: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? evaluateIssueMergeGate(id, {}, options) : evaluateIssueMergeGate(id))),
+    automaticMergeEligibility: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? isAutoMergeEligible(id, {}, options) : isAutoMergeEligible(id))),
+  };
+});
 // PAN-4753 WI-6: the default merge for a strike row builds a strike request.
 const mergeDoors = vi.hoisted(() => ({
   triggerMerge: vi.fn(async () => ({ success: true, outcome: 'merged', statusCode: 200 })),
@@ -539,6 +550,30 @@ describe('auto-merge executor', () => {
     });
 
     expect(markBlocked).toHaveBeenCalledWith(1, 'PAN-1486 is not ready to merge: CI checks still pending on PR HEAD abc123');
+    expect(transition).not.toHaveBeenCalled();
+    expect(mergeIssue).not.toHaveBeenCalled();
+  });
+
+  it('defaults to the automatic-merge dispatchers and blocks a merge-set head that moved (PAN-6070)', async () => {
+    const { automaticMergeEligibility, automaticMergeGate } = await import('../merge-set-gate.js');
+    vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce({ ready: true, facts: { url: null, headSha: 'b'.repeat(40), headBranch: 'feature/min-1', forge: 'gitlab' }, members: [] });
+    const markBlocked = vi.fn(() => true);
+    const transition = vi.fn(() => true);
+    const mergeIssue = vi.fn();
+
+    await tickAutoMergeExecutor({
+      now: () => NOW,
+      listEntries: () => [pendingEntry({ issueId: 'MIN-1', headSha: 'a'.repeat(40) })],
+      hasPendingDeploy: async () => false,
+      markBlocked,
+      transition,
+      mergeIssue,
+    });
+
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('MIN-1');
+    expect(automaticMergeGate).toHaveBeenCalledWith('MIN-1');
+    expect(markBlocked).toHaveBeenCalledWith(1, expect.stringContaining('PR head moved'));
     expect(transition).not.toHaveBeenCalled();
     expect(mergeIssue).not.toHaveBeenCalled();
   });

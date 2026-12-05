@@ -59,6 +59,13 @@ vi.mock('../../../../lib/overdeck/control-settings.js', async (importOriginal) =
   };
 });
 
+// PAN-6070: the schedule door's defaults are the automatic-merge dispatchers;
+// spies over the real ones, so a test can answer for them once.
+vi.mock('../../services/merge-set-gate.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/merge-set-gate.js')>();
+  return { ...actual, automaticMergeGate: vi.fn(actual.automaticMergeGate), automaticMergeEligibility: vi.fn(actual.automaticMergeEligibility) };
+});
+
 const {
   deleteAutoMergePayload,
   getPendingAutoMergePayload,
@@ -131,6 +138,19 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
       forge: 'github',
       projectKey: 'overdeck',
     }));
+  });
+
+  it('defaults to the automatic-merge dispatchers (PAN-6070)', async () => {
+    const { automaticMergeEligibility, automaticMergeGate } = await import('../../services/merge-set-gate.js');
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce(gate());
+    vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1, issueId: 'PAN-3917', status: 'pending' } }));
+    const { isEligible: _injected, ...withoutEligibility } = baseDeps;
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, { ...withoutEligibility, schedule: schedule as never });
+    expect(result.status).toBe(200);
+    expect(automaticMergeGate).toHaveBeenCalledWith('PAN-3917', {});
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('PAN-3917', {});
+    expect(schedule).toHaveBeenCalledTimes(1);
   });
 
   it('refuses an issue the merge gate says is not ready', async () => {
