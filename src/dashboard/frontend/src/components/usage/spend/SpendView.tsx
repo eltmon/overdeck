@@ -12,7 +12,8 @@ import { useState } from 'react';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { formatShare, formatTokenCount, PERIOD_PHRASE, providerColor, providerName } from '../format';
-import type { UsageSpendState } from '../UsagePage';
+import { COSTS_SUMMARY_QUERY_KEY } from '../useUsageSpend';
+import type { UsageSpendState } from '../spendState';
 import type { UsageBucket, UsageCoverage } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
@@ -27,8 +28,6 @@ import { UsageChart } from './UsageChart';
 
 interface SummaryWindow { totalCost: number }
 interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow }
-
-export const COSTS_SUMMARY_QUERY_KEY = 'costs-summary';
 
 async function fetchCostSummary(): Promise<CostSummary> {
   const res = await fetch('/api/costs/summary');

@@ -12,9 +12,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { ModelPriceRow, SettingsConfig } from '../../Settings/types';
 import { Modal } from '../../shared/Modal';
-import { USAGE_SPEND_QUERY_KEY } from '../useUsageSpend';
+import { COSTS_SUMMARY_QUERY_KEY, USAGE_SPEND_QUERY_KEY } from '../useUsageSpend';
 import type { UsageModelRow } from '../usageTypes';
-import { COSTS_SUMMARY_QUERY_KEY } from './SpendView';
 
 const FIELDS = ['map_to', 'input', 'output', 'cache_read', 'cache_write'] as const;
 type Field = (typeof FIELDS)[number];

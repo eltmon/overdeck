@@ -8,6 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { UsagePeriod, UsageSpendAnswer, WindowIssue } from './usageTypes';
 
 export const USAGE_SPEND_QUERY_KEY = 'usage-spend';
+/** The `GET /api/costs/summary` query the Cost view's week and today figures read. */
+export const COSTS_SUMMARY_QUERY_KEY = 'costs-summary';
 
 export async function fetchUsageSpend(period: UsagePeriod, providers: readonly string[], machines: readonly string[]): Promise<UsageSpendAnswer> {
   const query = new URLSearchParams({ period });

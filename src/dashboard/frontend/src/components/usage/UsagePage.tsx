@@ -20,8 +20,8 @@ import { LimitsView } from './limits/LimitsView';
 import { PricesDialog } from './spend/PricesDialog';
 import { SpendView } from './spend/SpendView';
 import { USAGE_SPEND_QUERY_KEY, useUsageSpend } from './useUsageSpend';
-import { useUsageUrlState, type UsageUrlState } from './useUsageUrlState';
-import type { UsageMetric, UsagePeriod, UsageSpendAnswer } from './usageTypes';
+import { useUsageUrlState } from './useUsageUrlState';
+import type { UsageMetric, UsagePeriod } from './usageTypes';
 
 const PERIOD_OPTIONS: Array<{ id: UsagePeriod; label: string }> = [
   { id: '24h', label: 'Past 24h' },
@@ -42,17 +42,6 @@ async function fetchFleetMachines(): Promise<FleetMachine[]> {
   const res = await fetch('/api/fleet/machines');
   if (!res.ok) return [];
   return res.json() as Promise<FleetMachine[]>;
-}
-
-/** What the Cost and Tokens view receives from the page. */
-export interface UsageSpendState {
-  metric: Exclude<UsageMetric, 'limits'>;
-  state: UsageUrlState & { update: (patch: Partial<UsageUrlState>) => void };
-  data: UsageSpendAnswer | undefined;
-  isLoading: boolean;
-  error: Error | null;
-  /** Open Model prices, optionally focused on one model. */
-  onOpenPrices: (model?: string) => void;
 }
 
 function HeaderMenu({ label, children, testId }: { label: string; children: ReactNode; testId: string }) {

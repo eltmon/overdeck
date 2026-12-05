@@ -10,7 +10,7 @@ vi.mock('chart.js', () => {
   return { Chart, CategoryScale: {}, Filler: {}, LinearScale: {}, LineController: {}, LineElement: {}, PointElement: {}, Tooltip: {} };
 });
 
-import type { UsageSpendState } from '../../UsagePage';
+import type { UsageSpendState } from '../../spendState';
 import type { UsageUrlState } from '../../useUsageUrlState';
 import { fleetUsageAnswer, spendAnswer } from '../../__tests__/spendFixture';
 import { chartTitle } from '../UsageChart';
