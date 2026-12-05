@@ -1,63 +1,17 @@
-import type { BrowserDesignTheme } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDesignOverlay, OVERLAY_BINDING, OVERLAY_GLOBAL, type DesignOverlay } from '../index';
 import { describeElement } from '../selection';
+import { addButton, hover, overlayHosts, press, resetLayout, THEME } from './overlay-fixtures';
 
-// PAN-6040 (WI-5): the in-page overlay host and the Select tool. happy-dom has no layout and
-// no elementsFromPoint, so each test gives its elements rects and hit-tests by those rects.
-
-const THEME: BrowserDesignTheme = { ring: '#2563eb', ringForeground: '#ffffff', labelFont: 'monospace' };
-
-const rects = new Map<Element, { x: number; y: number; width: number; height: number }>();
-
-function place<E extends Element>(element: E, x: number, y: number, width = 40, height = 20): E {
-  rects.set(element, { x, y, width, height });
-  element.getBoundingClientRect = () =>
-    ({ x, y, left: x, top: y, width, height, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect;
-  return element;
-}
-
-function addButton(id: string, x: number, y: number): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.id = id;
-  button.textContent = id;
-  document.body.appendChild(button);
-  return place(button, x, y);
-}
-
-const center = (element: Element) => {
-  const rect = rects.get(element)!;
-  return { clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 };
-};
-
-function press(element: Element, init: PointerEventInit = {}): void {
-  const point = center(element);
-  const options = { bubbles: true, cancelable: true, composed: true, button: 0, ...point, ...init };
-  element.dispatchEvent(new PointerEvent('pointerdown', options));
-  element.dispatchEvent(new PointerEvent('pointerup', options));
-  element.dispatchEvent(new MouseEvent('mousedown', options));
-  element.dispatchEvent(new MouseEvent('mouseup', options));
-  element.dispatchEvent(new MouseEvent('click', options));
-}
-
-function hover(element: Element): void {
-  element.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, composed: true, ...center(element) }));
-}
-
-const overlayHosts = () => document.querySelectorAll('[data-overdeck-design]');
+// PAN-6040 (WI-5): the in-page overlay host and the Select tool.
 
 describe('Design Mode overlay core (PAN-6040 WI-5)', () => {
   let overlay: DesignOverlay;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
-    rects.clear();
-    document.elementsFromPoint = (x: number, y: number) =>
-      Array.from(rects.entries())
-        .filter(([element, r]) => element.isConnected && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
-        .map(([element]) => element)
-        .reverse();
+    resetLayout();
     overlay = createDesignOverlay();
   });
 

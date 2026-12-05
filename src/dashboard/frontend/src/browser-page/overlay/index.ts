@@ -22,6 +22,7 @@
 // dispatch synthetic events into the shared DOM, so only trusted events
 // change the selection (`allowUntrustedEvents` is a test seam).
 import type {
+  BrowserDesignNavDirection,
   BrowserDesignRect,
   BrowserDesignStateOutput,
   BrowserDesignTarget,
@@ -29,8 +30,10 @@ import type {
   BrowserDesignTool,
 } from '@overdeck/contracts';
 
+import { createDomNavigationTracker, toDomNavDirection, type DomNavigationTracker } from './dom-nav';
 import { createOverlayHost, type OverlayHost } from './host';
 import { pickFromPoint } from './pick-target';
+import { elementsInRect } from './region';
 import {
   createAnnotationIdSource,
   createBox,
@@ -39,7 +42,10 @@ import {
   createNoteAnchors,
   createSelection,
   describeElement,
+  isUsableRect,
+  normalizeRect,
   paintElement,
+  positionBox,
   rectFromDomRect,
   unionRects,
   type ElementIds,
@@ -84,6 +90,8 @@ export interface DesignOverlay {
   stop(): void;
   setTool(tool: BrowserDesignTool): void;
   setTheme(theme: BrowserDesignTheme): void;
+  /** Moves the held element (Grab) or the hovered one by DOM navigation. */
+  nav(direction: BrowserDesignNavDirection): void;
   clear(): void;
   deselect(id: string): void;
   markNoted(noteId: string, ids: ReadonlyArray<string>, regionIds: ReadonlyArray<string>): void;
@@ -120,8 +128,17 @@ interface Session {
   readonly allowUntrusted: boolean;
   readonly resizeObserver: ResizeObserver;
   readonly mutationObserver: MutationObserver;
+  readonly marqueeBox: HTMLDivElement;
+  readonly nav: DomNavigationTracker;
   tool: BrowserDesignTool;
   hover: Element | null;
+  /** Grab's last grabbed (or navigated-to) element. */
+  held: Element | null;
+  /** The last pointer position, the anchor for keyboard navigation. */
+  pointer: { x: number; y: number } | null;
+  /** Region: where the drag started, and the marquee being dragged. */
+  dragStart: { x: number; y: number } | null;
+  marquee: BrowserDesignRect | null;
 }
 
 const isOverlayNode = (node: unknown): boolean =>
@@ -173,9 +190,9 @@ export function createDesignOverlay(): DesignOverlay {
       documentId,
       hover: hover ? targetOf(hover) : null,
       selection: current.selection.elements.map((target) => targetOf(target.element)),
-      region: null,
+      region: current.marquee,
       regions: current.selection.regions.map(({ id, rect }) => ({ id, rect })),
-      held: null,
+      held: current.held ? targetOf(current.held) : null,
       anchors: anchors.snapshot(),
       styleChanges: [],
       styleSeed: null,
@@ -185,6 +202,8 @@ export function createDesignOverlay(): DesignOverlay {
   const collect = (): void => {
     if (!session || !dirty) return;
     dirty = false;
+    // A held pick is dropped when its element leaves the DOM (FR-10).
+    if (session.held && !session.held.isConnected) session.held = null;
     session.selection.repaint();
     paintElement(session.hover, session.hoverOutline, session.hoverLabel);
     outbox.state = snapshot(session);
@@ -211,6 +230,9 @@ export function createDesignOverlay(): DesignOverlay {
 
   const accepts = (current: Session, event: Event): boolean => event.isTrusted || current.allowUntrusted;
   const picking = (current: Session): boolean => current.tool !== 'draw';
+  const showsHover = (current: Session): boolean => current.tool === 'select' || current.tool === 'grab';
+  const pick = (current: Session, x: number, y: number): Element | null =>
+    pickFromPoint(current.doc, x, y, isOverlayNode);
 
   const setHover = (current: Session, element: Element | null): void => {
     if (current.hover === element) return;
@@ -221,11 +243,90 @@ export function createDesignOverlay(): DesignOverlay {
   const onPointerMove = (event: PointerEvent): void => {
     const current = session;
     if (!current || !accepts(current, event) || !picking(current)) return;
-    setHover(current, pickFromPoint(current.doc, event.clientX, event.clientY, isOverlayNode));
+    current.pointer = { x: event.clientX, y: event.clientY };
+    if (current.dragStart) {
+      current.marquee = normalizeRect(current.dragStart.x, current.dragStart.y, event.clientX, event.clientY);
+      positionBox(current.marqueeBox, current.marquee);
+      schedule();
+      return;
+    }
+    // A small pointer drift keeps the element keyboard navigation reached (Orca).
+    if (!showsHover(current) || !current.nav.notePointerMove(event.clientX, event.clientY)) return;
+    setHover(current, pick(current, event.clientX, event.clientY));
   };
 
   const onPointerOut = (event: PointerEvent): void => {
     if (session && event.relatedTarget === null) setHover(session, null);
+  };
+
+  const emit = (event: OverlayEvent): void => {
+    outbox.events.push(event);
+    schedule();
+  };
+
+  /** Region: select the qualifying elements under the marquee, else record a region (FR-3). */
+  const finishDrag = (current: Session, x: number, y: number): void => {
+    const start = current.dragStart;
+    if (!start) return;
+    current.dragStart = null;
+    current.marquee = null;
+    current.marqueeBox.style.display = 'none';
+    const rect = normalizeRect(start.x, start.y, x, y);
+    if (isUsableRect(rect)) {
+      const found = elementsInRect(current.doc, rect, isOverlayNode);
+      for (const element of found) current.selection.add(element);
+      if (found.length === 0) current.selection.addRegion(rect);
+    }
+    schedule();
+  };
+
+  /** Erase: remove the topmost selected element, else region, under the point (FR-4). */
+  const eraseAt = (current: Session, x: number, y: number): void => {
+    const inside = (r: { left: number; top: number; right: number; bottom: number }) =>
+      x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const elements = current.selection.elements;
+    for (let i = elements.length - 1; i >= 0; i -= 1) {
+      if (inside(elements[i]!.element.getBoundingClientRect())) {
+        current.selection.remove(elements[i]!.id);
+        schedule();
+        return;
+      }
+    }
+    const regions = current.selection.regions;
+    for (let i = regions.length - 1; i >= 0; i -= 1) {
+      const { x: left, y: top, width, height } = regions[i]!.rect;
+      if (inside({ left, top, right: left + width, bottom: top + height })) {
+        current.selection.remove(regions[i]!.id);
+        schedule();
+        return;
+      }
+    }
+  };
+
+  const onPress = (current: Session, pointer: MouseEvent): void => {
+    if (pointer.button !== 0) return;
+    const { clientX: x, clientY: y } = pointer;
+    if (current.tool === 'region') {
+      current.dragStart = { x, y };
+      return;
+    }
+    if (current.tool === 'erase') {
+      eraseAt(current, x, y);
+      return;
+    }
+    const element = pick(current, x, y);
+    if (!element) return;
+    if (current.tool === 'select') {
+      current.selection.select(element, pointer.shiftKey || pointer.ctrlKey || pointer.metaKey);
+      schedule();
+    } else if (current.tool === 'grab') {
+      // A Grab click holds the element and adds it to the selection; the pane copies it (FR-10).
+      current.held = element;
+      current.nav.reset();
+      current.selection.add(element);
+      const { id, label } = targetOf(element);
+      emit({ kind: 'picked', id, label });
+    }
   };
 
   const onSwallowed = (event: Event): void => {
@@ -233,14 +334,15 @@ export function createDesignOverlay(): DesignOverlay {
     if (!current || !picking(current) || isOverlayNode(event.target)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.type !== 'pointerdown' || !accepts(current, event)) return;
-    const pointer = event as PointerEvent;
-    if (pointer.button !== 0) return;
-    const element = pickFromPoint(current.doc, pointer.clientX, pointer.clientY, isOverlayNode);
-    if (!element) return;
-    if (current.tool === 'select') {
-      current.selection.select(element, pointer.shiftKey || pointer.ctrlKey || pointer.metaKey);
-      schedule();
+    if (!accepts(current, event)) return;
+    const pointer = event as MouseEvent;
+    if (event.type === 'pointerdown') onPress(current, pointer);
+    else if (event.type === 'pointerup') finishDrag(current, pointer.clientX, pointer.clientY);
+    else if (event.type === 'contextmenu' && current.tool === 'grab') {
+      const element = pick(current, pointer.clientX, pointer.clientY);
+      if (!element) return;
+      const { id, label } = targetOf(element);
+      emit({ kind: 'menu', id, label, x: pointer.clientX, y: pointer.clientY });
     }
   };
 
@@ -277,7 +379,8 @@ export function createDesignOverlay(): DesignOverlay {
       const host = createOverlayHost(doc, theme);
       const hoverOutline = createBox(doc, 'hover');
       const hoverLabel = createLabel(doc, 'hover');
-      host.root.append(hoverOutline, hoverLabel);
+      const marqueeBox = createBox(doc, 'marquee');
+      host.root.append(hoverOutline, hoverLabel, marqueeBox);
       host.setTool(tool);
       const current: Session = {
         win,
@@ -291,8 +394,14 @@ export function createDesignOverlay(): DesignOverlay {
         resizeObserver: new ResizeObserver(onLayoutChange),
         // Selected elements that leave the DOM drop out; noted ones lose their anchor.
         mutationObserver: new MutationObserver(onLayoutChange),
+        marqueeBox,
+        nav: createDomNavigationTracker(),
         tool,
         hover: null,
+        held: null,
+        pointer: null,
+        dragStart: null,
+        marquee: null,
       };
       session = current;
       win.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
@@ -314,13 +423,29 @@ export function createDesignOverlay(): DesignOverlay {
     },
     setTool(tool) {
       if (!session) return;
-      session.tool = tool;
-      session.host.setTool(tool);
-      if (tool === 'draw') session.hover = null;
+      const current = session;
+      // A tool switch drops the held pick, the drag and keyboard navigation (FR-10).
+      current.tool = tool;
+      current.host.setTool(tool);
+      current.held = null;
+      current.nav.reset();
+      current.dragStart = null;
+      current.marquee = null;
+      current.marqueeBox.style.display = 'none';
+      if (!showsHover(current)) current.hover = null;
       schedule();
     },
     setTheme(theme) {
       session?.host.setTheme(theme);
+    },
+    nav(direction) {
+      const current = session;
+      if (!current) return;
+      const next = current.nav.step(toDomNavDirection(direction), current.held ?? current.hover, current.pointer);
+      if (!next) return;
+      if (current.held) current.held = next;
+      else current.hover = next;
+      schedule();
     },
     clear() {
       if (!session) return;
