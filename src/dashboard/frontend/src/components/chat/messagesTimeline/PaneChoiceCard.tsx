@@ -22,6 +22,10 @@
 import { memo, useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Terminal as TerminalIcon } from 'lucide-react';
+import type { UsageLimitHoldEntry } from '@overdeck/contracts';
+import { useConversationUsageLimitEntry } from '../../../lib/useUsageLimitHoldEntry';
+import { useNow } from '../../plan-usage/useNow';
+import { UsageLimitActions } from '../UsageLimitActions';
 import {
   answerConversationPaneChoice,
   type AnsweredPaneChoice,
@@ -74,6 +78,8 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
   const [error, setError] = useState<string | null>(null);
   const [answeredLabel, setAnsweredLabel] = useState('');
   const queryClient = useQueryClient();
+  // PAN-6057: the hold's entry for this conversation, for the actions row under the menu card.
+  const holdEntry = useConversationUsageLimitEntry(conversationName, Boolean(choice.usageLimit));
 
   const send = useCallback(async (index: number) => {
     if (!conversationName || phase === 'sending' || phase === 'answered') return;
@@ -110,6 +116,7 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
         canAnswer={Boolean(conversationName)}
         onPick={(index) => void send(index)}
         onOpenTerminal={onOpenTerminal}
+        holdEntry={holdEntry}
       />
     );
   }
@@ -352,11 +359,14 @@ interface UsageLimitCardProps {
   canAnswer: boolean;
   onPick: (index: number) => void;
   onOpenTerminal?: () => void;
+  /** PAN-6057: the usage-limit hold's entry, when the hold has seen this menu. */
+  holdEntry?: UsageLimitHoldEntry | null;
 }
 
 /** PAN-5681 — the usage-limit menu: message, reset time, one button per option. */
-function UsageLimitCard({ choice, usageLimit, busy, error, canAnswer, onPick, onOpenTerminal }: UsageLimitCardProps) {
+function UsageLimitCard({ choice, usageLimit, busy, error, canAnswer, onPick, onOpenTerminal, holdEntry }: UsageLimitCardProps) {
   const disabled = busy || !canAnswer;
+  const nowMs = useNow();
   return (
     <div style={styles.card(false)} data-component="usage-limit-card">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px 0' }}>
@@ -402,6 +412,11 @@ function UsageLimitCard({ choice, usageLimit, busy, error, canAnswer, onPick, on
           </button>
         ))}
       </div>
+      {holdEntry && (
+        <div style={{ padding: '6px 16px 0' }}>
+          <UsageLimitActions entry={holdEntry} nowMs={nowMs} showResume={false} />
+        </div>
+      )}
       {error && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px 0', color: 'var(--destructive)', fontSize: 12.5 }}>
           <AlertTriangle size={13} style={{ flex: 'none' }} />

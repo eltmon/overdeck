@@ -54,6 +54,7 @@ import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
 import styles from '../CommandDeck/styles/command-deck.module.css';
+import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -593,6 +594,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const handleOpenSubagent = useCallback((toolUseId: string) => { const subagent = subagentByToolUseId.get(toolUseId); if (subagent) updateSelectedSubagent(subagent.agentId); }, [subagentByToolUseId]);
 
   // PAN-3113 — blocking pane choice plus mount-local dashboard answers.
+  const usageLimitEntry = useConversationUsageLimitEntry(conversation.name); // PAN-6057
   const { livePaneChoice, answeredPaneChoices, handlePaneChoiceAnswered } =
     useConversationPaneChoice(conversation.name, agentId);
 
@@ -836,6 +838,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onConfirmCommand={handleConfirmCommand}
           proposedPlan={data?.proposedPlan}
           paneChoice={livePaneChoice}
+          usageLimitEntry={usageLimitEntry}
           answeredPaneChoices={answeredPaneChoices}
           onPaneChoiceAnswered={handlePaneChoiceAnswered}
           onOpenTerminal={onOpenTerminal}
