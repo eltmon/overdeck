@@ -30,7 +30,7 @@ export interface ConversationLimitState {
   limited: boolean;
   resetsAt: string | null;
   window: string | null;
-  source: 'quota-limits' | 'message-text' | null;
+  source: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | null;
   errorAt: string;
 }
 

@@ -25,7 +25,10 @@ export interface ConversationUsageLimit {
   resetsAt: string | null;
   /** Claude Code `quotaLimits.rateLimitType`, e.g. `five_hour`, `seven_day`. */
   window: string | null;
-  source: 'quota-limits' | 'message-text' | null;
+  /** PAN-6057: `rollout-rate-limits` = the Codex rollout's `rate_limits` window at 100 %. */
+  source: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | null;
+  /** PAN-6057: ChatGPT caps that need an admin or credits rather than a wait. */
+  variant?: 'workspace-cap' | 'credits-depleted' | null;
 }
 
 export interface ConversationProviderError {
@@ -36,7 +39,7 @@ export interface ConversationProviderError {
   /** PAN-4641: set only when the error is a usage limit (`error: rate_limit`, HTTP 429, or a 403 with "usage limit" text). */
   usageLimit: ConversationUsageLimit | null;
   /** PAN-5633: Codex only — the failed turn's kind. Absent for Claude Code rows. */
-  kind?: 'auth' | 'context-window' | 'other';
+  kind?: 'auth' | 'context-window' | 'usage-limit' | 'other';
   /** PAN-5633: Codex auth failures only — true once ~/.codex/auth.json was rewritten after the failure. */
   authRecovered?: boolean;
 }
