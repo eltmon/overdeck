@@ -13,7 +13,9 @@ import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { formatShare, formatTokenCount, providerColor, providerName } from '../format';
 import type { UsageSpendState } from '../UsagePage';
 import type { UsageBucket, UsageCoverage, UsagePeriod } from '../usageTypes';
+import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
+import { MachinesSection } from './MachinesSection';
 import { ShareBar } from './ShareBars';
 import { UsageChart } from './UsageChart';
 
@@ -156,6 +158,16 @@ export function SpendView({ metric, state, data, isLoading, error }: UsageSpendS
           />
         </div>
       </div>
+
+      <Breakdown
+        data={data}
+        metric={metric}
+        hourly={hourly}
+        breakdown={state.breakdown}
+        focus={state.focus}
+        onBreakdown={(next) => state.update({ breakdown: next, focus: null })}
+      />
+      <MachinesSection />
     </div>
   );
 }

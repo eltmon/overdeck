@@ -71,3 +71,14 @@ export function spendAnswer(over: Partial<UsageSpendAnswer> = {}): UsageSpendAns
     ...over,
   };
 }
+
+const usageWindow = (totalCost: number) => ({ totalCost, totalTokens: 1000, entryCount: 3 });
+
+/** A `GET /api/fleet/usage` answer for the Machines section. */
+export function fleetUsageAnswer() {
+  return {
+    machines: [{ environmentId: 'env-self', label: 'laptop', self: true, state: 'self', cached: false, fetchedAt: null, today: usageWindow(1), week: usageWindow(5), month: usageWindow(20) }],
+    allMachines: { today: usageWindow(1), week: usageWindow(5), month: usageWindow(20) },
+    duplicates: { today: usageWindow(0), week: usageWindow(0), month: usageWindow(0) },
+  };
+}

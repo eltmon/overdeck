@@ -582,6 +582,8 @@ src/components/usage/__tests__/UsagePage.test.tsx
 src/components/usage/__tests__/useUsageUrlState.test.ts
 src/components/usage/limits/__tests__/LimitsView.test.tsx
 src/components/usage/limits/__tests__/poolMath.test.ts
+src/components/usage/spend/__tests__/Breakdown.test.tsx
+src/components/usage/spend/__tests__/MachinesSection.test.tsx
 src/components/usage/spend/__tests__/SpendView.test.tsx
 src/components/workspace-rail-filter.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts

@@ -12,16 +12,18 @@ vi.mock('chart.js', () => {
 
 import type { UsageSpendState } from '../../UsagePage';
 import type { UsageUrlState } from '../../useUsageUrlState';
-import { spendAnswer } from '../../__tests__/spendFixture';
+import { fleetUsageAnswer, spendAnswer } from '../../__tests__/spendFixture';
 import { chartTitle } from '../UsageChart';
 import { SpendView } from '../SpendView';
 
 // PAN-6056 WI-19: the Cost and Tokens view.
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/costs/summary'
-    ? Response.json({ today: { totalCost: 4 }, week: { totalCost: 61 }, month: { totalCost: 525 } })
-    : Response.json({}))));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/costs/summary') return Response.json({ today: { totalCost: 4 }, week: { totalCost: 61 }, month: { totalCost: 525 } });
+    if (url === '/api/fleet/usage') return Response.json(fleetUsageAnswer());
+    return Response.json({});
+  }));
 });
 
 afterEach(() => {

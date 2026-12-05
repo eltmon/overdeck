@@ -11,7 +11,7 @@ vi.mock('chart.js', () => {
 });
 
 import { useDashboardStore } from '../../../lib/store';
-import { spendAnswer } from './spendFixture';
+import { fleetUsageAnswer, spendAnswer } from './spendFixture';
 import { UsagePage } from '../UsagePage';
 import { USAGE_PREFS_KEY } from '../useUsageUrlState';
 
@@ -23,6 +23,7 @@ beforeEach(() => {
   fetchMock = vi.fn(async (url: string) => {
     if (url.startsWith('/api/fleet/machines')) return Response.json([{ environmentId: 'env-self', label: 'laptop', thisMachine: true, state: 'online' }]);
     if (url.startsWith('/api/usage/spend')) return Response.json(spendAnswer());
+    if (url === '/api/fleet/usage') return Response.json(fleetUsageAnswer());
     return Response.json({});
   });
   vi.stubGlobal('fetch', fetchMock);
