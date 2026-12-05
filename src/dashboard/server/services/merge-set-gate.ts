@@ -26,7 +26,7 @@
  * `merge-path-owner.ts`: madge counts dynamic imports, so any of those forms
  * a cycle.
  */
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -52,7 +52,7 @@ import { mergeSetHead, mergeSetHeadChanged, mergeSetPrimaryArtifact, resolveMerg
 
 export { mergeSetHead } from '../routes/workspaces/polyrepo-merge-members.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const MEMBER_GIT_TIMEOUT_MS = 30_000;
 
 type ReviewedHeads = Awaited<ReturnType<typeof reviewedHeadsForMerge>>;
@@ -116,14 +116,24 @@ function short(sha: string | null | undefined): string {
   return sha ? sha.slice(0, 8) : 'none';
 }
 
-function memberGit(repoDir: string): GitRun {
-  return (args: string) => execAsync(`git ${args}`, {
-    cwd: repoDir,
-    encoding: 'utf-8',
-    timeout: MEMBER_GIT_TIMEOUT_MS,
-    env: { ...process.env, ...DOOR_GIT_ENV },
-    maxBuffer: DOOR_GIT_MAX_BUFFER,
-  });
+/**
+ * PAN-6070 review: the gate's git reads run without a shell. The door's
+ * `GitRun` strings carry only subcommands, flags, refs and SHAs, so they split
+ * on whitespace into an argv; one with a quote or a backslash cannot be split
+ * faithfully and is refused rather than guessed at.
+ */
+export function memberGit(repoDir: string): GitRun {
+  return async (args: string) => {
+    if (/['"`\\]/.test(args)) throw new Error(`the merge-set gate runs git without a shell and cannot pass a quoted argument: git ${args}`);
+    const { stdout } = await execFileAsync('git', args.trim().split(/\s+/), {
+      cwd: repoDir,
+      encoding: 'utf-8',
+      timeout: MEMBER_GIT_TIMEOUT_MS,
+      env: { ...process.env, ...DOOR_GIT_ENV },
+      maxBuffer: DOOR_GIT_MAX_BUFFER,
+    });
+    return { stdout };
+  };
 }
 
 async function defaultWorkspacePath(issueId: string): Promise<string | null> {

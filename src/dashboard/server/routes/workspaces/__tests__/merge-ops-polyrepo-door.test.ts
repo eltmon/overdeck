@@ -679,15 +679,19 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });
 
-    it('defers, and merges nothing, when a member pipeline is still running at the end of the wait', async () => {
+    it('defers at once, without holding the executor tick, when a member pipeline is still running', async () => {
       mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
         input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
       ));
 
-      const result = automatic();
-      await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
+      // No timer is advanced: an automatic merge reads readiness once and never waits out the 15-minute bound.
+      const result = await automatic();
 
-      await expect(result).resolves.toEqual(expect.objectContaining({ success: false, deferred: true, outcome: 'queued' }));
+      expect(result).toEqual(expect.objectContaining({
+        success: false, deferred: true, outcome: 'queued',
+        error: expect.stringContaining('Cannot merge: after one readiness check, repo-b pipeline is running; no repo was merged'),
+      }));
+      expect(mocks.readMergeReadiness).toHaveBeenCalledTimes(2);
       expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'queued' }));
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });

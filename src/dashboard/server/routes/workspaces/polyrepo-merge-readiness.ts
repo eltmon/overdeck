@@ -62,13 +62,19 @@ async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapter
 /**
  * Wait until every member can merge now. Merges nothing. Returns null when
  * all can, or the refusal to report: the first blocked member(s), or the
- * members still pending when the wait runs out.
+ * members still pending when the wait runs out. PAN-6070 review: an automatic
+ * merge passes `timeoutMs: 0` (one check, no wait), so a pending member
+ * defers it instead of holding the executor's tick for up to 15 minutes.
+ * Either way the pending refusal starts with `Cannot merge: after `.
  */
 export async function awaitPolyrepoMergeReady(
   members: readonly PolyrepoMember[],
   adapterFor: PolyrepoAdapterFor,
+  options: { timeoutMs?: number } = {},
 ): Promise<string | null> {
-  const deadline = Date.now() + POLYREPO_READY_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? POLYREPO_READY_TIMEOUT_MS;
+  const waited = timeoutMs >= 60_000 ? `${timeoutMs / 60_000} minutes` : 'one readiness check';
+  const deadline = Date.now() + timeoutMs;
   for (;;) {
     const readings = await Promise.all(members.map(async (member) => ({
       member,
@@ -83,7 +89,7 @@ export async function awaitPolyrepoMergeReady(
     if (pending.length === 0) return null;
     if (Date.now() >= deadline) {
       const why = pending.map(({ member, readiness }) => `${member.repoKey} ${'reason' in readiness ? readiness.reason : ''}`).join('; ');
-      return `Cannot merge: after ${POLYREPO_READY_TIMEOUT_MS / 60000} minutes, ${why}; no repo was merged`;
+      return `Cannot merge: after ${waited}, ${why}; no repo was merged`;
     }
     await delay(POLYREPO_READY_POLL_MS);
   }
