@@ -49,8 +49,8 @@
     '.cart-summary h2 { margin: 0 0 10px; font-size: 16px; font-weight: 500; }',
     '.cart-line { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13.5px; color: var(--site-muted); }',
     '.cart-line.is-total { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--site-border); color: var(--site-ink); font-weight: 600; }',
-    /* The bug ACME-42 fixes: the button sits 12px up and 12px left of the card edge. */
-    '.checkout-btn { align-self: flex-start; margin: -12px 0 0 -12px; height: 38px; padding: 0 22px; border: 1px solid var(--site-brand); border-radius: 4px; background: var(--site-brand); color: var(--site-brand-ink); font-family: var(--site-font); font-size: 14px; cursor: pointer; position: relative; }',
+    /* The bug ACME-42 fixes: the button touches the card (no gap) and sits 12px left of its edge. */
+    '.checkout-btn { align-self: flex-start; margin: 0 0 0 -12px; height: 38px; padding: 0 22px; border: 1px solid var(--site-brand); border-radius: 4px; background: var(--site-brand); color: var(--site-brand-ink); font-family: var(--site-font); font-size: 14px; cursor: pointer; position: relative; }',
     '.checkout-form { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }',
     '.site-card { padding: 16px; border: 1px solid var(--site-border); border-radius: 6px; background: var(--site-surface); }',
     '.site-card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }',

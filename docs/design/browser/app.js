@@ -696,9 +696,9 @@
           '</div>' +
         '</header>' +
         '<div class="conv-timeline">' +
-          '<div class="turn turn-user"><p>The Checkout button on /orders sits about 12px above the cart summary. Line it up with the summary card and keep the mobile layout as it is.</p></div>' +
+          '<div class="turn turn-user"><p>The Checkout button on /orders is jammed against the cart summary and sticks out 12px to the left. Line it up with the summary card and keep the mobile layout as it is.</p></div>' +
           '<div class="turn turn-agent">' +
-            '<p>I\'ll start with the orders page layout. The summary card has 12px of top padding, but the Checkout button has none, so the two tops do not line up.</p>' +
+            '<p>I\'ll start with the orders page layout. The button has a −12px left margin and no top margin, so it overlaps the card\'s edge.</p>' +
             '<div class="tool-row"><span class="tool-name mono">Read</span><span class="mono muted">src/pages/OrdersPage.tsx</span></div>' +
             '<div class="tool-row"><span class="tool-name mono">Read</span><span class="mono muted">src/components/CartSummary.css</span></div>' +
             '<div class="tool-row"><span class="tool-name mono">Edit</span><span class="mono muted">src/pages/OrdersPage.css</span><span class="tool-diff mono">+1 −1</span></div>' +

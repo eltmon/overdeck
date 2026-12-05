@@ -167,6 +167,40 @@ window.MOCK_FIXTURES = {
     ],
   },
 
+  // Design Mode notes (design-mode.js draws them; send.js sends them).
+  notes: [
+    {
+      n: 1,
+      intent: 'Fix',
+      priority: 'Blocking',
+      targets: ['button.checkout-btn', 'div.cart-summary'],
+      els: ['checkout-btn', 'cart-summary'],
+      selector: 'main .cart-col > button.checkout-btn',
+      source: 'src/pages/OrdersPage.tsx:88',
+      comment: 'Line the Checkout button up with the summary card: same left edge, 12px gap above it.',
+    },
+    {
+      n: 2,
+      intent: 'Change',
+      priority: 'Important',
+      targets: ['div.cart-summary'],
+      els: ['cart-summary'],
+      selector: 'main .cart-col > div.cart-summary',
+      source: 'src/components/CartSummary.tsx:14',
+      comment: 'Give the summary card the same 16px padding as the table cells.',
+    },
+    {
+      n: 3,
+      intent: 'Question',
+      priority: 'Suggestion',
+      targets: ['button.status-select'],
+      els: ['status-select'],
+      selector: 'main .orders-toolbar > button.status-select',
+      source: 'src/pages/OrdersPage.tsx:41',
+      comment: 'Should Status remember the last filter between visits?',
+    },
+  ],
+
   // The sample site's data (page.js).
   orders: [
     { id: '1042', customer: 'Dana Whitfield', total: '$184.20', status: 'Pending', date: '2026-12-04' },
