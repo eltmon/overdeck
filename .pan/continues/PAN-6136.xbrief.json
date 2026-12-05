@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:17:34.816Z",
+  "updated": "2026-12-05T22:21:33.910Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2026-12-05T22:17:24.127Z"
     },
     "wi2-free-surfaces": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6136",
-      "claimedAt": "2026-12-05T22:17:34.816Z"
+      "claimedAt": "2026-12-05T22:17:34.816Z",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
     }
   }
 }
