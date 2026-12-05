@@ -11,11 +11,9 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { getAgentRuntimeStateSync } from '../../../lib/agents.js';
-import { startCompactAndSend, type CompactAndSendDeps } from '../../../lib/overdeck/conversation-compact-send.js';
-import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
+import { sendConversationText, startCompactAndSend, type CompactAndSendDeps } from '../../../lib/overdeck/conversation-compact-send.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
-import { decodeDoorResponse } from '../../../lib/overdeck/scheduled-message-delivery.js';
 import { jsonResponse } from '../http-helpers.js';
 import { findLastCompactBoundary } from '../services/conversation/compact-boundary.js';
 import { httpHandler } from './http-handler.js';
@@ -28,14 +26,7 @@ const defaultDeps: CompactAndSendDeps = {
     const file = await resolveSessionFile(conv);
     return file ? findLastCompactBoundary(file) : null;
   },
-  sendMessage: async (name, text) => {
-    const { status, body } = decodeDoorResponse(
-      await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
-    );
-    if (status >= 200 && status < 300) return { ok: true };
-    const error = (body as { error?: unknown } | null)?.error;
-    return { ok: false, error: typeof error === 'string' ? error : `status ${status}` };
-  },
+  sendMessage: sendConversationText,
   recordTimeout: (conv, reason) => emitActivityEntry({
     source: 'dashboard',
     level: 'warn',

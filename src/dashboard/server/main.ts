@@ -222,6 +222,7 @@ await bootConversationEnvironmentOrWarn();
 if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER === '1') (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory; PAN-5803: an isolated test server opts in
 if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
+if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
 if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js')).startShutdownServices(); // PAN-5342
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through

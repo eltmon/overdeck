@@ -12,11 +12,24 @@
  * The transcript reader and the message door are injected: they live in the
  * dashboard server, which this lib module may not import.
  */
+import { handleConversationMessage } from './conversation-message.js';
+import { resolveSessionFile } from './conversation-reads.js';
 import type { LegacyConversation as Conversation } from './conversations.js';
+import { decodeDoorResponse } from './scheduled-message-delivery.js';
 
 export const COMPACT_POLL_MS = 2_000;
 export const COMPACT_TIMEOUT_MS = 10 * 60_000;
 export const COMPACT_COMMAND = '/compact';
+
+/** Type `text` into a conversation through the conversation message door. */
+export async function sendConversationText(name: string, text: string): Promise<{ ok: boolean; error?: string }> {
+  const { status, body } = decodeDoorResponse(
+    await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
+  );
+  if (status >= 200 && status < 300) return { ok: true };
+  const error = (body as { error?: unknown } | null)?.error;
+  return { ok: false, error: typeof error === 'string' ? error : `status ${status}` };
+}
 
 export interface CompactAndSendDeps {
   readonly getConversation: (name: string) => Conversation | null;
