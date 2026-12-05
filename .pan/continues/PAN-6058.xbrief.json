@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T15:36:54.760Z",
+  "updated": "2026-12-05T15:41:11.725Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -392,9 +392,22 @@
       "doneAt": "2026-12-05T15:36:53.407Z"
     },
     "fe-native-swap-dialog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6058",
-      "claimedAt": "2026-12-05T15:36:54.759Z"
+      "claimedAt": "2026-12-05T15:36:54.759Z",
+      "doneAt": "2026-12-05T15:41:11.725Z"
+    },
+    "fe-native-swap-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:11.725Z"
+    },
+    "fe-native-swap-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:11.725Z"
+    },
+    "fe-native-swap-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:11.725Z"
     }
   }
 }
