@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T14:54:56.251Z",
+  "updated": "2026-12-05T15:08:11.502Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -286,9 +286,30 @@
       "doneAt": "2026-12-05T14:54:54.804Z"
     },
     "redeem-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6058",
-      "claimedAt": "2026-12-05T14:54:56.250Z"
+      "claimedAt": "2026-12-05T14:54:56.250Z",
+      "doneAt": "2026-12-05T15:08:11.502Z"
+    },
+    "redeem-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:08:11.502Z"
+    },
+    "redeem-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:08:11.502Z"
+    },
+    "redeem-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:08:11.502Z"
+    },
+    "redeem-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:08:11.502Z"
+    },
+    "redeem-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:08:11.502Z"
     }
   }
 }
