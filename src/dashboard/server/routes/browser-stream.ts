@@ -16,13 +16,30 @@
  *
  * Query: `tabId` (required), `maxWidth` (default 1280, ≤ 7680), `maxHeight` (default 800,
  * ≤ 4320), `quality` (default 70, ≤ 100). Close codes: `BROWSER_STREAM_CLOSE`.
+ *
+ * `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` (WI-10, t3code `receiveUpload`) answers
+ * the page's file chooser with a multipart upload: at most 20 files and 100 MiB. Parts stream to
+ * `~/.overdeck/tmp/browser-uploads/<random>/` (never `/tmp`), are read into the page, and the
+ * directory is removed. 204 answered (an empty form cancels), 409 `chooser_gone`, 404
+ * `tab_not_found`, 413 `upload_too_large`.
  */
+import { randomUUID } from 'node:crypto';
+import { mkdir, open, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import * as NodeHttpServerRequest from '@effect/platform-node/NodeHttpServerRequest';
-import { BROWSER_STREAM_CLOSE, BrowserStreamInput } from '@overdeck/contracts';
-import { Clock, Effect, Option, Queue, Schema, type Scope } from 'effect';
+import {
+  BROWSER_STREAM_CLOSE,
+  BROWSER_UPLOAD_MAX_FILE_BYTES,
+  BROWSER_UPLOAD_MAX_FILES,
+  BrowserStreamInput,
+} from '@overdeck/contracts';
+import { Clock, Effect, Layer, Option, Queue, Schema, type Scope, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import * as Multipart from 'effect/unstable/http/Multipart';
 import * as Socket from 'effect/unstable/socket/Socket';
 
+import type { BrowserUploadFile } from '../../../lib/browser/file-chooser.js';
 import { makePreviewFrameWindow } from '../../../lib/browser/frame-window.js';
 import type { ViewerOutput } from '../../../lib/browser/host-types.js';
 import {
@@ -32,7 +49,9 @@ import {
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
 import type { BrowserViewer } from '../../../lib/browser/viewer.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
+import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { authorizeDashboardUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
 import type { HeaderMap } from './origin-validation.js';
@@ -233,7 +252,7 @@ const stream = (
     }),
   );
 
-export const browserStreamRouteLayer = HttpRouter.add(
+const streamRoute = HttpRouter.add(
   'GET',
   '/ws/browser',
   Effect.gen(function* () {
@@ -251,3 +270,81 @@ export const browserStreamRouteLayer = HttpRouter.add(
     return yield* withRpcRevocation(streaming, auth.credential, request);
   }),
 );
+
+/** Where an upload waits while it is read into the page: under Overdeck's own tmp, never `/tmp`. */
+export const browserUploadsDir = () => join(getOverdeckHome(), 'tmp', 'browser-uploads');
+
+const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
+
+/** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
+const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
+  Effect.gen(function* () {
+    const written: Array<{ readonly name: string; readonly mimeType: string; readonly path: string }> = [];
+    yield* request.multipartStream.pipe(
+      Stream.runForEach((part) => {
+        if (!Multipart.isFile(part)) return Effect.void;
+        // Counted here: the parser's part limit also counts fields and is not a file count.
+        if (written.length >= BROWSER_UPLOAD_MAX_FILES) return Effect.fail(Multipart.MultipartError.fromReason('TooManyParts'));
+        const path = join(dir, String(written.length));
+        written.push({ name: part.name.split(/[\\/]/u).at(-1) || 'upload', mimeType: part.contentType, path });
+        return Effect.acquireUseRelease(
+          Effect.promise(() => open(path, 'w')),
+          (handle) => Stream.runForEach(part.content, (chunk) => Effect.promise(() => handle.write(chunk))),
+          (handle) => Effect.promise(() => handle.close()),
+        );
+      }),
+      Effect.provideContext(
+        Multipart.limitsServices({
+          maxFileSize: BROWSER_UPLOAD_MAX_FILE_BYTES,
+          maxTotalSize: BROWSER_UPLOAD_MAX_FILE_BYTES,
+        }),
+      ),
+    );
+    return yield* Effect.promise(() =>
+      Promise.all(
+        written.map(async (file): Promise<BrowserUploadFile> => ({ name: file.name, mimeType: file.mimeType, buffer: await readFile(file.path) })),
+      ),
+    );
+  });
+
+const uploadRoute = HttpRouter.add(
+  'POST',
+  '/api/browser/tabs/:tabId/file-chooser/:chooserId',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const rejection = rejectUnsafeDashboardMutationRequest(request, { contentType: 'multipart/form-data' });
+    if (rejection) return rejection;
+    const params = yield* HttpRouter.params;
+    const tabId = params['tabId'] ?? '';
+    const chooserId = params['chooserId'] ?? '';
+    const browser = yield* ServerBrowser;
+    const dir = join(browserUploadsDir(), randomUUID());
+    return yield* Effect.acquireUseRelease(
+      Effect.promise(() => mkdir(dir, { recursive: true })),
+      () =>
+        receiveFiles(request, dir).pipe(
+          Effect.flatMap((files) => browser.answerFileChooser(tabId, chooserId, files)),
+          Effect.map((answered) =>
+            answered ? HttpServerResponse.empty({ status: 204 }) : jsonResponse({ error: 'chooser_gone' }, { status: 409 }),
+          ),
+          Effect.catch((error) => {
+            if (error instanceof BrowserTabNotFoundError) return Effect.succeed(jsonResponse({ error: 'tab_not_found', tabId }, { status: 404 }));
+            if (error instanceof Multipart.MultipartError) {
+              return Effect.succeed(
+                TOO_LARGE.has(error.reason._tag)
+                  ? jsonResponse(
+                      { error: 'upload_too_large', maxFiles: BROWSER_UPLOAD_MAX_FILES, maxBytes: BROWSER_UPLOAD_MAX_FILE_BYTES },
+                      { status: 413 },
+                    )
+                  : jsonResponse({ error: 'bad_request', message: 'The upload is not a valid multipart form.' }, { status: 400 }),
+              );
+            }
+            return Effect.succeed(jsonResponse({ error: 'browser_error', message: error.message }, { status: 500 }));
+          }),
+        ),
+      () => Effect.promise(() => rm(dir, { recursive: true, force: true })),
+    );
+  }),
+);
+
+export const browserStreamRouteLayer = Layer.mergeAll(streamRoute, uploadRoute);

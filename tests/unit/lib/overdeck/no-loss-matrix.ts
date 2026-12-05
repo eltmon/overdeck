@@ -832,6 +832,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/reload',              kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/history',             kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/load',                kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/file-chooser/:chooserId', kind: 'http', disposition: 'WRITE',    door: 'ServerBrowser file chooser (PAN-6038)' },
   { surface: 'GET /ws/browser',                                   kind: 'http', disposition: 'READ',       door: 'ServerBrowser.attachViewer stream (PAN-6038)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────

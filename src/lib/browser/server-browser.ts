@@ -62,6 +62,7 @@ import {
   type BrowserTabFilter,
 } from './tab-manager.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
+import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
@@ -172,6 +173,15 @@ export class ServerBrowser extends Context.Service<
     readonly markViewed: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
     /** Streams a tab to one viewer until the scope closes; while any is attached the tab is never freed. */
     readonly attachViewer: (input: BrowserViewerInput) => Effect.Effect<BrowserViewer, ServerBrowserError, Scope.Scope>;
+    /**
+     * Answers the tab's pending file chooser with the controller's upload (WI-10). False when
+     * `chooserId` is not the chooser currently offered to the controller.
+     */
+    readonly answerFileChooser: (
+      tabId: string,
+      chooserId: string,
+      files: ReadonlyArray<BrowserUploadFile>,
+    ) => Effect.Effect<boolean, BrowserTabNotFoundError | BrowserOperationError>;
     /** P6 seam (D-7): makes an agent the tab's controller until the returned release runs. */
     readonly claimForAgent: (
       tabId: string,
@@ -433,6 +443,7 @@ export const make = (deps: ServerBrowserDeps) =>
         wirePage(internals, hooks, tab);
         installSelectMenuWithdrawal(tab);
         installPageDialogs(tab);
+        installFileChooser(tab);
         // HTTP auth challenges (WI-9); without it a 401 page simply shows its body.
         await installDocumentFetch(tab).catch((error: unknown) => deps.warn('[browser] HTTP auth interception failed:', error));
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
@@ -863,6 +874,17 @@ export const make = (deps: ServerBrowserDeps) =>
               hooks.onViewersChanged(current);
             }),
         ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { internals, goHistory: stepTabHistory, reload: reloadPage }).pipe(Effect.mapError(toServerBrowserError)))),
+      answerFileChooser: (tabId, chooserId, files) =>
+        manager.get(tabId).pipe(
+          Effect.flatMap(() => {
+            const tab = tabs.get(tabId);
+            if (!tab) return Effect.succeed(false);
+            return Effect.tryPromise({
+              try: () => answerFileChooser(tab, chooserId, files),
+              catch: (cause) => new BrowserOperationError({ detail: cause instanceof Error ? cause.message : String(cause) }),
+            });
+          }),
+        ),
       claimForAgent: (tabId, claim) =>
         attempt(() => loadTab(tabId, false)).pipe(
           Effect.flatMap((tab) =>
