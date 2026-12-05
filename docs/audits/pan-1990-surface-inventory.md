@@ -86,6 +86,11 @@ component.
 `CostsPage` (`components/CostsPage.tsx`), reached via the `costs` tab —
 untouched (zero diff lines vs `origin/main`).
 
+Relocated by PAN-6056: the Costs page was folded into the Usage page
+(`components/usage/UsagePage.tsx`, the `usage` tab at `/usage`), and `/costs`
+redirects to `/usage?metric=cost` (`LEGACY_REDIRECTS` in `App/routes.ts`). The
+no-loss audit checks the successor and the redirect.
+
 ## 6. Terminal access path
 
 `XTerminal` (`components/XTerminal.tsx`) and its wrapper `TerminalPanel`

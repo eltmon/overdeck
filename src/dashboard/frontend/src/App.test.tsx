@@ -92,7 +92,6 @@ vi.mock('./components/ChannelPermissionDialog', () => ({
 vi.mock('./components/EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('./components/MetricsSummaryRow', () => ({ MetricsSummaryRow: () => null }));
 vi.mock('./components/MetricsPage', () => ({ MetricsPage: () => null }));
-vi.mock('./components/CostsPage', () => ({ CostsPage: () => null }));
 vi.mock('./components/Settings/SettingsPage', () => ({ SettingsPage: () => null }));
 vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
   SessionFeedSidebar: ({ onClose }: { onClose: () => void }) => (

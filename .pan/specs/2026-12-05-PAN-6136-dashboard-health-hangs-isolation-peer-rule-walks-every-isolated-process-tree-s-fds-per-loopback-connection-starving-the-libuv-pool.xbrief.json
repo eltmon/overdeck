@@ -1,0 +1,451 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T21:48:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6136: Dashboard health hangs: isolation peer rule walks every isolated process tree's fds per loopback connection, starving the libuv pool",
+    "updated": "2026-12-05T22:07:12.135Z"
+  },
+  "plan": {
+    "id": "pan-6136",
+    "title": "Dashboard health hangs: isolation peer rule walks every isolated process tree's fds per loopback connection, starving the libuv pool",
+    "status": "running",
+    "uid": "b2dfe0b7-dd2c-4a5b-8fa4-28a190bde676",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T21:48:48Z",
+    "updated": "2026-12-05T22:07:12.135Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6136",
+        "label": "PAN-6136",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6136.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "agent-isolation",
+      "performance",
+      "security",
+      "peer-rule"
+    ],
+    "narratives": {
+      "Problem": "The PAN-5754 peer rule runs for every uncredentialed loopback connection, including GET /api/health, and even when agents.isolation.enabled is false. Each run walks every live isolation root's process tree and readlinks every fd with an unbounded Promise.all (about 10,000 fs ops with six roots), so the 4-thread libuv pool queue grew without bound and the health route's fs.stat never ran. The dashboard failed health for over an hour on 2026-12-05.",
+      "Proposal": "Per the PRD (.pan/drafts/PAN-6136.md): (1) resolveIsolatedLoopbackPeer returns at once when agentIsolationEnabled() is false; (2) an explicit PEER_RULE_FREE_SURFACES set (GET /api/health, GET /api/environment, POST /api/webhooks/github), matched with gatePathnameCased, skips the rule without recording a verdict; the session mint and pairing exchange stay under it; (3) socketInodesHeldBy replaces pidsHoldSocket and bounds fd reads to PROC_SCAN_CONCURRENCY = 2 via withConcurrencyLimit; (4) one coalesced scan (at most one running, one queued) builds the isolated inode set, and every socket's verdict comes from a scan that started after it asked, so no stale negative verdict can mint a root session; (5) docs and changelog.",
+      "NonGoals": "- No TTL reuse of a scan result for a connection that arrived after the scan started (would let an isolated agent mint the root session)\n- No minimum spacing between scans\n- No skipping the peer rule for POST/OPTIONS /api/dashboard/session or POST /api/pairing/exchange\n- No change to localPeerKind, isPeerRuleExempt, ISOLATED_PEER_SELF_AUTH_ROUTES or the Traefik D-11 rule\n- No change to descendantPids, readLiveRoots, or how root records are written or reaped\n- No automatic deletion of root records when the switch goes off\n- No change to REMOTE_GATE_ALLOWLIST or ensureManagedTraefikIdentity\n- No work on PAN-6128 (Flywheel transcript re-parse)\n- No change to the pre-existing fail-open when findConnectionInode finds no row for a closed connection (returns false, as in PAN-5754)\n- No change to how isTrustedLocalNodeRequestAsync (workspace wake host) resolves the peer rule"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Skip the peer rule only for an explicit set of allowlisted surfaces (health, environment, GitHub webhook), not all of REMOTE_GATE_ALLOWLIST.",
+        "rationale": "POST /api/dashboard/session is on the allowlist and its handler decides the root mint from the isolated mark; skipping it would let any isolated agent mint the root session. The issue's stated intent was the health probe."
+      },
+      {
+        "summary": "Replace the issue's suggested 1 s TTL cache with coalesced fresh scans: at most one running and one queued, and a verdict only from a scan that started after the socket asked.",
+        "rationale": "A cached inode set built before a connection existed answers 'not isolated' for a new isolated connection, a retryable root-mint bypass. Coalescing still bounds work per burst to 2 scans, which removes the unbounded pool queue."
+      },
+      {
+        "summary": "No minimum spacing between scans; PROC_SCAN_CONCURRENCY = 2.",
+        "rationale": "Spacing would add latency to every fresh uncredentialed loopback connection while roots are live; a limit of 2 keeps half of the default 4-thread libuv pool free for the rest of the server."
+      },
+      {
+        "summary": "A socket already marked isolated stays marked after the switch goes off (localPeerKind unchanged).",
+        "rationale": "The mark lives only as long as the TCP connection and keeping it fails closed; it keeps the change surgical."
+      },
+      {
+        "summary": "When the switch is off, still-running isolated agents become trusted local callers; this is documented.",
+        "rationale": "The issue asks for it explicitly and the existing Traefik rule (PAN-5754 D-11) already behaves the same way."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-switch-off-skip",
+        "title": "Skip the peer rule when agents.isolation.enabled is false",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:48:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6136",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/__tests__/isolated-peer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "isolated-peer.test.ts passes including 'mints for a registered isolated tree when the isolation switch is off'",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/server/routes/dashboard-auth.ts, make resolveIsolatedLoopbackPeer return before any other work when agentIsolationEnabled() is false (import already present on line 17); update its JSDoc. In the real-TCP describe block of isolated-peer.test.ts, pin _setAgentIsolationEnabledForTests(true) in beforeAll and reset to null in afterAll, then add the switch-off test described in the PRD. Do not change localPeerKind (decision D-2). Import _setAgentIsolationEnabledForTests dynamically (await import) after the OVERDECK_HOME assignment; a static import would bind paths.ts to the real Overdeck home."
+        },
+        "items": [
+          {
+            "id": "wi1-switch-off-skip.ac1",
+            "title": "Given a root registered for the test process and _setAgentIsolationEnabledForTests(false), when POST /api/dashboard/session is sent over a new loopback connection, then it returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-switch-off-skip.ac2",
+            "title": "Given the same root and the switch set back to true, when a new loopback connection posts /api/dashboard/session, then it returns 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-switch-off-skip.ac3",
+            "title": "Given the beforeAll switch pin, the existing tests still return 200 for the mint with no root and 401 once a root is registered, with no other edits to them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-free-surfaces",
+        "title": "Skip the peer rule for the explicit PEER_RULE_FREE_SURFACES set",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:48:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6136",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/isolated-peer.ts",
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "src/dashboard/server/__tests__/isolated-peer-surfaces.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/isolated-peer-surfaces.test.ts src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add PEER_RULE_FREE_SURFACES (exactly 'GET /api/health', 'GET /api/environment', 'POST /api/webhooks/github') and isPeerRuleFreeSurface(method, url) to isolated-peer.ts, matching the exact cased path from gatePathnameCased (route-scopes.ts); null path means not exempt. In dashboard-auth.ts put the check in ensurePeerIdentityFresh (skip calling resolveIsolatedLoopbackPeer for a free surface), NOT inside resolveIsolatedLoopbackPeer, because isTrustedLocalNodeRequestAsync (workspace wake host) also calls that function and must keep judging /api/health on a workspace Host. Do not change isPeerRuleExempt, isTrustedLocalNodeRequestAsync or localPeerKind. Never import remote-request-gate.ts from isolated-peer.ts (cycle). Add the pure surface tests file, the keep-alive health-then-mint test and the wake-host test in isolated-peer.test.ts, as written in the PRD."
+        },
+        "items": [
+          {
+            "id": "wi2-free-surfaces.ac1",
+            "title": "isPeerRuleFreeSurface returns true for GET /api/health (with and without a query string), GET /api/environment and POST /api/webhooks/github",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-free-surfaces.ac2",
+            "title": "isPeerRuleFreeSurface returns false for POST and OPTIONS /api/dashboard/session, POST /api/pairing/exchange, POST /api/health, GET /API/HEALTH and GET /api/health/../dashboard/session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-free-surfaces.ac3",
+            "title": "The surfaces test asserts REMOTE_GATE_ALLOWLIST contains every PEER_RULE_FREE_SURFACES entry and that assertion passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-free-surfaces.ac4",
+            "title": "Given a registered isolated root and the switch on, when one keep-alive connection sends GET /api/health then POST /api/dashboard/session, then health returns 200 and the mint returns 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-free-surfaces.ac5",
+            "title": "Given a registered isolated root and the switch on, when GET /api/health reaches a plain node:http server that answers isTrustedLocalNodeRequestAsync(req), then it returns the body 'false'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-bounded-inodes",
+        "title": "Add bounded socketInodesHeldBy in roots.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:48:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6136",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-isolation/roots.ts",
+            "src/lib/agent-isolation/__tests__/roots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/roots.test.ts src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "roots.test.ts and isolated-peer.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/agent-isolation/roots.ts export PROC_SCAN_CONCURRENCY = 2 and socketInodesHeldBy(pids, fs, limit) that reads /proc/<pid>/fd dirs and then readlinks every fd through withConcurrencyLimit (src/lib/concurrency.ts), each task catching its own error, returning the set of N from socket:[N] links. Reimplement pidsHoldSocket as a one-line delegate '(await socketInodesHeldBy(pids, fs)).has(inode)' (WI-4 deletes it). Touch no file outside roots.ts and the new roots.test.ts. Add roots.test.ts with the result-set test and the max-in-flight test from the PRD."
+        },
+        "items": [
+          {
+            "id": "wi3-bounded-inodes.ac1",
+            "title": "socketInodesHeldBy returns exactly {'777','901'} for pids holding socket:[777] and socket:[901] alongside /dev/null, pipe:[5] and anon_inode:[eventfd] links, and returns an empty set when every readdir rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-bounded-inodes.ac2",
+            "title": "Given a fake ProcFs with 20 pids x 50 fds whose reads resolve on a deferred promise, the recorded maximum of in-flight readdir/readlink calls is between 1 and PROC_SCAN_CONCURRENCY (2)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-bounded-inodes.ac3",
+            "title": "pidsHoldSocket returns the same answers as before by delegating to socketInodesHeldBy, and the existing isolated-peer.test.ts tests pass without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-coalesced-scan",
+        "title": "Coalesced fresh scans: one running, one queued, no stale negative verdicts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:48:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6136",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi5-docs"
+          ],
+          "files_scope": [
+            "src/dashboard/server/isolated-peer.ts",
+            "src/lib/agent-isolation/roots.ts",
+            "src/dashboard/server/__tests__/isolated-peer-scan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/isolated-peer-scan.test.ts src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "npm run typecheck",
+            "grep -rn pidsHoldSocket src"
+          ],
+          "expected_outputs": [
+            "isolated-peer-scan.test.ts passes all five scenarios",
+            "isolated-peer.test.ts passes unchanged PAN-5754 cases",
+            "typecheck completes without errors",
+            "grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its only file overlaps (isolated-peer.ts with wi2, roots.ts with wi3) are ordered by blocks edges, so once those land it runs alone in its slot."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In isolated-peer.ts add IsolatedSocketScan, scanIsolatedSockets(fs), createIsolatedSocketScanner(scan) with the D-6 semantics (a caller joins a scheduled-but-unstarted scan; while a scan runs, callers join one queued scan; a scan's result is never given to a caller that asked after it started; a rejected scan is not reused), and isolatedSocketScannerFor(fs) keyed by a WeakMap<ProcFs, scanner>. Rewrite resolveIsolatedPeer to call isolatedSocketScannerFor(fs).fresh() synchronously before any await, return false for rootCount 0 without reading /proc, then check scan.inodes.has(findConnectionInode(...)). Keep markIsolatedPeer/isSocketMarkedIsolated unchanged. Do not use SettledTtlPromiseCache. Rewrite the module header. Add isolated-peer-scan.test.ts with the five scenarios in the PRD. Delete pidsHoldSocket from roots.ts (its only caller is gone). Test fake ProcFs must be mutable (readdir computed per call) and the burst-while-running test must wait until the first roots-dir readdir is recorded before issuing the 20 calls. Implementation checkpoint: if a manual scanIsolatedSockets(realProcFs) timing with this process as a root exceeds 1 s, note it in the PR; never raise PROC_SCAN_CONCURRENCY above 4."
+        },
+        "items": [
+          {
+            "id": "wi4-coalesced-scan.ac1",
+            "title": "Given no scan running, when 20 markIsolatedPeer calls on distinct sockets are issued in one synchronous loop, then exactly 1 scan runs (one readdir of the roots dir) and all 20 resolve true for a socket held by the tree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-coalesced-scan.ac2",
+            "title": "Given a scan held running at a gate, when 20 more calls arrive and the gate is released, then exactly 2 scans run in total and all 21 calls resolve",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-coalesced-scan.ac3",
+            "title": "Given a call that resolved false with no roots, when a root holding socket:[777] is added and a new socket asks, then a new scan runs and that socket resolves true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-coalesced-scan.ac4",
+            "title": "Given a scanner whose scan rejects, two concurrent fresh() calls both reject and a third fresh() invokes the scan again; markIsolatedPeer marks sockets whose lookup failed as isolated (true)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-coalesced-scan.ac5",
+            "title": "Given an empty roots dir, when 5 concurrent calls resolve, then no path under /proc is read and every call returns false; grep -rn pidsHoldSocket src prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-docs",
+        "title": "Document the peer rule's switch-off skip, free surfaces and coalesced bounded scan",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:48:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6136",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/AGENT-ISOLATION.md",
+            "configuration/agent-isolation.mdx",
+            "changelog.d/pan-6136.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PEER_RULE_FREE_SURFACES\\|PROC_SCAN_CONCURRENCY' docs/AGENT-ISOLATION.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints the updated Peer rule bullet lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Update the 'Peer rule.' bullet in docs/AGENT-ISOLATION.md (switch-off skip, PEER_RULE_FREE_SURFACES and that the mint/pairing never skip, one coalesced scan with at most one running and one queued, PROC_SCAN_CONCURRENCY = 2, no verdict reused for a later connection). Add one sentence to the `enabled` bullet of configuration/agent-isolation.mdx saying false makes still-running isolated agents local callers again. Add changelog.d/pan-6136.md with the Fixed entry from the PRD. Add the PAN-6136 bullet to .overdeck/context/codebase/concerns.md without touching its last-verified line. Use the symbol names as actually implemented."
+        },
+        "items": [
+          {
+            "id": "wi5-docs.ac1",
+            "title": "Given the edited docs/AGENT-ISOLATION.md, grep for PEER_RULE_FREE_SURFACES and PROC_SCAN_CONCURRENCY prints lines in the Peer rule bullet, and that bullet states the rule does nothing while agents.isolation.enabled is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs.ac2",
+            "title": "Given configuration/agent-isolation.mdx, the `enabled` bullet under Settings contains a sentence saying that with false, isolated agents still running are treated as local callers by the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs.ac3",
+            "title": "changelog.d/pan-6136.md exists with a '#### Fixed' heading linking #6136, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-switch-off-skip",
+        "to": "wi2-free-surfaces",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-free-surfaces",
+        "to": "wi4-coalesced-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-bounded-inodes",
+        "to": "wi4-coalesced-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-free-surfaces",
+        "to": "wi5-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-coalesced-scan",
+        "to": "wi5-docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6136-dashboard-health-hangs-isolation-peer-rule-walks-every-isolated-process-tree-s-fds-per-loopback-connection-starving-the-libuv-pool.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

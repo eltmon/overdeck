@@ -9,7 +9,6 @@ export const EXPERIMENTAL_TAB_IDS = new Set<Tab>([
   // ActivityPanel gates only its log streams on the setting.
   'sessions',
   'metrics',
-  'costs',
   'health',
   'god-view',
 ]);

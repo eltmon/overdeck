@@ -11,6 +11,15 @@ export type HarnessOverride = Harness | '';
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
 export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
 
+/** One `usage.model_prices` row (PAN-6056): a read-time price override or model mapping, USD per 1M tokens. */
+export interface ModelPriceRow {
+  map_to?: string;
+  input?: number;
+  output?: number;
+  cache_read?: number;
+  cache_write?: number;
+}
+
 export interface ProvidersConfig {
   anthropic: boolean;
   openai: boolean;
@@ -360,6 +369,7 @@ export interface SettingsConfig {
     snooze_limited?: boolean;
     fallback_model?: string | null;
     idle_compaction?: 'on_return' | 'before_cache_expiry' | 'never';
-  }; // PAN-6054, PAN-6055, PAN-6057
+    model_prices?: Record<string, ModelPriceRow>; // PAN-6056
+  }; // PAN-6054, PAN-6055, PAN-6056, PAN-6057
   tiered_execution?: TieredExecutionConfig;
 }

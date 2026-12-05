@@ -45,6 +45,7 @@ import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { usagePaletteActions } from './palette-usage-actions';
 import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
@@ -622,6 +623,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['agents', 'workers'],
       onSelect: () => onNavigate('agents'),
     },
+    ...usagePaletteActions(onNavigate),
     ...anywherePaletteActions(onNavigate),
     ...computerUsePaletteActions(onNavigate),
     ...restartRecoveryPaletteActions(),

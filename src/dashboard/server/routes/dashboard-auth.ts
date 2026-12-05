@@ -13,7 +13,7 @@ import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
-import { isIsolatedPeerSelfAuthRoute, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
+import { isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
 import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
@@ -416,7 +416,9 @@ function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): strin
  * path that runs ahead of the remote request gate middleware (which awaits it).
  */
 export function ensurePeerIdentityFresh(request: HttpServerRequest.HttpServerRequest): Promise<void> {
-  return Promise.all([ensureManagedTraefikIdentity(requestPeerAddress(request)), resolveIsolatedLoopbackPeer(request)]).then(() => undefined);
+  // PAN-6136 D-3/D-5: a peer-rule-free surface decides nothing from the mark, so it is not resolved (and not recorded).
+  const isolated = isPeerRuleFreeSurface(request.method, request.url) ? Promise.resolve() : resolveIsolatedLoopbackPeer(request);
+  return Promise.all([ensureManagedTraefikIdentity(requestPeerAddress(request)), isolated]).then(() => undefined);
 }
 
 function requestPathname(request: { url?: string }): string {
@@ -435,8 +437,12 @@ function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean
 /**
  * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
  * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
+ * The rule runs only while `agents.isolation.enabled` is on (PAN-6136 D-1): with the switch off
+ * nothing is isolated, so it records no mark and reads neither the roots nor /proc.
  */
 async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  // PAN-6136 D-1: with the switch off nothing is isolated, so the rule decides nothing.
+  if (!agentIsolationEnabled()) return;
   const socket = socketOfRequest(request);
   if (typeof socket !== 'object' || socket === null) return;
   const addr = stripMappedPrefix(requestPeerAddress(request));

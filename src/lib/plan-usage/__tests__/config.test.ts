@@ -32,7 +32,7 @@ describe('readPlanUsageConfig', () => {
   };
 
   it('returns the defaults when config.yaml is missing', () => {
-    expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], ...DEFAULT_LIMITS, preferredAccounts: { claude: null, codex: null } });
+    expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], ...DEFAULT_LIMITS, preferredAccounts: { claude: null, codex: null }, modelPrices: {} });
   });
 
   // PAN-6057 config.ac1
@@ -173,5 +173,27 @@ describe('readPlanUsageConfig', () => {
     for (let i = 0; i < 12; i += 1) lines.push(`    - { id: "0000000${i.toString(16)}", kind: http, url: "https://q${i}.example.com" }`);
     writeFileSync(join(home, 'config.yaml'), `${lines.join('\n')}\n`);
     expect(readPlanUsageConfig().sources).toHaveLength(10);
+  });
+
+  it('reads model_prices and drops invalid rows (PAN-6056)', () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'usage:',
+        '  model_prices:',
+        '    m1: { input: 2, output: 8 }',
+        '    m2: { input: -1 }',
+        '    m3: { map_to: claude-opus-4-8, cache_read: 0.5 }',
+        '    m4: { map_to: "" }',
+        '    m5: { output: .inf }',
+        '    m6: {}',
+        '    m7: { output: "x" }',
+        '',
+      ].join('\n'),
+    );
+    expect(readPlanUsageConfig().modelPrices).toEqual({
+      m1: { input: 2, output: 8 },
+      m3: { mapTo: 'claude-opus-4-8', cacheRead: 0.5 },
+    });
   });
 });
