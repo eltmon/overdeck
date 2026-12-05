@@ -4,17 +4,17 @@
     "created": "2026-12-05T01:24:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6036: Browser P0: clickable mockup of the browser pane, Design Mode, send popover, cookie import and Settings → Browser",
-    "updated": "2026-12-05T01:32:23.250Z"
+    "updated": "2026-12-05T01:33:44.701Z"
   },
   "plan": {
     "id": "pan-6036",
     "title": "Browser P0: clickable mockup of the browser pane, Design Mode, send popover, cookie import and Settings → Browser",
-    "status": "proposed",
+    "status": "running",
     "uid": "1ba67506-db18-4a3e-85df-39e0aa8f3ba1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T01:24:42Z",
-    "updated": "2026-12-05T01:32:23.250Z",
+    "updated": "2026-12-05T01:33:44.701Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6036",
@@ -1312,5 +1312,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
