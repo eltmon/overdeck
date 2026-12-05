@@ -19,7 +19,7 @@
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { BrowserTabSnapshot as BrowserTabSnapshotSchema, type BrowserHostStatus, type BrowserTabEvent, type BrowserTabListResult, type BrowserTabOwner, type BrowserTabSnapshot } from '@overdeck/contracts';
-import { Context, Effect, Layer, Schema, type Scope, Stream } from 'effect';
+import { Context, Effect, Exit, Layer, Schema, type Scope, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
@@ -205,6 +205,12 @@ export class ServerBrowser extends Context.Service<
     ) => Effect.Effect<() => void, ServerBrowserError | BrowserControlBusyError>;
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
+    /** PAN-6040: runs work on a live tab, on the `system` lane (mutations) or unqueued (`observe`). */
+    readonly withTab: <A, E>(
+      tabId: string,
+      work: (tab: ServerTab) => Effect.Effect<A, E>,
+      options: { readonly lane: 'system' | 'observe' },
+    ) => Effect.Effect<A, E | BrowserTabNotFoundError | BrowserTabNotLiveError | ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
   }
 >()('overdeck/browser/ServerBrowser') {}
@@ -455,6 +461,7 @@ export const make = (deps: ServerBrowserDeps) =>
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
           restoredHistory: null,
+          design: null,
         };
         wirePage(internals, hooks, tab);
         installSelectMenuWithdrawal(tab);
@@ -828,6 +835,19 @@ export const make = (deps: ServerBrowserDeps) =>
         return run(manager.get(tabId));
       });
 
+    const withTab = <A, E>(tabId: string, work: (tab: ServerTab) => Effect.Effect<A, E>, options: { readonly lane: 'system' | 'observe' }) =>
+      manager.get(tabId).pipe(
+        Effect.flatMap((snapshot): Effect.Effect<A, E | BrowserTabNotLiveError | ServerBrowserError> => {
+          const tab = tabs.get(tabId);
+          if (!tab) return Effect.fail(new BrowserTabNotLiveError({ snapshot }));
+          if (options.lane === 'observe') return work(tab);
+          // The work's own failures pass through typed; the lane runs it after queued viewer input.
+          return attempt(() => runOnSystemLane(tab, (live) => Effect.runPromiseExit(work(live)))).pipe(
+            Effect.flatMap((exit) => (Exit.isSuccess(exit) ? Effect.succeed(exit.value) : Effect.failCause(exit.cause))),
+          );
+        }),
+      );
+
     return ServerBrowser.of({
       status,
       openTab: (input) => attempt(() => openTab(input)),
@@ -931,6 +951,7 @@ export const make = (deps: ServerBrowserDeps) =>
             return () => void tab.protections.delete(handle);
           }),
         ),
+      withTab,
       events: manager.events,
     });
   });

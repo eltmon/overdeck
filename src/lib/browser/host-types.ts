@@ -9,8 +9,12 @@
  * loading and load error, last report, initial navigation, viewers and closing. Overdeck adds
  * the owner, hidden flag, page generation, crash times, protections, the main-frame POST mark
  * and restored history. P2 (PAN-6038) adds the attached stream viewers and their output.
+ * P4 (PAN-6040) adds the Design Mode session (`design`, run by design/design-session.ts).
  */
 import type {
+  BrowserDesignStateOutput,
+  BrowserDesignTheme,
+  BrowserDesignTool,
   BrowserNavStatus,
   BrowserStreamDialog,
   BrowserTabOwner,
@@ -74,6 +78,18 @@ export interface ViewerState extends ViewerHandle {
   readonly pressedButtons: Map<'left' | 'middle' | 'right' | 'back' | 'forward', { readonly x: number; readonly y: number }>;
   /** Handle for the guarded `<select>` under a held left press; its release offers the menu (WI-7). */
   selectPress: string | null;
+}
+
+/** A tab's Design Mode session (PAN-6040, design/design-session.ts). */
+export interface DesignSession {
+  /** False once the session ends, so ops already queued on the lane do nothing. */
+  active: boolean;
+  tool: BrowserDesignTool;
+  theme: BrowserDesignTheme;
+  /** The execution context of the overlay's isolated world `overdeck-design`. */
+  readonly contextId: number;
+  /** The latest `designState`; a viewer that resumes Design Mode receives it. */
+  state: BrowserDesignStateOutput;
 }
 
 /** The controller's answer to the pending dialog. Credentials go to Chromium only (NFR-3). */
@@ -160,6 +176,8 @@ export interface ServerTab {
   mainFramePost: boolean;
   /** Back/forward entries saved when the tab was freed (§5.8). */
   restoredHistory: RestoredHistory | null;
+  /** Design Mode on this page, or null (PAN-6040); no script is in the page until it starts. */
+  design: DesignSession | null;
 }
 
 /** What the page wiring and the recovery, popup and Memory Saver modules may do to the host. */
