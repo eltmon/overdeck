@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6066",
   "created": "2026-12-05T10:51:44.423Z",
-  "updated": "2026-12-05T11:21:55.262Z",
+  "updated": "2026-12-05T11:34:16.706Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-05T11:21:41.398Z"
     },
     "reaper-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6066",
-      "claimedAt": "2026-12-05T11:21:55.262Z"
+      "claimedAt": "2026-12-05T11:21:55.262Z",
+      "doneAt": "2026-12-05T11:34:16.706Z"
+    },
+    "reaper-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:16.706Z"
+    },
+    "reaper-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:16.706Z"
+    },
+    "reaper-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:16.706Z"
+    },
+    "reaper-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:16.706Z"
     }
   }
 }
