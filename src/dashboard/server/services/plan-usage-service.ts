@@ -1,0 +1,685 @@
+/**
+ * PAN-6054: the plan-usage service — the server's merged view of Claude and
+ * Codex subscription plan usage.
+ *
+ * Three source units, each with its own schedule, backoff and timeout:
+ *   - `claude` → account `claude:native` (Anthropic OAuth usage, native token);
+ *   - `codex`  → account `codex:native` (ChatGPT wham usage, native token);
+ *   - `pool`   → every enabled `claude`/`codex` CLIProxy pool account
+ *     (`readPool()`), after which reset-first routing is applied to that same
+ *     reading (`applyPoolRouting`, D-2) and stored (`setPoolSnapshot`).
+ *
+ * A 15 s `setTimeout` chain drives everything. Each tick ingests live drops
+ * (local files, cheap) and, unless the dashboard is idle (D-8: no interest in
+ * 30 min, no running agent, no active conversation; the first tick is never
+ * idle), polls each unit whose `nextDueAt` has passed. As each unit settles
+ * the snapshot is rebuilt and emitted as `plan_usage.changed` when it changed
+ * (D-7, D-18), so a slow pool read never delays the native chips.
+ *
+ * Failure handling (NFR-3): backoff 30 s × 2ⁿ⁻¹ capped at 15 min, never
+ * shorter than `Retry-After`; the last good reading is kept 30 min after its
+ * read (24 h after a 429) with `stale: true`; windows whose reset has passed
+ * are dropped before every emit. Errors are fixed short strings (NFR-4).
+ *
+ * The service never refreshes an OAuth token or writes a credential file
+ * (NFR-5), never blocks or reroutes a spawn (NFR-1), and makes no model call.
+ * Fixture mode (D-9, `OVERDECK_PLAN_USAGE_FIXTURE`) publishes a JSON file
+ * and makes no upstream call. The snapshot lives in memory only.
+ */
+
+import { readFile } from 'node:fs/promises';
+import { Effect, Schema } from 'effect';
+import {
+  PlanUsageSnapshot as PlanUsageSnapshotSchema,
+  type PlanUsageAccount,
+  type PlanUsageAccountStatus,
+  type PlanUsageBreakdownRow,
+  type PlanUsageCredits,
+  type PlanUsageProvider,
+  type PlanUsageSnapshot,
+  type PlanUsageSource,
+  type PlanUsageWindow,
+} from '@overdeck/contracts';
+import { readClaudeAccountEmail, readClaudeOAuthToken, type ClaudeOAuthToken } from '../../../lib/claude-auth.js';
+import { readPool, type PoolAccount, type PoolSnapshot } from '../../../lib/cliproxy-pool.js';
+import { applyPoolRouting, setPoolSnapshot } from '../../../lib/cliproxy-routing.js';
+import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
+import { listConversations } from '../../../lib/overdeck/conversations.js';
+import { claudePlanLabel, fetchClaudeUsage, parseClaudeOAuthUsage } from '../../../lib/plan-usage/claude.js';
+import {
+  codexPlanLabel,
+  fetchCodexUsage,
+  parseCodexWhamUsage,
+  readNativeCodexToken,
+  type NativeCodexToken,
+} from '../../../lib/plan-usage/codex.js';
+import { readPlanUsageConfig, type PlanUsageConfig } from '../../../lib/plan-usage/config.js';
+import { PLAN_USAGE_PROVIDERS } from '../../../lib/plan-usage/plan-capacity.js';
+import { getEventStore } from '../event-store.js';
+
+export const PLAN_USAGE_TICK_MS = 15_000;
+export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
+export const PLAN_USAGE_MANUAL_MIN_MS = 60_000;
+export const PLAN_USAGE_BACKOFF_BASE_MS = 30_000;
+export const PLAN_USAGE_BACKOFF_MAX_MS = 15 * 60_000;
+export const PLAN_USAGE_KEEP_GOOD_MS = 30 * 60_000;
+export const PLAN_USAGE_KEEP_GOOD_AFTER_429_MS = 24 * 60 * 60_000;
+export const PLAN_USAGE_INTEREST_TTL_MS = 30 * 60_000;
+export const PLAN_USAGE_LIVE_MAX_AGE_MS = 15 * 60_000;
+
+export const PLAN_USAGE_FIXTURE_ENV = 'OVERDECK_PLAN_USAGE_FIXTURE';
+
+type UsageResponse = { status: number; retryAfterSec: number | null; body: unknown };
+
+export interface PlanUsageServiceDeps {
+  now: () => number;
+  emit: (snapshot: PlanUsageSnapshot) => void;
+  readConfig: () => PlanUsageConfig;
+  readClaudeToken: () => Promise<ClaudeOAuthToken | null>;
+  readClaudeEmail: () => Promise<string | null>;
+  fetchClaude: (token: string, signal: AbortSignal) => Promise<UsageResponse>;
+  readCodexToken: () => Promise<NativeCodexToken | null>;
+  fetchCodex: (token: string, accountId: string | null, signal: AbortSignal) => Promise<UsageResponse>;
+  readPool: () => Promise<PoolSnapshot>;
+  applyPoolRouting: (snapshot: PoolSnapshot) => Promise<PoolSnapshot>;
+  setPoolSnapshot: (snapshot: PoolSnapshot) => void;
+  /** A running agent or an active conversation exists (D-8). */
+  hasActiveWork: () => Promise<boolean>;
+  /** Absolute path of the fixture snapshot, when fixture mode is on (D-9). */
+  fixturePath: () => string | undefined;
+  readFile: (path: string) => Promise<string>;
+}
+
+const defaultDeps: PlanUsageServiceDeps = {
+  now: () => Date.now(),
+  emit: (snapshot) => {
+    try {
+      getEventStore().emitOnly({ type: 'plan_usage.changed', timestamp: new Date().toISOString(), payload: snapshot });
+    } catch {
+      // Event store not ready yet: the next change republishes.
+    }
+  },
+  readConfig: readPlanUsageConfig,
+  readClaudeToken: () => Effect.runPromise(readClaudeOAuthToken()),
+  readClaudeEmail: readClaudeAccountEmail,
+  fetchClaude: fetchClaudeUsage,
+  readCodexToken: readNativeCodexToken,
+  fetchCodex: fetchCodexUsage,
+  readPool,
+  applyPoolRouting,
+  setPoolSnapshot,
+  hasActiveWork: async () => {
+    if (listConversations().some((conv) => conv.status === 'active')) return true;
+    const states = await listAgentStatesAsync({ skip: (name) => name.startsWith('conv-') || name.startsWith('ext-') });
+    return states.some((state) => state.status === 'running');
+  },
+  fixturePath: () => process.env[PLAN_USAGE_FIXTURE_ENV] || undefined,
+  readFile: (path) => readFile(path, 'utf8'),
+};
+
+// ─── State ───────────────────────────────────────────────────────────────────
+
+type UnitId = 'claude' | 'codex' | 'pool';
+const UNITS: readonly UnitId[] = ['claude', 'codex', 'pool'];
+
+interface UnitState {
+  failures: number;
+  nextDueAt: number;
+  lastAttemptAt: number | null;
+}
+
+interface GoodReading {
+  windows: readonly PlanUsageWindow[];
+  credits: PlanUsageCredits | null;
+  breakdown: readonly PlanUsageBreakdownRow[];
+  /** When this reading was taken (ms). */
+  at: number;
+}
+
+/** One account's server-side record; `toAccount` turns it into the contract shape. */
+interface AccountRecord {
+  key: string;
+  provider: 'claude' | 'codex';
+  label: string;
+  email: string | null;
+  isNative: boolean;
+  plan: string | null;
+  routingRank: number | null;
+  status: PlanUsageAccountStatus;
+  error: string | null;
+  source: PlanUsageSource | null;
+  checkedAt: number | null;
+  good: GoodReading | null;
+  keepGoodMs: number;
+  fetching: boolean;
+}
+
+let deps: PlanUsageServiceDeps = defaultDeps;
+let started = false;
+let stopped = false;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let tickPromise: Promise<void> | null = null;
+let firstTickDone = false;
+let lastInterestAt = Number.NEGATIVE_INFINITY;
+let fixtureMode = false;
+let published: PlanUsageSnapshot | null = null;
+let publishedKey: string | null = null;
+
+const units = new Map<UnitId, UnitState>();
+let claudeNative: AccountRecord = nativeRecord('claude');
+let codexNative: AccountRecord = nativeRecord('codex');
+/** Pool accounts by key, from the latest pool reading (with retained good readings). */
+let poolAccounts = new Map<string, AccountRecord>();
+
+function nativeRecord(provider: 'claude' | 'codex'): AccountRecord {
+  return {
+    key: `${provider}:native`,
+    provider,
+    label: provider === 'claude' ? 'Claude Code sign-in' : 'Codex sign-in',
+    email: null,
+    isNative: true,
+    plan: null,
+    routingRank: null,
+    status: 'fetching',
+    error: null,
+    source: null,
+    checkedAt: null,
+    good: null,
+    keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
+    fetching: false,
+  };
+}
+
+function resetState(): void {
+  units.clear();
+  for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null });
+  claudeNative = nativeRecord('claude');
+  codexNative = nativeRecord('codex');
+  poolAccounts = new Map();
+  firstTickDone = false;
+  lastInterestAt = Number.NEGATIVE_INFINITY;
+  fixtureMode = false;
+  published = null;
+  publishedKey = null;
+}
+resetState();
+
+// ─── Snapshot assembly ───────────────────────────────────────────────────────
+
+function iso(ms: number | null): string | null {
+  return ms === null ? null : new Date(ms).toISOString();
+}
+
+/** Drop windows whose reset has passed (NFR-3). An unparseable reset is kept. */
+function current(windows: readonly PlanUsageWindow[], nowMs: number): PlanUsageWindow[] {
+  return windows.filter((window) => {
+    if (window.resetsAt === null) return true;
+    const at = Date.parse(window.resetsAt);
+    return Number.isNaN(at) || at > nowMs;
+  });
+}
+
+function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
+  const kept = record.good !== null && (record.status !== 'error' || nowMs - record.good.at <= record.keepGoodMs)
+    ? record.good
+    : null;
+  return {
+    key: record.key,
+    provider: record.provider,
+    label: record.label,
+    email: record.email,
+    isNative: record.isNative,
+    plan: record.plan,
+    status: record.fetching ? 'fetching' : record.status,
+    error: record.error,
+    stale: kept !== null && record.status === 'error',
+    source: record.source,
+    checkedAt: iso(record.checkedAt),
+    lastGoodAt: iso(record.good?.at ?? null),
+    windows: kept ? current(kept.windows, nowMs) : [],
+    credits: kept ? kept.credits : null,
+    breakdown: kept ? [...kept.breakdown] : [],
+    routingRank: record.routingRank,
+  };
+}
+
+function planLong(provider: 'claude' | 'codex', plan: string | null): string | null {
+  if (plan === null) return null;
+  if (provider === 'claude') return `Claude ${plan}`;
+  return plan === 'ChatGPT' ? 'ChatGPT' : `ChatGPT ${plan}`;
+}
+
+function buildSnapshot(nowMs: number): PlanUsageSnapshot {
+  const config = deps.readConfig();
+  const providers: PlanUsageProvider[] = PLAN_USAGE_PROVIDERS.map((info) => {
+    const native = info.id === 'claude' ? claudeNative : codexNative;
+    const pool = [...poolAccounts.values()]
+      .filter((record) => record.provider === info.id)
+      .sort((a, b) => (a.routingRank ?? Number.MAX_SAFE_INTEGER) - (b.routingRank ?? Number.MAX_SAFE_INTEGER)
+        || a.key.localeCompare(b.key));
+    const records = [native, ...pool];
+    const active = native.status !== 'not_configured' ? native : pool[0] ?? null;
+    const plan = active?.plan ?? null;
+    return {
+      id: info.id,
+      name: info.name,
+      plan,
+      planLong: planLong(info.id, plan),
+      manageUsageUrl: info.manageUsageUrl,
+      activeAccountKey: active?.key ?? null,
+      accounts: records.map((record) => toAccount(record, nowMs)),
+    };
+  });
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    refreshMinutes: config.refreshMinutes,
+    claudePolling: config.claudePolling,
+    providers,
+  };
+}
+
+/** Everything but `generatedAt`, so an unchanged rebuild is recognized as unchanged (D-7). */
+function changeKey(snapshot: PlanUsageSnapshot): string {
+  const { generatedAt: _generatedAt, ...rest } = snapshot;
+  return JSON.stringify(rest);
+}
+
+function publish(): void {
+  if (fixtureMode) return;
+  const next = buildSnapshot(deps.now());
+  const key = changeKey(next);
+  if (published !== null && key === publishedKey) return;
+  published = next;
+  publishedKey = key;
+  deps.emit(next);
+}
+
+/** A copy with every account email set to null (D-16: HTTP and MCP never carry emails). */
+export function redactSnapshotEmails(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
+  return {
+    ...snapshot,
+    providers: snapshot.providers.map((provider) => ({
+      ...provider,
+      accounts: provider.accounts.map((account) => ({ ...account, email: null })),
+    })),
+  };
+}
+
+// ─── Upstream reads ──────────────────────────────────────────────────────────
+
+class RequestTimeoutError extends Error {}
+
+/** Run `fn` with a 10 s abort (AbortController + setTimeout, so fake timers drive it). */
+async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    handle = setTimeout(() => {
+      controller.abort();
+      reject(new RequestTimeoutError('request timed out'));
+    }, PLAN_USAGE_REQUEST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([fn(controller.signal), timeout]);
+  } finally {
+    clearTimeout(handle);
+  }
+}
+
+type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null };
+
+const PROVIDER_NAME = { claude: 'Anthropic', codex: 'OpenAI' } as const;
+const SIGN_IN_APP = { claude: 'Claude Code', codex: 'Codex' } as const;
+
+/** A login that is gone or cannot report usage: forget its reading so nothing old is served. */
+function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
+  record.status = status;
+  record.error = error;
+  record.good = null;
+  record.checkedAt = null;
+  record.source = null;
+  if (status === 'not_configured') {
+    record.email = null;
+    record.plan = null;
+  }
+}
+
+/** Mark a native account failed with a fixed message; 429 keeps the last good reading for 24 h. */
+function failAccount(record: AccountRecord, error: string, status = 0): void {
+  record.status = 'error';
+  record.error = error;
+  record.keepGoodMs = status === 429 ? PLAN_USAGE_KEEP_GOOD_AFTER_429_MS : PLAN_USAGE_KEEP_GOOD_MS;
+}
+
+function httpError(provider: 'claude' | 'codex', status: number): string {
+  if (status === 401 || status === 403) return `Sign-in expired — open ${SIGN_IN_APP[provider]} to refresh it`;
+  if (status === 429) return `Rate limited by ${PROVIDER_NAME[provider]}`;
+  return `HTTP ${status} from provider`;
+}
+
+function requestError(err: unknown): string {
+  return err instanceof RequestTimeoutError || (err instanceof Error && err.name === 'AbortError')
+    ? 'request timed out'
+    : 'request failed';
+}
+
+/** Turn an upstream response into an outcome, updating `record` (read is the provider's parsed reading). */
+function applyResponse(
+  record: AccountRecord,
+  response: UsageResponse,
+  parse: (body: unknown) => { windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[] } | null,
+  nowMs: number,
+): UnitOutcome {
+  if (response.status < 200 || response.status > 299) {
+    failAccount(record, httpError(record.provider, response.status), response.status);
+    return { ok: false, retryAfterSec: response.retryAfterSec };
+  }
+  const reading = parse(response.body);
+  if (!reading) {
+    failAccount(record, 'unreadable usage response');
+    return { ok: false, retryAfterSec: null };
+  }
+  record.status = 'ok';
+  record.error = null;
+  record.source = 'oauth';
+  record.checkedAt = nowMs;
+  record.good = { windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], at: nowMs };
+  return { ok: true };
+}
+
+async function pollClaude(): Promise<UnitOutcome> {
+  const record = claudeNative;
+  const token = await deps.readClaudeToken();
+  if (!token) {
+    setNoUsage(record, 'not_configured', null);
+    return { ok: true };
+  }
+  record.plan = claudePlanLabel(token.subscriptionType, token.rateLimitTier).plan;
+  try {
+    const response = await withTimeout((signal) => deps.fetchClaude(token.accessToken, signal));
+    const nowMs = deps.now();
+    const outcome = applyResponse(record, response, (body) => parseClaudeOAuthUsage(body, nowMs), nowMs);
+    if (outcome.ok) record.email = await deps.readClaudeEmail();
+    return outcome;
+  } catch (err) {
+    failAccount(record, requestError(err));
+    return { ok: false, retryAfterSec: null };
+  }
+}
+
+async function pollCodex(): Promise<UnitOutcome> {
+  const record = codexNative;
+  const token = await deps.readCodexToken();
+  if (!token) {
+    setNoUsage(record, 'not_configured', null);
+    return { ok: true };
+  }
+  if (token.mode === 'api-key') {
+    setNoUsage(record, 'unavailable', 'API-key login has no plan usage');
+    return { ok: true };
+  }
+  record.email = token.email;
+  try {
+    const response = await withTimeout((signal) => deps.fetchCodex(token.accessToken, token.accountId, signal));
+    let plan = null as string | null;
+    const outcome = applyResponse(record, response, (body) => {
+      const reading = parseCodexWhamUsage(body);
+      plan = reading?.plan ?? null;
+      return reading;
+    }, deps.now());
+    if (outcome.ok && plan !== null) record.plan = plan;
+    return outcome;
+  } catch (err) {
+    failAccount(record, requestError(err));
+    return { ok: false, retryAfterSec: null };
+  }
+}
+
+/** 1-based order by descending priority among a provider's enabled accounts; null without a priority. */
+function routingRanks(accounts: readonly PoolAccount[]): Map<string, number> {
+  const ranks = new Map<string, number>();
+  for (const provider of ['claude', 'codex']) {
+    const ranked = accounts
+      .filter((account) => account.provider === provider && !account.disabled && account.priority !== null)
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    ranked.forEach((account, index) => ranks.set(account.name, index + 1));
+  }
+  return ranks;
+}
+
+function poolRecord(account: PoolAccount, rank: number | null, checkedAt: number, prev: AccountRecord | undefined): AccountRecord {
+  const provider = account.provider as 'claude' | 'codex';
+  const record: AccountRecord = {
+    key: `${provider}:pool:${account.name}`,
+    provider,
+    label: account.name.replace(/\.json$/, ''),
+    email: account.email,
+    isNative: false,
+    plan: provider === 'codex' ? codexPlanLabel(account.plan).plan : account.plan,
+    routingRank: rank,
+    status: 'ok',
+    error: null,
+    source: 'pool',
+    checkedAt: prev?.checkedAt ?? null,
+    good: prev?.good ?? null,
+    keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
+    fetching: false,
+  };
+  if (account.disabled) {
+    record.status = 'unavailable';
+    record.error = 'Disabled in CLIProxy';
+  } else if (account.error !== null) {
+    failAccount(record, account.error, account.error.startsWith('HTTP 429') ? 429 : 0);
+  } else if (account.usage) {
+    record.checkedAt = checkedAt;
+    record.good = { ...account.usage, at: checkedAt };
+  }
+  return record;
+}
+
+async function pollPool(): Promise<UnitOutcome> {
+  let snapshot: PoolSnapshot;
+  try {
+    snapshot = await deps.readPool();
+  } catch {
+    for (const record of poolAccounts.values()) failAccount(record, 'request failed');
+    return { ok: false, retryAfterSec: null };
+  }
+  if (snapshot.managementAvailable) snapshot = await deps.applyPoolRouting(snapshot);
+  deps.setPoolSnapshot(snapshot);
+  const nowMs = deps.now();
+  const ranks = routingRanks(snapshot.accounts);
+  const next = new Map<string, AccountRecord>();
+  for (const account of snapshot.accounts) {
+    if (account.provider !== 'claude' && account.provider !== 'codex') continue;
+    const key = `${account.provider}:pool:${account.name}`;
+    next.set(key, poolRecord(account, ranks.get(account.name) ?? null, nowMs, poolAccounts.get(key)));
+  }
+  poolAccounts = next;
+  return { ok: true };
+}
+
+const POLLERS: Record<UnitId, () => Promise<UnitOutcome>> = { claude: pollClaude, codex: pollCodex, pool: pollPool };
+
+function unitRecords(id: UnitId): AccountRecord[] {
+  if (id === 'claude') return [claudeNative];
+  if (id === 'codex') return [codexNative];
+  return [...poolAccounts.values()];
+}
+
+/** Poll one unit, schedule its next attempt (backoff on failure), then publish. */
+async function runUnit(id: UnitId): Promise<void> {
+  const state = units.get(id)!;
+  state.lastAttemptAt = deps.now();
+  let outcome: UnitOutcome;
+  try {
+    outcome = await POLLERS[id]();
+  } catch {
+    outcome = { ok: false, retryAfterSec: null };
+  }
+  const nowMs = deps.now();
+  if (outcome.ok) {
+    state.failures = 0;
+    state.nextDueAt = nowMs + deps.readConfig().refreshMinutes * 60_000;
+  } else {
+    state.failures += 1;
+    const backoff = Math.min(PLAN_USAGE_BACKOFF_BASE_MS * 2 ** (state.failures - 1), PLAN_USAGE_BACKOFF_MAX_MS);
+    state.nextDueAt = nowMs + Math.max(backoff, (outcome.retryAfterSec ?? 0) * 1000);
+  }
+  for (const record of unitRecords(id)) record.fetching = false;
+  if (!stopped) publish();
+}
+
+// ─── Scheduler ───────────────────────────────────────────────────────────────
+
+async function isIdle(nowMs: number): Promise<boolean> {
+  if (nowMs - lastInterestAt <= PLAN_USAGE_INTEREST_TTL_MS) return false;
+  try {
+    return !(await deps.hasActiveWork());
+  } catch {
+    return false;
+  }
+}
+
+async function tickOnce(): Promise<void> {
+  const nowMs = deps.now();
+  const due = UNITS.filter((id) => units.get(id)!.nextDueAt <= nowMs);
+  // The idle check reads every agent state, so it runs only when a unit is due.
+  const idle = due.length > 0 && firstTickDone ? await isIdle(nowMs) : false;
+  firstTickDone = true;
+  if (!idle) await Promise.all(due.map((id) => runUnit(id)));
+  // Republish when only the clock changed the snapshot (a window's reset passed).
+  if (!stopped) publish();
+}
+
+/** Run one tick; a tick that starts while another runs waits for it instead of overlapping. */
+async function runTick(): Promise<void> {
+  while (tickPromise) await tickPromise;
+  const promise = tickOnce().catch((err: unknown) => {
+    console.warn('[plan-usage] tick failed:', err instanceof Error ? err.message : String(err));
+  });
+  tickPromise = promise;
+  try {
+    await promise;
+  } finally {
+    if (tickPromise === promise) tickPromise = null;
+  }
+}
+
+function schedule(delayMs: number): void {
+  if (stopped) return;
+  timer = setTimeout(() => {
+    void runTick().finally(() => schedule(PLAN_USAGE_TICK_MS));
+  }, delayMs);
+  timer.unref?.();
+}
+
+// ─── Fixture mode (D-9) ──────────────────────────────────────────────────────
+
+async function publishFixture(path: string): Promise<PlanUsageSnapshot | null> {
+  try {
+    const decoded = Schema.decodeUnknownSync(PlanUsageSnapshotSchema)(JSON.parse(await deps.readFile(path)));
+    const snapshot: PlanUsageSnapshot = {
+      ...decoded,
+      providers: decoded.providers.map((provider) => ({
+        ...provider,
+        accounts: provider.accounts.map((account) => ({ ...account, source: 'fixture' as const })),
+      })),
+    };
+    published = snapshot;
+    publishedKey = changeKey(snapshot);
+    deps.emit(snapshot);
+    return snapshot;
+  } catch (err) {
+    console.warn('[plan-usage] fixture unreadable:', err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
+// ─── Public API ──────────────────────────────────────────────────────────────
+
+/** The latest published snapshot; null before the service first publishes. */
+export function getPlanUsageSnapshot(): PlanUsageSnapshot | null {
+  return published;
+}
+
+/** A client is looking (GET or refresh): keeps the poller out of idle for 30 min. */
+export function notePlanUsageInterest(): void {
+  lastInterestAt = deps.now();
+}
+
+/**
+ * Refresh now. `manual: true` makes due every unit whose last attempt is older
+ * than 60 s, marks its accounts `fetching` (emitted), runs one tick and
+ * resolves with the snapshot. A unit attempted within the last 60 s is not
+ * polled again.
+ */
+export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise<PlanUsageSnapshot | null> {
+  notePlanUsageInterest();
+  if (fixtureMode) {
+    const path = deps.fixturePath();
+    return path ? publishFixture(path) : published;
+  }
+  if (!started) return published;
+  if (manual) {
+    const nowMs = deps.now();
+    for (const id of UNITS) {
+      const state = units.get(id)!;
+      if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < PLAN_USAGE_MANUAL_MIN_MS) continue;
+      state.nextDueAt = nowMs;
+      for (const record of unitRecords(id)) {
+        if (record.status !== 'not_configured') record.fetching = true;
+      }
+    }
+    publish();
+  }
+  await runTick();
+  return published;
+}
+
+/**
+ * Start the service: emit the initial snapshot (natives `fetching`, or
+ * `not_configured` without a credential; no pool accounts yet, D-18), then
+ * tick at once and every 15 s. In fixture mode publish the fixture only.
+ * Returns the stop function. A second start is a no-op.
+ */
+export function startPlanUsageService(overrides: Partial<PlanUsageServiceDeps> = {}): () => void {
+  if (started) return stopPlanUsageService;
+  started = true;
+  stopped = false;
+  deps = { ...defaultDeps, ...overrides };
+  const fixture = deps.fixturePath();
+  if (fixture) {
+    fixtureMode = true;
+    void publishFixture(fixture);
+    return stopPlanUsageService;
+  }
+  void (async () => {
+    const [claudeToken, codexToken] = await Promise.all([
+      deps.readClaudeToken().catch(() => null),
+      deps.readCodexToken().catch(() => null),
+    ]);
+    if (!claudeToken) claudeNative.status = 'not_configured';
+    if (!codexToken) codexNative.status = 'not_configured';
+    if (stopped) return;
+    publish();
+    schedule(0);
+  })();
+  return stopPlanUsageService;
+}
+
+function stopPlanUsageService(): void {
+  stopped = true;
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+
+/** Test seam: stop, forget all state and restore the default deps. */
+export function resetPlanUsageServiceForTests(overrides: Partial<PlanUsageServiceDeps> = {}): void {
+  stopPlanUsageService();
+  started = false;
+  stopped = false;
+  tickPromise = null;
+  deps = { ...defaultDeps, ...overrides };
+  resetState();
+}
