@@ -1,0 +1,2275 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T21:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6040: Browser P4: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks, element context, screenshot crop)",
+    "updated": "2026-12-05T20:47:47.061Z"
+  },
+  "plan": {
+    "id": "pan-6040",
+    "title": "Browser P4: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks, element context, screenshot crop)",
+    "status": "proposed",
+    "uid": "1567b623-ccea-4e29-b78d-ad2357ca84b1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T21:30:00Z",
+    "updated": "2026-12-05T20:47:47.061Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6040",
+        "label": "PAN-6040",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6040.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "Epic PRD",
+        "type": "prd"
+      },
+      {
+        "uri": "docs/design/browser/SPEC.md",
+        "label": "Approved design",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "browser",
+      "design-mode",
+      "annotations",
+      "frontend",
+      "backend",
+      "pan-6035-p4"
+    ],
+    "narratives": {
+      "Problem": "The browser pane (P1 host, P2 stream) can show and drive a page but gives no way to point at an element and tell an agent what to change. The epic's P4 pillar must bring Orca's Grab/Annotate/Draw and t3code's annotation overlay, style tweaks, element context (react-grab), screenshot crop, dictation and theming to streamed tabs, where neither reference product's desktop-webview approach works.",
+      "Proposal": "Inject an overlay into the tab's main frame in an isolated world on Design Mode start; it hit-tests, draws outlines, labels and region boxes in the page and reports state to the host through a CDP binding. Pointer input stays ordinary /ws/browser input on the human lane. New design* stream inputs and outputs carry tool switches, navigation, style tweaks and grab results; new REST routes capture crops and store notes (overdeck.db + ~/.overdeck/browser/notes). Element context merges Orca's isolated-world fields with react-grab in the page world. The dashboard draws the palette, note editor, style panel, tray, pins, Grab UI and Draw markup over the stream; Draw composes markup on a frozen host PNG. In-page code is TypeScript bundled to committed generated strings. Send actions ship disabled until P5. See .pan/drafts/PAN-6040.md.",
+      "NonGoals": "- Sending notes to conversations or issue agents, the Send-to popover, context chips and envelope, delivered-note removal, and agent reads of unsent notes (P5, PAN-6041).\n- Agent tools that drive Design Mode, and lowering the admin scope of the new routes (P6).\n- A 'Draw on screenshot' row in the toolbar ⋯ menu, and OS-level verification of Ctrl+Alt+D (P3).\n- Design Mode inside cross-origin iframes and closed shadow roots (the iframe or shadow host is selected instead).\n- Desktop native render (P14) and mobile (P15) Design Mode.\n- Editing a note after it is added; notes surviving the tab's close.\n- t3code in-page SVG strokes; Orca's dead 'Attach to AI' button.\n- Any change to the stream's frame, control or prompt behavior beyond skipping the <select> guard in Design Mode and compacting designState.\n- Injecting any script into a tab before Design Mode starts on it."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Send now (editor) and Send all (tray) ship disabled with an explanation until P5 (PAN-6041).",
+        "rationale": "The Send-to popover is P5 (epic D5, SPEC states 30–32); an enabled button that does nothing violates NFR-5; SPEC's disabled 'Open DevTools (Coming with P13)' row is the precedent."
+      },
+      {
+        "summary": "P4 adds its own Design Mode toolbar button through one optional BrowserToolbar prop, rather than waiting for P3.",
+        "rationale": "P3 (PAN-6039) is planning from the same commit; a thin, separate DesignModeButton component keeps the merge conflict to one prop and keeps Design Mode reachable whichever lands first."
+      },
+      {
+        "summary": "Epic CP-9 decided: Draw composites markup on the dashboard over a frozen host PNG; selection outlines and labels are drawn in the page.",
+        "rationale": "The approved mockup's design.draw shows a frozen frame; per-point stroke round trips through the stream would lag; in-page outlines keep element-note crops faithful (T3-21)."
+      },
+      {
+        "summary": "Notes persist per tab in overdeck.db with PNGs under ~/.overdeck/browser/notes/<tabId>/.",
+        "rationale": "Unsent notes are user data (epic D7), deploys restart the server often, and P5 needs a server-side listNotes seam for agents."
+      },
+      {
+        "summary": "One issue planned as parallel waves with plan.metadata.sizeJustification, not split into sibling issues.",
+        "rationale": "The issue's AC binds nine catalog features sharing one overlay, one host session and one pane; P1 and P2 used the same justification."
+      },
+      {
+        "summary": "In-page code is TypeScript under src/dashboard/frontend/src/browser-page/, bundled by tsdown into three committed generated string modules checked by lint:browser-page-scripts.",
+        "rationale": "The server tsconfig lacks the DOM lib and a DOM test environment; vitest and typecheck read source without a build step; three files avoid parallel conflicts in one generated file."
+      },
+      {
+        "summary": "react-grab pinned to exactly 0.1.32 as a root devDependency, run in the page world only at capture time.",
+        "rationale": "0.1.32's primitives.getElementContext was inspected for this plan; installing nothing at document start keeps Design Mode invisible to pages until used (NFR-4); CP-3 has a stated fallback."
+      },
+      {
+        "summary": "Default note priority is Suggestion; default intent is Change.",
+        "rationale": "The mockup fixes only intent's default (Change); Orca's annotations default priority to 'suggestion'."
+      },
+      {
+        "summary": "SPEC.md wins over the catalogs: tool keys V/G/R/D/E, toggle Ctrl+Alt+D, Ctrl/Cmd+C copies the selection in Design Mode.",
+        "rationale": "The operator approved SPEC.md; a browser-tab dashboard cannot reserve Orca's Mod+C toggle."
+      },
+      {
+        "summary": "T3-23's 'Skip transcript cleanup' and composer.dictation chord are retired; dictation uses the editor's mic button over useVoiceTranscription.",
+        "rationale": "Overdeck's /ws/voice has no cleanup step and the dashboard has no dictation shortcut to reuse."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue's acceptance criteria bind nine catalog features (ORCA-1, ORCA-2, ORCA-3, T3-18, T3-19, T3-20, T3-21, T3-23, T3-24) that share one in-page overlay, one host design session and one pane, so they cannot ship as sibling issues without breaking the issue's own ACs; every doc file also counts as its own subsystem. P1 and P2 used the same justification. The plan runs as parallel waves: contract, build tooling, markup ports and note store first; then the overlay chain and the server chain; then the pane UI chain; then docs, ledger and UAT (PRD D-13).",
+      "canonicalFilename": "2026-12-05-PAN-6040-browser-p4-design-mode-on-streamed-tabs-grab-annotate-region-draw-style-tweaks-element-context-screenshot-crop.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "design-contract",
+        "title": "Add the Design Mode wire and note contract",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6040",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/browser-design.ts",
+            "packages/contracts/src/browser-stream.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/browser-design.test.ts",
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-design.test.ts",
+            "npm run build:contracts",
+            "npm run lint:hook-bundles"
+          ],
+          "expected_outputs": [
+            "browser-design.test.ts passes",
+            "contracts build completes",
+            "lint:hook-bundles exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-9",
+            "FR-14",
+            "FR-15",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "note-format",
+            "note-store",
+            "overlay-core",
+            "grab-payload",
+            "design-session",
+            "pane-design-entry",
+            "element-context-script",
+            "design-routes"
+          ],
+          "parallelSafeReason": "Touches only packages/contracts design files and the hook bundle; no other item edits them until it lands (note-format and design-routes depend on it)."
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and §5.2. Create packages/contracts/src/browser-design.ts with BROWSER_DESIGN_LIMITS, BrowserDesignTool, BrowserDesignNavDirection, BrowserDesignStyleProperty (15 literals), BrowserDesignRect, BrowserDesignTheme, BrowserDesignTarget, BrowserDesignUnsupportedReason, BrowserDesignEndReason, the ten design* stream inputs (designStart, designStop, designTool, designTheme, designNav, designClear, designDeselect, designStyle, designStyleReset, designGrab), the four outputs (designState, designGrab, designMenu, designPicked) and the note shapes (BrowserGrabPage, BrowserStackFrame, BrowserElementContext, BrowserNoteIntent, BrowserNotePriority, BrowserNote, BrowserNoteCreate) exactly as PRD §5.2 lists them. Add the inputs to BrowserStreamInput and the outputs to BrowserViewerOutput in browser-stream.ts; export from index.ts. Run npm run build:contracts, then npm run build:scripts and commit sync-sources/hooks/record-cost-event.js if it changed (lint:hook-bundles)."
+        },
+        "items": [
+          {
+            "id": "design-contract.ac1",
+            "title": "Given a valid designStart, designStyle and designGrab message, When decoded with BrowserStreamInput, Then each decodes; and a designGrab with 33 ids or a designStyle with property 'float' fails to decode (browser-design.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-contract.ac2",
+            "title": "Given a BrowserNoteCreate with a 2001-character comment, or a designState with 201 anchors, When decoded, Then decoding fails (browser-design.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-contract.ac3",
+            "title": "Given every designState, designGrab, designMenu and designPicked fixture, When encoded with BrowserViewerOutput, Then each encodes and decodes back unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-contract.ac4",
+            "title": "npm run lint:hook-bundles exits 0 after the contract change (the committed record-cost-event.js matches a fresh build).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-script-build",
+        "title": "Bundle the in-page scripts into committed generated strings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "scripts/build-browser-page-scripts.mjs",
+            "scripts/check-browser-page-scripts.mjs",
+            "tests/unit/scripts/check-browser-page-scripts.test.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/index.ts",
+            "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+            "src/dashboard/frontend/src/browser-page/page-world/index.ts",
+            "src/lib/browser/design/overlay.generated.ts",
+            "src/lib/browser/design/element-context.generated.ts",
+            "src/lib/browser/design/page-world.generated.ts",
+            "licenses/react-grab-*",
+            "licenses/bippy-*"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:browser-page-scripts",
+            "npm run lint:browser-page-scripts",
+            "npx vitest run tests/unit/scripts/check-browser-page-scripts.test.ts"
+          ],
+          "expected_outputs": [
+            "three generated files written",
+            "lint:browser-page-scripts exits 0",
+            "check test passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and D-3/D-4. Add devDependency \"react-grab\": \"0.1.32\" (exact). Write scripts/build-browser-page-scripts.mjs: tsdown build() per entry (format iife, platform browser, minify, every import inlined; page-world with globalName __overdeckPageWorld wrapped as function(){<bundle>;return __overdeckPageWorld.elementContext(this)}), writing src/lib/browser/design/{overlay,element-context,page-world}.generated.ts each with the header '// Generated by scripts/build-browser-page-scripts.mjs from <entry>. Do not edit.' and one export (OVERLAY_SOURCE, ELEMENT_CONTEXT_SOURCE, PAGE_WORLD_FUNCTION). Write scripts/check-browser-page-scripts.mjs that rebuilds into a temp dir and fails with \"run 'npm run build:browser-page-scripts' and commit the result\" on any difference; add package scripts build:browser-page-scripts and lint:browser-page-scripts and append '&& npm run lint:browser-page-scripts' to the lint chain. Stub entries only (later items fill them). Keep license comments in the bundles and copy the LICENSE of react-grab, bippy and any other package the page-world bundle inlines into licenses/<package>-LICENSE. Checkpoint CP-G: build twice and diff; if not byte-stable, compare after stripping //#region comments like check-hook-bundles.mjs normalizeBundle."
+        },
+        "items": [
+          {
+            "id": "page-script-build.ac1",
+            "title": "Given the committed generated files, When npm run lint:browser-page-scripts runs, Then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-script-build.ac2",
+            "title": "Given a temp copy of overlay.generated.ts with one byte changed, When the check runs against it, Then it exits non-zero and prints \"npm run build:browser-page-scripts\" (check-browser-page-scripts.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-script-build.ac3",
+            "title": "package.json contains \"react-grab\": \"0.1.32\" and its lint script contains lint:browser-page-scripts (grep returns both).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-script-build.ac4",
+            "title": "Given the build output, When each generated file is read, Then it contains the 'Generated by scripts/build-browser-page-scripts.mjs' header and exactly one exported string constant, and licenses/react-grab-LICENSE exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note-format",
+        "title": "Port Orca's note and grab text formatters into contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-note-format.ts",
+            "packages/contracts/src/__tests__/browser-note-format.test.ts",
+            "packages/contracts/src/index.ts",
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-note-format.test.ts",
+            "npm run lint:hook-bundles"
+          ],
+          "expected_outputs": [
+            "browser-note-format.test.ts passes",
+            "lint:hook-bundles exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Port Orca src/shared/browser/annotations/browser-annotation-output.ts and browser-element-clipboard.ts (fetch ~/Projects/orca, port from origin/main, provenance header) onto BrowserNote/BrowserElementContext: formatSingleGrabPayloadAsText, formatGrabPayloadsForClipboard, formatBrowserNotesAsMarkdown(notes, { includePageDetails }). Keep Orca headings; add '**Screenshot:** <path>' per note and '**Images (open these files):**'; style changes render 'property: old → new' with '(unset) → new' for an empty old value. Then npm run build:contracts and npm run build:scripts; commit record-cost-event.js if it changed."
+        },
+        "items": [
+          {
+            "id": "note-format.ac1",
+            "title": "Given a note with two elements, When formatBrowserNotesAsMarkdown runs, Then the output contains '### 1. 2 selected elements' and a numbered **Elements:** list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-format.ac2",
+            "title": "Given notes on two page URLs, When formatted, Then each page renders under its own '## Design Feedback: <path>' heading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-format.ac3",
+            "title": "Given includePageDetails false, When formatted, Then the text omits 'Computed styles'; and a margin-top change renders 'margin-top: 0px → 12px'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-format.ac4",
+            "title": "Given one element context, When formatSingleGrabPayloadAsText runs, Then the text starts 'Attached browser context from'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note-store",
+        "title": "Store notes in overdeck.db and their files on disk",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/design/note-store.ts",
+            "src/lib/browser/__tests__/note-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/note-store.test.ts"
+          ],
+          "expected_outputs": [
+            "note-store.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and §5.4 note-store.ts. browser_notes table (note_id PK, tab_id, page_url, created_at, note_json) plus index browser_notes_tab (tab_id, created_at), created lazily with runSchemaTopUp like tab-store.ts. Functions listNotes, countNotesOnPage, insertNote, deleteNote, deleteTabNotes (rows plus ~/.overdeck/browser/notes/<tabId>/ via fs.rm recursive force), saveNoteImage, noteDir = join(getOverdeckHome(), 'browser', 'notes', tabId). fs/promises only. A row whose JSON fails to decode is skipped with one warning."
+        },
+        "items": [
+          {
+            "id": "note-store.ac1",
+            "title": "Given two inserted notes, When listNotes runs, Then it returns them oldest first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-store.ac2",
+            "title": "Given notes on two pages of one tab, When countNotesOnPage runs for one page, Then it counts only that page's notes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-store.ac3",
+            "title": "Given a tab with notes and an image, When deleteTabNotes runs, Then its rows are gone and its notes directory no longer exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-store.ac4",
+            "title": "Given a row with broken note_json, When listNotes runs, Then that row is skipped and exactly one warning is emitted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overlay-core",
+        "title": "Build the in-page overlay host and the Select tool",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/browser-page/overlay/index.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/host.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/pick-target.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/selection.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/styles.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/__tests__/overlay-core.test.ts",
+            "src/lib/browser/design/overlay.generated.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/browser-page/overlay/__tests__/overlay-core.test.ts",
+            "npm run lint:browser-page-scripts"
+          ],
+          "expected_outputs": [
+            "overlay-core.test.ts passes",
+            "lint:browser-page-scripts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-13",
+            "NFR-4",
+            "D-11"
+          ],
+          "foundationFor": [
+            "overlay-tools",
+            "overlay-style",
+            "design-session",
+            "screenshot-crop",
+            "element-capture"
+          ],
+          "parallelSafeReason": "Owns the overlay source and overlay.generated.ts; overlay-tools and overlay-style wait for it, and no other item edits those files."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and §5.3. Port the overlay parts of t3code apps/desktop/src/preview/PickPreload.ts plus PickTarget.ts, AnnotationIds.ts and Annotation.css (as a CSS string) from t3code origin/main with provenance headers; no file over 1000 lines. index.ts installs globalThis.__overdeckDesignOverlay with start, stop, setTool, setTheme, nav, clear, deselect, setStyle, resetStyles, markNoted, unmarkNoted, prepareCapture, endCapture, elementFor, unionRect, drain, and batches state into one __overdeckDesign(JSON) binding call per animation frame. Host: popover=manual, closed shadow root, fixed inset 0, z-index 2147483646, constructed stylesheet with --od-ring/--od-ring-foreground/--od-label-font, crosshair, top-layer re-parenting, event isolation, full teardown. Select: hover outline + label (D-11 tag#id.class1.class2, ≤80 chars), click selects, Shift/Ctrl/Cmd toggles, max 32, page never receives the gesture, wheel passes. Anchors for noted elements. prepareCapture('note') hides hover only, ('clean') hides the host, both wait two animation frames. Regenerate with npm run build:browser-page-scripts; add the test to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "overlay-core.ac1",
+            "title": "Given the overlay started on a jsdom page, When stop() runs, Then the host node is gone and a later click reaches the page's own click listener (overlay-core.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-core.ac2",
+            "title": "Given Design Mode in Select, When an element is clicked, Then it is selected and the page's click listener never fires; Shift-click toggles; a 33rd selection is refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-core.ac3",
+            "title": "Given <button id=\"pay\" class=\"btn primary x\">, When it is hovered, Then the reported hover label is 'button#pay.btn.primary'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-core.ac4",
+            "title": "Given markNoted(noteId, [id]), When the element is removed from the DOM, Then the next state batch reports that anchor's rect as null; and several changes in one frame produce one binding call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-core.ac5",
+            "title": "npm run lint:browser-page-scripts exits 0 with the regenerated overlay.generated.ts committed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overlay-tools",
+        "title": "Add Region, Erase, Grab picks and DOM navigation to the overlay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/browser-page/overlay/region.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/dom-nav.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/index.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/selection.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/__tests__/overlay-tools.test.ts",
+            "src/lib/browser/design/overlay.generated.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/browser-page/overlay/__tests__/overlay-tools.test.ts",
+            "npm run lint:browser-page-scripts"
+          ],
+          "expected_outputs": [
+            "overlay-tools.test.ts passes",
+            "lint:browser-page-scripts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Region marquee with the t3code rule (center inside; leaf, button, link or role=button; smallest first; max 20) and a ≥3×3 region fallback; Erase click removes the element or region under the pointer; Grab left click emits {kind:'picked', id} and sets held, right click emits {kind:'menu', id, x, y}; held dropped when its element detaches; nav(direction) through a port of Orca src/shared/browser/element-grab/browser-dom-navigation.ts (provenance header). Regenerate overlay.generated.ts."
+        },
+        "items": [
+          {
+            "id": "overlay-tools.ac1",
+            "title": "Given three buttons inside a wrapper div, When a marquee covers them, Then exactly the three buttons are selected (overlay-tools.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-tools.ac2",
+            "title": "Given a marquee over empty space, When released, Then one region is recorded; a 2×2 drag records nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-tools.ac3",
+            "title": "Given a selected element and the Erase tool, When it is clicked, Then it leaves the selection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-tools.ac4",
+            "title": "Given a span inside a button, When nav('parent') runs, Then the button becomes held; and nav crosses an open shadow root boundary.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overlay-style",
+        "title": "Apply and restore live style tweaks in the page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/browser-page/overlay/style-tweaks.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/index.ts",
+            "src/dashboard/frontend/src/browser-page/overlay/__tests__/overlay-style.test.ts",
+            "src/lib/browser/design/overlay.generated.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/browser-page/overlay/__tests__/overlay-style.test.ts",
+            "npm run lint:browser-page-scripts"
+          ],
+          "expected_outputs": [
+            "overlay-style.test.ts passes",
+            "lint:browser-page-scripts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Port t3code setStyleForSelected: setStyle(prop, value) sets 'prop: value !important' on every selected element (border-width also sets border-style: solid); the first change of a property records the first element's computed value as previousValue; null restores that property; resetStyles and teardown restore each element's original inline style text; styleSeed reports the first selected element's computed values for the 15 properties. Regenerate overlay.generated.ts."
+        },
+        "items": [
+          {
+            "id": "overlay-style.ac1",
+            "title": "Given two selected elements, When setStyle('margin', '12px') runs, Then both carry margin 12px !important and styleChanges records previousValue '0px' (overlay-style.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-style.ac2",
+            "title": "Given an element with its own inline color, When resetStyles runs, Then its original style attribute text is restored exactly.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlay-style.ac3",
+            "title": "Given changed styles, When stop() runs, Then every changed element returns to its original inline style.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "element-context-script",
+        "title": "Port Orca's isolated-world element context extraction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+            "src/dashboard/frontend/src/browser-page/element-context/__tests__/element-context.test.ts",
+            "src/lib/browser/design/element-context.generated.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/browser-page/element-context/__tests__/element-context.test.ts",
+            "npm run lint:browser-page-scripts"
+          ],
+          "expected_outputs": [
+            "element-context.test.ts passes",
+            "lint:browser-page-scripts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Rewrite Orca src/main/browser/element-grab/grab-guest-element-context-script.ts (string script) as TypeScript with the same function names and budgets (provenance header). The entry evaluates to (element) => ({ page, target, nearbyText, ancestorPath }) with Orca's fields, in-page containsSecret redaction and the 16 computed styles. Regenerate element-context.generated.ts."
+        },
+        "items": [
+          {
+            "id": "element-context-script.ac1",
+            "title": "Given a password input with a typed value, When context is captured, Then the value appears nowhere in the result (element-context.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "element-context-script.ac2",
+            "title": "Given an attribute value containing 'api_key=', When captured, Then it reads '[redacted]'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "element-context-script.ac3",
+            "title": "Given a nested li:nth-child(2), When captured, Then document.querySelector(target.selector) returns that same element; and computedStyles has 16 keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-world-script",
+        "title": "Bundle react-grab and the fiber walk for the page world (CP-3)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/browser-page/page-world/index.ts",
+            "src/dashboard/frontend/src/browser-page/page-world/__tests__/page-world.test.ts",
+            "src/lib/browser/design/page-world.generated.ts",
+            "src/lib/browser/__tests__/page-world.slow.test.ts",
+            "tests/fixtures/browser/react19-fixture/App.tsx",
+            "tests/fixtures/browser/react19-fixture/build.mjs",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/browser-page/page-world/__tests__/page-world.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/page-world.slow.test.ts",
+            "npm run lint:browser-page-scripts"
+          ],
+          "expected_outputs": [
+            "page-world.test.ts passes",
+            "page-world.slow.test.ts passes and logs the CP-3 source value",
+            "lint:browser-page-scripts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "CP-3",
+            "CP-F"
+          ],
+          "parallelSafeReason": "Owns page-world sources, page-world.generated.ts and its slow test; shares only the union-merged frontend test subset with parallel items."
+        },
+        "narrative": {
+          "Action": "PRD WI-9, CP-3, CP-F. Port t3code apps/desktop/src/preview/PageWorld.ts elementContext and Orca grab-guest-react-script.ts fiber walk (provenance headers): elementContext(el) returns { selector, htmlPreview, componentName, styles, stack, reactComponents, sourceFile } with each page-controlled field type-checked and wrapper names filtered. Regenerate page-world.generated.ts. Slow test: bundle tests/fixtures/browser/react19-fixture/App.tsx (CheckoutButton component, React 19, NODE_ENV=development) with tsdown, serve it, open it in the host's Chromium, resolve the button into the main world (D-6: DOM.describeNode → DOM.resolveNode with the tracked main-world executionContextId) and call PAGE_WORLD_FUNCTION; assert componentName === 'CheckoutButton' and log source. If componentName is null, apply the PRD CP-3 fallback (addScriptToEvaluateOnNewDocument on first Design Mode start + the 'Reload the page to capture React components.' hint) and record which path shipped for the docs item."
+        },
+        "items": [
+          {
+            "id": "page-world-script.ac1",
+            "title": "Given an element with a fake __reactFiber$ chain, When elementContext runs, Then reactComponents is '<CheckoutButton> <Cart>' and sourceFile is 'src/Cart.tsx:12:5' (page-world.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-world-script.ac2",
+            "title": "Given react-grab throws, When elementContext runs, Then componentName is null and stack is empty, without throwing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-world-script.ac3",
+            "title": "Given the React 19 dev fixture in real Chromium, When the button's context is captured through D-6, Then componentName equals 'CheckoutButton' (page-world.slow.test.ts with VITEST_INCLUDE_SLOW=1); if it is null instead, the CP-3 fallback registers the bundle at document start, the editor renders 'Reload the page to capture React components.', and the commit message names the fallback.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grab-payload",
+        "title": "Port Orca's server-side payload clamp and redaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/design/grab-payload.ts",
+            "src/lib/browser/__tests__/grab-payload.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/grab-payload.test.ts"
+          ],
+          "expected_outputs": [
+            "grab-payload.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Port Orca src/main/browser/element-grab/browser-grab-payload.ts with GRAB_BUDGET, GRAB_SAFE_ATTRIBUTE_NAMES and GRAB_SECRET_PATTERNS from browser-grab-types.ts (provenance header): clampGrabPayload(raw, documentUrl) returns a BrowserElementContext or null. Drop Orca's doc-preview and Kagi URL helpers (record 'adapted')."
+        },
+        "items": [
+          {
+            "id": "grab-payload.ac1",
+            "title": "Given a 5000-character htmlSnippet, When clamped, Then it is cut to 4096 characters plus ' (truncated)' (grab-payload.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grab-payload.ac2",
+            "title": "Given 'session_id=abc' in an attribute, When clamped, Then the value is '[redacted]'; a javascript: href is dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grab-payload.ac3",
+            "title": "Given a non-object input, When clamped, Then the result is null; and a page URL loses its query and hash.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "design-session",
+        "title": "Run Design Mode sessions on the host over /ws/browser (CP-D)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/design/design-session.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/design-session.test.ts",
+            "src/lib/browser/__tests__/browser-host-fakes.ts",
+            "src/lib/browser/__tests__/design-session.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/design-session.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/design-session.slow.test.ts",
+            "npm run lint:circular",
+            "wc -l src/lib/browser/server-browser.ts"
+          ],
+          "expected_outputs": [
+            "design-session.test.ts passes",
+            "design-session.slow.test.ts passes",
+            "lint:circular exits 0",
+            "server-browser.ts ≤ 980 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-15",
+            "NFR-2",
+            "D-1",
+            "D-2",
+            "CP-D"
+          ],
+          "foundationFor": [
+            "design-lifecycle",
+            "element-capture",
+            "screenshot-crop",
+            "notes-service",
+            "design-routes"
+          ],
+          "parallelSafeReason": "The only item editing host-types.ts, viewer-input.ts and viewer.ts; design-lifecycle and notes-service, which also edit server-browser.ts, wait for it."
+        },
+        "narrative": {
+          "Action": "PRD WI-11, §5.4, D-1, D-2. Add mutable ServerTab.design (null in createTabNow). startDesign refuses with designState.unsupported for no-control, not-live, blank, pdf, error-page and injection-failed (messages in PRD FR-15); otherwise Runtime.enable, Runtime.addBinding({name:'__overdeckDesign', executionContextName:'overdeck-design'}) once, Page.createIsolatedWorld for the main frame, evaluate OVERLAY_SOURCE, start, push designState; a repeated designStart re-sends state without resetting. In handleViewerInput (line 240), answer designStart from a non-operating or non-controlling viewer above the canOperate gate with designState{active:false, unsupported:{reason:'no-control'}}; route the other design* inputs after the controller gate through tab.control.human; validate bindingCalled JSON with the contract and push designState/designPicked/designMenu to the controller. Change viewer-input.ts line 136 to skip guardSelectPress while tab.design?.active. Add designState to COMPACTING in viewer.ts. Add ServerBrowser.withTab(tabId, work, {lane}) in server-browser.ts (growth under 40 lines total; design/* imports host-types.ts, never server-browser.ts). Checkpoint CP-D in the slow test; fallback is the D-2 pull."
+        },
+        "items": [
+          {
+            "id": "design-session.ac1",
+            "title": "Given a watching viewer, When it sends designStart, Then it receives designState with unsupported.reason 'no-control'; on about:blank the reason is 'blank' (design-session.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-session.ac2",
+            "title": "Given the controller on a live page, When it sends designStart, Then the overlay source is evaluated in the 'overdeck-design' world and designState{active:true} is pushed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-session.ac3",
+            "title": "Given a designTool queued after a mouse input, When the lane drains, Then the mouse input is dispatched first; and a left press with Design Mode active never calls guardSelectPress.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-session.ac4",
+            "title": "Given real Chromium, When Design Mode starts and a mouse move lands over a button, Then the viewer receives a designState whose hover.label starts with 'button' (design-session.slow.test.ts, CP-D).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-session.ac5",
+            "title": "server-browser.ts stays at or under 980 lines (wc -l) and npm run lint:circular exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "design-lifecycle",
+        "title": "End, resume and re-arm Design Mode across control, reconnect and navigation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/design/design-session.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/design-lifecycle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/design-lifecycle.test.ts"
+          ],
+          "expected_outputs": [
+            "design-lifecycle.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "D-12"
+          ],
+          "parallelSafeReason": "Edits design-session.ts, tab-control.ts and server-browser.ts; element-capture and notes-service, which touch those files, wait for it."
+        },
+        "narrative": {
+          "Action": "PRD WI-12, FR-14, D-12. onNavigated (main frame) evaluates globalThis.__overdeckDesignOverlay?.active in the overlay's recorded context: if the context is gone (new document) re-inject and start with the same tool, new documentId, empty selection; if it answers (same-document navigation) do nothing. takeControl by another viewer while the controller is connected ends with 'control-lost-viewer', claimForAgent with 'control-lost-agent'; with no controller endDesign runs after DESIGN_DISCONNECT_GRACE_MS = 30000; a viewer that becomes controller during the grace (takeControl or auto-take on attach) cancels the timer and receives the current designState (selection kept); releaseControl by the controller ends with 'released'; onTabGone drops the session; endDesign calls the overlay stop, clears tab.design and pushes designState{active:false, ended} to every viewer. Wire into hooks.onNavigated/onTabGone in server-browser.ts lines 540–549 and into tab-control.ts takeControl/claimForAgent."
+        },
+        "items": [
+          {
+            "id": "design-lifecycle.ac1",
+            "title": "Given Design Mode on, When another viewer takes control, Then both viewers receive designState.ended.reason 'control-lost-viewer' and the overlay stop is called (design-lifecycle.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-lifecycle.ac2",
+            "title": "Given the controller disconnects, When 29999 ms pass, Then Design Mode is still on; When 30000 ms pass, Then it ends with 'disconnected' (fake timers); and the controller's releaseControl ends it with 'released'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-lifecycle.ac3",
+            "title": "Given the controller disconnected, When a new viewer auto-takes control at 10000 ms, Then it receives the current designState, the timer is cancelled and the selection is kept; the same holds for a viewer that attached before the old controller disconnected and sends takeControl at 5000 ms.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-lifecycle.ac4",
+            "title": "Given a main-frame navigation whose overlay context is gone, When onNavigated fires, Then the overlay is re-injected and designState carries a new documentId and an empty selection; with the context alive (pushState) nothing is re-injected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "element-capture",
+        "title": "Capture element context across worlds and answer Grab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/design/element-capture.ts",
+            "src/lib/browser/design/design-session.ts",
+            "src/lib/browser/__tests__/element-capture.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/element-capture.test.ts"
+          ],
+          "expected_outputs": [
+            "element-capture.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-10",
+            "D-6"
+          ],
+          "parallelSafeReason": "Adds element-capture.ts and one handler in design-session.ts after design-lifecycle; screenshot-crop, its only parallel server item, touches neither."
+        },
+        "narrative": {
+          "Action": "PRD WI-13, D-6, CP-F. captureElements(tab, ids): isolated-world context via ELEMENT_CONTEXT_SOURCE on __overdeckDesignOverlay.elementFor(id); page world via DOM.describeNode → DOM.resolveNode(main-world executionContextId) → Runtime.callFunctionOn(PAGE_WORLD_FUNCTION) under ELEMENT_CONTEXT_TIMEOUT_MS = 5000; merge; clampGrabPayload. Unknown ids fail with DesignSelectionGoneError. designGrab{ids} input: capture, format with formatSingleGrabPayloadAsText (one) or formatGrabPayloadsForClipboard (several), push designGrab{ids, label, text}."
+        },
+        "items": [
+          {
+            "id": "element-capture.ac1",
+            "title": "Given a page-world call that never answers, When 5000 ms pass (fake timers), Then the context is returned with componentName null (element-capture.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "element-capture.ac2",
+            "title": "Given an id the overlay does not know, When captured, Then the call fails with DesignSelectionGoneError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "element-capture.ac3",
+            "title": "Given designGrab with one id, When handled, Then the pushed text starts 'Attached browser context from'; with two ids it is a numbered list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "screenshot-crop",
+        "title": "Crop note screenshots and capture clean viewport frames (CP-E)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/design/screenshot.ts",
+            "src/lib/browser/__tests__/screenshot.test.ts",
+            "src/lib/browser/__tests__/screenshot.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/screenshot.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/screenshot.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "screenshot.test.ts passes",
+            "screenshot.slow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-11",
+            "D-5",
+            "CP-E"
+          ],
+          "parallelSafeReason": "Adds only screenshot.ts and its tests; no parallel item edits them."
+        },
+        "narrative": {
+          "Action": "PRD WI-14, FR-8, D-12, CP-E. Port Orca browser-grab-screenshot.ts crop math and t3code Manager.ts cropAnnotationScreenshot/normalizeCaptureRect/capturePageWithRetry (provenance headers). cropSelection(tab, ids, regionIds): overlay unionRect + 20 px, clamped to the viewport; prepareCapture('note'); Page.captureScreenshot png with clip; 3 attempts 1000 ms apart; retake at scales 0.85, 0.7, 0.55, 0.4, 0.3 until ≤ 2 MiB; endCapture in finally; a union fully outside the viewport returns null. captureViewport(tab) uses prepareCapture('clean') with no size limit. Slow test decides whether clip is viewport or document coordinates."
+        },
+        "items": [
+          {
+            "id": "screenshot-crop.ac1",
+            "title": "Given two failing captures then a success, When cropSelection runs (fake timers), Then captureScreenshot is called three times 1000 ms apart (screenshot.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshot-crop.ac2",
+            "title": "Given a union at y −500..−300, When cropped, Then the result is null; given a 3 MiB first capture, Then the retake uses clip.scale 0.85.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshot-crop.ac3",
+            "title": "Given a capture that throws, When cropSelection finishes, Then endCapture was still called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshot-crop.ac4",
+            "title": "Given a page scrolled 600 px in real Chromium, When an element at viewport y 100 is cropped, Then the PNG shows that element (screenshot.slow.test.ts, CP-E).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notes-service",
+        "title": "Create, delete and clean up notes on the host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/design/notes.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/notes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/notes.test.ts"
+          ],
+          "expected_outputs": [
+            "notes.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15, §5.4 notes.ts. createNote(tab, input, markupPng?): refuse notes_full at 20 per page; capture contexts; read styleChanges from the overlay and fill each selector from the captured context; screenshot = markup PNG (kind 'markup') or cropSelection; on crop failure screenshot null and screenshotFailed true; write PNG with fs/promises; insertNote; markNoted; then clear() (restores styles). deleteNote also unmarkNoted. Hook onTabGone(closedTab=true) → deleteTabNotes in server-browser.ts."
+        },
+        "items": [
+          {
+            "id": "notes-service.ac1",
+            "title": "Given 20 notes on one page, When a 21st is created there, Then it fails with notes_full, while a note on another page succeeds (notes.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-service.ac2",
+            "title": "Given a style change, When a note is created, Then its styleChanges entry carries the captured selector.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-service.ac3",
+            "title": "Given a markup PNG, When a note is created, Then kind is 'markup' and no crop is taken; given a failing crop, Then screenshotFailed is true and screenshot is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-service.ac4",
+            "title": "Given a closed tab, When onTabGone fires with closedTab true, Then its notes are deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "design-routes",
+        "title": "Expose capture, notes and note-image routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-design.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/browser-design-routes.test.ts",
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-design-routes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:hook-bundles"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "lint:hook-bundles exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "FR-8",
+            "FR-9",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 and §5.5: POST /api/browser/tabs/:tabId/design/capture, GET/POST/DELETE /api/browser/tabs/:tabId/notes, DELETE /api/browser/tabs/:tabId/notes/:noteId, GET /api/browser/tabs/:tabId/notes/:noteId/screenshot, POST /api/browser/tabs/:tabId/note-images, with the status codes in the table. admin rows in route-scopes.ts, no-loss-matrix rows with door 'ServerBrowser design (PAN-6040)', paths in TELEMETRY_PROPERTY_DOMAINS.client_route and docs/TELEMETRY.md, rejectUnsafeDashboardMutationRequest on mutations, multipart via Multipart.limitsServices as routes/browser-stream.ts lines 322–346. Mount beside browserStreamRouteLayer in server.ts. After the telemetry.ts change run npm run build:contracts and npm run build:scripts and commit record-cost-event.js if it changed."
+        },
+        "items": [
+          {
+            "id": "design-routes.ac1",
+            "title": "Given each route, When called with valid input, Then it answers the PRD §5.5 success status; and notes_full, selection_gone, design_inactive, note_not_found and 413 answer their codes (browser-design-routes.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-routes.ac2",
+            "title": "Given a mutation without the dashboard mutation guard, When sent, Then it is rejected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-routes.ac3",
+            "title": "no-loss-matrix.test.ts, route-scopes.test.ts and telemetry-docs.test.ts pass, and grep -c 'PAN-6040' tests/unit/lib/overdeck/no-loss-matrix.ts prints 7.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-design-entry",
+        "title": "Wire Design Mode into the pane: button, shortcut, palette",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserNotes.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/useDesignMode.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignModeButton.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignPalette.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignLayer.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignMode.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts src/components/Stage/panes/browser/BrowserStreamView.test.tsx src/components/Stage/panes/browser/BrowserToolbar.test.tsx",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "the four frontend test files pass",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-14",
+            "FR-15",
+            "D-9"
+          ],
+          "parallelSafeReason": "The only frontend item editing BrowserToolbar.tsx and BrowserPane.tsx; every other design UI item waits for it."
+        },
+        "narrative": {
+          "Action": "PRD WI-17, §5.6, D-9. lib/browserNotes.ts typed fetch wrappers for §5.5. useDesignMode: off/on state, latest designState, notes, stream sends; re-send designStart when control returns to 'you'; a designState{active:true} arriving while off turns Design Mode on (reload resume); on ended turn off and toast its message. DesignModeButton (left click Select; right click menu Select/Grab/Region/Draw; disabled title 'Take control of this tab to use Design Mode.') via one optional designMode prop on BrowserToolbar after the address field. Keys: BrowserPane's root div gets onKeyDownCapture/onKeyUpCapture calling design.handleKey (runs before the stream's key textarea, so BrowserStreamView.tsx is not changed; handled keys get preventDefault + stopPropagation). Ctrl+Alt+D toggles from any focus in the pane; in Design Mode every other key is handled (V/G/R/D/E send designTool, Esc closes the topmost open panel else sends designStop, Alt held makes floating UI see-through) unless focus is in an editable field other than textarea[aria-label='Browser page']. Starting Design Mode from the button or menu focuses the pane root (tabIndex -1). BrowserPane's showTab calls design.stop() before a popup switch and useDesignMode resets when tabId changes. A control output reading 'unclaimed' while this pane has Design Mode on makes the pane send takeControl then designStart. DesignLayer.tsx mounts design UI in BrowserStreamView's overlay. DesignPalette per SPEC 23: tools with keycaps, grip drag, fold Region/Draw/Erase into ⋯ under 640 px, Notes (n), Done; hint line per tool; the FR-15 unsupported message in place of the palette. --markup-* tokens in DesignMode.module.css. No useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "pane-design-entry.ac1",
+            "title": "Given the controller, When the Design Mode button is clicked and G is pressed with no other click, Then designStart{tool:'select'} and then designTool{tool:'grab'} are sent; Ctrl+Alt+D toggles Design Mode (DesignPalette.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-design-entry.ac2",
+            "title": "Given Design Mode on, When V, G, R, D or E is pressed on the stream, Then designTool with that tool is sent and no key input reaches the page; V typed in the note comment sends nothing; Esc with nothing open sends designStop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-design-entry.ac3",
+            "title": "Given designState.unsupported {reason:'pdf'}, When rendered, Then the pane shows \"Design Mode doesn't work on PDFs.\" instead of the palette.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-design-entry.ac4",
+            "title": "Given Design Mode on and control returning to 'you' (useDesignMode.test.ts), When the control output arrives, Then designStart is re-sent; a designState{active:true} while off turns Design Mode on; control 'unclaimed' while on sends takeControl then designStart; a popup switch sends designStop; and designState.ended reason 'control-lost-agent' turns Design Mode off with the toast 'Design Mode ended: an agent took control of this tab.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note-editor",
+        "title": "Build the note editor and the Region bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/RegionBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignLayer.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/NoteEditor.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/RegionBar.module.css",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/NoteEditor.test.tsx"
+          ],
+          "expected_outputs": [
+            "NoteEditor.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "D-8"
+          ],
+          "parallelSafeReason": "Creates NoteEditor and RegionBar; style-panel, note-dictation and notes-tray, which edit NoteEditor.tsx or DesignLayer.tsx, wait for it."
+        },
+        "narrative": {
+          "Action": "PRD WI-18, FR-3, FR-5, D-8. NoteEditor placed on the least-overflowing side of the selection union (pageBoxToLocal), draggable by its head: chips with × (designDeselect), comment (max 2000), intent (default Change), priority (default Suggestion), context line, Style ▸ toggle slot, Add note ↵ (POST …/notes multipart, note JSON {comment, intent, priority, selection, regionIds, imageIds}), Shift+Enter newline, pasted images uploaded through POST …/note-images (max 8), Send now disabled with title 'Sending notes to an agent arrives with browser P5 (PAN-6041). Use Copy all for now.' and Ctrl/Cmd+Enter toasting that title; 409 notes_full shows 'This page already has 20 notes.'. RegionBar under the marquee: 'N elements' or '1 region', Add a note, Clear (designClear)."
+        },
+        "items": [
+          {
+            "id": "note-editor.ac1",
+            "title": "Given a selection of one element, When the comment is typed and Enter pressed, Then a note POST carries intent 'change', priority 'suggestion' and the selection ids (NoteEditor.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-editor.ac2",
+            "title": "Given the comment field, When Shift+Enter is pressed, Then a newline is inserted and nothing is posted; a 2001st character is refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-editor.ac3",
+            "title": "Given a pasted PNG, When pasted into the comment, Then it is uploaded to note-images and its name shows in the editor.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-editor.ac4",
+            "title": "Send now renders disabled with the D-8 title; a 409 notes_full answer renders 'This page already has 20 notes.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "style-panel",
+        "title": "Build the style-tweak panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/StylePanel.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/StylePanel.module.css",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "StylePanel.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17b, FR-6. StylePanel inside NoteEditor (Style ▸ / palette Style): font family select (inherit, system-ui, sans-serif, serif, monospace), size, weight 300–900, line height, text and background color (picker + text), opacity slider, radius, border color, border width, width and height with aspect lock, padding, margin, gap; seeded from designState.styleSeed; each edit sends designStyle; changed fields marked; change list renders styleChanges as 'property: old → new' with Undo (designStyle value null)."
+        },
+        "items": [
+          {
+            "id": "style-panel.ac1",
+            "title": "Given the panel, When '12px' is entered in Margin, Then designStyle{property:'margin', value:'12px'} is sent (StylePanel.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "style-panel.ac2",
+            "title": "Given a listed change, When Undo is clicked, Then designStyle with value null is sent for that property.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "style-panel.ac3",
+            "title": "Given the aspect lock on and a seeded 200×100 box, When width changes to 100, Then height 50px is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notes-tray",
+        "title": "Build the notes tray and page pins",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NotesTray.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NotePins.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignLayer.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NotesTray.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NotePins.module.css",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx"
+          ],
+          "expected_outputs": [
+            "NotesTray.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-9",
+            "D-8"
+          ],
+          "parallelSafeReason": "Adds NotesTray, NotePins and their CSS and edits DesignLayer.tsx after note-editor; parallel style-panel and note-dictation edit neither."
+        },
+        "narrative": {
+          "Action": "PRD WI-19, FR-4, FR-9, D-8. Tray per SPEC 28: notes grouped by page (heading only when >1 page), pin number, intent, priority, first target, first line, thumbnail from GET …/screenshot, collapse/expand, delete one, Include page details (default on), Copy all (formatBrowserNotesAsMarkdown to the clipboard), Clear (DELETE …/notes), Send all disabled with the D-8 title. NotePins from designState.anchors mapped with pageBoxToLocal; in Erase, a pin click hides the note and shows an Undo toast; the DELETE is sent after 5000 ms unless Undo was clicked."
+        },
+        "items": [
+          {
+            "id": "notes-tray.ac1",
+            "title": "Given three notes, When the tray renders, Then pins 1–3 render at their anchors and the tray lists three rows (NotesTray.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-tray.ac2",
+            "title": "Given Copy all, When clicked, Then the clipboard receives text starting '## Design Feedback:'; with page details off it omits 'Computed styles'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-tray.ac3",
+            "title": "Given Erase and pin 2, When clicked and Undo pressed within 5000 ms (fake timers), Then no DELETE is sent; without Undo one DELETE is sent at 5000 ms.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-tray.ac4",
+            "title": "Send all renders disabled with the D-8 title.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grab-ui",
+        "title": "Build the Grab copy flow, held pick row and grab menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/GrabMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/GrabMenu.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignPalette.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/useDesignMode.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignLayer.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx"
+          ],
+          "expected_outputs": [
+            "GrabUi.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20, FR-10, FR-15. designPicked → send designGrab{ids:[id]}; designGrab → navigator.clipboard.writeText + toast 'Copied element context'; held row Copy and Screenshot (POST …/design/capture {target:'elements', ids} → ClipboardItem image/png); C / S on the hovered element; Ctrl/Cmd+C copies the selection, Ctrl/Cmd+X copies then sends designClear; arrows send designNav (Up parent, Down child, Left previous, Right next); designMenu opens GrabMenu (Copy context, Copy screenshot, Add a note → Select with that element selected). Clipboard rejection toasts \"Couldn't copy: <message>\"."
+        },
+        "items": [
+          {
+            "id": "grab-ui.ac1",
+            "title": "Given a designGrab output, When it arrives, Then its text is written to the clipboard and the toast 'Copied element context' shows (GrabUi.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grab-ui.ac2",
+            "title": "Given a rejecting clipboard, When a grab is copied, Then the toast reads \"Couldn't copy: denied\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grab-ui.ac3",
+            "title": "Given Grab with a held pick, When ArrowUp is pressed, Then designNav{direction:'parent'} is sent; Ctrl+X sends designGrab then designClear.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "markup-port",
+        "title": "Port Orca's markup drawing model and composer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/markup/markup-drawing-model.ts",
+            "src/dashboard/frontend/src/lib/markup/markup-gesture.ts",
+            "src/dashboard/frontend/src/lib/markup/markup-shape-render.ts",
+            "src/dashboard/frontend/src/lib/markup/markup-shape-hit-test.ts",
+            "src/dashboard/frontend/src/lib/markup/markup-canvas-render.ts",
+            "src/dashboard/frontend/src/lib/markup/markup-screenshot-compose.ts",
+            "src/dashboard/frontend/src/lib/markup/__tests__/markup.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/lib/markup/__tests__/markup.test.ts"
+          ],
+          "expected_outputs": [
+            "markup.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21. Port the six Orca files from src/renderer/src/components/browser-pane/annotate/drawing/ and annotate/capture/markup-screenshot-compose.ts at origin/main with provenance headers and Orca names; replace Electron and store imports with plain parameters; keep DOWNSCALE steps [1, .85, .7, .55, .4, .3] and PNG-only output. No eval or new Function."
+        },
+        "items": [
+          {
+            "id": "markup-port.ac1",
+            "title": "Given two shapes, When undo runs, Then one remains; When redo runs, Then both return (markup.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "markup-port.ac2",
+            "title": "Given an arrow, When hit-testing 3 px off its line, Then it hits; 30 px off, Then it misses.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "markup-port.ac3",
+            "title": "Given a 5000×5000 base whose first blob exceeds the budget, When composed, Then it steps down the scale list and never requests image/jpeg.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "draw-mode",
+        "title": "Build Draw on a frozen frame",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/MarkupEditor.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/MarkupEditor.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/useDesignMode.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/DesignLayer.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx"
+          ],
+          "expected_outputs": [
+            "MarkupEditor.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "D-5"
+          ],
+          "parallelSafeReason": "Runs after grab-ui and note-dictation, the last other items editing useDesignMode.ts, NoteEditor.tsx and DesignLayer.tsx."
+        },
+        "narrative": {
+          "Action": "PRD WI-22, FR-11, D-5. Entering Draw sends designTool{tool:'draw'} and fetches POST …/design/capture {target:'viewport'}; shows the PNG letterboxed exactly over the stream image with 'Frozen frame · HH:MM:SS'; tools Pen, Highlighter, Arrow, Rectangle, Ellipse, Text, Eraser; 7 --markup-* swatches (declared in MarkupEditor.module.css from docs/design/browser/tokens.css lines 477–485); thickness 2/4/8; font size 14/18/24; Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z redo; Esc discards with an Undo toast; Copy markup (composed PNG → ClipboardItem, toast 'Markup copied'); Add as note composes and opens NoteEditor with the PNG as the pending markup file part and no element chips. A capture failure shows \"Couldn't freeze the page: <message>\"."
+        },
+        "items": [
+          {
+            "id": "draw-mode.ac1",
+            "title": "Given one drawn shape, When Esc is pressed, Then the Undo toast shows and Undo restores the shape (MarkupEditor.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draw-mode.ac2",
+            "title": "Given a drawing, When Copy markup is clicked, Then the clipboard receives an image/png ClipboardItem and the toast 'Markup copied' shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draw-mode.ac3",
+            "title": "Given a drawing, When Add as note and then Add note are used, Then the POST is multipart with a 'markup' file part.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draw-mode.ac4",
+            "title": "Given the viewport capture answers 503, When Draw starts, Then \"Couldn't freeze the page: <message>\" is shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note-dictation",
+        "title": "Add voice dictation to the note editor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteDictation.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteDictation.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/design/__tests__/NoteDictation.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/design/__tests__/NoteDictation.test.tsx"
+          ],
+          "expected_outputs": [
+            "NoteDictation.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23, FR-12. Structure port of t3code apps/web/src/components/preview/PreviewAnnotationSpeech.tsx UI over Overdeck's hooks/useVoiceTranscription.ts (provenance header): mic toggle, waveform from analyserNode, elapsed m:ss, Cancel (stop(false), discard) and Finish (stop() and insert); committed text inserts at the cursor; Add note while listening awaits stop() then posts; error renders under the comment as 'Dictation unavailable: <error>'."
+        },
+        "items": [
+          {
+            "id": "note-dictation.ac1",
+            "title": "Given a recording that commits 'make it wider', When Finish is clicked, Then the text is inserted at the cursor (NoteDictation.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-dictation.ac2",
+            "title": "Given recording in progress, When Add note is pressed, Then the POST is sent only after stop() resolves (fake timers).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-dictation.ac3",
+            "title": "Given the hook reports an error, When rendered, Then 'Dictation unavailable: <error>' shows under the comment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Design Mode for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            ".pan/drafts/pan-6035.md",
+            "docs/design/browser/SPEC.md",
+            "CLAUDE.md",
+            "changelog.d/pan-6040.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '## Design Mode' features/browser.mdx docs/BROWSER-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print a line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. features/browser.mdx: '## Design Mode' section after '## Page prompts' (turning it on, tools and keys, notes, style panel, images, dictation, 20 per page, tray, Grab, Draw, unavailable messages, sending arrives with P5) and an updated '## Limits in this release'. configuration/browser.mdx: '## Notes storage'. docs/BROWSER-ARCHITECTURE.md: module-map rows, '## Design Mode' section, route rows for §5.5, stream-protocol rows for design inputs/outputs, CP-3/CP-D/CP-E/CP-F/CP-G results. .pan/drafts/pan-6035.md §8: CP-3 'Result (PAN-6040): …' and CP-9 'Decided in PAN-6040: …', and §7 a line pointing P4 adaptations and retired sub-features (T3-23 transcript cleanup and dictation chord, T3-24 Tailwind build, ORCA-1 Mod+C toggle) to .pan/drafts/PAN-6040.md §4. docs/design/browser/SPEC.md Deviations: Draw Add as note opens the editor; Send now / Send all disabled until P5. CLAUDE.md Topic Index browser row mentions Design Mode. changelog.d/pan-6040.md '#### New' entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/browser.mdx contains '## Design Mode' and lists the keys V, G, R, D, E and Ctrl+Alt+D (grep).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains '## Design Mode', 'design/capture' and 'CP-3 result' (grep); configuration/browser.mdx contains 'Notes storage'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": ".pan/drafts/pan-6035.md contains 'Decided in PAN-6040' and changelog.d/pan-6040.md exists with a '#### New' heading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-ledger",
+        "title": "Record every P4 port in the upstream ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/upstream-ports.json",
+            "docs/research/browser/UPSTREAM.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "lint:upstream-ports exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25. One record in scripts/upstream-ports.json and one row in docs/research/browser/UPSTREAM.md per ported file of note-format, overlay-core/tools/style, element-context-script, page-world-script, grab-payload, screenshot-crop, markup-port and note-dictation: local path, upstream (orca or t3code), upstream path(s), SHA and divergence (verbatim, adapted, adapted (split), structure only)."
+        },
+        "items": [
+          {
+            "id": "upstream-ledger.ac1",
+            "title": "Given the new records, When npm run lint:upstream-ports runs, Then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac2",
+            "title": "Given the ledger, When grepped, Then docs/research/browser/UPSTREAM.md contains rows for src/lib/browser/design/grab-payload.ts and src/dashboard/frontend/src/lib/markup/markup-drawing-model.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-run",
+        "title": "Prove Design Mode end to end in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T21:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6040",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/browser/pan-6040-uat-server.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node tests/fixtures/browser/pan-6040-uat-server.mjs --check"
+          ],
+          "expected_outputs": [
+            "fixture prints its URL and 200"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26 and AC-27. Write the fixture server (orders page with a three-button toolbar, a summary card, a Checkout button with a fake __reactFiber$ chain naming CheckoutButton, a link to /second; --check fetches / and exits 0). After every other item lands: npm run build, start the fixture, and run AC-27 in an isolated Playwright browser profile (fresh context, clipboard permissions granted, no shared state with other agents; sign in through the dashboard's own session mint) against this workspace's dashboard. Record the CP results in the PR description."
+        },
+        "items": [
+          {
+            "id": "uat-run.ac1",
+            "title": "Given the fixture, When run with --check, Then it prints its URL and status 200 and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac2",
+            "title": "Given the dashboard with the engine installed, When AC-27's steps run in an isolated Playwright profile, Then the palette shows, pressing G at once highlights Grab, note 1 appears in the tray with pin 1, the Grab clipboard text contains 'CheckoutButton', Copy markup puts an image/png on the clipboard, and Done leaves the stream without outlines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac3",
+            "title": "Given navigation to /second during Design Mode, When it commits, Then the palette stays and the selection is empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "design-contract",
+        "to": "note-format",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "note-store",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "overlay-core",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "grab-payload",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "design-session",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "pane-design-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "element-context-script",
+        "type": "blocks"
+      },
+      {
+        "from": "design-contract",
+        "to": "page-world-script",
+        "type": "blocks"
+      },
+      {
+        "from": "page-script-build",
+        "to": "overlay-core",
+        "type": "blocks"
+      },
+      {
+        "from": "page-script-build",
+        "to": "element-context-script",
+        "type": "blocks"
+      },
+      {
+        "from": "page-script-build",
+        "to": "page-world-script",
+        "type": "blocks"
+      },
+      {
+        "from": "overlay-core",
+        "to": "overlay-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "overlay-tools",
+        "to": "overlay-style",
+        "type": "blocks"
+      },
+      {
+        "from": "overlay-core",
+        "to": "design-session",
+        "type": "blocks"
+      },
+      {
+        "from": "design-session",
+        "to": "design-lifecycle",
+        "type": "blocks"
+      },
+      {
+        "from": "design-lifecycle",
+        "to": "element-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "element-context-script",
+        "to": "element-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "page-world-script",
+        "to": "element-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "grab-payload",
+        "to": "element-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "note-format",
+        "to": "element-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "design-session",
+        "to": "screenshot-crop",
+        "type": "blocks"
+      },
+      {
+        "from": "element-capture",
+        "to": "notes-service",
+        "type": "blocks"
+      },
+      {
+        "from": "screenshot-crop",
+        "to": "notes-service",
+        "type": "blocks"
+      },
+      {
+        "from": "note-store",
+        "to": "notes-service",
+        "type": "blocks"
+      },
+      {
+        "from": "design-lifecycle",
+        "to": "notes-service",
+        "type": "blocks"
+      },
+      {
+        "from": "notes-service",
+        "to": "design-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-design-entry",
+        "to": "note-editor",
+        "type": "blocks"
+      },
+      {
+        "from": "note-editor",
+        "to": "style-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "style-panel",
+        "to": "note-dictation",
+        "type": "blocks"
+      },
+      {
+        "from": "note-editor",
+        "to": "notes-tray",
+        "type": "blocks"
+      },
+      {
+        "from": "note-format",
+        "to": "notes-tray",
+        "type": "blocks"
+      },
+      {
+        "from": "notes-tray",
+        "to": "grab-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "grab-ui",
+        "to": "draw-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "note-dictation",
+        "to": "draw-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "markup-port",
+        "to": "draw-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "design-routes",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "draw-mode",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "page-world-script",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "overlay-style",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "note-format",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "overlay-style",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "element-context-script",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "page-world-script",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "grab-payload",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "screenshot-crop",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "markup-port",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "note-dictation",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "docs",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "upstream-ledger",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "design-routes",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "draw-mode",
+        "to": "uat-run",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
