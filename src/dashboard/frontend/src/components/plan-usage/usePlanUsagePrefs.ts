@@ -4,7 +4,7 @@
  * widget, the popover and Settings → Usage. Every subscriber updates on a
  * change, also from another tab (the `storage` event).
  */
-import { useCallback, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 import type { UsageUnit } from './usageFormat';
 
@@ -80,6 +80,5 @@ function subscribe(listener: () => void): () => void {
 
 export function usePlanUsagePrefs(): [PlanUsagePrefs, (patch: Partial<PlanUsagePrefs>) => void] {
   const prefs = useSyncExternalStore(subscribe, readPlanUsagePrefs, () => DEFAULT_PLAN_USAGE_PREFS);
-  const update = useCallback((patch: Partial<PlanUsagePrefs>) => writePlanUsagePrefs(patch), []);
-  return [prefs, update];
+  return [prefs, writePlanUsagePrefs];
 }
