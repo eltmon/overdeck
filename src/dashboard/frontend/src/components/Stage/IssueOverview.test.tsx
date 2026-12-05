@@ -44,6 +44,13 @@ describe('IssueOverview', () => {
     expect(openPane).not.toHaveBeenCalled()
   })
 
+  it("opens the issue's own browser pane from the Web button (PAN-6038 D-13)", () => {
+    const openPane = vi.fn()
+    render(<IssueOverview issueId="PAN-2773" title="Explorer" agentId="agent-pan-2773" api={api({ openPane })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Web' }))
+    expect(openPane).toHaveBeenCalledWith({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'issue', issueId: 'PAN-2773' } })
+  })
+
   it('renders conversation creation errors inline without opening a pane', async () => {
     const openOrFocusAgentPane = vi.fn()
     const onCreateConversation = vi.fn().mockResolvedValue({ error: 'Unknown project: overdeck' })

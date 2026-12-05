@@ -238,7 +238,7 @@ describe('ProjectHome', () => {
 
     expect(screen.queryByRole('button', { name: /^Files/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^More/ }))
-    expect(screen.getByRole('menuitem', { name: 'Web page' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Browser' })).toBeInTheDocument()
   })
 
   it('opens the main checkout of a registered project through More ▾', () => {

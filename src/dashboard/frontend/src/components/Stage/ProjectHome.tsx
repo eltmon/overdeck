@@ -171,7 +171,7 @@ export function ProjectHome({
           onFiles={() => api.openDock?.({ tab: 'files' })}
           onChanges={() => api.openDock?.({ tab: 'changes' })}
           onTerminal={api.toggleTerminal}
-          onWebPage={() => api.openPane({ paneType: 'browser', label: 'Web' })}
+          onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
           onStartIssue={() => setStartIssueOpen(true)}
         />
 

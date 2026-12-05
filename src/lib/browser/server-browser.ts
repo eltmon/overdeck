@@ -12,12 +12,14 @@
  * reload and history, and the crash bookkeeping. Overdeck adds owners (conversation, issue,
  * floating) with validation (D-11), the `browser.max_tabs` cap (D-12), lazy engine start with
  * the profile lock and pressure gate (D-10, D-13), the restore list (§5.9), lifecycle states,
- * `loadTab`, and the viewer and protection seams (D-14, D-15). Construction never launches
+ * `loadTab`, and the viewer and protection seams (D-14, D-15). P2 (PAN-6038) streams viewers
+ * (viewer.ts) behind `attachViewer`, gives each page a session control (tab-control.ts) whose
+ * `system` lane REST mutations join, and adds the agent claim seam. Construction never launches
  * Chromium and never fails: the engine starts on the first operation that needs a page.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
-import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
-import { Context, Effect, Layer, Schema, Stream } from 'effect';
+import { BrowserTabSnapshot as BrowserTabSnapshotSchema, type BrowserHostStatus, type BrowserTabEvent, type BrowserTabListResult, type BrowserTabOwner, type BrowserTabSnapshot } from '@overdeck/contracts';
+import { Context, Effect, Layer, Schema, type Scope, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
@@ -59,10 +61,18 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
+import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
+import { installExternalApp } from './external-app.js';
+import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
+import { installPageDialogs } from './page-dialogs.js';
+import { installSelectMenuWithdrawal } from './select-menu.js';
+import { SessionControl } from './session-control.js';
+import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
+import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
 
-export { BrowserInvalidUrlError, BrowserTabNotFoundError };
+export { BrowserControlBusyError, BrowserInvalidUrlError, BrowserTabNotFoundError };
 
 export class BrowserOwnerNotFoundError extends Schema.TaggedErrorClass<BrowserOwnerNotFoundError>()(
   'BrowserOwnerNotFoundError',
@@ -123,6 +133,19 @@ export class BrowserOperationError extends Schema.TaggedErrorClass<BrowserOperat
   }
 }
 
+/**
+ * `attachViewer` refused (PAN-6038, FR-12): the tab stopped (`Crashed`, or `Unavailable` after an
+ * engine loss) and waits for a manual load. Attaching must not relaunch it, or a page that always
+ * crashes would relaunch on every reconnect and its notice could never show.
+ */
+export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNotLiveError>()('BrowserTabNotLiveError', {
+  snapshot: BrowserTabSnapshotSchema,
+}) {
+  override get message() {
+    return 'The browser tab stopped; load it again to view it.';
+  }
+}
+
 export type ServerBrowserError =
   | BrowserTabNotFoundError
   | BrowserInvalidUrlError
@@ -162,8 +185,24 @@ export class ServerBrowser extends Context.Service<
     /** Gives an Unloaded, Crashed or Unavailable tab a live page again. */
     readonly loadTab: (tabId: string, options?: { readonly force?: boolean }) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     readonly markViewed: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
-    /** P2 seam: while any viewer is attached the tab is never freed. Returns the release. */
-    readonly attachViewer: (tabId: string) => Effect.Effect<() => void, ServerBrowserError>;
+    /** Streams a tab to one viewer until the scope closes; while any is attached the tab is never freed. */
+    readonly attachViewer: (
+      input: BrowserViewerInput,
+    ) => Effect.Effect<BrowserViewer, ServerBrowserError | BrowserTabNotLiveError, Scope.Scope>;
+    /**
+     * Answers the tab's pending file chooser with the controller's upload (WI-10). False when
+     * `chooserId` is not the chooser currently offered to the controller.
+     */
+    readonly answerFileChooser: (
+      tabId: string,
+      chooserId: string,
+      files: ReadonlyArray<BrowserUploadFile>,
+    ) => Effect.Effect<boolean, BrowserTabNotFoundError | BrowserOperationError>;
+    /** P6 seam (D-7): makes an agent the tab's controller until the returned release runs. */
+    readonly claimForAgent: (
+      tabId: string,
+      claim: BrowserAgentClaim,
+    ) => Effect.Effect<() => void, ServerBrowserError | BrowserControlBusyError>;
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
@@ -292,6 +331,7 @@ export const make = (deps: ServerBrowserDeps) =>
       if (tabs.get(tab.tabId) !== tab) return;
       tabs.delete(tab.tabId);
       tab.closing = true;
+      void tab.control.close();
       hooks.onTabGone(tab, options.closeTab);
       // A crashed page never answers `beforeunload`; no P1 tab handles dialogs, so none is run.
       if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
@@ -402,12 +442,27 @@ export const make = (deps: ServerBrowserDeps) =>
           initialNavigation: null,
           closing: false,
           viewers: previous?.viewers ?? 0,
+          viewerSet: new Set(),
+          // An agent's claim survives a crash replacement; viewers reconnect and see it.
+          control: new SessionControl(
+            previous?.control.agentId == null ? null : { id: previous.control.agentId, label: previous.control.agentLabel ?? previous.control.agentId },
+          ),
+          dialog: null,
+          authWaiters: new Set(),
+          fileChooser: null,
+          externalApp: null,
           lastViewedAt: previous?.lastViewedAt ?? deps.now(),
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
           restoredHistory: null,
         };
         wirePage(internals, hooks, tab);
+        installSelectMenuWithdrawal(tab);
+        installPageDialogs(tab);
+        installFileChooser(tab);
+        // HTTP auth challenges (WI-9); without it a 401 page simply shows its body.
+        await installDocumentFetch(tab).catch((error: unknown) => deps.warn('[browser] HTTP auth interception failed:', error));
+        await installExternalApp(tab).catch((error: unknown) => deps.warn('[browser] external-app detection failed:', error));
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
           throw new BrowserTabNotFoundError({ tabId: tab.tabId });
@@ -449,7 +504,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const initial = URL.parse(url);
       if (initial) initial.hash = '';
       tab.pendingInitialRequestUrl = initial?.href ?? null;
-      tab.initialNavigation = tab.page.goto(url, COMMIT).catch(() => undefined);
+      tab.initialNavigation = settleOnAuth(tab, () => tab.page.goto(url, COMMIT)).catch(() => undefined);
       return tab.initialNavigation;
     };
 
@@ -483,6 +538,7 @@ export const make = (deps: ServerBrowserDeps) =>
         memorySaver.onTabLive(tab);
       },
       onTabGone: (tab, closedTab) => {
+        notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
       },
@@ -622,6 +678,21 @@ export const make = (deps: ServerBrowserDeps) =>
     const goHistory = async (tabId: string, delta: -1 | 1): Promise<BrowserTabSnapshot> => {
       const tab = await loadTab(tabId, false);
       markViewed(tab);
+      await runOnSystemLane(tab, (live) => stepTabHistory(live, delta));
+      return run(manager.get(tabId));
+    };
+
+    /** Reloads the page, or the crashed URL after a crash. Callers hold the tab's lane. */
+    const reloadPage = async (tab: ServerTab, options: { readonly ignoreCache: boolean }): Promise<void> => {
+      tab.pendingInitialRequestUrl = null;
+      const crash = tab.crash;
+      if (crash) await settleOnAuth(tab, () => tab.page.goto(tab.crashedUrl ?? crash.url, COMMIT)).catch(() => undefined);
+      else if (options.ignoreCache) await tab.cdp.send('Page.reload', { ignoreCache: true }).catch(() => undefined);
+      else await settleOnAuth(tab, () => tab.page.reload(COMMIT)).catch(() => undefined);
+    };
+
+    const stepTabHistory = async (tab: ServerTab, delta: -1 | 1) => {
+      const tabId = tab.tabId;
       const history = await tab.cdp.send('Page.getNavigationHistory').catch(() => null);
       const live = { navIndex: history?.currentIndex ?? 0, navLength: history?.entries.length ?? 1 };
       const step = stepHistory(tab.restoredHistory, live, delta);
@@ -629,10 +700,10 @@ export const make = (deps: ServerBrowserDeps) =>
         case 'none':
           throw new BrowserNoHistoryError({ tabId, delta });
         case 'real-back':
-          await tab.page.goBack(COMMIT).catch(() => undefined);
+          await settleOnAuth(tab, () => tab.page.goBack(COMMIT)).catch(() => undefined);
           break;
         case 'real-forward':
-          await tab.page.goForward(COMMIT).catch(() => undefined);
+          await settleOnAuth(tab, () => tab.page.goForward(COMMIT)).catch(() => undefined);
           break;
         case 'replace':
           tab.restoredHistory = step.restored;
@@ -642,7 +713,6 @@ export const make = (deps: ServerBrowserDeps) =>
             .catch(() => undefined);
           break;
       }
-      return run(manager.get(tabId));
     };
 
     // Restore list: saved tabs come back as Unloaded{restored} and load on first use (D-2).
@@ -688,7 +758,10 @@ export const make = (deps: ServerBrowserDeps) =>
       const contexts = pool ?? (await starting?.catch(() => null)) ?? null;
       pool = null;
       engine = null;
-      for (const tab of tabs.values()) tab.closing = true;
+      for (const tab of tabs.values()) {
+        tab.closing = true;
+        void tab.control.close();
+      }
       tabs.clear();
       // A hung Chromium must not stall dashboard shutdown.
       await Promise.race([
@@ -750,7 +823,8 @@ export const make = (deps: ServerBrowserDeps) =>
       attempt(async () => {
         const tab = await loadTab(tabId, force);
         markViewed(tab);
-        await work(tab);
+        // FR-14: after any viewer input queued before it.
+        await runOnSystemLane(tab, work);
         return run(manager.get(tabId));
       });
 
@@ -783,23 +857,15 @@ export const make = (deps: ServerBrowserDeps) =>
               tabId,
               async (tab) => {
                 tab.pendingInitialRequestUrl = null;
-                await tab.page.goto(normalized, COMMIT).catch(() => undefined);
+                // A sign-in prompt ends the wait instead of the 15 s navigation timeout.
+                await settleOnAuth(tab, () => tab.page.goto(normalized, COMMIT)).catch(() => undefined);
               },
               options.force === true,
             ),
           ),
         ),
       reload: (tabId, options = {}) =>
-        snapshotAfter(
-          tabId,
-          async (tab) => {
-            tab.pendingInitialRequestUrl = null;
-            if (tab.crash) return tab.page.goto(tab.crashedUrl ?? tab.crash.url, COMMIT).catch(() => undefined);
-            if (options.ignoreCache) return tab.cdp.send('Page.reload', { ignoreCache: true }).catch(() => undefined);
-            return tab.page.reload(COMMIT).catch(() => undefined);
-          },
-          options.force === true,
-        ),
+        snapshotAfter(tabId, (tab) => reloadPage(tab, { ignoreCache: options.ignoreCache === true }), options.force === true),
       goHistory: (tabId, delta) => attempt(() => goHistory(tabId, delta)),
       loadTab: (tabId, options = {}) =>
         attempt(async () => {
@@ -807,22 +873,54 @@ export const make = (deps: ServerBrowserDeps) =>
           return run(manager.get(tabId));
         }),
       markViewed: (tabId) => manager.get(tabId).pipe(Effect.tap(() => Effect.sync(() => markViewed(tabs.get(tabId)))), Effect.asVoid),
-      attachViewer: (tabId) =>
-        attempt(async () => {
-          const tab = await loadTab(tabId, false);
-          tab.viewers += 1;
-          markViewed(tab);
-          hooks.onViewersChanged(tab);
-          let released = false;
-          return () => {
-            if (released) return;
-            released = true;
-            const current = tabs.get(tabId) ?? tab;
-            current.viewers = Math.max(0, current.viewers - 1);
-            markViewed(current);
-            hooks.onViewersChanged(current);
-          };
-        }),
+      attachViewer: (input) =>
+        // A stopped tab is shown, not relaunched; Unloaded tabs load on attach.
+        (tabs.has(input.tabId)
+          ? Effect.void
+          : manager.get(input.tabId).pipe(
+              Effect.flatMap((snapshot) =>
+                snapshot.lifecycle._tag === 'Crashed' || snapshot.lifecycle._tag === 'Unavailable'
+                  ? Effect.fail(new BrowserTabNotLiveError({ snapshot }))
+                  : Effect.void,
+              ),
+            )
+        ).pipe(Effect.andThen(Effect.acquireRelease(
+          attempt(async () => {
+            const tab = await loadTab(input.tabId, false);
+            tab.viewers += 1;
+            markViewed(tab);
+            hooks.onViewersChanged(tab);
+            return tab;
+          }),
+          // A crash replacement carries the count over, so the release lowers the current page's.
+          (tab) =>
+            Effect.sync(() => {
+              const current = tabs.get(tab.tabId) ?? tab;
+              current.viewers = Math.max(0, current.viewers - 1);
+              markViewed(current);
+              hooks.onViewersChanged(current);
+            }),
+        ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { internals, goHistory: stepTabHistory, reload: reloadPage }).pipe(Effect.mapError(toServerBrowserError)))))),
+      answerFileChooser: (tabId, chooserId, files) =>
+        manager.get(tabId).pipe(
+          Effect.flatMap(() => {
+            const tab = tabs.get(tabId);
+            if (!tab) return Effect.succeed(false);
+            return Effect.tryPromise({
+              try: () => answerFileChooser(tab, chooserId, files),
+              catch: (cause) => new BrowserOperationError({ detail: cause instanceof Error ? cause.message : String(cause) }),
+            });
+          }),
+        ),
+      claimForAgent: (tabId, claim) =>
+        attempt(() => loadTab(tabId, false)).pipe(
+          Effect.flatMap((tab) =>
+            Effect.try({
+              try: () => claimForAgent(tab, claim),
+              catch: (cause) => (cause instanceof BrowserControlBusyError ? cause : toServerBrowserError(cause)),
+            }),
+          ),
+        ),
       protect: (tabId, reason) =>
         manager.get(tabId).pipe(
           Effect.map(() => {

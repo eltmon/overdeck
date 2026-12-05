@@ -39,6 +39,9 @@ at once. Revisit this if the steady-state heap passes 1 GiB.
   high-throughput binary-like terminal data reliably.
 - `/ws/voice` — Raw WebSocket: microphone audio in, transcript events out.
 - `/ws/autopreso` — Raw WebSocket: whiteboard element stream.
+- `/ws/browser?tabId=<id>` — Effect route (`routes/browser-stream.ts`, PAN-6038): one server
+  browser tab as JPEG frames (binary) plus JSON control, tab and prompt messages; viewer input
+  back. Needs the `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#stream-protocol).
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -3483,7 +3486,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 | State | What renders |
 | --- | --- |
-| No-project deck (`projectKey` undefined) | Title "No project" and the action row (New conversation, Terminal, More ▾ → Web page). |
+| No-project deck (`projectKey` undefined) | Title "No project" and the action row (New conversation, Terminal, More ▾ → Browser). |
 | Registered project, no issues loaded | Header with metadata line, action row, facts, Needs you (when non-empty), the merge train card, Recent changes. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
 

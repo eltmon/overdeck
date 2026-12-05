@@ -1,3 +1,4 @@
+import type { BrowserTabOwner } from '@overdeck/contracts'
 import { createContext, useContext } from 'react'
 import type { OpenDockInput } from '../dock/workDockStore'
 import type { Conversation } from '../CommandDeck/ConversationList'
@@ -10,6 +11,13 @@ export interface OpenBesideInput {
   path: string
   line?: number
   preview?: boolean
+  besidePaneId?: string
+}
+
+/** Input for `openBrowserBeside` (PAN-6038 D-11, D-13). */
+export interface OpenBrowserBesideInput {
+  owner: BrowserTabOwner
+  url?: string
   besidePaneId?: string
 }
 
@@ -39,6 +47,8 @@ export interface StageDeckContextValue {
   revealPane?: (paneId: string, besidePaneId?: string) => void
   /** Open a code pane for rootId/path beside `besidePaneId` (default: the active pane). Splits the deck ('row') when it is not split. Returns the code pane id. */
   openBeside?: (input: OpenBesideInput) => string
+  /** Open (or focus) the owner's browser pane beside `besidePaneId` (default: the active pane), splitting the deck like `openBeside`. Returns the pane id. */
+  openBrowserBeside?: (input: OpenBrowserBesideInput) => string
   /** Open the dock on a tab, optionally revealing a path or a diff (PAN-5284 §6.2). Writes workDockStore only. */
   openDock?: (input: OpenDockInput) => void
   /** The conversation in the first other layout leaf (PAN-5290 C-D3); null when not split or none is a conversation. */
