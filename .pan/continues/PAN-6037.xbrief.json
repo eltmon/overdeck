@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T03:02:45.687Z",
+  "updated": "2026-12-05T03:04:34.592Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -410,6 +410,11 @@
     "cli-setup.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T03:02:45.687Z"
+    },
+    "cli-tabs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:04:34.592Z"
     }
   }
 }
