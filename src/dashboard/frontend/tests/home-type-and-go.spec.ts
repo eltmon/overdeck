@@ -34,7 +34,8 @@ test('typing without clicking lands in the composer', async ({ page }) => {
   await page.keyboard.press('l');
   await page.keyboard.press('o');
 
-  await expect(home.getByTestId('home-composer-input')).toHaveValue('hello');
+  // PAN-6032: the composer is a content-editable, so check its text.
+  await expect(home.getByTestId('home-composer-input')).toHaveText('hello');
 });
 
 test('Enter starts a conversation with the raw text and no project', async ({ page }) => {
@@ -60,6 +61,12 @@ test('Enter starts a conversation with the raw text and no project', async ({ pa
   expect(posted, 'composer never POSTed /api/conversations').not.toBeNull();
   expect(posted!.message).toBe('hello');
   expect(posted!.projectKey).toBeUndefined();
+
+  // PAN-6032 (FR-10): a successful send empties the composer and its draft.
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  const reopened = page.locator('[data-component="simple-home-page"]').getByTestId('home-composer-input');
+  await expect(reopened).toBeVisible({ timeout: 15_000 });
+  await expect(reopened).toHaveText('');
 });
 
 // PAN-6032 (WI-11, NFR-3): at 390 px the chip takes its own toolbar row, the
