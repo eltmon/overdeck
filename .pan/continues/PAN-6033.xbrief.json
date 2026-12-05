@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:53:43.874Z",
+  "updated": "2026-12-05T01:57:31.029Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -466,6 +466,11 @@
     "wi17b-projects-grid.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T01:53:43.873Z"
+    },
+    "wi18-advanced-assembly": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:57:31.029Z"
     }
   }
 }
