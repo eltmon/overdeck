@@ -41829,9 +41829,10 @@ Service()("overdeck/MemoryFiles");
 * Best-effort sync insert of a cost event into overdeck.db.
 * Returns true on success, false if row was a duplicate (request_id conflict).
 * Throws on unexpected errors — caller wraps in try/catch.
+* `db` defaults to the shared door; the cost hook passes an insert-only
+* connection from openOverdeckDatabaseForInsert in insert-only-db.ts (PAN-5879).
 */
-function insertCostEvent(event) {
-	const db = getOverdeckDatabase();
+function insertCostEvent(event, db = getOverdeckDatabase()) {
 	const tsMillis = new Date(event.ts).getTime();
 	return db.prepare(`INSERT OR IGNORE INTO cost_events
         (ts, issue_id, agent_id, session_id, session_type, provider, model,
@@ -42060,13 +42061,14 @@ function ensureEventsFile() {
 * 2. Event timestamps provide ordering
 * 3. Aggregation is commutative (order doesn't affect totals)
 */
-function appendCostEvent(event) {
+function appendCostEvent(event, options = {}) {
 	ensureEventsFile();
 	if (!event.ts || !event.agentId || !event.issueId || !event.model) throw new Error("Missing required event fields: ts, agentId, issueId, model");
 	const line = JSON.stringify(event) + "\n";
 	appendFileSync(getEventsFile(), line, "utf-8");
 	try {
-		insertCostEvent(event);
+		if (options.db === void 0) insertCostEvent(event);
+		else if (options.db !== null) insertCostEvent(event, options.db);
 	} catch (err) {
 		console.error("[cost-events] SQLite write failed (continuing with JSONL):", err);
 	}
@@ -42075,6 +42077,32 @@ function appendCostEvent(event) {
 	} catch (err) {
 		console.error("[cost-events] WAL write failed (continuing):", err);
 	}
+}
+//#endregion
+//#region ../../src/lib/overdeck/insert-only-db.ts
+/**
+* PAN-5879: an insert-only connection to overdeck.db for the Claude Code cost
+* hook (sync-sources/hooks/record-cost-event.ts), which runs synchronously on
+* every tool call.
+*
+* The shared door, getOverdeckDatabase in ./infra.ts, runs the init migration,
+* schema top-ups and `… WHERE x IS NULL` backfills on open. Those take the
+* shared write lock, and a hook connection would wait up to the driver's 5 s
+* busy timeout per statement while the dashboard holds it. This connection
+* runs none of them, so the hook takes the write lock only for its own
+* INSERT. The dashboard owns the schema.
+*/
+/**
+* Open overdeck.db for inserts only. Returns null when the database does not
+* exist yet: the hook never creates it, and its JSONL line stays the record.
+* The caller closes the connection.
+*/
+function openOverdeckDatabaseForInsert(dbPath = getOverdeckDatabasePath()) {
+	if (!existsSync$1(dbPath)) return null;
+	const db = openDatabase(dbPath);
+	db.pragma("foreign_keys = ON");
+	db.pragma("synchronous = NORMAL");
+	return db;
 }
 //#endregion
 //#region record-cost-event.ts
@@ -42148,6 +42176,16 @@ if (!issueId || issueId === "UNKNOWN") try {
 	if (branchMatch) issueId = `${branchMatch[1].toUpperCase()}-${branchMatch[2]}`;
 } catch {}
 if (!issueId) issueId = "UNKNOWN";
+let costDb;
+function costDatabase() {
+	if (costDb === void 0) try {
+		costDb = openOverdeckDatabaseForInsert();
+	} catch (err) {
+		console.error("[cost-events] could not open overdeck.db (continuing with JSONL):", err);
+		costDb = null;
+	}
+	return costDb;
+}
 for (const line of lines) {
 	if (!line.trim()) continue;
 	try {
@@ -42194,9 +42232,12 @@ for (const line of lines) {
 			...requestId ? { requestId } : {},
 			sessionId,
 			...cavemanVariant ? { cavemanVariant } : {}
-		});
+		}, { db: costDatabase() });
 	} catch {}
 }
+try {
+	costDb?.close();
+} catch {}
 writeFileSync(stateFile, String(stat$1.size), "utf-8");
 if (seenRequestIds.size > 0) writeFileSync(seenFile, Array.from(seenRequestIds).join("\n") + "\n", "utf-8");
 process.exit(0);

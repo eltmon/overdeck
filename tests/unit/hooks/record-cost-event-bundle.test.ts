@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { calculateCost, getPricing } from '../../../src/lib/cost.js';
 import { openDatabase } from '../../../src/lib/database/driver.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
+import { openOverdeckDatabaseForInsert } from '../../../src/lib/overdeck/insert-only-db.js';
 
 /**
  * PAN-5879 / PAN-5104: run the COMMITTED cost hook bundle the way `pan sync`
@@ -17,6 +19,10 @@ import { openDatabase } from '../../../src/lib/database/driver.js';
  * The stale bundle checked for `agents`, found nothing, tried to re-run the
  * init migration from `~/.overdeck/drizzle/…` (absent), threw ENOENT, and
  * wrote only the JSONL line. It also priced Fable 5.2 as Fable 5.
+ *
+ * The hook runs synchronously on every tool call, so it must take the shared
+ * write lock only for its own INSERT: no migration, schema top-ups or
+ * `… WHERE x IS NULL` backfills (the shared door runs all three on open).
  */
 
 const REPO = new URL('../../../', import.meta.url).pathname;
@@ -27,8 +33,64 @@ const DROPPED_AT_BOOT = ['review_run_agents', 'review_runs', 'agents', 'issue_po
 
 const dirs: string[] = [];
 afterEach(() => {
+  closeOverdeckDatabase();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+function scratchHome(): { home: string; overdeckHome: string; dbPath: string; deployed: string } {
+  const home = mkdtempSync(join(tmpdir(), 'cost-hook-bundle-'));
+  dirs.push(home);
+  const overdeckHome = join(home, '.overdeck');
+  const bin = join(overdeckHome, 'bin');
+  mkdirSync(bin, { recursive: true });
+  const deployed = join(bin, 'record-cost-event.js');
+  copyFileSync(BUNDLE, deployed);
+  return { home, overdeckHome, dbPath: join(overdeckHome, 'overdeck.db'), deployed };
+}
+
+function runHook(home: string, overdeckHome: string, deployed: string, transcript: string) {
+  return spawnSync(process.execPath, [deployed], {
+    input: JSON.stringify({ session_id: 'sess-5879', transcript_path: transcript }),
+    encoding: 'utf8',
+    cwd: home,
+    env: {
+      PATH: process.env.PATH ?? '',
+      HOME: home,
+      OVERDECK_HOME: overdeckHome,
+      OVERDECK_AGENT_ID: 'agent-pan-5879',
+      OVERDECK_ISSUE_ID: 'PAN-5879',
+      OVERDECK_SESSION_TYPE: 'implementation',
+    },
+  });
+}
+
+/** A conversation the shared door's `started_by IS NULL` backfill would rewrite on open. */
+function insertBackfillTarget(dbPath: string): void {
+  const db = openDatabase(dbPath);
+  try {
+    db.prepare('INSERT INTO conversations (id, name, cwd, created_at) VALUES (?, ?, ?, ?)').run('c1', 'scratch', '/', 1);
+  } finally {
+    db.close();
+  }
+}
+
+function readStartedBy(dbPath: string): unknown {
+  const db = openDatabase(dbPath, { readOnly: true });
+  try {
+    return (db.prepare("SELECT started_by FROM conversations WHERE id = 'c1'").get() as { started_by: unknown }).started_by;
+  } finally {
+    db.close();
+  }
+}
+
+function schemaSnapshot(dbPath: string): unknown[] {
+  const db = openDatabase(dbPath, { readOnly: true });
+  try {
+    return db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all();
+  } finally {
+    db.close();
+  }
+}
 
 function seedDatabase(dbPath: string): void {
   const db = openDatabase(dbPath);
@@ -51,17 +113,13 @@ function assistant(requestId: string, model: string, input: number, output: numb
   });
 }
 
-describe('committed record-cost-event.js bundle', () => {
+// Each case spawns Node on a ~58k-line bundle or opens the shared door; under a loaded host that exceeds the 5 s default.
+describe('committed record-cost-event.js bundle', { timeout: 30_000 }, () => {
   it('records a Claude Code cost event in cost_events at Fable 5.2 pricing', () => {
-    const home = mkdtempSync(join(tmpdir(), 'cost-hook-bundle-'));
-    dirs.push(home);
-    const overdeckHome = join(home, '.overdeck');
-    const bin = join(overdeckHome, 'bin');
-    mkdirSync(bin, { recursive: true });
-    const deployed = join(bin, 'record-cost-event.js');
-    copyFileSync(BUNDLE, deployed);
-    const dbPath = join(overdeckHome, 'overdeck.db');
+    const { home, overdeckHome, dbPath, deployed } = scratchHome();
     seedDatabase(dbPath);
+    insertBackfillTarget(dbPath);
+    const schemaBefore = schemaSnapshot(dbPath);
 
     const transcript = join(home, 'transcript.jsonl');
     writeFileSync(
@@ -74,22 +132,13 @@ describe('committed record-cost-event.js bundle', () => {
       ].join('\n') + '\n',
     );
 
-    const result = spawnSync(process.execPath, [deployed], {
-      input: JSON.stringify({ session_id: 'sess-5879', transcript_path: transcript }),
-      encoding: 'utf8',
-      cwd: home,
-      env: {
-        PATH: process.env.PATH ?? '',
-        HOME: home,
-        OVERDECK_HOME: overdeckHome,
-        OVERDECK_AGENT_ID: 'agent-pan-5879',
-        OVERDECK_ISSUE_ID: 'PAN-5879',
-        OVERDECK_SESSION_TYPE: 'implementation',
-      },
-    });
+    const result = runHook(home, overdeckHome, deployed, transcript);
 
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr).not.toContain('SQLite write failed');
+    expect(result.stderr).toBe('');
+    // Only the INSERT wrote: no schema top-up, no backfill.
+    expect(schemaSnapshot(dbPath)).toEqual(schemaBefore);
+    expect(readStartedBy(dbPath)).toBeNull();
 
     const db = openDatabase(dbPath, { readOnly: true });
     try {
@@ -116,5 +165,55 @@ describe('committed record-cost-event.js bundle', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('never creates overdeck.db and keeps the JSONL line when the database does not exist', () => {
+    const { home, overdeckHome, dbPath, deployed } = scratchHome();
+    const transcript = join(home, 'transcript.jsonl');
+    writeFileSync(transcript, assistant('req-1', 'claude-opus-5-5', 10, 20) + '\n');
+
+    const result = runHook(home, overdeckHome, deployed, transcript);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(existsSync(dbPath)).toBe(false);
+    const jsonl = readFileSync(join(overdeckHome, 'costs', 'events.jsonl'), 'utf8').trim().split('\n');
+    expect(jsonl).toHaveLength(1);
+    expect(JSON.parse(jsonl[0]!)).toMatchObject({ requestId: 'req-1', model: 'claude-opus-5-5', issueId: 'PAN-5879' });
+  });
+});
+
+describe('openOverdeckDatabaseForInsert', { timeout: 30_000 }, () => {
+  /** PRAGMA data_version on an observer connection changes only when another connection commits. */
+  function commitsBy(dbPath: string, open: () => void): boolean {
+    const observer = openDatabase(dbPath, { readOnly: true });
+    try {
+      const version = () => (observer.prepare('PRAGMA data_version').get() as { data_version: number }).data_version;
+      const before = version();
+      open();
+      return version() !== before;
+    } finally {
+      observer.close();
+    }
+  }
+
+  it('opens without writing, where the shared door backfills on open', () => {
+    const { dbPath } = scratchHome();
+    seedDatabase(dbPath);
+    insertBackfillTarget(dbPath);
+
+    expect(commitsBy(dbPath, () => openOverdeckDatabaseForInsert(dbPath)?.close())).toBe(false);
+    expect(readStartedBy(dbPath)).toBeNull();
+
+    // Control: the probe does see a write, and the door makes one on this database.
+    expect(commitsBy(dbPath, () => getOverdeckDatabase(dbPath))).toBe(true);
+    closeOverdeckDatabase();
+    expect(readStartedBy(dbPath)).not.toBeNull();
+  });
+
+  it('returns null without creating the file when the database does not exist', () => {
+    const { dbPath } = scratchHome();
+    expect(openOverdeckDatabaseForInsert(dbPath)).toBeNull();
+    expect(existsSync(dbPath)).toBe(false);
   });
 });
