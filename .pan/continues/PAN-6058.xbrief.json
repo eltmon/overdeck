@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T15:08:11.502Z",
+  "updated": "2026-12-05T15:08:13.472Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -310,6 +310,11 @@
     "redeem-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T15:08:11.502Z"
+    },
+    "machines-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6058",
+      "claimedAt": "2026-12-05T15:08:13.472Z"
     }
   }
 }
