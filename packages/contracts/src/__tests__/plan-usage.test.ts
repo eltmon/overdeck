@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { Schema } from "effect"
 
@@ -137,5 +139,12 @@ describe("plan_usage.changed (PAN-6054)", () => {
     const broken = snapshot(20) as unknown as { providers: Array<{ accounts: Array<Record<string, unknown>> }> }
     delete broken.providers[0]!.accounts[0]!["needsSignIn"]
     expect(() => Schema.decodeUnknownSync(PlanUsageSnapshot)(broken)).toThrow()
+  })
+
+  it("decodes the committed mixed.json fixture with two redeemable Codex resets", () => {
+    const text = readFileSync(join(__dirname, "../../../../tests/fixtures/plan-usage/mixed.json"), "utf8")
+    const decoded = Schema.decodeUnknownSync(PlanUsageSnapshot)(JSON.parse(text))
+    const codexNative = decoded.providers.find((p) => p.id === "codex")!.accounts.find((a) => a.key === "codex:native")!
+    expect(codexNative.resetCredits).toMatchObject({ availableCount: 2, redeemable: true })
   })
 })
