@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T13:28:18.836Z",
+  "updated": "2026-12-05T13:31:09.595Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "codex-account-rpc.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T13:28:18.836Z"
+    },
+    "codex-reset-credits-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6058",
+      "claimedAt": "2026-12-05T13:31:09.594Z"
     }
   }
 }
