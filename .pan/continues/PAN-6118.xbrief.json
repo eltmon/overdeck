@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6118",
   "created": "2026-12-05T21:21:03.116Z",
-  "updated": "2026-12-05T21:48:09.431Z",
+  "updated": "2026-12-05T21:48:21.830Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "event-store-title-stamp.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T21:48:09.431Z"
+    },
+    "push-issue-titles": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6118",
+      "claimedAt": "2026-12-05T21:48:21.830Z"
     }
   }
 }
