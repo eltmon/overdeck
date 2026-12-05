@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:08:45.151Z",
+  "updated": "2026-12-05T23:08:50.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,7 +42,8 @@
       "doneAt": "2026-12-05T23:08:45.150Z"
     },
     "docs-paced-backfill": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
     },
     "archive-append-many.ac1": {
       "status": "completed",
@@ -163,6 +164,22 @@
     "backfill-cli-estimate-progress.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "docs-paced-backfill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "docs-paced-backfill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "docs-paced-backfill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "docs-paced-backfill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
     }
   }
 }
