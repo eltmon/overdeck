@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6044",
   "created": "2026-12-05T12:57:21.498Z",
-  "updated": "2026-12-05T13:33:01.889Z",
+  "updated": "2026-12-05T13:33:04.196Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "host-partitions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "profiles-service": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:33:04.196Z"
     }
   }
 }
