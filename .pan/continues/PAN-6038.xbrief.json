@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T14:35:54.489Z",
+  "updated": "2026-12-05T14:36:01.485Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "http-auth.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T14:35:54.489Z"
+    },
+    "file-chooser": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6038",
+      "claimedAt": "2026-12-05T14:36:01.485Z"
     }
   }
 }
