@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:23:39.096Z",
+  "updated": "2026-12-05T02:31:49.586Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -238,6 +238,11 @@
     "tab-manager.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T02:23:39.095Z"
+    },
+    "host-core": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:31:49.586Z"
     }
   }
 }
