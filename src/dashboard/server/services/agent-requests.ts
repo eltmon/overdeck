@@ -6,9 +6,21 @@
  * One store holds every request kind: `secret` (W-SEC1) and `machine-link`
  * (W-LINK1, PAN-4942). A machine-link request asks the operator to link a
  * machine; it lasts 24 hours and ends `linked` with the new machine's
- * environment id and label. A request is held in memory only: a dashboard restart forgets
- * every request, and a request that left `pending` is dropped one hour after
- * it ended. The owner directory is captured when the request is made and is
+ * environment id and label. A request that left `pending` is dropped one hour
+ * after it ended.
+ *
+ * Requests are held in memory and, when the store has a persistence port,
+ * written through to `overdeck.db` (`agent_requests`, door
+ * `src/lib/overdeck/agent-request-records.ts`, PAN-5986). The first method call
+ * reloads pending requests that have not expired and requests that ended
+ * `delivered`, `declined` or `linked` within the last hour. A pending request
+ * that expired while the dashboard was down, or one that ended `expired`, is
+ * deleted and answers 404. A stored row whose owner directory is not the
+ * agent's or a conversation's is deleted, so a tampered row cannot steer where
+ * a secret is written. A storage failure is logged by error name and the store
+ * keeps working in memory. A stored row holds metadata only, never a value.
+ *
+ * The owner directory is captured when the request is made and is
  * never part of a view, so no read route can answer it. Expiry is lazy: every
  * method first marks overdue pending requests `expired`, and a wait wakes at
  * the request's expiry, so no background timer runs. Only the request's owner
@@ -19,11 +31,13 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { getAgentDir } from '../../../lib/agents/agent-state-read.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
+import type { AgentRequestPersistence, StoredAgentRequest } from '../../../lib/overdeck/agent-request-records.js';
 import { conversationStateDir } from '../../../lib/overdeck/conversation-pane-role.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
 import type { SelfCaller } from '../self-caller.js';
 
 export type AgentRequestKind = 'secret' | 'machine-link';
@@ -114,16 +128,117 @@ function ownerKeyOf(caller: Pick<SelfCaller, 'agentId' | 'agentKind'>): string {
   return `${caller.agentKind}:${caller.agentId}`;
 }
 
+/**
+ * PAN-5986 D-8: a stored owner directory is trusted only when it is the
+ * directory the agent id derives, or a directory directly under
+ * `<overdeck home>/conversations/` (the tmux session name is not stored).
+ */
+function isTrustedOwnerDir(row: Pick<StoredAgentRequest, 'agentId' | 'agentKind' | 'ownerDir'>): boolean {
+  if (row.agentKind === 'agent') {
+    try {
+      return row.ownerDir === getAgentDir(row.agentId);
+    } catch {
+      return false;
+    }
+  }
+  const name = basename(row.ownerDir);
+  return dirname(row.ownerDir) === join(getOverdeckHome(), 'conversations') && name !== '' && name !== '.' && name !== '..';
+}
+
+/** PAN-5986: a stored row is reloaded when it is pending and not expired, or ended (not `expired`) within the last hour. */
+function isReloadable(row: StoredAgentRequest, at: number): boolean {
+  if (!isTrustedOwnerDir(row)) return false;
+  if (row.status === 'pending') return row.expiresAtMs > at;
+  if (row.status === 'expired' || row.endedAtMs === null) return false;
+  return at - row.endedAtMs <= ENDED_REQUEST_TTL_MS;
+}
+
+function settledSignal(): { settled: Promise<void>; settle: () => void } {
+  let settle: () => void = () => undefined;
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  return { settled, settle };
+}
+
 function copyView(view: AgentRequestView): AgentRequestView {
   return view.result
     ? { ...view, result: { ...view.result, ...(view.result.machine ? { machine: { ...view.result.machine } } : {}) } }
     : { ...view };
 }
 
-export function createAgentRequests(deps: { now?: () => number; newId?: () => string } = {}): AgentRequests {
+export function createAgentRequests(
+  deps: { now?: () => number; newId?: () => string; persistence?: AgentRequestPersistence } = {},
+): AgentRequests {
   const now = deps.now ?? Date.now;
   const newId = deps.newId ?? (() => randomBytes(16).toString('hex'));
+  const persistence = deps.persistence;
   const records = new Map<string, HeldRequest>();
+  let hydrated = !persistence;
+
+  /** PAN-5986 D-9: a write failure is logged by error name only and never fails the request. */
+  function store(id: string, op: (port: AgentRequestPersistence) => void): void {
+    if (!persistence) return;
+    try {
+      op(persistence);
+    } catch (error) {
+      console.warn(`[agent-requests] could not store request ${id}: ${(error as Error).name}`);
+    }
+  }
+
+  function heldFromRow(row: StoredAgentRequest): HeldRequest {
+    const result: AgentRequestResult | null = row.resultFile !== null || row.resultMachine !== null
+      ? {
+          ...(row.resultFile !== null ? { file: row.resultFile } : {}),
+          ...(row.resultMachine !== null ? { machine: { ...row.resultMachine } } : {}),
+        }
+      : null;
+    const view: AgentRequestView = {
+      id: row.id,
+      kind: row.kind,
+      agentId: row.agentId,
+      agentKind: row.agentKind,
+      issueId: row.issueId,
+      label: row.label,
+      ...(row.name !== null ? { name: row.name } : {}),
+      ...(row.prompt !== null ? { prompt: row.prompt } : {}),
+      ...(row.hint !== null ? { hint: row.hint } : {}),
+      createdAt: new Date(row.createdAtMs).toISOString(),
+      expiresAt: new Date(row.expiresAtMs).toISOString(),
+      status: row.status,
+      endedAt: row.endedAtMs === null ? null : new Date(row.endedAtMs).toISOString(),
+      ...(result ? { result } : {}),
+    };
+    const signal = row.status === 'pending' ? settledSignal() : { settled: Promise.resolve(), settle: () => undefined };
+    return {
+      view,
+      ownerKey: ownerKeyOf(row),
+      ownerDir: row.ownerDir,
+      expiresAtMs: row.expiresAtMs,
+      endedAtMs: row.endedAtMs,
+      ...signal,
+    };
+  }
+
+  /** PAN-5986 D-2: read the stored rows once, on the first method call. */
+  function hydrate(): void {
+    if (hydrated || !persistence) return;
+    hydrated = true;
+    let rows: StoredAgentRequest[];
+    try {
+      rows = persistence.loadAll();
+    } catch (error) {
+      console.warn(`[agent-requests] could not load stored requests: ${(error as Error).name}`);
+      return;
+    }
+    const at = now();
+    const dropped: string[] = [];
+    for (const row of rows) {
+      if (isReloadable(row, at)) records.set(row.id, heldFromRow(row));
+      else dropped.push(row.id);
+    }
+    if (dropped.length > 0) store(dropped.join(', '), (port) => port.remove(dropped));
+  }
 
   function settleHeld(record: HeldRequest, status: Exclude<AgentRequestStatus, 'pending'>, result?: AgentRequestResult): void {
     const endedAtMs = now();
@@ -132,6 +247,7 @@ export function createAgentRequests(deps: { now?: () => number; newId?: () => st
     record.view.endedAt = new Date(endedAtMs).toISOString();
     if (result) record.view.result = { ...result, ...(result.machine ? { machine: { ...result.machine } } : {}) };
     record.settle();
+    store(record.view.id, (port) => port.settle(record.view.id, status, endedAtMs, result ?? null));
   }
 
   function expireDue(): void {
@@ -143,12 +259,18 @@ export function createAgentRequests(deps: { now?: () => number; newId?: () => st
 
   function prune(): void {
     const at = now();
+    const removed: string[] = [];
     for (const [id, record] of records) {
-      if (record.endedAtMs !== null && at - record.endedAtMs > ENDED_REQUEST_TTL_MS) records.delete(id);
+      if (record.endedAtMs !== null && at - record.endedAtMs > ENDED_REQUEST_TTL_MS) {
+        records.delete(id);
+        removed.push(id);
+      }
     }
+    if (removed.length > 0) store(removed.join(', '), (port) => port.remove(removed));
   }
 
   function refresh(): void {
+    hydrate();
     expireDue();
     prune();
   }
@@ -166,10 +288,7 @@ export function createAgentRequests(deps: { now?: () => number; newId?: () => st
   ): AgentRequestView {
     const createdAtMs = now();
     const expiresAtMs = createdAtMs + timeoutMs;
-    let settle: () => void = () => undefined;
-    const settled = new Promise<void>((resolve) => {
-      settle = resolve;
-    });
+    const { settled, settle } = settledSignal();
     const view: AgentRequestView = {
       id: newId(),
       agentId: caller.agentId,
@@ -182,7 +301,26 @@ export function createAgentRequests(deps: { now?: () => number; newId?: () => st
       status: 'pending',
       endedAt: null,
     };
-    records.set(view.id, { view, ownerKey: ownerKeyOf(caller), ownerDir: agentRequestOwnerDir(caller), expiresAtMs, endedAtMs: null, settled, settle });
+    const ownerDir = agentRequestOwnerDir(caller);
+    records.set(view.id, { view, ownerKey: ownerKeyOf(caller), ownerDir, expiresAtMs, endedAtMs: null, settled, settle });
+    store(view.id, (port) => port.insert({
+      id: view.id,
+      kind: view.kind,
+      agentId: view.agentId,
+      agentKind: view.agentKind,
+      issueId: view.issueId,
+      label: view.label,
+      name: view.name ?? null,
+      prompt: view.prompt ?? null,
+      hint: view.hint ?? null,
+      ownerDir,
+      createdAtMs,
+      expiresAtMs,
+      status: 'pending',
+      endedAtMs: null,
+      resultFile: null,
+      resultMachine: null,
+    }));
     return copyView(view);
   }
 
