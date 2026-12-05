@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6090",
   "created": "2026-12-05T14:40:20.430Z",
-  "updated": "2026-12-05T15:00:38.140Z",
+  "updated": "2026-12-05T15:00:46.163Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "archive-keys.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:00:38.140Z"
+    },
+    "archive-live": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6090",
+      "claimedAt": "2026-12-05T15:00:46.163Z"
     }
   }
 }
