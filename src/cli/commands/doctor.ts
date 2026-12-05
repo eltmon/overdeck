@@ -48,6 +48,7 @@ import { checkTierFitnessConfig } from './doctor-tier-fitness.js';
 import { checkMemoryExtraction } from './doctor-memory-provider.js';
 import { checkOllama } from './doctor-ollama.js';
 import { checkSemgrep } from './doctor-semgrep.js';
+import { checkManagedSocat } from './doctor-socat.js';
 import { checkComputerUse } from './doctor-computer-use.js';
 import { checkFlyToken } from './doctor-fly.js';
 import { checkAnywhereRelay } from './doctor-anywhere-relay.js';
@@ -66,6 +67,7 @@ import {
 } from '../../lib/docker-bridge-pool.js';
 import { isXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { buildDoctorJsonReport, printDoctorTextReport, withStdoutReserved } from './doctor-report.js';
+import { checkAgentIsolation } from './doctor-agent-isolation.js';
 export { checkKimi };
 // Minimum supported omp harness version (PAN-1989); its lineage differs from pi and was baselined at 16.1.16.
 export const SUPPORTED_OMP_VERSION_MIN = '16.1.0';
@@ -752,10 +754,12 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   for (const c of await checkAtlassianMcp()) checks.push(c); // PAN-5165: Rovo MCP endpoint + credentials
   for (const c of await checkPrimeAgent()) checks.push(c); // PAN-3668: version pin + orphaned daemons
   for (const c of await checkClaudeCode()) checks.push(c); // PAN-4359: version vs model minimums + shadows
+  for (const c of await checkAgentIsolation()) checks.push(c); // PAN-5754
 
   // Ollama (PAN-1641): silent unless a local model is configured or installed.
   for (const c of await checkOllama({ config: loadYamlConfig().config })) checks.push(c);
   for (const c of await checkSemgrep({ config: loadYamlConfig().config })) checks.push(c); // PAN-4585: silent unless security.semgrep.enabled
+  for (const c of await checkManagedSocat()) checks.push(c); // PAN-6073: Linux only, version + pinned checksum
   for (const c of await checkComputerUse({ config: loadYamlConfig().config })) checks.push(c); // PAN-5452: silent unless computer_use.enabled
   for (const c of await checkFlyToken()) checks.push(c); // PAN-4748: silent unless remote is enabled or a Fly machine exists
   for (const c of await checkAnywhereRelay()) checks.push(c); // PAN-5242: silent unless signed in with the relay plan

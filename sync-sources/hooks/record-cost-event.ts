@@ -17,6 +17,8 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { calculateCost, getPricing, AIProvider } from '../../src/lib/cost.js';
 import { appendCostEvent } from '../../src/lib/costs/events.js';
+import { openOverdeckDatabaseForInsert } from '../../src/lib/overdeck/insert-only-db.js';
+import type { SqliteDatabase } from '../../src/lib/database/driver.js';
 
 // ============== Types ==============
 
@@ -142,6 +144,24 @@ if (!issueId) {
   issueId = 'UNKNOWN';
 }
 
+// PAN-5879: write SQLite rows through an insert-only connection, never the
+// shared door. The door runs schema top-ups and backfills on open, which take
+// the overdeck.db write lock, and this hook runs synchronously on every tool
+// call. Opened on the first event; null when overdeck.db does not exist or
+// cannot be opened, in which case the JSONL line is the record.
+let costDb: SqliteDatabase | null | undefined;
+function costDatabase(): SqliteDatabase | null {
+  if (costDb === undefined) {
+    try {
+      costDb = openOverdeckDatabaseForInsert();
+    } catch (err) {
+      console.error('[cost-events] could not open overdeck.db (continuing with JSONL):', err);
+      costDb = null;
+    }
+  }
+  return costDb;
+}
+
 // Process new transcript lines looking for assistant messages with usage
 for (const line of lines) {
   if (!line.trim()) continue;
@@ -219,11 +239,15 @@ for (const line of lines) {
       ...(requestId ? { requestId } : {}),
       sessionId,
       ...(cavemanVariant ? { cavemanVariant } : {}),
-    });
+    }, { db: costDatabase() });
   } catch {
     // Skip malformed lines silently
   }
 }
+
+try {
+  costDb?.close();
+} catch { /* exiting anyway */ }
 
 // Save new byte offset and seen requestIds for next invocation
 writeFileSync(stateFile, String(stat.size), 'utf-8');

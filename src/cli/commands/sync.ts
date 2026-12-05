@@ -7,6 +7,7 @@ import { join } from 'path';
 import { loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { installIsolationPrerequisites, isolationPrerequisitesReady } from '../../lib/isolation-prereqs/step.js';
 import { isXBriefFilename, parseXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { backupBeforeSync, resolveBackupKeep } from '../../lib/backup.js';
@@ -146,6 +147,8 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   if (options.ifChanged && !options.force) {
     const gate = isStartupSyncNeeded();
     if (!gate.needed) {
+      // PAN-6073: socat is not a sync input, so retry a missing or failed install here.
+      if (!(await isolationPrerequisitesReady())) await installIsolationPrerequisites('sync', ora());
       console.log(chalk.dim('[sync] skipped — inputs unchanged'));
       return;
     }
@@ -912,6 +915,9 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
 
   // Record the input hash so a future startup sync can skip when nothing changed.
   time('write-sync-manifest', () => writeSyncManifest());
+
+  // PAN-6073: last, so a slow download cannot starve the steps above; bubblewrap is only reported.
+  await timeAsync('isolation-prereqs', () => installIsolationPrerequisites('sync', ora()));
 
   printTimings();
 }

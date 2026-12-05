@@ -424,9 +424,9 @@ limits are in &#36;; a budget's alert threshold is a fraction of its limit, not 
 
 ## pan usage
 
-Shows plan usage for the Claude and Codex accounts: each window's used percentage, its reset
-countdown and clock time, stale and error states, and CLIProxy pool accounts with their routing
-rank. It reads the running dashboard, so it needs `pan up`.
+Shows plan usage for every provider: each window's used percentage, its reset countdown and
+clock time, stale and error states, prepaid balances, and CLIProxy pool, hub and HTTP-source
+accounts. It reads the running dashboard, so it needs `pan up`.
 
 ```bash
 pan usage
@@ -449,7 +449,19 @@ Codex · Pro 200
   5-hour             85% used   resets in 2h 5m (Fri 2:23 PM)
   Weekly             34% used   resets in 4d 1h (Tue 1:00 PM)
   pool work  rank 2  weekly 40%
+
+DeepSeek · Prepaid
+  balance  ¥110.00 · $4.20
+
+Copilot · needs usage access (allow it in Settings → Usage)
+
+Kimi Code · usage access is off
+
+z.ai · No GLM Coding Plan on this key
 ```
+
+A provider with nothing to show prints one line: `not set up`, `usage access is off`, `needs
+usage access (allow it in Settings → Usage)`, or the provider's own reason.
 
 With the dashboard down it prints "Dashboard is not running. Start it with pan up." and exits
 with code 1. See [Plan usage](/features/usage).

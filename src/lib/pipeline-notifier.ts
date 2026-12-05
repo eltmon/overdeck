@@ -14,6 +14,7 @@
  */
 
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from './internal-token.js';
+import { dashboardAuthHeaders, isIsolatedAgentContext } from './dashboard-client/agent-credential.js';
 
 export type PipelineEvent =
   | { type: 'review.approved'; issueId: string }
@@ -63,8 +64,9 @@ export function notifyPipeline(event: PipelineEvent): void {
 
   // Resolve shared secret (PAN-891). If the dashboard hasn't started in this
   // home (no token file, no env), skip the forward — DB write is durable.
-  const token = getInternalToken();
-  if (!token) return;
+  // PAN-5754: an isolated agent posts with its own agent token instead.
+  const authHeaders = notifyAuthHeaders();
+  if (!authHeaders) return;
 
   // PAN-915 — forward the full event; each type carries its own payload.
   const body = event;
@@ -76,7 +78,7 @@ export function notifyPipeline(event: PipelineEvent): void {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      [INTERNAL_TOKEN_HEADER]: token,
+      ...authHeaders,
     },
     body: JSON.stringify(body),
     signal: ctrl.signal,
@@ -86,4 +88,17 @@ export function notifyPipeline(event: PipelineEvent): void {
       // will pick up latest state on next reconnect/snapshot.
     })
     .finally(() => clearTimeout(timer));
+}
+
+/** The forward's credential, or null to skip it. Never creates the internal token. */
+function notifyAuthHeaders(): Record<string, string> | null {
+  if (isIsolatedAgentContext()) {
+    try {
+      return dashboardAuthHeaders();
+    } catch {
+      return null;
+    }
+  }
+  const token = getInternalToken();
+  return token ? { [INTERNAL_TOKEN_HEADER]: token } : null;
 }

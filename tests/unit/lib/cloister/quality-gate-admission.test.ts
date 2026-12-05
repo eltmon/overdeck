@@ -295,6 +295,38 @@ describe('quality gate admission', () => {
       await handle.release()
     })
 
+    it('PAN-5754 D-17: keeps a slot whose owner is from another PID namespace and younger than staleMs', async () => {
+      const rootDir = home()
+      const foreignOwner = JSON.stringify({ ...JSON.parse(ownerJson(999_999, 9_500)), pidNs: 'pid:[4026531836]' })
+      writeFileSync(join(rootDir, 'owner.json'), foreignOwner)
+
+      const handle = await driveUntilResolved(acquireQualityGateAdmission(
+        request,
+        { ...deps(rootDir), slots: 2, now: () => 10_000, pidNs: 'pid:[4026532999]' },
+      ))
+
+      expect(handle.slot).toBe(1)
+      expect(readFileSync(join(rootDir, 'owner.json'), 'utf8')).toBe(foreignOwner)
+      await handle.release()
+    })
+
+    it('PAN-5754 D-17: clears a foreign-namespace owner older than staleMs, and a dead same-namespace owner as before', async () => {
+      const rootDir = home()
+      writeFileSync(join(rootDir, 'owner.json'), JSON.stringify({ ...JSON.parse(ownerJson(999_999, 0)), pidNs: 'pid:[4026531836]' }))
+      writeFileSync(join(rootDir, 'slot-1.json'), JSON.stringify({ ...JSON.parse(ownerJson(999_998, 9_900)), pidNs: 'pid:[4026532999]' }))
+
+      const handle = await driveUntilResolved(acquireQualityGateAdmission(
+        request,
+        { ...deps(rootDir), slots: 2, now: () => 10_000, pidNs: 'pid:[4026532999]' },
+      ))
+
+      expect([0, 1]).toContain(handle.slot)
+      const remaining = readdirSync(rootDir).filter((entry) => entry === 'owner.json' || entry === 'slot-1.json')
+      expect(remaining).toEqual([handle.slot === 0 ? 'owner.json' : 'slot-1.json'])
+      expect(JSON.parse(readFileSync(join(rootDir, handle.slot === 0 ? 'owner.json' : 'slot-1.json'), 'utf8')).pidNs).toBe('pid:[4026532999]')
+      await handle.release()
+    })
+
     it('clears a torn slot file older than the torn grace', async () => {
       const rootDir = home()
       const tornPath = join(rootDir, 'slot-1.json')

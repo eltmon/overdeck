@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  balanceText,
   evenPaceLeft,
+  formatBalance,
   formatClock,
   formatDuration,
   headline,
@@ -92,3 +94,24 @@ describe('usageFormat', () => {
     expect(initials('work')).toBe('W');
   });
 });
+
+describe('S2 formatting (PAN-6055)', () => {
+  it('headline prefers the provider-marked window over the most used', () => {
+    const preferred = win({ id: 'pool:cursor-models', kind: 'pool', usedPercent: 20, preferred: true });
+    const busier = win({ id: 'monthly', usedPercent: 90 });
+    expect(headline(account({ key: 'cursor:key', windows: [busier, preferred] }))!.id).toBe('pool:cursor-models');
+    expect(headline(account({ key: 'cursor:key', windows: [busier, win({ id: 'weekly', usedPercent: 10 })] }))!.id).toBe('monthly');
+  });
+
+  it('formats balances with narrow symbols, joined by a dot', () => {
+    expect(formatBalance(110, 'CNY')).toBe('¥110.00');
+    expect(formatBalance(4.2, 'usd')).toBe('$4.20');
+    const balances = [
+      { currency: 'CNY', total: 110, granted: 10, toppedUp: 100 },
+      { currency: 'USD', total: 4.2, granted: null, toppedUp: null },
+    ];
+    expect(balanceText(account({ key: 'deepseek:key', balances }))).toBe('¥110.00 · $4.20');
+    expect(balanceText(account({ key: 'kimi:native' }))).toBe('');
+  });
+});
+

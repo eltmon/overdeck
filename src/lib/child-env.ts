@@ -11,6 +11,7 @@
  * Use it anywhere you would otherwise write `{ ...process.env, ...overrides }`.
  */
 
+import { withoutGitRepoExecGuard } from './git-repo-exec-guard.js';
 
 /** Env vars that leak from a parent shell / tmux / screen and must not reach children. */
 const LEAKED_ENV_KEYS = new Set([
@@ -67,6 +68,14 @@ export function buildChildEnv(
     }
   }
   return out;
+}
+
+/**
+ * The environment a terminal server (tmux) starts with, which every pane inherits: sanitized, and
+ * without the dashboard's git guard (PAN-5754), so an agent's own commits run the repository's hooks.
+ */
+export function buildPaneServerEnv(baseEnv: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  return withoutGitRepoExecGuard(buildChildEnv(baseEnv));
 }
 
 /**

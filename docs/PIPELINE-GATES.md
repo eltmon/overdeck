@@ -1930,7 +1930,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: twelve routines") resumes no crashed work agent,
+  "Deacon-lite: thirteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -2336,7 +2336,8 @@ REST calls, and a `pat` pause never stops the `user` or `app` pools.
 
 **Who is paused.** Only the non-essential read-model pollers skip GitHub
 during a pause: `pipeline-membership`, `pr-cache`, `pr-sync`, `ci-repair`,
-`issue-poller` and `close-out` (the deacon's 60-second closed-issue reaper).
+`issue-poller` and `close-out` (the deacon's closed-issue reaper, started
+every 60-second patrol tick).
 Every other caller is essential and is never paused: `tracker-client`,
 `app-rest`, `quota-sampler`, `agent` and `other` — merges, verdict recording,
 tracker writes, agents, `closeOut()` and `pan close`.
@@ -2355,7 +2356,9 @@ failures, and the closed-issue reaper treats the issue as not closed.
 - Boot-warm refreshes are staggered over 60 seconds and periodic convergence over 4 minutes, one project per refresh batch; the first CI refill runs at boot + 2 minutes.
 - The close-out merged-PR lookup (`isSquashMergedViaPr`) runs through `runGh` instead of a raw unmetered exec, and a "not merged" answer for a `(project, branch, tip SHA)` is cached for one hour so the deacon's 60-second closed-issue reaper does not re-ask GitHub every tick for a still-unmerged branch (PAN-4291).
 - The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue the same deacon process reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
+- The `agent-<issue>` scan first checks for local residue (sessions, workspace folder, Docker objects, feature branches, prunable agent-state entries) from one per-pass snapshot. It skips an issue with none without a tracker read or merge check. In the patrol, Docker teardown runs only when the snapshot shows the stack (or volumes of a proven-merged issue), and a reap that did nothing logs nothing (PAN-6066).
 - A deacon-lite patrol tick, or a manual patrol request, that arrives while a patrol is still running joins it instead of starting an overlapping sweep (PAN-5001).
+- A routine run (including the detached reaper pass) that takes longer than `DEACON_LITE_INTERVAL_MS` writes exactly one line to deacon.log: `[deacon-lite] <routine> took <N>s, longer than the 60s patrol interval`. A tick that joins an in-flight patrol whose current routine has run longer than the interval writes `[deacon-lite] patrol still running: <routine> has run <N>s`; a tick that joins a reaper pass running longer than the interval writes `[deacon-lite] reapClosedIssueAgents still running: <N>s` (PAN-6066).
 - `readRepoPullRequests` skips the `gh pr list` call entirely — no exec, no ledger line — for a repo with no git remote or a project with no resolvable tracker.
 - The PR-cache listing is split into an open read and a closed read (PAN-5042): the open read at 30 rows unless the last read returned 30 or more, then 100 (PAN-5261), the closed read at 100 rows — a single combined `gh pr list --state all --limit 100` with `statusCheckRollup` measured an HTTP 504 from GitHub's GraphQL gateway at ~11s on a busy repo. The open read (`readOpenRepoPullRequests`) asks every field; the closed read drops `statusCheckRollup`, `reviewRequests` and `mergeable` — fields only an open PR's status needs. **PAN-5224:** both reads' settled TTLs follow webhook health (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md#webhooks-drive-pr-freshness-pan-5224)) — 5 minutes (open, with an OPEN row) / 15 minutes (idle, no OPEN row) while the Webhook relay health row is `running`, and 30 seconds / 5 minutes otherwise; a listing with an `UNKNOWN` mergeable row on an issue branch stays at 30 seconds. A failed read always retries at 30 seconds. A webhook invalidates a repo's cached and in-flight listings at once — a `pull_request` event invalidates both reads and the membership snapshot, a review/check/status event invalidates only the open read (PAN-5261). A PR number leaving the open set forces one extra closed re-read even inside the idle window, so a PR that just merged or closed is reflected promptly. `readRepoPullRequests` combines both by number, sequentially (closed after open, never in parallel).
 - **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
@@ -2712,11 +2715,13 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: twelve routines
+## Deacon-lite: thirteen routines
 
-`runDeaconLite()` runs on a 60s tick and holds the routines below. None
-reconciles a stored copy of anything. Most only observe and nudge; the
-recovery routines re-dispatch or resume, each behind its own gates. Every
+`runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
+observe and nudge; the recovery routines re-dispatch or resume, each behind
+its own gates. One, `settleDeadAgentStates` (routine 13), writes a stored
+status: it settles an issue agent's `state.json` once the liveness oracle
+confirms its harness gone. Every
 action line a routine returns is written to `~/.overdeck/logs/deacon.log`
 with a `[deacon-lite]` prefix (PAN-5354), so a confirmed death or a recovery
 leaves a trace:
@@ -2738,6 +2743,9 @@ leaves a trace:
 3. `reconcileAgentLiveness` — corrects the dashboard's in-memory cache against
    the selected backend's inventory.
 4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.
+   It runs beside the patrol as a single-flight pass started by each tick
+   and never awaited, so a long pass cannot delay the other routines
+   (PAN-6066).
 5. `recoverStalledReviews` — re-dispatches a review convoy whose reviewers
    are all gone, and replays a deferred review verdict
    (`cloister/deferred-verdict-replay.ts`, PAN-4263). When the review has no
@@ -2899,6 +2907,68 @@ leaves a trace:
     retention, so a pruned key cannot post a failure twice. Entries without
     `summary` predate this routine and are skipped, so a deploy does not
     replay them.
+
+13. `settleDeadAgentStates` (`cloister/dead-agent-settle.ts`, PAN-6068) —
+    runs right after `resumeCrashedWorkAgents` and settles the `state.json`
+    status of an issue agent (an `agent-*` or `planning-*` id with role
+    plan, work, review, test or ship) whose harness is gone. Conversations,
+    workers, strike and sequencer agents, and remote Fly agents (whose state
+    is `remote-state.json`) are never touched. Every settle needs the agent
+    absent from the selected backend's inventory and confirmed dead by
+    `liveness.ts` on two ticks at least 45 s apart, at the same launch
+    generation; a null inventory or a `runtime-indeterminate` verdict is not
+    a death. The write is conditional: the door re-reads the row and writes
+    only if it still holds the probed launch generation, with no await
+    between that check and the write. A relaunch that lands while the
+    routine waits on anything wins, and nothing is announced.
+    - **Launch time.** The save doors stamp `launchStartedAt` every time a
+      row enters `starting`, and `resumeAgent` and `restartAgent` stamp it
+      through `beginAgentLaunch`, so a relaunch of an old agent is dated by
+      the relaunch, not by `startedAt`. The stamp is part of the launch
+      generation, so a dead streak from before a relaunch never carries over.
+    - **A launch stuck at `starting`.** `spawnAgent` writes `starting` and
+      only its own catch paths record a failure, so a launch whose process
+      stopped before it reached one (PAN-5986) sat at `starting` with no pane
+      forever, and no other routine reads `starting` rows. Once
+      `STUCK_LAUNCH_THRESHOLD_MS` (15 minutes) has passed since the launch
+      began and no start claim (`agents/start-claim.ts`) says a start is
+      still launching it, the routine records a failed launch through
+      `markSpawnFailed` (`status: stopped`, `lastFailureAt`,
+      `lastFailureReason`), appends `agent.status_changed`, and posts one
+      "`<issue>` needs you" activity entry (`surfaceIssueFeedbackNeedsYou`,
+      the same surface `resumeCrashedWorkAgents` uses). The reason says
+      whether the harness wrote a transcript since the launch, and the entry
+      names the next step: `pan start <issue>` for a work agent,
+      `pan plan <issue>` for a planning agent, or `pan resume <agent>` when
+      the harness did write a transcript. The routine never relaunches
+      anything.
+    - **Slow launches.** A start claim records its launcher's pid and that
+      process's start time (`/proc/<pid>/stat`). While that same process
+      still runs (not a reused pid), the launch is in flight however slow it
+      is, up to `START_LAUNCH_HUNG_MS` (2 hours), past which a still-running
+      launcher counts as hung. Work spawns hold the claim for the whole
+      spawn, and `spawnPlanningSession` now holds one for the whole planning
+      launch (workspace, stack, pane, kickoff). A claim with no process start
+      time (written before this change, or off Linux) keeps the 30-minute
+      window.
+    - **A `running` row that outlived its pane.** A confirmed death is
+      reported by `reconcileAgentLiveness` as events only, and a deliberate
+      stop (planning finalize, an operator suspend) is recorded only as an
+      event, so the row kept saying `running`. The routine moves it to
+      `stopped` through `markAgentStoppedState(state, 'system')` and logs the
+      cause to the agent's lifecycle log, with no Needs-you entry. Two
+      `running` rows are left alone: a work agent's, because
+      `resumeCrashedWorkAgents` takes its candidates from `running` rows,
+      and a PTY-supervisor-launched agent's (`supervisorEnabled` or
+      `deliveryMethod: 'supervisor'`), whose stop is the supervisor's own
+      `exited` event and is never inferred.
+
+    `pan resume` on an agent with no harness session to resume (a stuck or
+    settled failed launch) refuses with the reason and the command that
+    launches it fresh (`pan start <issue>`, or `pan plan <issue>` for a
+    planning agent). It does not relaunch by itself: `resumeAgent` is also
+    the crash-resume routine's door, and a fresh launch there would be a
+    second, unpaced restart path.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

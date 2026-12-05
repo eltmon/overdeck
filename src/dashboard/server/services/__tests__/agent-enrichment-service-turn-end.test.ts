@@ -39,6 +39,11 @@ vi.mock('../../../../lib/activity-logger.js', () => ({
   emitActivityEntry: mocks.emitActivityEntry,
   emitActivityTts: mocks.emitActivityTts,
 }))
+// PAN-832: the poller now also runs the live-figures publisher every tick;
+// stub its one read so this file never touches the ledger or the network.
+vi.mock('../../../../lib/agents/agent-live-figures.js', () => ({
+  readAgentLiveFigures: vi.fn(async () => new Map()),
+}))
 vi.mock('../../read-model.js', () => ({
   toAgentStatus: (status: string) => status,
   toRole: (role: string | undefined) => role,

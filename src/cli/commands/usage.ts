@@ -3,10 +3,14 @@
  * Codex accounts, read from the dashboard's `GET /api/plan-usage` (or
  * `POST /api/plan-usage/refresh` with `--refresh`). `--json` prints the route
  * body unchanged: the same snapshot the usage widget shows, without emails
- * (D-16). Text mode prints one block per provider. The formatting helpers live
- * here because the CLI must not import frontend code.
+ * (D-16). Text mode prints one block per provider, in snapshot order. The
+ * formatting helpers live here because the CLI must not import frontend code.
+ *
+ * PAN-6055 (FR-8): a provider with no usage to show is one line — not set
+ * up, usage access off, needs usage access, or the provider's own reason —
+ * and prepaid balances print as one `balance` line.
  */
-import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
+import type { PlanUsageAccount, PlanUsageBalance, PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
 
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
 
@@ -64,7 +68,6 @@ function windowLine(window: PlanUsageWindow, nowMs: number): string {
 
 function accountStateLine(account: PlanUsageAccount, nowMs: number): string | null {
   if (account.status === 'fetching') return '  checking…';
-  if (account.status === 'unavailable') return `  unavailable: ${account.error ?? 'no plan usage'}`;
   if (account.status !== 'error') return null;
   const lastGood = account.lastGoodAt === null ? null : Date.parse(account.lastGoodAt);
   const stale = account.stale && lastGood !== null && !Number.isNaN(lastGood)
@@ -77,18 +80,45 @@ function poolLine(account: PlanUsageAccount): string {
   const rank = account.routingRank === null ? '' : `  rank ${account.routingRank}`;
   const weekly = account.windows.find((window) => window.kind === 'weekly');
   const usage = weekly ? `  weekly ${Math.round(weekly.usedPercent)}%` : account.error ? `  ${account.error}` : '';
-  return `  pool ${account.label}${rank}${usage}`;
+  // From the key: a hub or HTTP-source account with no reading has no source.
+  const kind = account.key.includes(':hub:') ? 'hub' : account.key.startsWith('http:') ? 'http' : 'pool';
+  return `  ${kind} ${account.label}${rank}${usage}`;
+}
+
+const CURRENCY_SYMBOLS: Record<string, string> = { CNY: '¥', USD: '$', EUR: '€', GBP: '£' };
+
+/** "  balance  ¥110.00 · $4.20". */
+function balanceLine(balances: readonly PlanUsageBalance[]): string {
+  const amounts = balances.map((balance) => {
+    const symbol = CURRENCY_SYMBOLS[balance.currency.toUpperCase()];
+    const amount = balance.total.toFixed(2);
+    return symbol ? `${symbol}${amount}` : `${amount} ${balance.currency}`;
+  });
+  return `  balance  ${amounts.join(' · ')}`;
+}
+
+/** The one-line form for a provider whose active account has no usage to show; null otherwise. */
+function noUsageLine(name: string, account: PlanUsageAccount): string | null {
+  if (account.status === 'needs_consent') return `${name} · needs usage access (allow it in Settings → Usage)`;
+  if (account.status === 'not_configured') {
+    return account.error === 'Usage access is off' ? `${name} · usage access is off` : `${name} · not set up`;
+  }
+  if (account.status === 'unavailable') return `${name} · ${account.error ?? 'no plan usage'}`;
+  return null;
 }
 
 /** The text block for one provider. */
 export function providerBlock(provider: PlanUsageProvider, nowMs: number): string[] {
   const active = provider.accounts.find((account) => account.key === provider.activeAccountKey) ?? null;
   if (active === null) return [`${provider.name} · not set up`];
-  const lines = [`${provider.name}${provider.plan ? ` · ${provider.plan}` : ''}`];
+  const noUsage = noUsageLine(provider.name, active);
+  const lines = [noUsage ?? `${provider.name}${provider.plan ? ` · ${provider.plan}` : ''}`];
   const state = accountStateLine(active, nowMs);
   if (state) lines.push(state);
   for (const window of active.windows) lines.push(windowLine(window, nowMs));
-  if (active.windows.length === 0 && !state) lines.push('  no usage reported');
+  const balances = active.balances ?? [];
+  if (balances.length > 0) lines.push(balanceLine(balances));
+  if (active.windows.length === 0 && balances.length === 0 && !state && !noUsage) lines.push('  no usage reported');
   for (const account of provider.accounts) {
     if (!account.isNative && account.key !== active.key) lines.push(poolLine(account));
   }

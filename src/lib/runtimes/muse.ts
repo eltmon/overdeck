@@ -1,4 +1,5 @@
 import { materializeMuseContext } from './muse-context.js';
+import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
 /** Native Muse Code runtime. Lifecycle operations use the shared delivery and tmux doors. */
 import { statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -94,6 +95,7 @@ export class MuseRuntimeSync implements AgentRuntimeSync {
     if (useSupervisor) await writePtyToken(config.agentId);
     const launcher = join(dir, 'launcher.sh');
     const script = generateLauncherScript({
+      ...(await runtimeLaunchIsolation(config, 'muse')), // PAN-5754 WI-29
       role: 'work', workingDir: config.workspace, harness: 'muse', museModel: config.model, museEffort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'muse' }).effort,
       museContextFile: await materializeMuseContext(config.agentId, config.workspace),
       museResumeSessionId: config.sessionId, overdeckEnv: { agentId: config.agentId },

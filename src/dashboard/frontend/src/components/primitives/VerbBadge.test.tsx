@@ -19,6 +19,12 @@ const STATIC_VARIANTS = [
   'AWAITING REVIEW',
   'DRAFT PR',
   'PR OUTSIDE PIPELINE',
+  'AGENT IDLE',
+  'WORK STARTING',
+  'WORK STOPPED',
+  'PLAN READY',
+  'PLAN RELEASED',
+  'NO AGENT',
 ] satisfies Exclude<VerbBadgeVariant, 'STUCK · Nh'>[];
 
 const PULSING_VARIANTS = new Set<VerbBadgeVariant>([
@@ -200,6 +206,60 @@ describe('VerbBadge', () => {
         >
           <span>
             PR OUTSIDE PIPELINE
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-border text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="AGENT IDLE"
+        >
+          <span>
+            AGENT IDLE
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-border text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="WORK STARTING"
+        >
+          <span>
+            WORK STARTING
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-muted-foreground/40 text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="WORK STOPPED"
+        >
+          <span>
+            WORK STOPPED
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] badge-bg-info badge-border-info text-info-foreground"
+          data-component="verb-badge"
+          data-variant="PLAN READY"
+        >
+          <span>
+            PLAN READY
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-border text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="PLAN RELEASED"
+        >
+          <span>
+            PLAN RELEASED
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-border text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="NO AGENT"
+        >
+          <span>
+            NO AGENT
           </span>
         </span>
         <span

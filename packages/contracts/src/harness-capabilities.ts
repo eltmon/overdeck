@@ -95,7 +95,16 @@ export interface HarnessCapabilities {
    * transcript line.
    */
   readonly startupMenuStallSignal: boolean
+  /**
+   * PAN-5754 D-14: how an isolated agent on this harness is kept from the operator credential.
+   * os-sandbox = Overdeck runs every command in the harness's OS sandbox under its isolation policy;
+   * write-sandbox = writes are confined but operator secrets stay readable; harness-default = the
+   * harness's own sandbox, not configured by Overdeck; none = only the agent token is used.
+   */
+  readonly agentIsolation: HarnessAgentIsolation
 }
+
+export type HarnessAgentIsolation = "os-sandbox" | "write-sandbox" | "harness-default" | "none"
 
 export const HARNESS_CAPABILITY_KEYS = [
   "contextChannel",
@@ -125,6 +134,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "skillMention",
   "conversationSkillApply",
   "startupMenuStallSignal",
+  "agentIsolation",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -155,6 +165,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   skillMention: "slash",
   conversationSkillApply: "hot-reload",
   startupMenuStallSignal: true,
+  agentIsolation: "os-sandbox",
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -185,6 +196,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  agentIsolation: "none",
 }
 
 /**
@@ -232,6 +244,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   skillMention: "dollar",
   conversationSkillApply: "restart",
   startupMenuStallSignal: false,
+  agentIsolation: "write-sandbox",
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -262,6 +275,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  agentIsolation: "none",
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -294,6 +308,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  agentIsolation: "none",
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -324,6 +339,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  agentIsolation: "none",
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -370,6 +386,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  agentIsolation: "harness-default",
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -400,4 +417,5 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  agentIsolation: "none",
 }

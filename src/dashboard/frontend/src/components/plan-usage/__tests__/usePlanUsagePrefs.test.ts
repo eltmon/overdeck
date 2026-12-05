@@ -13,11 +13,11 @@ describe('usePlanUsagePrefs', () => {
   it('defaults, writes localStorage and updates every subscriber', () => {
     const first = renderHook(() => usePlanUsagePrefs());
     const second = renderHook(() => usePlanUsagePrefs());
-    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [] });
+    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [], emptyDismissed: false, dismissedNotices: [], template: '' });
 
     act(() => first.result.current[1]({ unit: 'left', hidden: ['codex'] }));
 
-    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!)).toEqual({ unit: 'left', mode: 'compact', hidden: ['codex'] });
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!)).toMatchObject({ unit: 'left', mode: 'compact', hidden: ['codex'] });
     expect(second.result.current[0].unit).toBe('left');
     expect(second.result.current[0].hidden).toEqual(['codex']);
   });
@@ -31,3 +31,14 @@ describe('usePlanUsagePrefs', () => {
     expect(result.current[0].mode).toBe('detailed');
   });
 });
+
+describe('usePlanUsagePrefs S2 fields (PAN-6055)', () => {
+  it('reads emptyDismissed, dismissedNotices and template defensively', () => {
+    window.localStorage.setItem(PLAN_USAGE_PREFS_KEY, JSON.stringify({
+      emptyDismissed: 'yes', dismissedNotices: ['usage-access', 3], template: '{used}%',
+    }));
+    const { result } = renderHook(() => usePlanUsagePrefs());
+    expect(result.current[0]).toMatchObject({ emptyDismissed: false, dismissedNotices: ['usage-access'], template: '{used}%' });
+  });
+});
+

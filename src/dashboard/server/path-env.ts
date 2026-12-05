@@ -10,8 +10,16 @@
  * Side-effect module: prepend the running binary's directory to PATH. Imported
  * FIRST in main.ts so it runs before any other imported module can shell out
  * (ESM import order). Idempotent.
+ *
+ * PAN-5754: it also applies the git guard (`applyGitRepoExecGuard`), so every git the dashboard
+ * and its children run ignores a repository's hooks and fsmonitor command. Terminal panes drop
+ * it (`buildPaneServerEnv`).
  */
 import { dirname, delimiter } from 'node:path';
+
+import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
+
+applyGitRepoExecGuard(process.env);
 
 const execDir = dirname(process.execPath);
 const parts = (process.env.PATH ?? '').split(delimiter);
