@@ -17,6 +17,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { calculateCost, getPricing, AIProvider } from '../../src/lib/cost.js';
 import { appendCostEvent } from '../../src/lib/costs/events.js';
+import { accountKeyFromEnv } from '../../src/lib/costs/account-key.js';
 
 // ============== Types ==============
 
@@ -219,6 +220,7 @@ for (const line of lines) {
       ...(requestId ? { requestId } : {}),
       sessionId,
       ...(cavemanVariant ? { cavemanVariant } : {}),
+      accountKey: accountKeyFromEnv(process.env, provider),
     });
   } catch {
     // Skip malformed lines silently
