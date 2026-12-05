@@ -182,6 +182,15 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     for (const name of names) expect(screen.queryByTestId(`project-switcher-row-${name}`)).not.toBeInTheDocument();
   });
 
+  it('puts the filter before the All projects row in DOM order and focuses it', () => {
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
+    renderSwitcher(names.map((name) => project(name)));
+    const filter = screen.getByTestId('project-switcher-filter');
+    const allProjects = screen.getByTestId('project-switcher-row-all-projects');
+    expect(filter.compareDocumentPosition(allProjects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(filter);
+  });
+
   it('Add a project and New workspace call their callbacks', () => {
     renderSwitcher([project('Overdeck')], 'Overdeck');
     fireEvent.click(screen.getByTestId('project-switcher-add-project'));
