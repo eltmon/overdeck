@@ -1,0 +1,451 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T10:56:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6067: Pipeline page badges claim activity from the phase alone: WORK RUNNING and PLANNING show with no live agent",
+    "updated": "2026-12-05T12:24:42.758Z"
+  },
+  "plan": {
+    "id": "pan-6067",
+    "title": "Pipeline page badges claim activity from the phase alone: WORK RUNNING and PLANNING show with no live agent",
+    "status": "running",
+    "uid": "2e5e2f7a-2d3c-4a21-8542-bba0dab989cb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-05T10:56:16Z",
+    "updated": "2026-12-05T12:24:42.758Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6067",
+        "label": "PAN-6067",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6072",
+        "label": "PAN-6072 (follow-up: lane derivation)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5934",
+        "label": "PAN-5934 (Review-lane precedent)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "pipeline",
+      "verb-badge",
+      "liveness"
+    ],
+    "narratives": {
+      "Problem": "verbBadgeForPhase in src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx returns WORK RUNNING for every Work-lane row and PLANNING for every Plan-lane row, whatever the agents are doing. A planned issue has no live pane by construction (deriveState), so every Plan-lane PLANNING is false; a dead or never-started work agent reads WORK RUNNING; and the Work running KPI counts agent records (including ones stuck at 'starting') instead of working agents.",
+      "Proposal": "Keep derived state and lanes unchanged. Add pure helpers in src/dashboard/frontend/src/lib/pipeline-state.ts (agentActivityByIssue, workAgentByIssue with a 5-minute launch grace, hasReleasedLabel, agentPhaseVerb) that read backendPanesById through the contracts presence rule plus work agent records, Issue.planningComplete and the released label. Work- and Plan-lane rows render agentPhaseVerb (WORK RUNNING, PLANNING, AGENT IDLE, WORK STARTING, WORK STOPPED, PLAN RELEASED / PLAN READY, NO AGENT in that precedence); six new non-pulsing VerbBadge variants; the Work running tile counts issues with an active work-role pane. Full detail, code, decisions D-1..D-11 and the critique response are in .pan/drafts/PAN-6067.md.",
+      "NonGoals": "- No change to deriveState, IssueState, PHASE_BY_DERIVED_STATE, IN_FLIGHT_STATES or getPipelineIssuePhase (lane placement is PAN-6072)\n- No move of planned or unreleased issues out of the Pipeline page into the backlog view\n- No STALLED verb and no stop-age threshold (the 5-minute launch grace is the only threshold)\n- No change to the row agent column, ledger runtime column, Kanban cards, issue drawer, ActiveAgentPanel, issuePipelineState.ts or issueActions.ts\n- No change to Ship, Review, Ready or Backlog lane verbs\n- No new HTTP route, no frontend polling, no frontend import of src/lib/agents/liveness.ts\n- No strike-specific Pipeline verb\n- No new useMemo/useCallback/memo call sites"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the row verb, not the lane: deriveState stays unchanged.",
+        "rationale": "The false badges come partly from deriveState (a live planner or planning-only commits derive 'working'), but changing it alters IN_FLIGHT_STATES and Flywheel/order-book capacity. The row can tell the truth from data the frontend already has; the lane question was filed as PAN-6072."
+      },
+      {
+        "summary": "Liveness = contracts pane presence: working/blocked is running, idle/done/unknown is idle, exited or absent is not running.",
+        "rationale": "Same rule as PAN-5934 D-3 and IssueDrawerDetails.tsx. isPaneStateLive alone would keep a pulsing RUNNING badge on idle panes and on a dead-launch pane reported 'unknown' (PAN-5986). liveness.ts is server-only; backendPanesById is the frontend's liveness source."
+      },
+      {
+        "summary": "A live but idle agent pane reads AGENT IDLE (new, non-pulsing).",
+        "rationale": "Calling it RUNNING repeats the lie; calling it STOPPED is false because the agent is alive."
+      },
+      {
+        "summary": "With no live pane: a starting work/strike record younger than 5 minutes reads WORK STARTING; any other work/strike record reads WORK STOPPED; no record plus planningComplete reads PLAN READY / PLAN RELEASED; neither reads NO AGENT. Worker records do not count.",
+        "rationale": "Verified: PAN-6034 sits in the Work lane only from planning commits with no work agent (planningComplete true live). spawn.ts saves a 'starting' record before the pane exists, so a young starting record is a launch in progress (plan critic round 1). A conversation can launch a pan worker for an unstarted issue, so worker records are excluded."
+      },
+      {
+        "summary": "Split PLAN READY (planning finished, no released label) from PLAN RELEASED (released label present); never claim 'waiting for you' as fact.",
+        "rationale": "RELEASED_LABEL (PAN-2059) is the only release source the frontend can see; autonomous-work-dispatch.ts also releases via auto-pickup, an active order book or planning consent, so PLAN READY only usually waits for the operator."
+      },
+      {
+        "summary": "No STALLED verb; planned issues stay on the Pipeline page.",
+        "rationale": "Both were offered as optional ('or', 'could also'). A gone pane has no stop time and derived attention 'stuck' already flags stalls; moving planned issues changes lane membership."
+      },
+      {
+        "summary": "The Work running KPI counts issues with an active work-role pane, subtitle 'issues with a working agent'.",
+        "rationale": "Mirrors PAN-5934 D-2 for the Review running tile; agent records stuck at 'starting' (PAN-5986) inflated it."
+      },
+      {
+        "summary": "Strike panes count as work (WORK RUNNING); no strike-specific Pipeline verb.",
+        "rationale": "A strike agent implements the issue; one more branch adds a variant path with no operator benefit on this page."
+      },
+      {
+        "summary": "A Plan-lane row reads PLAN READY without requiring planningComplete.",
+        "rationale": "Only pan plan finalize writes .pan/specs/ (0 of 400 specs are draft), so the planned state already proves a finished plan; PAN-863 and PAN-1824 have finalized specs but planningComplete false (no workspace)."
+      }
+    ],
+    "items": [
+      {
+        "id": "verb-helpers",
+        "title": "Add agentActivityByIssue, workAgentByIssue, hasReleasedLabel and agentPhaseVerb to pipeline-state.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:56:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6067",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "row-verbs",
+            "work-tile"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/pipeline-state.ts",
+            "src/dashboard/frontend/src/lib/pipeline-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/pipeline-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/pipeline-state.test.ts passes, including the new agentActivityByIssue, issueIdsWithWorkAgent, hasReleasedLabel and agentPhaseVerb describes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 exactly (code given in .pan/drafts/PAN-6067.md, section 'WI-1'). Import presenceForPaneState from @overdeck/contracts. WORK_PANE_ROLES = work, worker, strike; WORK_AGENT_ROLES = work, strike; WORK_LAUNCH_GRACE_MS = 5 * 60_000. agentActivityByIssue keys by upper-cased pane.issue, skips panes without issue/role, other roles and presence 'ended'; active sets workActive or planActive, idle sets idle. workAgentByIssue(agents, nowMs) returns 'launching' for a starting work/strike record younger than the grace, else 'ran'. agentPhaseVerb precedence: WORK RUNNING > PLANNING > AGENT IDLE > WORK STARTING > WORK STOPPED (work lane, 'ran') > PLAN RELEASED/PLAN READY (plan lane or planComplete) > NO AGENT. Tests pass a fixed NOW; no timers."
+        },
+        "items": [
+          {
+            "id": "verb-helpers.ac1",
+            "title": "Given a work pane in state working for issue pan-1, agentActivityByIssue returns an entry under key PAN-1 with workActive true; given only exited work panes, review panes, conversation panes or panes with no issue, it returns no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verb-helpers.ac2",
+            "title": "Given work panes in state idle, done or unknown and no active pane, agentActivityByIssue returns idle true and workActive false; a plan pane in state working returns planActive true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verb-helpers.ac3",
+            "title": "workAgentByIssue returns 'launching' for a starting work record started 1 minute before nowMs, 'ran' for one started 34 hours before nowMs or a stopped record, and returns no entry for worker-role, plan-role or issue-less records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verb-helpers.ac4",
+            "title": "agentPhaseVerb returns WORK RUNNING, PLANNING, AGENT IDLE, WORK STARTING, WORK STOPPED, PLAN READY, PLAN RELEASED and NO AGENT for the FR-4 inputs, with one passing test per precedence step in pipeline-state.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verb-badge-variants",
+        "title": "Add AGENT IDLE, WORK STARTING, WORK STOPPED, PLAN READY, PLAN RELEASED and NO AGENT VerbBadge variants",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6067",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/primitives/VerbBadge.tsx",
+            "src/dashboard/frontend/src/components/primitives/VerbBadge.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/primitives/VerbBadge.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "VerbBadge.test.tsx passes with an inline snapshot showing six new spans and no new pulse dot",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: add the six variants to VerbBadgeVariant and STATIC_VARIANTS with pulse false. Tones: AGENT IDLE, WORK STARTING, PLAN RELEASED and NO AGENT 'bg-transparent border-border text-muted-foreground'; WORK STOPPED 'bg-transparent border-muted-foreground/40 text-muted-foreground'; PLAN READY 'badge-bg-info badge-border-info text-info-foreground'. Append the six names to the test's STATIC_VARIANTS, leave PULSING_VARIANTS unchanged, regenerate the inline snapshot with -u and check the diff."
+        },
+        "items": [
+          {
+            "id": "verb-badge-variants.ac1",
+            "title": "VerbBadge renders each of AGENT IDLE, WORK STARTING, WORK STOPPED, PLAN READY, PLAN RELEASED and NO AGENT with data-variant equal to the label and no element with class pulse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verb-badge-variants.ac2",
+            "title": "The VerbBadge snapshot test passes with PULSING_VARIANTS unchanged, and the regenerated inline snapshot renders exactly six additional badge spans",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-verbs",
+        "title": "Render agentPhaseVerb on Work-lane and Plan-lane Pipeline rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:56:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6067",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx passes, including the new 'the work- and plan-lane verb (PAN-6067)' describe",
+            "typecheck completes without errors",
+            "lint-manual-memo reports no new useMemo/useCallback/memo call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: in PipelineView compute plain consts agentActivity = agentActivityByIssue(Object.values(backendPanesById)) and workAgents = workAgentByIssue(agents, now.getTime()) (no useMemo; now comes from the existing useSharedTick). Add activity and workAgent props to PipelineIssueRow, passed at the call site keyed by issue.identifier.toUpperCase(). verbBadgeForPhase takes an AgentPhaseFacts argument and returns agentPhaseVerb(phase, facts) for phase work or plan; the row builds facts with planComplete = issue.planningComplete === true and released = hasReleasedLabel(issue). The INPUT override stays first. Add the WI-3 step 5 tests with startedAt relative to Date.now()."
+        },
+        "items": [
+          {
+            "id": "row-verbs.ac1",
+            "title": "Given the default fixture, the PAN-2 row (working work pane) renders data-variant WORK RUNNING, the PAN-6 row (working, no pane, no record) renders NO AGENT and the PAN-3 row (planned) renders PLAN READY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-verbs.ac2",
+            "title": "Given a working issue with planningComplete true, no pane and only plan-role and worker-role agent records, its row renders PLAN READY, and renders PLAN RELEASED when the issue carries the released label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-verbs.ac3",
+            "title": "Given no pane, a row renders WORK STOPPED for a work record at status starting started 34 hours ago, and WORK STARTING for one started 1 minute ago",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-verbs.ac4",
+            "title": "Given a working issue, its row renders PLANNING with a plan pane in state working and AGENT IDLE with only a work pane in state idle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-verbs.ac5",
+            "title": "The existing INPUT verb tests in PipelineView.test.tsx still pass, and bash scripts/lint-manual-memo.sh exits 0 with no new memo call sites in PipelineView.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-tile",
+        "title": "Count only issues with a working work-role pane in the Work running tile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6067",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx passes, including the new Work running tile test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4: metricTilesWorkRunning = Array.from(agentActivity.values()).filter((activity) => activity.workActive).length; tile sub 'issues with a working agent'; delete isRunningAgent and the isAgentRunningStatus import from PipelineView.tsx only. Keep the default metric expectations ['7', '1', '1', '1', '$1.75'] and add the WI-4 tests (idle pane plus starting record gives '0'; work and worker panes on one issue give '1'; subtitle text)."
+        },
+        "items": [
+          {
+            "id": "work-tile.ac1",
+            "title": "The Work running tile renders value 1 for the default fixture and its subtitle renders the text 'issues with a working agent'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-tile.ac2",
+            "title": "Given only an idle work pane and a work agent record at status starting, the Work running tile renders value 0; given a work pane and a worker pane both working on one issue, it renders value 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-tile.ac3",
+            "title": "npm run typecheck exits 0 after isRunningAgent and the isAgentRunningStatus import are deleted from PipelineView.tsx, and pipeline-state.ts still exports isAgentRunningStatus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Work/Plan lane verbs and Work running tile rule, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6067",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "concepts.mdx",
+            "features/convoys.mdx",
+            "reference/troubleshooting.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6067.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'WORK STOPPED' concepts.mdx features/convoys.mdx reference/troubleshooting.mdx",
+            "grep -n 'agentPhaseVerb' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints at least one matching line per file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5 with the exact text given there: append the Work/Plan verb sentences to concepts.mdx line 109 and the features/convoys.mdx Monitoring Convoys paragraph; add the troubleshooting section 'Pipeline row reads \"WORK STOPPED\", \"AGENT IDLE\" or \"PLAN READY\"' after the DRAFT PR section (WORK STOPPED: pan show, then pan resume, then pan start if no saved session; PLAN READY: pan start or Backlog page release; one sentence each for WORK STARTING and NO AGENT; mention PAN-6072); add the 'Pipeline row verbs (PAN-5934, PAN-6067)' paragraph to docs/DASHBOARD-ARCHITECTURE.md; create changelog.d/pan-6067.md under '#### Fixed'. Never state that PLAN READY is waiting for the operator as fact."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Each of concepts.mdx and features/convoys.mdx contains text stating that a Work-lane row reads WORK RUNNING only while a work agent's pane is working and otherwise reads AGENT IDLE, WORK STARTING, WORK STOPPED, PLAN READY or NO AGENT, and that the Work running tile counts issues with a working work agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "reference/troubleshooting.mdx contains the heading 'Pipeline row reads \"WORK STOPPED\", \"AGENT IDLE\" or \"PLAN READY\"' with a paragraph per verb naming the next step: pan show then pan resume then pan start for WORK STOPPED, and pan start or the Backlog page release for PLAN READY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md names agentPhaseVerb, the contracts presence rule and that the frontend never imports src/lib/agents/liveness.ts; changelog.d/pan-6067.md exists and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "verb-helpers",
+        "to": "row-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "verb-badge-variants",
+        "to": "row-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "verb-helpers",
+        "to": "work-tile",
+        "type": "blocks"
+      },
+      {
+        "from": "row-verbs",
+        "to": "work-tile",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6067-pipeline-page-badges-claim-activity-from-the-phase-alone-work-running-and-planning-show-with-no-live-agent.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

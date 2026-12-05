@@ -230,7 +230,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   merge detection (`isBranchMerged`, squash-aware via the merged PR). `closeOut()` reads
   only `close_out.remove_workspace` and `delete_feature_branch`; `close_out.auto` and
   `auto_delay_minutes` have had no consumer since PAN-3917 W4 (`94255f055fe`). The
-  closed-issue reaper (`cloister/reap-issue-residue.ts`, every 60 s) removes the
+  closed-issue reaper (`cloister/reap-issue-residue.ts`, a single-flight pass beside the 60 s deacon-lite patrol (PAN-6066)) removes the
   workspace and deletes local+remote branches of any closed, merged issue regardless of
   `[close_out]` (PAN-4283). Agent-directory cleanup at close-out must go through `pruneAgentStateDir`
   (keeps `state.json`/`sessions.json`); `removeAgentStateDir` is the destructive door
