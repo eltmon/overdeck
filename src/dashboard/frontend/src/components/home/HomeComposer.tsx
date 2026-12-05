@@ -32,6 +32,7 @@ import { NO_PROJECT_KEY } from '../CommandDeck/projectsData';
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import type { UiMode } from '../../lib/simple/uiMode';
 import styles from '../CommandDeck/styles/command-deck.module.css';
+import { FallbackModelNotice } from '../chat/FallbackModelNotice';
 
 /** The prompt editor's draft key on Home: its draft lives in `conv-draft:home-composer`. */
 const HOME_DRAFT_KEY = 'home-composer';
@@ -245,6 +246,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
 
   return (
     <div>
+      <FallbackModelNotice model={model} harness={harness} onModelChange={setModel} />
       <div className={styles.composerBox} data-testid="home-composer-card">
         <ComposerPromptEditor
           conversationName={HOME_DRAFT_KEY}

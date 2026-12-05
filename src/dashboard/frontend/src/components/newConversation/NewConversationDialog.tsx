@@ -25,6 +25,7 @@ import { buildNewConversationPayload, createConversationWithOptions, createFleet
 import { useNewConversationDialogStore } from './newConversationDialogStore';
 import { MachineField, type MachineChoice, parseNeedsInput, THIS_MACHINE, useMachineCwdHint } from './MachineField';
 import styles from './NewConversationDialog.module.css';
+import { FallbackModelNotice } from '../chat/FallbackModelNotice';
 
 /** D7: match the preset by yaml key, then by display name. */
 function resolvePreset(projects: readonly RegisteredProject[], preset: string | undefined): RegisteredProject | undefined {
@@ -238,6 +239,7 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
 
       <section className={styles.section} aria-labelledby={agentHeadingId}>
         <h3 id={agentHeadingId} className={styles.sectionTitle}>Agent</h3>
+        <FallbackModelNotice model={model} harness={harness} onModelChange={chooseModel} />
         <div className={styles.grid}>
           <span id={modelLabelId} className={styles.label}>Model</span>
           <ModelSelect labelId={modelLabelId} label="Model" value={model} onChange={chooseModel} groups={groups} />
