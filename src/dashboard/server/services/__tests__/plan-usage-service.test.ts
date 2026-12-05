@@ -451,10 +451,11 @@ describe('emails stay off the published snapshot (D-16)', () => {
     expect(h.emitted.length).toBeGreaterThan(0);
     for (const payload of h.emitted) expect(JSON.stringify(payload)).not.toMatch(/@/);
     expect(JSON.stringify(getPlanUsageSnapshot())).not.toMatch(/@/);
-    expect(getPlanUsageAccountEmails()).toMatchObject({
-      'claude:native': 'someone@example.com',
-      'claude:pool:claude-7b41f809-•••.json': 'pool.user@example.org',
-    });
+    const emails = getPlanUsageAccountEmails();
+    expect(emails['claude:native']).toBe('someone@example.com');
+    const poolKey = Object.keys(emails).find((key) => key.startsWith('claude:pool:'))!;
+    expect(poolKey).toMatch(/^claude:pool:•••[0-9a-f]{8}$/);
+    expect(emails[poolKey]).toBe('pool.user@example.org');
   });
 });
 
@@ -758,8 +759,8 @@ describe('fixture mode and redaction', () => {
     };
     const redacted = redactSnapshotEmails(pooled);
     const account = redacted.providers[0]!.accounts[0]!;
-    expect(account.key).toBe('claude:pool:claude-7b41f809-•••.json');
-    expect(account.label).toBe('claude-7b41f809-•••');
+    expect(account.key).toMatch(/^claude:pool:•••[0-9a-f]{8}$/);
+    expect(account.label).toMatch(/^•••[0-9a-f]{8}$/);
     expect(redacted.providers[0]!.activeAccountKey).toBe(account.key);
     expect(JSON.stringify(redacted)).not.toContain('example.co.uk');
   });

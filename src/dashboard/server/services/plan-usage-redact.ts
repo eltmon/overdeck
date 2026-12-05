@@ -4,17 +4,25 @@
  * redacted snapshots, so the read model, its events and every route are
  * email-free.
  */
+import { createHash } from 'node:crypto';
+
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 
-/**
- * Email-shaped text. The local part stops at a hyphen because CLIProxy names
- * its own logins `<provider>-<id>-<email>.json`, and the id must survive so
- * accounts stay distinct.
- */
-const EMAIL_IN_TEXT = /[A-Za-z0-9._%+]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*?\.[A-Za-z]{2,}(?=\.json$|$|[^A-Za-z0-9.-])/g;
+/** Token boundaries in account keys and labels: whitespace, `/` and `:` (keys are `<provider>:pool:<file>`). */
+const TOKEN_BOUNDARY = /([\s/:]+)/;
 
+/**
+ * Fail closed: any token that contains `@` is replaced whole by `•••` and a
+ * short hash of the token, whatever surrounds the email (a suffix after the
+ * domain, a hyphenated local part, or a plain address). The hash keeps
+ * different accounts' keys distinct and the same input always masks the same
+ * way, so `activeAccountKey` still matches its account's key.
+ */
 export function maskEmails(text: string): string {
-  return text.replace(EMAIL_IN_TEXT, '•••');
+  return text
+    .split(TOKEN_BOUNDARY)
+    .map((part) => (part.includes('@') ? `•••${createHash('sha256').update(part).digest('hex').slice(0, 8)}` : part))
+    .join('');
 }
 
 /**
