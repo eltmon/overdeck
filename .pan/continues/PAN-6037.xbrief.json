@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:40:37.037Z",
+  "updated": "2026-12-05T02:44:00.180Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -304,6 +304,11 @@
     "recovery.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T02:40:37.036Z"
+    },
+    "restore-list": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:44:00.179Z"
     }
   }
 }
