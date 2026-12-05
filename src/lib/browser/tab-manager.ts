@@ -9,8 +9,10 @@
  * (t3 keyed by thread and tab); tab ids are `randomUUID()` and survive restarts (D-3), so
  * `open` also accepts a restored tab's id, lifecycle and status; `close` takes one tab and
  * fails for an unknown one; `setLifecycle` and `popupBlocked` publish the Overdeck events;
- * `list` filters by owner and hides hidden tabs unless asked, in open order. Reveal, resize,
- * adjust, markHeadless, announce and the before-close hooks belong to later pillars.
+ * `list` filters by owner and hides hidden tabs unless asked, in open order. `resize` (PAN-6038,
+ * D-8) records the Fill viewport without an event: viewers learn it from their `viewport`
+ * message. Reveal, adjust, markHeadless, announce and the before-close hooks belong to later
+ * pillars.
  * Every snapshot is clamped to the contract's URL and title lengths.
  */
 import { randomUUID } from 'node:crypto';
@@ -117,6 +119,11 @@ export class BrowserTabManager extends Context.Service<
     /** Sets or clears the snapshot's site state and publishes a `siteState` event (PAN-6044). */
     readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly close: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
+    /** Records the page viewport the controlling viewer's pane set (Fill, D-8). */
+    readonly resize: (input: {
+      readonly tabId: string;
+      readonly viewport: BrowserViewportSize;
+    }) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly get: (tabId: string) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly list: (filter?: BrowserTabFilter) => Effect.Effect<BrowserTabListResult>;
     readonly serverEpoch: string;
@@ -308,6 +315,17 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     },
   );
 
+  const resize: BrowserTabManager['Service']['resize'] = Effect.fn('BrowserTabManager.resize')(function* (input) {
+    return yield* mutateExistingTab(
+      input.tabId,
+      Effect.fn('BrowserTabManager.resizeTab')(function* (tab) {
+        const updatedAt = yield* currentIsoTimestamp;
+        const snapshot: BrowserTabSnapshot = { ...tab, viewport: input.viewport, updatedAt };
+        return { next: snapshot, emit: null, result: snapshot };
+      }),
+    );
+  });
+
   const setLifecycle: BrowserTabManager['Service']['setLifecycle'] = Effect.fn('BrowserTabManager.setLifecycle')(
     function* (input) {
       return yield* mutateExistingTab(
@@ -418,6 +436,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     popupBlocked,
     setSiteState,
     close,
+    resize,
     get,
     list,
     serverEpoch,

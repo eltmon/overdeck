@@ -2,6 +2,7 @@
  * The browser host's typed errors (PAN-6037, moved out of server-browser.ts by PAN-6044 to keep
  * that file under its size cap). server-browser.ts re-exports every one.
  */
+import { BrowserTabSnapshot as BrowserTabSnapshotSchema } from '@overdeck/contracts';
 import { Schema } from 'effect';
 
 import { BrowserEngineError, type BrowserEngineFailure } from './engine.js';
@@ -93,6 +94,19 @@ export class BrowserCertificateNotTrustableError extends Schema.TaggedErrorClass
 ) {
   override get message() {
     return 'This tab has no certificate failure Overdeck can trust.';
+  }
+}
+
+/**
+ * `attachViewer` refused (PAN-6038, FR-12): the tab stopped (`Crashed`, or `Unavailable` after an
+ * engine loss) and waits for a manual load. Attaching must not relaunch it, or a page that always
+ * crashes would relaunch on every reconnect and its notice could never show.
+ */
+export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNotLiveError>()('BrowserTabNotLiveError', {
+  snapshot: BrowserTabSnapshotSchema,
+}) {
+  override get message() {
+    return 'The browser tab stopped; load it again to view it.';
   }
 }
 

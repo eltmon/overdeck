@@ -350,6 +350,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/sites/certificates/:id', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.

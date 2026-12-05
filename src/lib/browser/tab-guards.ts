@@ -97,6 +97,7 @@ export async function installTabGuards(tab: ServerTab, deps: TabGuardDeps): Prom
     prepare: gate?.prepare ?? (async () => undefined),
     refreshDisplay: gate?.refreshDisplay ?? (async () => undefined),
     answerPermission: shim?.answer ?? (async () => false),
+    continuesPausedRequests: gate !== null,
     certificateFailure: (url, errorType) => {
       if (certificates === null) return;
       void describeCertificateFailure(url, errorType, deps.certificates.probe).then(publishCertificateError);

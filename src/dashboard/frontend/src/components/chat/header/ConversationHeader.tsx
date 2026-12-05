@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileX, Loader2, MoreHorizontal, Pencil, Square, type LucideIcon } from 'lucide-react';
+import { FileX, Globe, Loader2, MoreHorizontal, Pencil, Square, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { updateConversationTitle } from '../../CommandDeck/ConversationList';
@@ -239,6 +239,18 @@ export function ConversationHeader({
             </span>
           )}
           {changes && <HeaderDockButtons changes={changes} />}
+          {/* PAN-6038 D-13: the conversation's own browser, beside it. Only in a Stage. */}
+          {deck?.openBrowserBeside && (
+            <button
+              className={styles.conversationAboutToggle}
+              onClick={() => deck.openBrowserBeside?.({ owner: { kind: 'conversation', name: conversation.name } })}
+              title="Open this conversation's browser beside it"
+              aria-label="Browser"
+            >
+              <Globe size={14} />
+              <span>Browser</span>
+            </button>
+          )}
 
           {/* Overflow menu — long-tail / prefs / config / destructive */}
           <div className={styles.headerMenuWrap}>

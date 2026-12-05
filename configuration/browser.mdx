@@ -12,8 +12,8 @@ on first use. This page covers the engine, its config, host setup and the reason
 to start. The `pan browser` verbs are listed under
 [CLI commands](/cli/core-commands#pan-browser).
 
-The dashboard's browser pane still shows a plain embedded page in this release. The stream
-viewer that shows these server tabs in the dashboard comes in a later release.
+The dashboard's browser pane streams these tabs; see [Browser](/features/browser) for opening,
+control and page prompts.
 
 ## Set up the host
 
@@ -187,6 +187,18 @@ A check that fails or takes over 2 seconds counts as "keep it".
 
 When the machine runs critically low on memory, Memory Saver also frees the tab seen least
 recently among those hidden for at least 10 minutes, one tab per minute, until memory recovers.
+
+## Viewing tabs
+
+The browser pane shows a tab over the `/ws/browser` WebSocket. Viewing needs the `admin` scope,
+the same as the tab routes, so a dashboard session can view tabs and an agent token cannot until
+agent browser access arrives. One person or agent controls a tab at a time; see
+[Browser](/features/browser#control).
+
+A tab opened from a conversation's **Browser** button or from an issue belongs to that
+conversation or issue and stays open when you close its pane. A tab opened from the Stage **+**
+menu or the project home belongs to nobody, and closing its pane closes the tab, so floating tabs
+never pile up to `browser.max_tabs`.
 
 ## Tabs after crashes and restarts
 

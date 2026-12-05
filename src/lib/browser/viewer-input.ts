@@ -1,0 +1,277 @@
+// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)
+// upstream: apps/server/src/preview/ServerBrowser.ts @ c60c07ab2a1
+/**
+ * A viewer's input reaching its tab (PAN-6038, FR-3, PRD §6.4, D-8). Ports t3code's
+ * `dispatchViewerInput` (ServerBrowser.ts lines 3427–3647), `releaseViewerInput` (3360–3380),
+ * `editingCommand` and the input queueing of `attachViewer` (3882–3915).
+ *
+ * Only the controller's input reaches the page; `takeControl` is accepted from any operating
+ * viewer. Every input joins the tab's session control on the `human` lane in arrival order;
+ * hover moves and same-direction wheel ticks waiting in the queue merge into one. Mouse, wheel
+ * and keys go through the viewer's own CDP session; navigation through the page.
+ *
+ * Adaptations: no desktop view, copy-read, probe or viewport presets; `resize` is Fill only
+ * (D-8): clamped to the contract's viewport bounds and recorded in the tab snapshot and the
+ * restore list. History and reload use the host's own steps, so restored history (P1) applies.
+ */
+import {
+  BROWSER_STREAM_TEXT_LIMIT,
+  BROWSER_VIEWPORT_MAX_AREA,
+  BROWSER_VIEWPORT_MAX_DIMENSION,
+  BROWSER_VIEWPORT_MIN_DIMENSION,
+  type BrowserStreamInput,
+  type BrowserViewportSize,
+} from '@overdeck/contracts';
+import { Effect } from 'effect';
+
+import { settleOnAuth } from './document-fetch.js';
+import { answerExternalApp } from './external-app.js';
+import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
+import { resolveDialog } from './page-dialogs.js';
+import { normalizePreviewUrl } from './preview-url.js';
+import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
+import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
+import { NAVIGATION_TIMEOUT_MS, report, reportLoaded } from './tab-page.js';
+
+const VIEWER_NAVIGATION_OPTIONS = { waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS } as const;
+
+/** The host steps viewer input uses; they run unqueued because the input already holds the lane. */
+export interface ViewerInputDeps {
+  readonly internals: Pick<BrowserHostInternals, 'manager' | 'warn' | 'updateStored'>;
+  readonly goHistory: (tab: ServerTab, delta: -1 | 1) => Promise<void>;
+  readonly reload: (tab: ServerTab, options: { readonly ignoreCache: boolean }) => Promise<void>;
+}
+
+type Input<T extends BrowserStreamInput['type']> = Extract<BrowserStreamInput, { readonly type: T }>;
+
+const noop = () => undefined;
+
+// Linux/headless Chromium needs commands for Cmd editing shortcuts and Ctrl copy/cut.
+const editingCommand = (key: string, modifiers: number) => {
+  const modifier = modifiers & 0b0111;
+  if (modifier !== 2 && modifier !== 4) return null;
+  const lower = key.toLowerCase();
+  const command =
+    lower === 'c'
+      ? 'copy'
+      : lower === 'x'
+        ? 'cut'
+        : modifier !== 4
+          ? null
+          : lower === 'a'
+            ? 'selectAll'
+            : lower === 'z'
+              ? modifiers & 8
+                ? 'redo'
+                : 'undo'
+              : null;
+  return command ? { commands: [command] } : null;
+};
+
+/** D-8: the controller's pane size, clamped to the contract's viewport bounds. */
+export const clampFillViewport = (width: number, height: number): BrowserViewportSize => {
+  const clamp = (value: number) =>
+    Math.min(BROWSER_VIEWPORT_MAX_DIMENSION, Math.max(BROWSER_VIEWPORT_MIN_DIMENSION, Math.round(value)));
+  const clampedWidth = clamp(width);
+  let clampedHeight = clamp(height);
+  if (clampedWidth * clampedHeight > BROWSER_VIEWPORT_MAX_AREA) {
+    clampedHeight = Math.max(BROWSER_VIEWPORT_MIN_DIMENSION, Math.floor(BROWSER_VIEWPORT_MAX_AREA / clampedWidth));
+  }
+  return { width: clampedWidth, height: clampedHeight };
+};
+
+/** Lifts every key and button the viewer still holds, so a handoff leaves nothing pressed. */
+export const releaseViewerInput = async (viewer: ViewerState) => {
+  for (const { key, code } of viewer.pressedKeys.values()) {
+    await viewer.session.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code }).catch(noop);
+  }
+  viewer.pressedKeys.clear();
+  for (const [button, point] of viewer.pressedButtons) {
+    await viewer.session
+      .send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, ...point, buttons: 0, clickCount: 1 })
+      .catch(noop);
+  }
+  viewer.pressedButtons.clear();
+  const press = viewer.selectPress;
+  viewer.selectPress = null;
+  if (press) releaseSelectHandle(viewer, viewer.session, press);
+  withdrawSelectMenu(viewer);
+};
+
+const resizeTab = async (tab: ServerTab, message: Input<'resize'>, deps: ViewerInputDeps) => {
+  const size = clampFillViewport(message.width, message.height);
+  const current = tab.page.viewportSize();
+  if (current?.width === size.width && current.height === size.height) return;
+  await tab.page.setViewportSize(size);
+  await Effect.runPromise(Effect.ignore(deps.internals.manager.resize({ tabId: tab.tabId, viewport: size })));
+  deps.internals.updateStored(tab.tabId, { viewport: size });
+  if (tab.closing) return;
+  for (const viewer of tab.viewerSet) viewer.push({ type: 'viewport', ...size });
+};
+
+/** Stopping a committed document need not emit Playwright's load or requestfailed events. */
+const settleStoppedNavigation = (tab: ServerTab, generation: number, deps: ViewerInputDeps) => {
+  if (tab.navigationGeneration !== generation || !tab.loading) return;
+  tab.loading = false;
+  if (tab.page.url() === 'about:blank') report(deps.internals, tab, { _tag: 'Idle' });
+  else void reportLoaded(deps.internals, tab);
+};
+
+/** Sends one input to the page. The caller holds the tab's `human` lane. */
+export const dispatchViewerInput = async (
+  tab: ServerTab,
+  viewer: ViewerState,
+  message: BrowserStreamInput,
+  deps: ViewerInputDeps,
+): Promise<void> => {
+  const session = viewer.session;
+  switch (message.type) {
+    case 'mouse': {
+      const left = message.button === 'left';
+      // WI-7: a left press on a dropdown select is guarded so its native popup never opens.
+      if (left && message.action === 'down') {
+        const stale = viewer.selectPress;
+        viewer.selectPress = null;
+        if (stale) releaseSelectHandle(viewer, session, stale);
+        if (!tab.dialog) viewer.selectPress = await guardSelectPress(session, message.x, message.y).catch(() => null);
+      }
+      const guarded = left && message.action === 'down' ? viewer.selectPress : null;
+      const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
+      try {
+        await session.send('Input.dispatchMouseEvent', {
+          type,
+          x: message.x,
+          y: message.y,
+          button: message.button,
+          buttons: message.buttons,
+          clickCount: message.clickCount,
+          modifiers: message.modifiers,
+        });
+      } finally {
+        if (guarded) await stopSelectGuard(session, guarded);
+      }
+      if (message.button !== 'none') {
+        if (message.action === 'down') viewer.pressedButtons.set(message.button, { x: message.x, y: message.y });
+        else if (message.action === 'up') viewer.pressedButtons.delete(message.button);
+      }
+      const press = left && message.action === 'up' ? viewer.selectPress : null;
+      if (press) {
+        viewer.selectPress = null;
+        await offerSelectMenu(viewer, press);
+        releaseSelectHandle(viewer, session, press);
+      }
+      return;
+    }
+    case 'wheel':
+      viewer.scrolledAt = Date.now();
+      await session.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x: message.x,
+        y: message.y,
+        deltaX: message.deltaX,
+        deltaY: message.deltaY,
+        modifiers: message.modifiers,
+      });
+      return;
+    case 'key': {
+      const { key, code, modifiers } = message;
+      if (message.action === 'up') {
+        await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers });
+        viewer.pressedKeys.delete(code || key);
+        return;
+      }
+      const text = message.text;
+      await session.send('Input.dispatchKeyEvent', {
+        type: text ? 'keyDown' : 'rawKeyDown',
+        key,
+        code,
+        modifiers,
+        ...(text ? { text, unmodifiedText: text } : {}),
+        ...editingCommand(key, modifiers),
+        windowsVirtualKeyCode: message.keyCode ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0),
+      });
+      viewer.pressedKeys.set(code || key, { key, code });
+      return;
+    }
+    case 'text':
+      await session.send('Input.insertText', { text: message.text.slice(0, BROWSER_STREAM_TEXT_LIMIT) });
+      return;
+    case 'resize':
+      await resizeTab(tab, message, deps);
+      return;
+    // A stalled navigation must not block a corrected URL or further viewer input.
+    case 'navigate': {
+      let url: string;
+      try {
+        url = normalizePreviewUrl(message.url);
+      } catch {
+        return;
+      }
+      tab.pendingInitialRequestUrl = null;
+      tab.control.trackUntilHandoff(settleOnAuth(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)).catch(noop));
+      return;
+    }
+    case 'history':
+      tab.pendingInitialRequestUrl = null;
+      tab.control.trackUntilHandoff(deps.goHistory(tab, message.delta).catch(noop));
+      return;
+    case 'reload':
+      tab.pendingInitialRequestUrl = null;
+      tab.control.trackUntilHandoff(deps.reload(tab, { ignoreCache: message.ignoreCache === true }).catch(noop));
+      return;
+    case 'stopLoading': {
+      const generation = tab.navigationGeneration;
+      await session.send('Page.stopLoading');
+      settleStoppedNavigation(tab, generation, deps);
+      return;
+    }
+    case 'selectMenu':
+      await chooseSelectOption(viewer, message.id, message.index);
+      return;
+    default:
+      return;
+  }
+};
+
+/**
+ * Handles one decoded viewer message: control changes at once, page input in arrival order on
+ * the `human` lane. Input from a viewer that does not control the tab is dropped.
+ */
+export const handleViewerInput = async (
+  tab: ServerTab,
+  viewer: ViewerState,
+  message: BrowserStreamInput,
+  deps: ViewerInputDeps,
+): Promise<void> => {
+  if (!viewer.canOperate) return;
+  if (message.type === 'takeControl') return takeControl(tab, viewer);
+  if (tab.control.controller !== viewer.id) return;
+  if (message.type === 'releaseControl') return releaseControl(tab, viewer, () => releaseViewerInput(viewer));
+  if (message.type === 'ack') return;
+  if (message.type === 'externalApp') return answerExternalApp(tab, message.id);
+  // Answered at once, not queued: queued input may itself be waiting on this dialog.
+  if (message.type === 'dialog') {
+    return resolveDialog(tab, {
+      accept: message.accept,
+      promptText: message.promptText,
+      authChallengeId: message.authChallengeId,
+      username: message.username,
+      password: message.password,
+    });
+  }
+  const dispatch = (input: BrowserStreamInput) => dispatchViewerInput(tab, viewer, input, deps);
+  if (message.type === 'mouse' && message.action === 'move' && message.button === 'none' && message.buttons === 0) {
+    return tab.control.humanLatest(viewer.id, `hover:${message.modifiers}`, message, dispatch);
+  }
+  if (message.type === 'wheel') {
+    // A reversal stays separate so scrolling clamped at an edge behaves as if unmerged.
+    return tab.control.humanLatest<Input<'wheel'>>(
+      viewer.id,
+      `wheel:${message.x}:${message.y}:${message.modifiers}:${Math.sign(message.deltaX)}:${Math.sign(message.deltaY)}`,
+      message,
+      dispatch,
+      (waiting, next) => ({ ...next, deltaX: waiting.deltaX + next.deltaX, deltaY: waiting.deltaY + next.deltaY }),
+    );
+  }
+  return tab.control.human(viewer.id, () => dispatch(message));
+};
