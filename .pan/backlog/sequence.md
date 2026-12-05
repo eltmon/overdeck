@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T17:37:29Z · model: claude-opus-5-5 · open: 739_
+_Last sequenced: 2026-12-05T18:45:14Z · model: claude-opus-5-5 · open: 740_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
+| 1 | PAN-6109 | M | high | ok |  |  | In pipeline: batch pan cost backfill --write so per-row commits stop starving overdeck.db and looping dashboard restarts. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -217,7 +218,7 @@ _Last sequenced: 2026-12-05T17:37:29Z · model: claude-opus-5-5 · open: 739_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh the public token spend report and Gource video through 2026-12-05; cost recording fixed by PAN-5879, so data is now complete. |
+| 200 | PAN-6086 | M | medium | ok |  | PAN-6109 | Refresh public token spend report and Gource video; blocked by PAN-6109 until the backfill write path is batched. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
@@ -755,6 +756,10 @@ New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 b
 
 New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.
 
+### PAN-6109 (rank 1)
+
+New in-pipeline substrate bug, pinned at rank 1. The unbatched reconciler write loop caused a 28-minute dashboard restart loop on 2026-12-05, and it blocks the PAN-6086 spend report refresh.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1063,10 +1068,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 
 A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
 
-### PAN-3565 (rank 44)
-
-New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1074,10 +1075,10 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T17:37:29Z",
+  "generatedAt": "2026-12-05T18:45:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 739,
+  "openCount": 740,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1102,6 +1103,19 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "dependsOn": [],
       "why": "In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head.",
       "rationale": "New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6109",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: batch pan cost backfill --write so per-row commits stop starving overdeck.db and looping dashboard restarts.",
+      "rationale": "New in-pipeline substrate bug, pinned at rank 1. The unbatched reconciler write loop caused a 28-minute dashboard restart loop on 2026-12-05, and it blocks the PAN-6086 spend report refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3824,9 +3838,11 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "Refresh the public token spend report and Gource video through 2026-12-05; cost recording fixed by PAN-5879, so data is now complete.",
-      "rationale": "New docs task: unblocked now that PAN-5879 merged; public-facing but not substrate, so it ranks in the medium tier.",
+      "dependsOn": [
+        "PAN-6109"
+      ],
+      "why": "Refresh public token spend report and Gource video; blocked by PAN-6109 until the backfill write path is batched.",
+      "rationale": "Rank kept at 200 but now depends on PAN-6109, whose body says the backfill must not re-run until its write path stops starving the dashboard.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11704,6 +11720,13 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6109",
+      "to": "PAN-6086",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
