@@ -165,15 +165,17 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [emailError, setEmailError] = useState(false);
   const revealEmail = async (key: string) => {
-    try {
-      const res = await fetch('/api/plan-usage/emails');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { emails?: Record<string, string | null> };
-      setEmail(body.emails?.[key] ?? null);
-      setEmailError(false);
-    } catch {
+    // No throw inside try/catch: the React Compiler cannot compile it.
+    const res = await fetch('/api/plan-usage/emails').catch(() => null);
+    const body = res?.ok
+      ? ((await res.json().catch(() => null)) as { emails?: Record<string, string | null> } | null)
+      : null;
+    if (!body) {
       setEmailError(true);
+      return;
     }
+    setEmail(body.emails?.[key] ?? null);
+    setEmailError(false);
   };
   const account = activeAccount(provider);
   const updated = minutesSince(account?.checkedAt ?? null, nowMs);
