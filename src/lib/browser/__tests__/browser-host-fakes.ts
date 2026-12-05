@@ -159,6 +159,18 @@ export class FakeContext extends EventEmitter {
   pages() {
     return this.pagesOpened.filter((page) => !page.closed) as unknown as Page[];
   }
+  /** PAN-6044: the context's cookies, for counts and clearing. */
+  cookieJar: Array<{ name: string; domain: string }> = [];
+  async cookies() {
+    return [...this.cookieJar];
+  }
+  async clearCookies(options: { domain?: RegExp | string } = {}) {
+    const { domain } = options;
+    this.cookieJar =
+      domain === undefined
+        ? []
+        : this.cookieJar.filter((cookie) => !(typeof domain === 'string' ? cookie.domain === domain : domain.test(cookie.domain)));
+  }
   closed = false;
   /** Closes every page, then the context (PAN-6044 partition closes). */
   async close() {

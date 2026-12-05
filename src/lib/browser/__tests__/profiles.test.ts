@@ -1,0 +1,216 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { createSqliteProfileStore, type ProfileStore } from '../profile-store.js';
+import {
+  BrowserProfileLimitError,
+  BrowserProfileNameError,
+  BrowserProfileReadOnlyError,
+  BrowserSameProfileError,
+  make,
+  type BrowserProfilesDeps,
+} from '../profiles.js';
+import { BrowserProfileNotFoundError } from '../server-browser.js';
+import type { BrowserProfileSettings } from '../settings.js';
+import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
+
+// PAN-6044 WI-6: the BrowserProfiles service (§5.6).
+
+describe('BrowserProfiles (PAN-6044, §5.6)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+  let profiles: ProfileStore;
+  let settings: BrowserProfileSettings;
+  let harness: HostHarness;
+  let removed: string[];
+  let entries: string[];
+  let workspaces: Set<string>;
+  let nextId: number;
+
+  const config = (): NormalizedBrowserConfig => ({
+    ...DEFAULT_NORMALIZED_BROWSER,
+    defaultProfile: settings.defaultProfile,
+    profileScope: settings.profileScope,
+    identity: settings.identity,
+  });
+
+  const deps = (overrides: Partial<BrowserProfilesDeps> = {}): BrowserProfilesDeps => ({
+    profiles,
+    resolution: {
+      profiles,
+      readConfig: config,
+      projectForIssue: async () => 'overdeck',
+      projectForConversation: async () => null,
+      now: () => 1_000,
+    },
+    readConfig: config,
+    readSettings: async () => settings,
+    saveSettings: vi.fn(async (input: unknown) => {
+      settings = { ...settings, ...(input as Partial<BrowserProfileSettings>) };
+      return settings;
+    }),
+    profilesDir: () => '/test/browser/profiles',
+    linkedEnvironmentIds: async () => [],
+    readdir: async () => entries,
+    rm: async (path) => void removed.push(path),
+    workspaceExists: async (issueId) => workspaces.has(issueId),
+    projectExists: async () => true,
+    newProfileId: () => `p-${String(nextId++).padStart(8, '0')}`,
+    now: () => Date.parse('2026-12-05T00:00:00.000Z'),
+    warn: () => undefined,
+    ...overrides,
+  });
+
+  const service = async (overrides: Partial<BrowserProfilesDeps> = {}) => make(await harness.host(), deps(overrides));
+  const runP = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
+  const failure = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect));
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-6044-profiles-'));
+    process.env.OVERDECK_HOME = home;
+    closeOverdeckDatabase();
+    profiles = createSqliteProfileStore();
+    settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard' };
+    removed = [];
+    entries = [];
+    workspaces = new Set();
+    nextId = 1;
+    harness = hostHarness({ config: {} });
+  });
+
+  afterEach(async () => {
+    await stopServerBrowser();
+    closeOverdeckDatabase();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('lists the built-ins and user profiles with tab counts and bindings', async () => {
+    const profilesService = await service();
+    const work = await runP(profilesService.create({ name: ' Work ', bindTo: { kind: 'project', projectKey: 'overdeck' } }));
+    expect(work).toMatchObject({ id: 'p-00000001', name: 'Work', kind: 'persistent', builtIn: false, openTabs: 0 });
+    expect(work.bindings).toEqual([{ kind: 'project', projectKey: 'overdeck' }]);
+    await runP((await harness.host()).openTab({ owner: { kind: 'floating' }, profileId: 'p-00000001' }));
+    harness.contexts.get('p-00000001')!.cookieJar = [{ name: 'a', domain: 'a.test' }, { name: 'b', domain: 'b.test' }];
+
+    const list = await runP(profilesService.list);
+    expect(list.profiles.map((profile) => [profile.id, profile.kind, profile.builtIn])).toEqual([
+      ['default', 'persistent', true],
+      ['incognito', 'ephemeral', true],
+      ['p-00000001', 'persistent', false],
+    ]);
+    expect(list.profiles[2]!.openTabs).toBe(1);
+    expect(list.profiles[2]!.cookies).toBe(2);
+    // A partition that is not open has no cookie count.
+    expect(list.profiles[1]!.cookies).toBeNull();
+    expect(list).toMatchObject({ defaultProfileId: 'default', scope: 'shared', identity: 'standard', limits: { maxProfiles: 24, nameMaxLength: 48 } });
+  });
+
+  it('refuses a 25th user profile', async () => {
+    const profilesService = await service();
+    for (let index = 0; index < 24; index += 1) await runP(profilesService.create({ name: `Profile ${index}` }));
+    const error = await failure(profilesService.create({ name: 'One more' }));
+    expect(error).toBeInstanceOf(BrowserProfileLimitError);
+    expect(error.message).toBe('You have 24 profiles, the most a browser keeps. Delete one first.');
+  });
+
+  it('refuses empty, too long and case-insensitive duplicate names', async () => {
+    const profilesService = await service();
+    await runP(profilesService.create({ name: 'Work' }));
+    expect(await failure(profilesService.create({ name: 'work' }))).toBeInstanceOf(BrowserProfileNameError);
+    expect(await failure(profilesService.create({ name: 'DEFAULT' }))).toBeInstanceOf(BrowserProfileNameError);
+    expect(await failure(profilesService.create({ name: '   ' }))).toBeInstanceOf(BrowserProfileNameError);
+    expect(await failure(profilesService.create({ name: 'n'.repeat(49) }))).toBeInstanceOf(BrowserProfileNameError);
+    // A rename to its own name with other casing is fine.
+    expect((await runP(profilesService.rename('p-00000001', 'WORK'))).name).toBe('WORK');
+  });
+
+  it('refuses renaming or deleting built-ins and renaming managed profiles', async () => {
+    const profilesService = await service();
+    expect(await failure(profilesService.rename('default', 'Mine'))).toBeInstanceOf(BrowserProfileReadOnlyError);
+    expect(await failure(profilesService.remove('default'))).toBeInstanceOf(BrowserProfileReadOnlyError);
+    expect(await failure(profilesService.remove('incognito'))).toBeInstanceOf(BrowserProfileReadOnlyError);
+    settings = { ...settings, profileScope: 'workspace' };
+    await runP(profilesService.resolveProfile({ kind: 'issue', issueId: 'PAN-1' }));
+    expect(await failure(profilesService.rename('m-issue-PAN-1', 'Mine'))).toBeInstanceOf(BrowserProfileReadOnlyError);
+    expect(await failure(profilesService.rename('p-missing', 'Mine'))).toBeInstanceOf(BrowserProfileNotFoundError);
+  });
+
+  it('deletes a profile: closes its tabs, removes its directories and resets default_profile', async () => {
+    const save = vi.fn(async (input: unknown) => {
+      settings = { ...settings, ...(input as Partial<BrowserProfileSettings>) };
+      return settings;
+    });
+    const profilesService = await service({ saveSettings: save });
+    await runP(profilesService.create({ name: 'Work', bindTo: { kind: 'issue', issueId: 'PAN-1' } }));
+    settings = { ...settings, defaultProfile: 'p-00000001' };
+    const host = await harness.host();
+    await runP(host.openTab({ owner: { kind: 'floating' }, profileId: 'p-00000001' }));
+    await runP(host.openTab({ owner: { kind: 'floating' }, profileId: 'p-00000001' }));
+    entries = ['default', 'p-00000001', 'p-00000001@0123456789abcdef', 'p-000000010'];
+
+    expect(await runP(profilesService.remove('p-00000001'))).toEqual({ closedTabs: 2 });
+    await settle();
+    expect(removed).toEqual(['/test/browser/profiles/p-00000001', '/test/browser/profiles/p-00000001@0123456789abcdef']);
+    expect(save).toHaveBeenCalledWith({ defaultProfile: 'default' });
+    expect(settings.defaultProfile).toBe('default');
+    expect(await profiles.getProfile('p-00000001')).toBeNull();
+    expect(await profiles.listBindings()).toEqual([]);
+    expect((await runP(host.listTabs({ includeHidden: true }))).tabs).toEqual([]);
+  });
+
+  it('GC deletes a managed profile whose workspace is gone and keeps one that has tabs', async () => {
+    settings = { ...settings, profileScope: 'workspace' };
+    const profilesService = await service();
+    for (const issueId of ['PAN-1', 'PAN-2', 'PAN-3']) await runP(profilesService.resolveProfile({ kind: 'issue', issueId }));
+    workspaces.add('PAN-3');
+    await runP((await harness.host()).openTab({ owner: { kind: 'floating' }, profileId: 'm-issue-PAN-2' }));
+
+    await runP(profilesService.sweep);
+
+    const ids = (await profiles.listProfiles()).map((profile) => profile.profileId);
+    expect(ids).toEqual(['m-issue-PAN-2', 'm-issue-PAN-3']);
+  });
+
+  it('writes bindings and refuses a binding to an unknown profile', async () => {
+    const profilesService = await service();
+    await runP(profilesService.setBinding({ kind: 'issue', issueId: 'PAN-1' }, 'incognito'));
+    expect((await profiles.getBinding({ kind: 'issue', issueId: 'PAN-1' }))?.profileId).toBe('incognito');
+    expect(await failure(profilesService.setBinding({ kind: 'issue', issueId: 'PAN-1' }, 'p-nope'))).toBeInstanceOf(
+      BrowserProfileNotFoundError,
+    );
+    await runP(profilesService.setBinding({ kind: 'issue', issueId: 'PAN-1' }, null));
+    expect(await profiles.getBinding({ kind: 'issue', issueId: 'PAN-1' })).toBeNull();
+  });
+
+  it('reads and writes settings with the route names', async () => {
+    const profilesService = await service();
+    expect(await runP(profilesService.readSettings)).toEqual({ defaultProfileId: 'default', scope: 'shared', identity: 'standard' });
+    expect(await runP(profilesService.writeSettings({ scope: 'project', identity: 'chrome' }))).toEqual({
+      defaultProfileId: 'default',
+      scope: 'project',
+      identity: 'chrome',
+    });
+    expect(await failure(profilesService.writeSettings({ defaultProfileId: 'p-nope' }))).toBeInstanceOf(BrowserProfileNotFoundError);
+  });
+
+  it('reopens a tab in another profile and refuses the same profile', async () => {
+    const profilesService = await service();
+    const host = await harness.host();
+    const opened = await runP(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://a.test', hidden: true }));
+    expect(await failure(profilesService.reopen(opened.tabId, 'default'))).toBeInstanceOf(BrowserSameProfileError);
+
+    const reopened = await runP(profilesService.reopen(opened.tabId, 'incognito'));
+    expect(reopened).toMatchObject({ profileId: 'incognito', owner: { kind: 'issue', issueId: 'PAN-1' }, hidden: true });
+    expect(harness.contexts.get('incognito')!.pagesOpened[0]!.gotos).toEqual(['https://a.test/']);
+    const tabs = (await runP(host.listTabs({ includeHidden: true }))).tabs.map((tab) => tab.tabId);
+    expect(tabs).toEqual([reopened.tabId]);
+  });
+});

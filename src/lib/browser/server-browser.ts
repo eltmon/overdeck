@@ -50,6 +50,7 @@ import {
 } from './memory-saver.js';
 import { createPartitionLifecycle } from './partition-lifecycle.js';
 import { createPopupAdopter } from './popups.js';
+import { profileExists, resolveProfileForOwner } from './profile-resolution.js';
 import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { hostHasFonts } from './setup.js';
 import { normalizePreviewUrl } from './preview-url.js';
@@ -189,6 +190,8 @@ export class ServerBrowser extends Context.Service<
     readonly events: Stream.Stream<BrowserTabEvent>;
     /** PAN-6044 seams for BrowserProfiles: the profile's local partition context (launched if cold). */
     readonly partitionContext: (profileId: string) => Effect.Effect<BrowserContext, ServerBrowserError>;
+    /** The profile's open partition context, or null; never launches. */
+    readonly liveContext: (profileId: string) => Effect.Effect<BrowserContext | null>;
     /** Closes the profile's partition on purpose; resolves the number of live tabs it unloaded. */
     readonly restartPartition: (profileId: string) => Effect.Effect<number>;
     /** Closes every tab of the profile; resolves how many closed. */
@@ -253,8 +256,8 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
     host: { platform: process.platform, arch: process.arch },
-    resolveProfile: async () => DEFAULT_PROFILE_ID,
-    profileExists: async (profileId) => profileId === DEFAULT_PROFILE_ID || profileId === INCOGNITO_BROWSER_PROFILE_ID,
+    resolveProfile: (owner) => resolveProfileForOwner(owner),
+    profileExists: (profileId) => profileExists(profileId),
     ...overrides,
   };
 }
@@ -938,6 +941,7 @@ export const make = (deps: ServerBrowserDeps) =>
           await assertPartitionHeadroom(profileId, false);
           return openContext(contexts, profileId);
         }),
+      liveContext: (profileId) => Effect.sync(() => (pool ? (profileContexts.get(profileId) ?? null) : null)),
       restartPartition: (profileId) =>
         Effect.promise(async () => {
           const unloaded = liveTabs(profileId).length;

@@ -1,0 +1,467 @@
+/**
+ * Browser profiles (PAN-6044, PRD §5.4, §5.6): the `BrowserProfiles` Effect service behind the
+ * profile routes, the CLI and Settings → Browser. It lists profiles with live cookie and tab
+ * counts, creates, renames and deletes them, writes bindings and the three profile settings,
+ * reopens a tab in another profile, and collects managed profiles whose owner is gone.
+ *
+ * Profiles and bindings are user data in `overdeck.db` (profile-store.ts); the settings are
+ * config (settings.ts). Nothing derivable is stored: cookie counts, tab counts and "in use"
+ * are read live. The service reaches pages only through `ServerBrowser` seams.
+ *
+ * GC (`sweep`): managed profiles whose issue workspace or project is gone, and linked-machine
+ * partition directories whose link is gone, are deleted on `list` and once at server start.
+ * A managed profile with tabs (open or restorable) is kept until its tabs close.
+ */
+import { randomBytes } from 'node:crypto';
+import { access, readdir, rm } from 'node:fs/promises';
+import * as NodePath from 'node:path';
+
+import {
+  BROWSER_PROFILE_MAX_COUNT,
+  BROWSER_PROFILE_NAME_MAX_LENGTH,
+  BUILT_IN_BROWSER_PROFILES,
+  DEFAULT_BROWSER_PROFILE_ID,
+  isBuiltInBrowserProfileId,
+  type BrowserIdentityMode,
+  type BrowserProfileBindingScope,
+  type BrowserProfileList,
+  type BrowserProfileScope,
+  type BrowserProfileView,
+  type BrowserTabSnapshot,
+} from '@overdeck/contracts';
+import { Context, Effect, Layer, Schema } from 'effect';
+
+import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
+import { readBrowserConfig } from './config.js';
+import { browserProfilesDir } from './host-lock.js';
+import { isPartitionOfProfile, sweepUnlinkedPartitions } from './partitions.js';
+import {
+  defaultProfileResolutionDeps,
+  profileExists,
+  resolveProfileForOwner,
+  type ProfileResolutionDeps,
+} from './profile-resolution.js';
+import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredProfile } from './profile-store.js';
+import {
+  BrowserOperationError,
+  BrowserProfileNotFoundError,
+  ServerBrowser,
+  type ServerBrowserError,
+} from './server-browser.js';
+import {
+  BrowserConfigSyntaxError,
+  BrowserSettingsValidationError,
+  readBrowserProfileSettings,
+  saveBrowserProfileSettings,
+  type BrowserProfileSettings,
+} from './settings.js';
+
+export class BrowserProfileNameError extends Schema.TaggedErrorClass<BrowserProfileNameError>()('BrowserProfileNameError', {
+  detail: Schema.String,
+}) {
+  override get message() {
+    return this.detail;
+  }
+}
+
+export class BrowserProfileLimitError extends Schema.TaggedErrorClass<BrowserProfileLimitError>()('BrowserProfileLimitError', {
+  maxProfiles: Schema.Number,
+}) {
+  override get message() {
+    return `You have ${this.maxProfiles} profiles, the most a browser keeps. Delete one first.`;
+  }
+}
+
+export class BrowserProfileReadOnlyError extends Schema.TaggedErrorClass<BrowserProfileReadOnlyError>()(
+  'BrowserProfileReadOnlyError',
+  { profileId: Schema.String },
+) {
+  override get message() {
+    return `The profile "${this.profileId}" is managed by Overdeck and cannot be changed here.`;
+  }
+}
+
+export class BrowserSameProfileError extends Schema.TaggedErrorClass<BrowserSameProfileError>()('BrowserSameProfileError', {
+  profileId: Schema.String,
+}) {
+  override get message() {
+    return `The tab already uses the profile "${this.profileId}".`;
+  }
+}
+
+/** The settings write was refused: bad values (400) or a config.yaml syntax error (422). */
+export class BrowserSettingsError extends Schema.TaggedErrorClass<BrowserSettingsError>()('BrowserSettingsError', {
+  kind: Schema.Literals(['invalid', 'syntax']),
+  detail: Schema.String,
+}) {
+  override get message() {
+    return this.detail;
+  }
+}
+
+export type BrowserProfilesError =
+  | ServerBrowserError
+  | BrowserProfileNameError
+  | BrowserProfileLimitError
+  | BrowserProfileReadOnlyError
+  | BrowserSameProfileError
+  | BrowserSettingsError;
+
+/** The settings as the routes, CLI and Settings page name them. */
+export interface BrowserProfileSettingsView {
+  readonly defaultProfileId: string;
+  readonly scope: BrowserProfileScope;
+  readonly identity: BrowserIdentityMode;
+}
+
+export interface BrowserProfilesDeps {
+  readonly profiles: ProfileStore;
+  readonly resolution: ProfileResolutionDeps;
+  readonly readConfig: () => NormalizedBrowserConfig;
+  readonly readSettings: () => Promise<BrowserProfileSettings>;
+  readonly saveSettings: (input: unknown) => Promise<BrowserProfileSettings>;
+  readonly profilesDir: () => string;
+  readonly linkedEnvironmentIds: () => Promise<string[]>;
+  readonly readdir: (path: string) => Promise<readonly string[]>;
+  readonly rm: (path: string, options: { recursive: true; force: true }) => Promise<void>;
+  /** Whether an issue's workspace directory still exists. */
+  readonly workspaceExists: (issueId: string) => Promise<boolean>;
+  /** Whether a project is still registered. */
+  readonly projectExists: (projectKey: string) => Promise<boolean>;
+  readonly newProfileId: () => string;
+  readonly now: () => number;
+  readonly warn: (message: string, error?: unknown) => void;
+}
+
+export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDeps> = {}): BrowserProfilesDeps {
+  const profiles = overrides.profiles ?? createSqliteProfileStore();
+  return {
+    profiles,
+    resolution: defaultProfileResolutionDeps({ profiles }),
+    readConfig: readBrowserConfig,
+    readSettings: () => readBrowserProfileSettings(),
+    saveSettings: (input) => saveBrowserProfileSettings(input),
+    profilesDir: browserProfilesDir,
+    linkedEnvironmentIds: async () => {
+      const { listLinks } = await import('../anywhere/link-store.js');
+      return (await listLinks()).map((link) => link.environmentId);
+    },
+    readdir: (path) => readdir(path),
+    rm: (path, options) => rm(path, options),
+    workspaceExists: async (issueId) => {
+      const { workspacePathForIssue } = await import('../workspace/stack-idle-config.js');
+      const path = workspacePathForIssue(issueId);
+      if (path === null) return false;
+      return access(path).then(
+        () => true,
+        () => false,
+      );
+    },
+    projectExists: async (projectKey) => {
+      const { loadProjectsConfig } = await import('../projects.js');
+      const config = await Effect.runPromise(loadProjectsConfig());
+      return Object.hasOwn(config.projects, projectKey);
+    },
+    newProfileId: () => `p-${randomBytes(4).toString('hex')}`,
+    now: Date.now,
+    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    ...overrides,
+  };
+}
+
+export class BrowserProfiles extends Context.Service<
+  BrowserProfiles,
+  {
+    /** Every profile with live counts; runs the GC sweeps first. */
+    readonly list: Effect.Effect<BrowserProfileList, BrowserProfilesError>;
+    readonly create: (input: {
+      readonly name: string;
+      readonly bindTo?: BrowserProfileBindingScope;
+    }) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
+    readonly rename: (profileId: string, name: string) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
+    /** Closes the profile's tabs and partitions, deletes its directories and rows. */
+    readonly remove: (profileId: string) => Effect.Effect<{ readonly closedTabs: number }, BrowserProfilesError>;
+    /** `profileId: null` removes the binding. */
+    readonly setBinding: (scope: BrowserProfileBindingScope, profileId: string | null) => Effect.Effect<void, BrowserProfilesError>;
+    readonly readSettings: Effect.Effect<BrowserProfileSettingsView, BrowserProfilesError>;
+    readonly writeSettings: (input: Partial<BrowserProfileSettingsView>) => Effect.Effect<BrowserProfileSettingsView, BrowserProfilesError>;
+    /** Opens the tab's page again in another profile, then closes the old tab. */
+    readonly reopen: (tabId: string, profileId: string) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
+    /** P6 seam: the profile a new tab of this owner would use. */
+    readonly resolveProfile: (owner: BrowserTabSnapshot['owner']) => Effect.Effect<string, BrowserProfilesError>;
+    readonly profileExists: (profileId: string) => Effect.Effect<boolean, BrowserProfilesError>;
+    /** Managed-profile GC and the unlinked-partition sweep. */
+    readonly sweep: Effect.Effect<void>;
+  }
+>()('overdeck/browser/BrowserProfiles') {}
+
+const toProfilesError = (cause: unknown): BrowserProfilesError => {
+  if (cause instanceof BrowserSettingsValidationError) return new BrowserSettingsError({ kind: 'invalid', detail: cause.message });
+  if (cause instanceof BrowserConfigSyntaxError) return new BrowserSettingsError({ kind: 'syntax', detail: cause.message });
+  // Tagged errors (this module's and the host's: tab not found, engine unavailable, …) keep their type.
+  if (typeof cause === 'object' && cause !== null && '_tag' in cause) return cause as BrowserProfilesError;
+  return new BrowserOperationError({ detail: cause instanceof Error ? cause.message : String(cause) });
+};
+
+const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, BrowserProfilesError> =>
+  Effect.tryPromise({ try: run, catch: toProfilesError });
+
+const bindingKey = (scope: BrowserProfileBindingScope) => {
+  const { kind, ref } = scopeColumns(scope);
+  return `${kind}:${ref}`;
+};
+
+const navigableUrl = (snapshot: BrowserTabSnapshot): string | undefined => {
+  const url =
+    snapshot.lifecycle._tag === 'Crashed'
+      ? snapshot.lifecycle.url
+      : snapshot.navStatus._tag === 'Idle'
+        ? undefined
+        : snapshot.navStatus.url;
+  return url === undefined || url === 'about:blank' ? undefined : url;
+};
+
+export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDeps) => {
+  const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
+
+  const userProfileCount = (stored: readonly StoredProfile[]) =>
+    stored.filter((profile) => profile.kind === 'persistent' || profile.kind === 'imported').length;
+
+  /** Trims and checks a name; `except` is the profile being renamed. */
+  const checkName = async (raw: string, except?: string): Promise<string> => {
+    const name = raw.trim();
+    if (name === '') throw new BrowserProfileNameError({ detail: 'Enter a name for the profile.' });
+    if (name.length > BROWSER_PROFILE_NAME_MAX_LENGTH) {
+      throw new BrowserProfileNameError({ detail: `Profile names can be at most ${BROWSER_PROFILE_NAME_MAX_LENGTH} characters.` });
+    }
+    const taken = [
+      ...BUILT_IN_BROWSER_PROFILES.map((profile) => ({ id: profile.id, name: profile.name })),
+      ...(await deps.profiles.listProfiles()).map((profile) => ({ id: profile.profileId, name: profile.name })),
+    ].some((profile) => profile.id !== except && profile.name.toLowerCase() === name.toLowerCase());
+    if (taken) throw new BrowserProfileNameError({ detail: `A profile named "${name}" already exists.` });
+    return name;
+  };
+
+  const requireExisting = async (profileId: string) => {
+    if (!(await profileExists(profileId, deps.resolution))) throw new BrowserProfileNotFoundError({ profileId });
+  };
+
+  const countCookies = async (profileId: string): Promise<number | null> => {
+    const context = await run(browser.liveContext(profileId));
+    if (context === null) return null;
+    try {
+      return (await context.cookies()).length;
+    } catch {
+      return null;
+    }
+  };
+
+  const buildViews = async (): Promise<BrowserProfileView[]> => {
+    const [stored, bindings, tabs] = await Promise.all([
+      deps.profiles.listProfiles(),
+      deps.profiles.listBindings(),
+      run(browser.listTabs({ includeHidden: true })),
+    ]);
+    const openTabs = (profileId: string) => tabs.tabs.filter((tab) => tab.profileId === profileId).length;
+    const boundTo = (profileId: string) => bindings.filter((binding) => binding.profileId === profileId).map((binding) => binding.scope);
+    const builtIns = BUILT_IN_BROWSER_PROFILES.map(async (profile): Promise<BrowserProfileView> => ({
+      id: profile.id,
+      name: profile.name,
+      kind: profile.kind,
+      builtIn: true,
+      source: null,
+      owner: null,
+      bindings: boundTo(profile.id),
+      cookies: await countCookies(profile.id),
+      openTabs: openTabs(profile.id),
+      createdAt: null,
+    }));
+    const users = stored.map(async (profile): Promise<BrowserProfileView> => ({
+      id: profile.profileId,
+      name: profile.name,
+      kind: profile.kind,
+      builtIn: false,
+      source: profile.source,
+      owner: profile.owner,
+      bindings: boundTo(profile.profileId),
+      cookies: await countCookies(profile.profileId),
+      openTabs: openTabs(profile.profileId),
+      createdAt: new Date(profile.createdAt).toISOString(),
+    }));
+    return Promise.all([...builtIns, ...users]);
+  };
+
+  const viewOf = async (profileId: string): Promise<BrowserProfileView> => {
+    const view = (await buildViews()).find((candidate) => candidate.id === profileId);
+    if (!view) throw new BrowserProfileNotFoundError({ profileId });
+    return view;
+  };
+
+  const settingsView = (settings: BrowserProfileSettings): BrowserProfileSettingsView => ({
+    defaultProfileId: settings.defaultProfile,
+    scope: settings.profileScope,
+    identity: settings.identity,
+  });
+
+  /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
+  const deleteProfile = async (profileId: string): Promise<number> => {
+    const closedTabs = await run(browser.closeProfileTabs(profileId));
+    await run(browser.restartPartition(profileId));
+    const profilesDir = deps.profilesDir();
+    const entries = await deps.readdir(profilesDir).catch(() => [] as readonly string[]);
+    for (const entry of entries) {
+      if (isPartitionOfProfile(entry, profileId)) await deps.rm(NodePath.join(profilesDir, entry), { recursive: true, force: true });
+    }
+    await deps.profiles.deleteProfileRows(profileId);
+    if (deps.readConfig().defaultProfile === profileId) {
+      await deps.saveSettings({ defaultProfile: DEFAULT_BROWSER_PROFILE_ID });
+    }
+    return closedTabs;
+  };
+
+  const sweepManagedProfiles = async () => {
+    for (const profile of await deps.profiles.listProfiles()) {
+      if (profile.kind !== 'managed' || profile.owner === null) continue;
+      const owner = profile.owner;
+      const gone =
+        owner.kind === 'issue'
+          ? !(await deps.workspaceExists(owner.issueId))
+          : owner.kind === 'project'
+            ? !(await deps.projectExists(owner.projectKey))
+            : false;
+      if (!gone) continue;
+      if ((await run(browser.tabsForProfile(profile.profileId))).length > 0) continue;
+      await deleteProfile(profile.profileId);
+    }
+  };
+
+  const sweep = Effect.promise(async () => {
+    await sweepManagedProfiles().catch((error: unknown) => deps.warn('[browser] managed profile sweep failed:', error));
+    await deps
+      .linkedEnvironmentIds()
+      .then((linkedEnvironmentIds) =>
+        sweepUnlinkedPartitions({
+          profilesDir: deps.profilesDir(),
+          linkedEnvironmentIds,
+          // P8 opens only local partitions, which the sweep never matches.
+          inUse: new Set(),
+          readdir: deps.readdir,
+          rm: deps.rm,
+        }),
+      )
+      .catch((error: unknown) => deps.warn('[browser] partition sweep failed:', error));
+  });
+
+  const list = Effect.gen(function* () {
+    yield* sweep;
+    return yield* attempt(async (): Promise<BrowserProfileList> => {
+      const settings = await deps.readSettings();
+      const defaultProfileId = (await profileExists(settings.defaultProfile, deps.resolution))
+        ? settings.defaultProfile
+        : DEFAULT_BROWSER_PROFILE_ID;
+      return {
+        profiles: await buildViews(),
+        defaultProfileId,
+        scope: settings.profileScope,
+        identity: settings.identity,
+        limits: { maxProfiles: BROWSER_PROFILE_MAX_COUNT, nameMaxLength: BROWSER_PROFILE_NAME_MAX_LENGTH },
+      };
+    });
+  });
+
+  const create: BrowserProfiles['Service']['create'] = (input) =>
+    attempt(async () => {
+      const name = await checkName(input.name);
+      const stored = await deps.profiles.listProfiles();
+      if (userProfileCount(stored) >= BROWSER_PROFILE_MAX_COUNT) {
+        throw new BrowserProfileLimitError({ maxProfiles: BROWSER_PROFILE_MAX_COUNT });
+      }
+      let profileId = deps.newProfileId();
+      while (stored.some((profile) => profile.profileId === profileId)) profileId = deps.newProfileId();
+      const now = deps.now();
+      await deps.profiles.insertProfile({ profileId, name, kind: 'persistent', owner: null, source: null, createdAt: now, updatedAt: now });
+      if (input.bindTo !== undefined) await deps.profiles.setBinding(input.bindTo, profileId);
+      return viewOf(profileId);
+    });
+
+  const rename: BrowserProfiles['Service']['rename'] = (profileId, rawName) =>
+    attempt(async () => {
+      if (isBuiltInBrowserProfileId(profileId)) throw new BrowserProfileReadOnlyError({ profileId });
+      const profile = await deps.profiles.getProfile(profileId);
+      if (profile === null) throw new BrowserProfileNotFoundError({ profileId });
+      if (profile.kind === 'managed') throw new BrowserProfileReadOnlyError({ profileId });
+      const name = await checkName(rawName, profileId);
+      await deps.profiles.updateProfile(profileId, { name });
+      return viewOf(profileId);
+    });
+
+  const remove: BrowserProfiles['Service']['remove'] = (profileId) =>
+    attempt(async () => {
+      if (isBuiltInBrowserProfileId(profileId)) throw new BrowserProfileReadOnlyError({ profileId });
+      if ((await deps.profiles.getProfile(profileId)) === null) throw new BrowserProfileNotFoundError({ profileId });
+      return { closedTabs: await deleteProfile(profileId) };
+    });
+
+  const setBinding: BrowserProfiles['Service']['setBinding'] = (scope, profileId) =>
+    attempt(async () => {
+      if (profileId === null) return deps.profiles.deleteBinding(scope);
+      await requireExisting(profileId);
+      await deps.profiles.setBinding(scope, profileId);
+      // Bindings that name deleted profiles are dropped on the next write (§5.4).
+      for (const binding of await deps.profiles.listBindings()) {
+        if (bindingKey(binding.scope) === bindingKey(scope)) continue;
+        if (!(await profileExists(binding.profileId, deps.resolution))) await deps.profiles.deleteBinding(binding.scope);
+      }
+    });
+
+  const readSettings = attempt(async () => settingsView(await deps.readSettings()));
+
+  const writeSettings: BrowserProfiles['Service']['writeSettings'] = (input) =>
+    attempt(async () => {
+      if (typeof input.defaultProfileId === 'string') await requireExisting(input.defaultProfileId.trim());
+      const saved = await deps.saveSettings({
+        ...(input.defaultProfileId === undefined ? {} : { defaultProfile: input.defaultProfileId }),
+        ...(input.scope === undefined ? {} : { profileScope: input.scope }),
+        ...(input.identity === undefined ? {} : { identity: input.identity }),
+      });
+      return settingsView(saved);
+    });
+
+  const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
+    attempt(async () => {
+      const old = await run(browser.getTab(tabId));
+      if (old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
+      await requireExisting(profileId);
+      const url = navigableUrl(old);
+      const opened = await run(
+        browser.openTab({ owner: old.owner, profileId, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
+      );
+      await run(browser.closeTab(tabId));
+      return opened;
+    });
+
+  return BrowserProfiles.of({
+    list,
+    create,
+    rename,
+    remove,
+    setBinding,
+    readSettings,
+    writeSettings,
+    reopen,
+    resolveProfile: (owner) => attempt(() => resolveProfileForOwner(owner, deps.resolution)),
+    profileExists: (profileId) => attempt(() => profileExists(profileId, deps.resolution)),
+    sweep,
+  });
+};
+
+/** Depends on `ServerBrowser`; runs one GC sweep in the background at server start. */
+export const layer = Layer.effect(
+  BrowserProfiles,
+  Effect.gen(function* () {
+    const browser = yield* ServerBrowser;
+    const service = make(browser, defaultBrowserProfilesDeps());
+    void Effect.runPromise(service.sweep);
+    return service;
+  }),
+);
