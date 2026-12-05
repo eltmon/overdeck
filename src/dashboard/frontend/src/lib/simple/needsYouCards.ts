@@ -8,6 +8,7 @@
  * mocks ./derive with a factory, so a value import from it would break that test.
  */
 import type { NeedsYouItem } from '../selectors/needsYou';
+import type { PendingInputSubject } from '../store';
 import type { NeedsYouKind, SimpleHomeBuckets, SimpleIssueDerivation } from './derive';
 import { SIMPLE_STRINGS } from './strings';
 
@@ -88,4 +89,15 @@ export function simpleSecondarySections(
   }
 
   return { readyToStart, trouble };
+}
+
+/**
+ * PAN-6033 (FR-7, D-1): the one structured Channels permission request a
+ * Needs-you row can allow inline. Pane-detected prompts (`permissionView`
+ * set) and subjects with several requests stay "Open only" (PAN-6014).
+ */
+export function allowOnceTarget(subject: PendingInputSubject | undefined): { agentId: string; requestId: string } | null {
+  if (!subject || subject.permissionView !== undefined) return null;
+  if (subject.permissionRequestIds.length !== 1) return null;
+  return { agentId: subject.agentId, requestId: subject.permissionRequestIds[0] };
 }

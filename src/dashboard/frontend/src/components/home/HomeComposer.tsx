@@ -19,6 +19,7 @@ import { VoiceWidget } from '../chat/VoiceWidget';
 import { clearDraft, loadDraft } from '../../lib/composerDraft';
 import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, seedDiscussPrompt, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
+import { useHomeComposerSeed } from './homeComposerSeed';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
 import { HomeSendButton } from './HomeSendButton';
 import { writePendingTerminal } from './pendingTerminal';
@@ -79,6 +80,22 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   useEffect(() => {
     if (autoFocus) editorRef.current?.focus();
   }, [autoFocus]);
+
+  // PAN-6033 (C-1): a "Things to try" chip puts its text in the editor,
+  // replacing what is there, and focuses it.
+  const seed = useHomeComposerSeed((s) => s.seed);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!seed || !editor) return;
+    editor.update(() => {
+      const root = $getRoot();
+      root.clear();
+      root.append($createParagraphNode().append($createTextNode(seed.text)));
+    });
+    setText(seed.text);
+    editor.focus();
+    useHomeComposerSeed.getState().clear();
+  }, [seed]);
 
   const [model, setModel] = useState(getDefaultConversationModel);
   const [harness, setHarness] = useState<Harness>();

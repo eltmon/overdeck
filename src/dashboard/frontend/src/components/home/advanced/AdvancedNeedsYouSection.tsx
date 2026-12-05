@@ -1,0 +1,47 @@
+/**
+ * PAN-6033 (FR-4, FR-5) — Advanced Home's Needs you: the same rows as Simple
+ * (one per shared selector item, never truncated) as a table with the agent
+ * and how long it has waited. Presentational (D-12).
+ */
+import type { AgentSnapshot } from '@overdeck/contracts';
+import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
+import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
+import { HomeSection } from '../sheet/HomeSection';
+import { NeedsYouRow } from '../sheet/NeedsYouRow';
+import { TableHead } from '../sheet/TableRow';
+import { agentLabel } from './homeLinks';
+
+export function AdvancedNeedsYouSection({
+  cards,
+  agentsById,
+  now,
+}: {
+  cards: SimpleNeedsYouCard[];
+  agentsById: Record<string, AgentSnapshot>;
+  now: number;
+}) {
+  return (
+    <HomeSection id="home-needs" title="Needs you" count={cards.length}>
+      {cards.length === 0 ? (
+        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">Nothing needs you right now.</div>
+      ) : (
+        <>
+          <TableHead what="What it needs" who="Agent" when="Waiting" />
+          {cards.map((card) => {
+            const agentId = card.item.subject?.agentId;
+            return (
+              <NeedsYouRow
+                key={card.item.key}
+                card={card}
+                variant="advanced"
+                onOpenIssue={navigateToIssue}
+                agentLabel={agentLabel(agentId ? agentsById[agentId] : undefined)}
+                waiting={card.item.since ? relativeTime(card.item.since, now) : undefined}
+              />
+            );
+          })}
+        </>
+      )}
+    </HomeSection>
+  );
+}

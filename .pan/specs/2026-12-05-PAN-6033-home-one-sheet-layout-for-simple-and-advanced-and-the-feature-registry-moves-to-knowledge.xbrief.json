@@ -1,0 +1,2468 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T00:50:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6033: Home one-sheet layout for Simple and Advanced, and the Feature registry moves to Knowledge",
+    "updated": "2026-12-05T01:03:01.274Z"
+  },
+  "plan": {
+    "id": "pan-6033",
+    "title": "Home one-sheet layout for Simple and Advanced, and the Feature registry moves to Knowledge",
+    "status": "running",
+    "uid": "3b17435d-44bc-4f56-ba54-f8a0fca461d7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T00:50:55Z",
+    "updated": "2026-12-05T01:03:01.274Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6033",
+        "label": "PAN-6033",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6033/.pan/drafts/pan-6033.md",
+        "label": "PRD draft (.pan/drafts/pan-6033.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6032",
+        "label": "PAN-6032 (sibling: Home composer)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "home",
+      "simple-mode",
+      "advanced-mode",
+      "knowledge"
+    ],
+    "metadata": {
+      "sizeJustification": "One operator-approved redesign (direction A, 2026-12-04) whose Simple and Advanced halves share the sheet primitives, the NeedsYouRow, the useHomeDerivations hook and the countAgreement contract between the top bar and both Home modes. Shipping one half as a sibling issue would put two inconsistent Home designs on main and break the shared count test mid-way. The file count is high because each section is its own presentational file with its own test so items can run in parallel; the extra subsystems are the root docs files and three scripts/ baselines, each a one-line or generated change.",
+      "canonicalFilename": "2026-12-05-PAN-6033-home-one-sheet-layout-for-simple-and-advanced-and-the-feature-registry-moves-to-knowledge.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Home has two unrelated layouts: Simple shows seven card sections under a 'N things need you.' headline, and Advanced is a 'System briefing' of stat tiles, an Activity Feed, Workspaces cards, a Knowledge Registry table and a projects list, with no Needs-you list at all. The Get set up card can only be hidden by hand. Nothing tells the operator, in one ordered list, what needs them first.",
+      "Proposal": "Rebuild both Home modes as one sheet per the approved mockups: heading 'How can I help you?', a status line of counts, the composer, then Needs you, a go-ahead group, Working now and Finished this week, with Get set up as a card while required checks fail and a one-line strip once they pass. Advanced is the same sheet, denser: a Needs-you table, expandable Working rows with rollups, a Paused subgroup, a Projects grid and Memory activity, with the memory alert on top. Shared primitives, a shared derivations hook and a shared NeedsYouRow keep the two modes consistent, and the Feature registry table moves to the Knowledge page.",
+      "NonGoals": "- No change to HomeComposer internals beyond the one seed-consumer effect (PAN-6032 owns the composer).\n- No restyle of GetSetUpCard rows; the mockup's numbered 'Finish setting up' look is not built.\n- No backlog-sequence rank, 'from conversation N', 'Open the Needs-you list' link or Finished 'See all' link.\n- No new HTTP route and no server change; every action calls an existing endpoint.\n- No change to the Needs-you selector or to what the top-bar count includes; Having-trouble rows stay out of Needs you.\n- No Allow once for pane-detected permission prompts (PAN-6014 keeps them Open only).\n- No new route for the Feature registry; it lives on /knowledge.\n- No change to Project home (the Command Deck pane) or the Kanban Needs-you strip.\n- No raise of any ratchet baseline row and no new useMemo, useCallback or memo.\n- No edits to usability-core-loop.spec.ts or theme-conformance.spec.ts unless a kept selector breaks; data-component simple-home-page stays."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kept the existing operator-approved PRD and mockups as the authority; revised the PRD in place to add the decisions D-5..D-13, a visible-strings table, visibility predicates, a test map and checkpoint C-1.",
+        "rationale": "The issue links the PRD and the approved mockups; auto mode resolves gaps with defaults rather than questions, and there is no contradiction between the two inputs."
+      },
+      {
+        "summary": "Advanced builds Ready, Planned, Just filed, Finished and Having-trouble rows from the same Simple derivations through a shared useHomeDerivations hook (D-5).",
+        "rationale": "Advanced has no other data source for those rows today, and sharing one derivation keeps the two modes' lists identical."
+      },
+      {
+        "summary": "Paused rows come from the existing Paused-tile predicate (selectActivePauses); a paused issue renders only as the paused row (D-6).",
+        "rationale": "It reuses the PAN-5466 rule the operator already accepted and avoids listing one issue twice."
+      },
+      {
+        "summary": "Advanced Working now rows are useAgentsWorking().rows joined to workspace rollups; rollups of issues with no working, trouble or paused row get an 'Other workspace status' subgroup (D-7).",
+        "rationale": "The row count then equals the agents-working count, and the memory status headline renders nowhere else in the dashboard, so keeping those rollups satisfies NFR-3."
+      },
+      {
+        "summary": "Mockup labels win where PRD and mockup differed ('ready to merge', 'Finished this week'); 'Just filed' in both modes (D-8).",
+        "rationale": "The operator approved the mockups; the just-filed window is 24 hours, not the calendar day."
+      },
+      {
+        "summary": "Backlog rank, 'from conversation N', 'Open the Needs-you list' and 'See all' are not built (D-9).",
+        "rationale": "No current data source backs them; the mockup marks such details as illustrative."
+      },
+      {
+        "summary": "Starter chips fill the composer through a new homeComposerSeed store with one consumer effect in HomeComposer.tsx, behind checkpoint C-1 with a fallback.",
+        "rationale": "The composer has no prefill API and PAN-6032 is rewriting it in parallel; a one-effect seam keeps the merge conflict small whichever lands first."
+      },
+      {
+        "summary": "Section components are presentational (rows via props); one assembly item per page owns data wiring (D-12).",
+        "rationale": "It lets the sections build in parallel without colliding on HomePage.tsx or SimpleHomePage.tsx."
+      },
+      {
+        "summary": "WorkspaceStatusCard and its test are deleted and its conformance-gate allowlist row removed (D-11).",
+        "rationale": "HomePage is its only production importer, and keeping an unused component would leave dead code and a stale allowlist entry."
+      },
+      {
+        "summary": "The setup card keeps today's look; the mockup's numbered 'Finish setting up' styling is not built (D-10).",
+        "rationale": "FR-9 says the card renders 'as today'; restyling it is not part of the approved change list."
+      },
+      {
+        "summary": "Get set up renders as the first block only while a required check fails, including on a fresh install; a fresh install whose required checks pass shows the quiet strip.",
+        "rationale": "The original PRD's FR-9 also named 'on a fresh install', but hasRequiredFailing already covers the fresh case that matters (Claude not signed in), and the mockup's busy and fresh states follow the required-check rule."
+      },
+      {
+        "summary": "The ready-to-merge count reads buckets.ready.length in both modes, replacing the Advanced tile's derived.state === 'ready'.",
+        "rationale": "The count is a link to the Ready to merge subgroup, so it must equal that subgroup's rows."
+      },
+      {
+        "summary": "'Welcome to Overdeck.' replaces the status line only when the sheet is empty and zero projects are registered.",
+        "rationale": "An established install in a quiet week also has an empty sheet and should not be welcomed."
+      },
+      {
+        "summary": "Group limits: Simple 2, Advanced 3, Advanced Working 4, Projects 9; Needs you and Simple Working now never truncate.",
+        "rationale": "These match the mockups row for row and keep everything that needs the operator visible."
+      },
+      {
+        "summary": "New test files are registered in scripts/frontend-test-subset.txt by one final item; the two memo ratchet baselines are lowered by another.",
+        "rationale": "Both are shared files; centralizing avoids overlap between parallel items, and CI otherwise never runs new frontend tests."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-home-derivations",
+        "title": "Shared useHomeDerivations hook and justFiled module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/justFiled.ts",
+            "src/dashboard/frontend/src/lib/simple/justFiled.test.ts",
+            "src/dashboard/frontend/src/lib/simple/useHomeDerivations.ts",
+            "src/dashboard/frontend/src/lib/simple/useHomeDerivations.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/simple/justFiled.test.ts src/lib/simple/useHomeDerivations.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports justFiled.test.ts and useHomeDerivations.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "wi11-simple-assembly",
+            "wi18-advanced-assembly"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (D-5). Create lib/simple/justFiled.ts by moving JUST_FILED_WINDOW_MS and justFiled from SimpleHomePage.tsx lines 34-45 unchanged and exported. Create lib/simple/useHomeDerivations.ts: a hook reading issuesRaw, agentsById, derivedIssueStateByIssueId and backendPanesById from useDashboardStore plus useNeedsYouItems(), returning { derivations, buckets, byIdentifier, needsItems, cards, secondary, covered, working, filed } computed exactly as SimpleHomePage.tsx lines 227-263 do, with no useMemo. Do not edit SimpleHomePage.tsx (WI-11 switches it over). Do not add a value import from ./derive into needsYouCards.ts."
+        },
+        "items": [
+          {
+            "id": "wi1-home-derivations.ac1",
+            "title": "Given a store with one working, one ready-to-merge and one planned-awaiting-work issue, useHomeDerivations returns them in buckets.working, buckets.ready and secondary.readyToStart respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-home-derivations.ac2",
+            "title": "When a working issue is also covered by a Needs-you item, useHomeDerivations leaves it out of the returned working list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-home-derivations.ac3",
+            "title": "justFiled returns only not-started issues created within 24 hours, newest first, at most five",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-home-derivations.ac4",
+            "title": "Given the new files, git grep finds no useMemo, useCallback or memo( call in useHomeDerivations.ts or justFiled.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-active-pauses",
+        "title": "Extract the active-pause predicate into selectActivePauses",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/selectors/activePauses.ts",
+            "src/dashboard/frontend/src/lib/selectors/activePauses.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/selectors/activePauses.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports activePauses.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (D-6). Create lib/selectors/activePauses.ts exporting isActivePause(agent, derivedIssueStateByIssueId), copied from HomePage.tsx lines 439-451 with FINISHED_ISSUE_STATES and the CLOSE_OUT_PAUSE_REASON import from components/GodView/confluence/model, and selectActivePauses(agentsById, derivedIssueStateByIssueId) returning the active-pause agents sorted by issueId with compareIssueIds. Do not edit HomePage.tsx here; WI-18 removes its private copy."
+        },
+        "items": [
+          {
+            "id": "wi2-active-pauses.ac1",
+            "title": "Given a paused agent on an in-progress issue, selectActivePauses returns that agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-active-pauses.ac2",
+            "title": "Given paused agents on a merged issue, on an issue with no derived state, and with pausedReason equal to CLOSE_OUT_PAUSE_REASON, selectActivePauses returns none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-active-pauses.ac3",
+            "title": "selectActivePauses returns agents ordered by compareIssueIds of their issueId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-sheet-primitives",
+        "title": "Sheet primitives: header, status line, section, row, subgroup, Show more",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/StatusLine.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSection.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSubgroup.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/ShowMore.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/sheetLimits.ts",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/ShowMore.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/StatusLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/sheet/__tests__/ShowMore.test.tsx src/components/home/sheet/__tests__/StatusLine.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports ShowMore.test.tsx and StatusLine.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "wi5-needs-you-row",
+            "wi10a-simple-needs-you",
+            "wi10b-simple-ready",
+            "wi10c-simple-working",
+            "wi10d-simple-finished",
+            "wi10e-simple-fresh-install",
+            "wi12-advanced-needs-you",
+            "wi13-advanced-ready",
+            "wi14-advanced-working",
+            "wi15-advanced-finished",
+            "wi17a-memory-activity",
+            "wi17b-projects-grid",
+            "wi11-simple-assembly",
+            "wi18-advanced-assembly"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create components/home/sheet/ with HomeSheetHeader (h1 'How can I help you?' at 24px weight 600, ModeToggle at the right, status-line slot), StatusLine (items with id, count, label, optional target and tone; leaves out a zero count unless id is needs-you; a targeted item is a button calling scrollIntoView on document.getElementById(target) and never touching the URL; each count carries data-testid home-status-<id>), HomeSection (id, h2 title, count text, optional subtitle and link, scroll-mt-16), HomeRow (6px state dot by tone, kind line with issue ID in font-mono-ui, title button, body, actions wrapping under the text below 640px), HomeSubgroup, ShowMore (first limit rows, then 'Show <n> more' / 'Show fewer'), and sheetLimits.ts (SIMPLE_GROUP_LIMIT 2, ADVANCED_GROUP_LIMIT 3, ADVANCED_WORKING_LIMIT 4, PROJECTS_LIMIT 9). Use theme tokens and the .list-row/.list-group-bar classes only: no hex colors, no pill badges, no bg-muted/opacity on var() tokens, running dot uses --state-live never green. No useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "wi3-sheet-primitives.ac1",
+            "title": "Given five rows and limit 2, ShowMore renders two rows and a 'Show 3 more' button; clicking it renders five rows and 'Show fewer'; clicking again renders two rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-sheet-primitives.ac2",
+            "title": "Given rows not exceeding the limit, ShowMore renders no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-sheet-primitives.ac3",
+            "title": "StatusLine leaves out an item whose count is 0 unless its id is needs-you, and renders each count with data-testid home-status-<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-sheet-primitives.ac4",
+            "title": "When a StatusLine item with a target is clicked, scrollIntoView is called on the target element and window.location.href is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-allow-once-action",
+        "title": "Allow once: allowOnce mutation and allowOnceTarget predicate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/needsYouCards.ts",
+            "src/dashboard/frontend/src/lib/simple/needsYouCards.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/simple/needsYouCards.test.ts src/lib/simple/useSimpleActions.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports needsYouCards.test.ts and useSimpleActions.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (FR-7, D-1). In lib/simple/useSimpleActions.ts add allowOnce = useMutation calling respondToChannelPermission(agentId, requestId, 'allow') from App/api.ts with the same onSuccess (refreshDashboardState) and onError (alert) as the other mutations, and return it. In lib/simple/needsYouCards.ts add allowOnceTarget(subject) returning { agentId, requestId } only when subject.permissionRequestIds has exactly one entry and subject.permissionView is undefined, else null. Use a type-only import for PendingInputSubject."
+        },
+        "items": [
+          {
+            "id": "wi4-allow-once-action.ac1",
+            "title": "Given a subject with one permissionRequestIds entry and no permissionView, allowOnceTarget returns that agentId and requestId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-allow-once-action.ac2",
+            "title": "Given two permission requests, permissionView 'terminal', or no subject, allowOnceTarget returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-allow-once-action.ac3",
+            "title": "When allowOnce.mutate runs, it posts { behavior: 'allow' } to /api/agents/<agentId>/permissions/<requestId>/respond",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-needs-you-row",
+        "title": "NeedsYouRow component shared by Simple and Advanced",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports NeedsYouRow.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-17"
+          ],
+          "foundationFor": [
+            "wi10a-simple-needs-you",
+            "wi12-advanced-needs-you",
+            "wi11-simple-assembly",
+            "wi18-advanced-assembly"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create components/home/sheet/NeedsYouRow.tsx rendering one SimpleNeedsYouCard as a HomeRow, with variant simple or advanced. Move the action logic from SimpleHomePage.tsx QuestionCard (line 77), ProblemsCard (line 110) and NeedsYouItemCard (line 151): question with derivation gets an inline answer input and Answer button; a subject passing allowOnceTarget gets 'Permission', body item.ask, Allow once plus Open; start-work gets Start work; stuck gets Get it unstuck (recover on primaryAgent); problems gets Tell it to fix them (tell with 'Please address the review findings and get this back to green.'); anything else shows item.ask with Open only. Open keeps the PAN-6014 rule from SimpleHomePage.tsx line 165. Simple variant sets data-testid simple-needs-you-card, advanced sets advanced-needs-you-row with ID, agent and waiting columns; both set data-needs-you-key. Simple copy comes from SIMPLE_STRINGS."
+        },
+        "items": [
+          {
+            "id": "wi5-needs-you-row.ac1",
+            "title": "Given a question card with a derivation, NeedsYouRow renders an answer input and its Answer button calls answer with the typed text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-needs-you-row.ac2",
+            "title": "Given a subject with one Channels request and no permissionView, NeedsYouRow renders Allow once and clicking it calls respondToChannelPermission with 'allow'; with permissionView 'terminal' it renders no Allow once button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-needs-you-row.ac3",
+            "title": "Given a stuck card, the Get it unstuck button calls recover with the primary agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-needs-you-row.ac4",
+            "title": "Given a Flywheel item with no derivation, NeedsYouRow renders Open only and clicking it calls item.open()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-needs-you-row.ac5",
+            "title": "Each variant renders data-needs-you-key equal to the item key, with data-testid simple-needs-you-card or advanced-needs-you-row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-simple-strings",
+        "title": "Simple sheet strings in SIMPLE_STRINGS",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/strings.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports simple-foundations.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In lib/simple/strings.ts add every Simple key from the PRD 'Visible strings' table (sheetTitle, readyWhenYouAreTitle, readyWhenYouAreSub, subReadyToMerge, subPlanWritten, subJustFiled, workingSheetSub, hitAProblem, pausedByYou, resume, finishedThisWeekTitle, showMore, showFewer, allowOnce, fixThem, welcome, firstProjectTitle, firstProjectBody, addProject, cloneFromGitHub, thingsToTryTitle, starters, emptySheet, and the strip keys under setup). Do not remove setup.hide here (wi9 removes it together with its GetSetUpCard use, so the tree typechecks after each item). Keep readyToStartTitle and troubleTitle because KanbanBoard/NeedsYouStrip.tsx uses them. No other plan item edits this file."
+        },
+        "items": [
+          {
+            "id": "wi6-simple-strings.ac1",
+            "title": "strings.ts contains SIMPLE_STRINGS.home.sheetTitle equal to 'How can I help you?' and the starters list with the three starter prompts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-simple-strings.ac2",
+            "title": "git diff of strings.ts contains only added lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-simple-strings.ac3",
+            "title": "simple-foundations.test.ts passes with no banned word reported in the catalog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-feature-registry-knowledge",
+        "title": "Feature registry section on the Knowledge page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/knowledge/FeatureRegistrySection.tsx",
+            "src/dashboard/frontend/src/components/knowledge/FeatureRegistrySection.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/knowledge/FeatureRegistrySection.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports FeatureRegistrySection.test.tsx and KnowledgePage.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (FR-15, D-2). Create components/knowledge/FeatureRegistrySection.tsx holding FeatureRegistryResponse, fetchFeatureRegistry (HomePage.tsx line 91), FeatureRegistryTable and formatUpdatedAt (HomePage.tsx lines 608-649), exporting FEATURE_REGISTRY_QUERY_KEY = ['feature-registry'] as const and fetchFeatureRegistry. The section has data-testid feature-registry-section, title 'Feature registry', and today's loading, empty (pan registry tag hint) and error ('Feature registry could not be loaded. The rest of the page is still available.') states; replace the status pill with plain muted text. KnowledgePage.tsx renders <FeatureRegistrySection /> as the last child of its column, outside every conditional. Do not edit HomePage.tsx (wi18 removes the Home copy)."
+        },
+        "items": [
+          {
+            "id": "wi7-feature-registry-knowledge.ac1",
+            "title": "Given registry entries from /api/registry/features, FeatureRegistrySection renders one table row per entry with feature name and owning issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-feature-registry-knowledge.ac2",
+            "title": "Given an empty registry, FeatureRegistrySection shows the pan registry tag hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-feature-registry-knowledge.ac3",
+            "title": "When /api/registry/features fails, FeatureRegistrySection renders the error text and the rest of KnowledgePage still renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-feature-registry-knowledge.ac4",
+            "title": "Given a bundle whose viewer is not installed, KnowledgePage renders feature-registry-section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi8-composer-seed",
+        "title": "Composer seed store and HomeComposer consumer (checkpoint C-1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/homeComposerSeed.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeComposerSeed.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/homeComposerSeed.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports homeComposerSeed.test.tsx and HomeComposer.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and implementation checkpoint C-1. Create components/home/homeComposerSeed.ts: a zustand store useHomeComposerSeed with seed { text, nonce } | null, request(text) and clear(). In HomeComposer.tsx add one useEffect keyed on seed?.nonce: if HomeComposer still renders the Launcher (PAN-6032 not merged; the Launcher owns its text at Launcher.tsx line 96 and has no value prop), set inputRef.current's value through the native HTMLInputElement value setter, dispatch a bubbling input event so React sees it, and focus it, without editing Launcher.tsx; if it renders ComposerPromptEditor with editorRef (PAN-6032 merged), replace the editor content with a Lexical update ($getRoot().clear() then append a paragraph with a text node) and focus; then call clear(). One of the two shapes is always present. Change nothing else in HomeComposer.tsx and do not edit HomeComposer.test.tsx (PAN-6032 rewrites it); the consumer test goes in homeComposerSeed.test.tsx."
+        },
+        "items": [
+          {
+            "id": "wi8-composer-seed.ac1",
+            "title": "When request('Find and fix a failing test') is called, useHomeComposerSeed stores that text with an incremented nonce, and clear() resets seed to null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-composer-seed.ac2",
+            "title": "Given a mounted HomeComposer, when request('Find and fix a failing test') is called, the home-composer-input element contains that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-composer-seed.ac3",
+            "title": "git diff of HomeComposer.tsx contains only the seed import and the one consumer effect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi9-setup-strip",
+        "title": "Get set up: useGetSetUpReport hook, Hide removed, quiet strip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/AnywhereSetUpRow.tsx",
+            "src/dashboard/frontend/src/components/home/SetupStrip.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/SetupStrip.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/GetSetUpCard.test.tsx src/components/home/__tests__/SetupStrip.test.tsx src/components/home/__tests__/AnywhereSetUpRow.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports GetSetUpCard.test.tsx, SetupStrip.test.tsx and AnywhereSetUpRow.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 (FR-9, D-4). Remove the setup.hide key from lib/simple/strings.ts and the hide field from SetupStrings in GetSetUpCard.tsx. In GetSetUpCard.tsx export useGetSetUpReport() returning { report, valid, requiredFailing, dockerMissing, recheck, isRefreshing } built from today's ['prerequisites'] query, hasRequiredFailing and recheck; GetSetUpCard renders whenever valid; remove DISMISS_KEY, the dismissed state, hide() and the X button. Keep the existing manual memo calls (the file has a react-compiler skip row). In AnywhereSetUpRow.tsx export useAnywhereNeedsSetUp() with today's condition and use it in the row. Create SetupStrip.tsx (data-testid home-setup-strip, prop showMemory): check icon with 'Set up', free memory when showMemory, Re-check button, 'Set up Anywhere' only when useAnywhereNeedsSetUp() calling openSettingsSection('anywhere'), and when dockerMissing the text 'Docker is not installed' with a Set up button that swaps the strip for GetSetUpCard in place."
+        },
+        "items": [
+          {
+            "id": "wi9-setup-strip.ac1",
+            "title": "GetSetUpCard renders no Hide (X) button, and git grep finds no overdeck:get-set-up-dismissed in the frontend source and no hide key under SIMPLE_STRINGS.setup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-setup-strip.ac2",
+            "title": "Given a report where Claude is not signed in, GetSetUpCard renders its rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-setup-strip.ac3",
+            "title": "When Re-check in SetupStrip is clicked, fetch is called with /api/prerequisites?refresh=1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-setup-strip.ac4",
+            "title": "Given a report with Docker missing, SetupStrip renders 'Docker is not installed', and clicking its Set up button renders the GetSetUpCard in place of the strip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-setup-strip.ac5",
+            "title": "SetupStrip renders 'Set up Anywhere' only when useAnywhereNeedsSetUp is true, and clicking it calls openSettingsSection with 'anywhere'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10a-simple-needs-you",
+        "title": "SimpleNeedsYouSection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/SimpleNeedsYouSection.test.tsx src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports SimpleNeedsYouSection.test.tsx and simple-foundations.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10a (D-12). Create components/simple/SimpleNeedsYouSection.tsx, a presentational component taking { cards, onOpenIssue }: HomeSection with id home-needs, title SIMPLE_STRINGS.home.needsYouTitle, count, subtitle needsYouSub, one NeedsYouRow variant simple per card in the given order, and the nothingNeedsYou empty state when cards is empty. It never reads the store. Never truncate this list."
+        },
+        "items": [
+          {
+            "id": "wi10a-simple-needs-you.ac1",
+            "title": "Given three cards, SimpleNeedsYouSection renders three simple-needs-you-card rows in the given order with no Show more button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10a-simple-needs-you.ac2",
+            "title": "Given no cards, SimpleNeedsYouSection renders the nothingNeedsYou empty-state text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10a-simple-needs-you.ac3",
+            "title": "SimpleNeedsYouSection renders its section element with id home-needs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10b-simple-ready",
+        "title": "SimpleReadySection with Ready to merge, Plan is written and Just filed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/SimpleReadySection.test.tsx src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports SimpleReadySection.test.tsx and simple-foundations.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10b. Create components/simple/SimpleReadySection.tsx taking { ready, readyToStart, filed, onOpenIssue }: HomeSection id home-ready titled 'Ready when you are' with its subtitle; subgroup 'Ready to merge' (rows with Merge to main via useSimpleActions().merge, and 'See the changes' opening prUrl in a new tab when present); subgroup 'Plan is written' carrying data-testid simple-ready-to-start (Start work via startWork); subgroup 'Just filed' (Start planning via startPlanning, meta 'filed <age>'); each subgroup through ShowMore with SIMPLE_GROUP_LIMIT; a subgroup with no rows is not rendered; the whole section renders nothing when all three are empty."
+        },
+        "items": [
+          {
+            "id": "wi10b-simple-ready.ac1",
+            "title": "Given one ready, three planned and one filed issue, SimpleReadySection renders three subgroups with the planned subgroup showing two rows and 'Show 1 more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10b-simple-ready.ac2",
+            "title": "When Merge to main is clicked, merge receives the issue id, and when Start work is clicked, startWork receives the issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10b-simple-ready.ac3",
+            "title": "Given all three lists empty, SimpleReadySection renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10b-simple-ready.ac4",
+            "title": "SimpleReadySection renders the Plan is written subgroup with data-testid simple-ready-to-start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10c-simple-working",
+        "title": "SimpleWorkingSection with working, Hit a problem and paused rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/SimpleWorkingSection.test.tsx src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports SimpleWorkingSection.test.tsx and simple-foundations.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10c (FR-5, D-6). Create components/simple/SimpleWorkingSection.tsx taking { working, trouble, paused, onOpenIssue }: HomeSection id home-working titled workingTitle with subtitle workingSheetSub. Working rows: live dot, display.title, 'task X of Y' when taskProgress, expectation, ProgressBar, quiet Watch. Trouble rows (data-testid simple-trouble-row): stuck dot, state word 'Hit a problem', Get it unstuck (recover) for kind stuck or Tell it to fix them (tell) for kind problems. Paused rows (data-testid simple-paused-row): issue title from the paused agent's issue, 'Paused by you', Resume calling unpause with the agent id. Never truncate this section."
+        },
+        "items": [
+          {
+            "id": "wi10c-simple-working.ac1",
+            "title": "Given a stuck trouble entry, SimpleWorkingSection renders a simple-trouble-row with 'Hit a problem' and a Get it unstuck button that calls recover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10c-simple-working.ac2",
+            "title": "Given a problems trouble entry, the row's Tell it to fix them button calls tell",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10c-simple-working.ac3",
+            "title": "Given one paused agent, SimpleWorkingSection renders one simple-paused-row whose Resume button calls unpause with that agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10c-simple-working.ac4",
+            "title": "Given a working issue with taskProgress 3 of 6, the row renders 'task 3 of 6' and a progress bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10d-simple-finished",
+        "title": "SimpleFinishedSection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleFinishedSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleFinishedSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/SimpleFinishedSection.test.tsx src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports SimpleFinishedSection.test.tsx and simple-foundations.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10d. Create components/simple/SimpleFinishedSection.tsx taking { finished, onOpenIssue }: HomeSection id home-finished titled finishedThisWeekTitle, one compact row per issue with the done check, the title as a button calling onOpenIssue, and the ID in font-mono-ui, through ShowMore with SIMPLE_GROUP_LIMIT. Renders nothing when finished is empty."
+        },
+        "items": [
+          {
+            "id": "wi10d-simple-finished.ac1",
+            "title": "Given four finished issues, SimpleFinishedSection renders two rows and 'Show 2 more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10d-simple-finished.ac2",
+            "title": "When a finished title is clicked, onOpenIssue receives that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10d-simple-finished.ac3",
+            "title": "Given no finished issues, SimpleFinishedSection renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10e-simple-fresh-install",
+        "title": "SimpleFreshInstall: first project card, Things to try, empty line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleFreshInstall.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleFreshInstall.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/SimpleFreshInstall.test.tsx src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports SimpleFreshInstall.test.tsx and simple-foundations.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10e (FR-10). Create components/simple/SimpleFreshInstall.tsx taking { showFirstProject }: when showFirstProject, an 'Add your first project' card with Add a project (useAddProjectDialog.getState().show('new')) and Clone from GitHub (show('clone')); a 'Things to try' heading with the three starter chips from SIMPLE_STRINGS.home.starters, each calling useHomeComposerSeed.getState().request(text); then the dashed emptySheet line."
+        },
+        "items": [
+          {
+            "id": "wi10e-simple-fresh-install.ac1",
+            "title": "Given showFirstProject false, SimpleFreshInstall renders no 'Add your first project' card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10e-simple-fresh-install.ac2",
+            "title": "When Add a project is clicked, the add-project dialog show receives 'new', and when Clone from GitHub is clicked it receives 'clone'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10e-simple-fresh-install.ac3",
+            "title": "When the 'Find and fix a failing test' chip is clicked, the composer seed request receives that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi11-simple-assembly",
+        "title": "Rebuild SimpleHomePage as the one-sheet layout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-flywheel-asks.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx",
+            "src/dashboard/frontend/src/__tests__/fr7-conversation-pending-input.test.tsx",
+            "src/dashboard/frontend/src/components/simple/TalkItThrough.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/simple/simple-pages.test.tsx src/components/simple/simple-flywheel-asks.test.tsx src/App/__tests__/countAgreement.test.tsx src/lib/__tests__/simple-foundations.test.ts src/__tests__/fr7-conversation-pending-input.test.tsx src/components/simple/TalkItThrough.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "vitest reports simple-pages, simple-flywheel-asks, countAgreement, simple-foundations, fr7-conversation-pending-input and TalkItThrough tests with 0 failed tests",
+            "typecheck exits 0",
+            "lint-manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-9",
+            "FR-10",
+            "NFR-3"
+          ],
+          "readinessReason": "Owns SimpleHomePage.tsx and the Simple half of countAgreement.test.tsx alone; every section it mounts lands first through blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Rewrite SimpleHomePage.tsx (keep data-component simple-home-page) on useHomeDerivations, selectActivePauses, useGetSetUpReport and the ['command-deck-projects'] fetchProjects query. Remove from working every derivation whose issue id matches an active pause. Order: HomeSheetHeader with StatusLine (need you, being worked on, ready to merge, finished this week; targets home-needs, home-working, home-ready, home-finished), HomeComposer mode simple, GetSetUpCard when valid && requiredFailing, then the fresh layout (SimpleFreshInstall, showFirstProject when projects loaded and empty, status line replaced by 'Welcome to Overdeck.') when needs, ready, readyToStart, filed, working, trouble, paused and finished are all empty, else the four section components, then SetupStrip showMemory when valid && !requiredFailing. Delete the old private card components and every manual memo call. Rewrite (not delete) the SimpleHomePage tests in simple-pages.test.tsx and simple-flywheel-asks.test.tsx, and in countAgreement.test.tsx replace the h1 assertion with home-status-needs-you and simple-having-trouble with simple-trouble-row rows. SimpleHomePage now also fetches /api/issues/resource-allocated and /api/registered-projects (fetchProjects): every test that renders it must stub those two URLs with ok JSON arrays. fr7-conversation-pending-input.test.tsx mocks useSimpleActions with vi.fn(): its mock return must now include allowOnce and unpause. TalkItThrough.test.tsx renders SimpleHomePage: stub the project URLs there too. In the fresh layout the status line becomes 'Welcome to Overdeck.' only when the projects query succeeded with zero projects."
+        },
+        "items": [
+          {
+            "id": "wi11-simple-assembly.ac1",
+            "title": "Given a busy store, SimpleHomePage renders exactly four h2 section headings in the order Needs you, Ready when you are, Working now, Finished this week, and an h1 reading 'How can I help you?'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-simple-assembly.ac2",
+            "title": "Given a stuck issue that the Needs-you selector does not cover, SimpleHomePage renders it as a simple-trouble-row and not as a simple-needs-you-card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-simple-assembly.ac3",
+            "title": "Given an active pause on a working issue, SimpleHomePage renders one simple-paused-row for it and no working row for the same issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-simple-assembly.ac4",
+            "title": "countAgreement.test.tsx passes with home-status-needs-you equal to the top bar's Needs-you count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-simple-assembly.ac5",
+            "title": "Given every required setup check passing, SimpleHomePage renders home-setup-strip and no get-set-up-card; given Claude not signed in, it renders get-set-up-card above the sections",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi12-advanced-needs-you",
+        "title": "AdvancedNeedsYouSection table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports AdvancedNeedsYouSection.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Create components/home/advanced/AdvancedNeedsYouSection.tsx taking { cards, agentsById, now }: HomeSection id home-needs titled 'Needs you' with the count, a header row 'Issue / What it needs / Agent / Waiting' hidden below 640px, and one NeedsYouRow variant advanced per card with agentLabel '<role> · <runtime> · <model>' (missing parts left out) from agentsById[card.item.subject?.agentId] and waiting relativeTime(card.item.since, now) from AgentPillPopoverRow. Never truncate."
+        },
+        "items": [
+          {
+            "id": "wi12-advanced-needs-you.ac1",
+            "title": "Given a card whose subject agent has role work, runtime claude-code and model fable-5, the row renders 'work · claude-code · fable-5'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi12-advanced-needs-you.ac2",
+            "title": "Given a card with since eight minutes before now, the row renders '8m ago'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi12-advanced-needs-you.ac3",
+            "title": "Given five cards, AdvancedNeedsYouSection renders five advanced-needs-you-row rows and no Show more button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi13-advanced-ready",
+        "title": "AdvancedReadySection with Diff, Merge, Start work and Start planning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports AdvancedReadySection.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 (FR-4, FR-7). Create components/home/advanced/AdvancedReadySection.tsx taking { ready, readyToStart, filed }: HomeSection id home-ready titled 'Ready for a go-ahead' with link 'Open the pipeline' (URL door to /pipeline); subgroups 'Ready to merge' (Diff opening /issues/<ID>?tab=files through pushState plus popstate, and Merge via useSimpleActions().merge), 'Planned, not started' (Start work; '<total> tasks' when taskCounts), 'Just filed' (Start planning; 'filed <age>'); ShowMore with ADVANCED_GROUP_LIMIT; empty subgroups not rendered. Titles call navigateToIssue."
+        },
+        "items": [
+          {
+            "id": "wi13-advanced-ready.ac1",
+            "title": "When Diff is clicked on a ready row for PAN-1, window.location.pathname plus search becomes /issues/PAN-1?tab=files and a popstate event fires",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi13-advanced-ready.ac2",
+            "title": "When Merge is clicked, merge receives the issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi13-advanced-ready.ac3",
+            "title": "Given four planned issues, the Planned, not started subgroup renders three rows and 'Show 1 more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi13-advanced-ready.ac4",
+            "title": "Clicking 'Open the pipeline' pushes /pipeline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi14-advanced-working",
+        "title": "AdvancedWorkingSection with expandable rows, trouble rows and Paused",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/workspaceRollups.ts",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedWorkingSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/AdvancedWorkingSection.test.tsx src/lib/__tests__/conformance-gates.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports AdvancedWorkingSection.test.tsx and conformance-gates.test.ts with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-7",
+            "FR-4"
+          ],
+          "readinessReason": "Creates two new files only; no other item touches them."
+        },
+        "narrative": {
+          "Action": "PRD WI-14 (FR-12, D-7). Create components/home/advanced/workspaceRollups.ts with buildWorkspaceRollups (a copy of buildHomeWorkspaceCards, HomePage.tsx lines 537-606, returning a Map keyed by issue id) and agentsWorkingDetail (HomePage.tsx lines 512-528). Create AdvancedWorkingSection.tsx taking { working, agentsById, issuesById, rollups, derivationsById, trouble, paused, now }: HomeSection id home-working, title 'Working now', count '<n> agents · <breakdown>' plus ' · <p> paused' when p > 0, link 'Open Agents' (/agents). One <details> row per working row (data-testid advanced-working-row): summary with issue id or 'conv', title, state word from the derivation's display.title or 'Conversation', agent '<role> · <runtime> · <model>', running time relativeTime(startedAt, now), and a Terminal button (/issues/<ID>?tab=terminal&agent=<id>) when the row has an issue and agent; body with the rollup status headline and summary and its latest three observations. Trouble rows with Recover and Terminal. ShowMore with ADVANCED_WORKING_LIMIT, then a 'Paused' subgroup (data-testid advanced-paused-row, Resume via unpause) with ADVANCED_GROUP_LIMIT. Trouble and paused rows get the rollup details body when one exists. Last, an 'Other workspace status' subgroup (data-testid advanced-rollup-row) lists rollups of issues with no working, trouble or paused row, as details rows with ADVANCED_GROUP_LIMIT (the memory status headline renders nowhere else, so dropping these would break NFR-3). Empty state 'No agents are working.' Use lowercase role words only; no quoted 'Building' or 'Reviewing' literal."
+        },
+        "items": [
+          {
+            "id": "wi14-advanced-working.ac1",
+            "title": "Given a working agent row for PAN-1 with a rollup headline and three observations, expanding its details element renders the headline and the three observation summaries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi14-advanced-working.ac2",
+            "title": "Given no working rows, the heading count reads '0 agents' and the section renders 'No agents are working.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi14-advanced-working.ac3",
+            "title": "Clicking Terminal on a working row for PAN-1 agent agent-pan-1 pushes /issues/PAN-1?tab=terminal&agent=agent-pan-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi14-advanced-working.ac4",
+            "title": "Given two paused agents, the Paused subgroup renders two advanced-paused-row rows and Resume calls unpause with the agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi14-advanced-working.ac5",
+            "title": "Given a rollup for PAN-7 with a status headline and no working, trouble or paused row, the 'Other workspace status' subgroup renders an advanced-rollup-row for PAN-7 with that headline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi15-advanced-finished",
+        "title": "AdvancedFinishedSection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedFinishedSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedFinishedSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/AdvancedFinishedSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports AdvancedFinishedSection.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Create components/home/advanced/AdvancedFinishedSection.tsx taking { finished }: HomeSection id home-finished titled 'Finished this week', one row per derivation with the done check, ID, title button calling navigateToIssue, and 'PR #<n>' parsed from prUrl with /\\/pull\\/(\\d+)/ when present; ShowMore with ADVANCED_GROUP_LIMIT; renders nothing when empty."
+        },
+        "items": [
+          {
+            "id": "wi15-advanced-finished.ac1",
+            "title": "Given a finished derivation with prUrl https://github.com/o/r/pull/9028, the row renders 'PR #9028'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi15-advanced-finished.ac2",
+            "title": "Given five finished issues, AdvancedFinishedSection renders three rows and 'Show 2 more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi15-advanced-finished.ac3",
+            "title": "Given no finished issues, AdvancedFinishedSection renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi16-memory-failure-alert",
+        "title": "MemoryFailureAlert moved out of the Activity Feed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/MemoryFailureAlert.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/MemoryFailureAlert.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/MemoryFailureAlert.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports MemoryFailureAlert.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 (FR-14). Create components/home/advanced/MemoryFailureAlert.tsx by moving MemoryFailureNotice and explainMemoryFailure from HomePage.tsx lines 355-401, keeping data-testid home-memory-failure, role alert, the guidance text and the 'Open Settings › Memory' button; the button sits under the text below 640px. Do not edit HomePage.tsx (wi18 removes the old copy)."
+        },
+        "items": [
+          {
+            "id": "wi16-memory-failure-alert.ac1",
+            "title": "Given a failure detail containing 'could not resolve authentication', MemoryFailureAlert renders the cliproxy guidance sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi16-memory-failure-alert.ac2",
+            "title": "Given details matching the unknown-model and 401 branches, MemoryFailureAlert renders their guidance sentences, and any other detail renders the generic sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi16-memory-failure-alert.ac3",
+            "title": "Clicking 'Open Settings › Memory' calls onOpenSettings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi17a-memory-activity",
+        "title": "MemoryActivity with registry count and Knowledge link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/MemoryActivity.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/MemoryActivity.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/MemoryActivity.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports MemoryActivity.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17a (FR-14, FR-15). Create components/home/advanced/MemoryActivity.tsx taking { observations, now } with data-testid home-memory-activity, title 'Memory activity', and selectActionObservations copied from HomePage.tsx line 530 and exported. Rows newest first through ShowMore with ADVANCED_GROUP_LIMIT: summary, ActionStatusChip, issue id, workspace id, relative time, and a <details> disclosure with narrative, files and tags. Registry line '<n> features in the registry' from useQuery FEATURE_REGISTRY_QUERY_KEY / fetchFeatureRegistry, and a 'Feature registry' link pushing /knowledge through the URL door. Empty state 'No actionable observations yet.'"
+        },
+        "items": [
+          {
+            "id": "wi17a-memory-activity.ac1",
+            "title": "Given three observations with different timestamps, MemoryActivity renders them newest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi17a-memory-activity.ac2",
+            "title": "Expanding an observation's disclosure renders its narrative, file paths and tags",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi17a-memory-activity.ac3",
+            "title": "Given two registry entries, MemoryActivity renders '2 features in the registry', and clicking 'Feature registry' pushes /knowledge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi17a-memory-activity.ac4",
+            "title": "Given no observations, MemoryActivity renders 'No actionable observations yet.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi17b-projects-grid",
+        "title": "ProjectsGrid, busiest first",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/advanced/ProjectsGrid.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/ProjectsGrid.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/advanced/__tests__/ProjectsGrid.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports ProjectsGrid.test.tsx with 0 failed tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17b (FR-16). Create components/home/advanced/ProjectsGrid.tsx taking { projects, isLoading, isError, showPlannedBacklog, onSelectProject, onNewProject }: data-testid home-projects, title 'Projects', 'New project' (home-new-project) and 'Clone from GitHub' (useAddProjectDialog.getState().show('clone')); grid sorted by visible feature count (filterSpecOnlyPlanned) descending then name ascending, each tile data-testid home-project-<name> calling onSelectProject; ShowMore with PROJECTS_LIMIT; one column below 640px; today's loading, error and empty states (home-projects-empty, home-new-project-empty)."
+        },
+        "items": [
+          {
+            "id": "wi17b-projects-grid.ac1",
+            "title": "Given projects with 1, 23 and 3 visible features, ProjectsGrid renders them in the order 23, 3, 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi17b-projects-grid.ac2",
+            "title": "When a project tile is clicked, onSelectProject receives its name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi17b-projects-grid.ac3",
+            "title": "Given twelve projects, ProjectsGrid renders nine tiles and 'Show 3 more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi17b-projects-grid.ac4",
+            "title": "Given no projects, ProjectsGrid renders home-projects-empty with a home-new-project-empty button calling onNewProject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi18-advanced-assembly",
+        "title": "Rebuild HomePage (Advanced) as the one-sheet layout and delete WorkspaceStatusCard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/WorkspaceStatusCard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/WorkspaceStatusCard.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/conformance-gates.test.ts",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/HomePage.test.tsx src/App/__tests__/countAgreement.test.tsx src/lib/__tests__/conformance-gates.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "vitest reports HomePage.test.tsx, countAgreement.test.tsx and conformance-gates.test.ts with 0 failed tests",
+            "typecheck exits 0",
+            "lint-manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-11",
+            "FR-13",
+            "NFR-3"
+          ],
+          "readinessReason": "Owns HomePage.tsx and the Advanced half of countAgreement.test.tsx; blocks edges from every section item and from wi11 serialize the shared files."
+        },
+        "narrative": {
+          "Action": "PRD WI-18 (FR-1, FR-2, FR-4, FR-11, FR-13, D-11). Rewrite pages/HomePage.tsx on useHomeDerivations, useAgentsWorking, selectActivePauses, useGetSetUpReport, the metrics-summary and command-deck-projects queries, selectLatestMemoryFailure and the store's status and observations: HomeSheetHeader with StatusLine (need you, agents working, paused, ready to merge from buckets.ready.length, cost via formatCost, GB free), HomeComposer mode advanced, MemoryFailureAlert, GetSetUpCard onOpenSettings when valid && requiredFailing, then the sections in FR-4 order (fresh layout per FR-11 when every list is empty), the Projects and Memory activity two-column bottom, then SetupStrip showMemory false when valid && !requiredFailing. Remove the tiles, HomeActivityFeed, the Workspaces grid, the registry section, every moved helper and every manual memo call. Delete WorkspaceStatusCard.tsx and its test, empty the ALLOWLIST in conformance-gates.test.ts, rewrite HomePage.test.tsx per the PRD test map, and in countAgreement.test.tsx replace tile lookups with home-status-needs-you and home-status-working. HomePage now renders useSimpleActions consumers, and useAlert throws outside DialogProvider: wrap every HomePage render in HomePage.test.tsx and the PAN-5292 countAgreement case in <DialogProvider>, and extend homeFetchStub with /api/prerequisites."
+        },
+        "items": [
+          {
+            "id": "wi18-advanced-assembly.ac1",
+            "title": "Given a busy store, HomePage renders the memory alert before the Needs you section, and the sections in the order Needs you, Ready for a go-ahead, Working now, Finished this week, Projects, Memory activity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi18-advanced-assembly.ac2",
+            "title": "HomePage renders no element with aria-label 'Home summary', no 'Activity Feed' heading and no 'Knowledge Registry' heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi18-advanced-assembly.ac3",
+            "title": "Given metrics today.totalCost 10.77, home-status-cost renders the formatCost output; given no metrics, HomePage renders no home-status-cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi18-advanced-assembly.ac4",
+            "title": "git grep returns no WorkspaceStatusCard import in src/dashboard/frontend/src, and the WorkspaceStatusCard.tsx file is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi18-advanced-assembly.ac5",
+            "title": "countAgreement.test.tsx passes with home-status-needs-you and home-status-working equal to the top bar counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi19-ci-test-subset",
+        "title": "Register the new and newly relevant tests in the CI frontend subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && while read -r p; do case \"$p\" in ''|'#'*) ;; *) test -f \"$p\" || echo MISSING \"$p\";; esac; done < ../../../scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "the loop prints no MISSING line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19. Add to scripts/frontend-test-subset.txt, in sorted position and relative to src/dashboard/frontend, every new test file created by wi1, wi2, wi3, wi5, wi7, wi8, wi9, wi10a-e and wi12-wi17b, plus src/components/home/__tests__/GetSetUpCard.test.tsx, src/components/knowledge/KnowledgePage.test.tsx and src/components/simple/simple-pages.test.tsx, which CI does not run today."
+        },
+        "items": [
+          {
+            "id": "wi19-ci-test-subset.ac1",
+            "title": "scripts/frontend-test-subset.txt contains src/components/home/sheet/__tests__/ShowMore.test.tsx and src/components/knowledge/FeatureRegistrySection.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi19-ci-test-subset.ac2",
+            "title": "scripts/frontend-test-subset.txt contains src/components/simple/simple-pages.test.tsx and src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi19-ci-test-subset.ac3",
+            "title": "Every path added to scripts/frontend-test-subset.txt resolves to an existing file under src/dashboard/frontend",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi20-ratchet-baselines",
+        "title": "Lower the manual-memo and React Compiler skip baselines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/manual-memo-baseline.txt",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash scripts/lint-manual-memo.sh",
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/reactCompilerCoverage.test.ts"
+          ],
+          "expected_outputs": [
+            "lint-manual-memo exits 0",
+            "vitest reports reactCompilerCoverage.test.ts with 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20 (NFR-4). From the repo root run bash scripts/lint-manual-memo.sh --update and npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update after both assemblies land, and commit the lowered scripts/manual-memo-baseline.txt and scripts/react-compiler-skip-baseline.txt. Never hand-raise or add a row; if the coverage check reports an added row, fix the new file so it compiles instead."
+        },
+        "items": [
+          {
+            "id": "wi20-ratchet-baselines.ac1",
+            "title": "bash scripts/lint-manual-memo.sh exits 0, and git grep returns no useMemo( or useCallback( call in pages/HomePage.tsx or components/simple/SimpleHomePage.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi20-ratchet-baselines.ac2",
+            "title": "reactCompilerCoverage.test.ts passes with no added, raised or stale rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi20-ratchet-baselines.ac3",
+            "title": "git diff of both baseline files contains only removed or lowered rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi21-narrow-width-spec",
+        "title": "Playwright spec: no horizontal scroll at 390 px in both modes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6033-home-sheet.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6033-home-sheet.spec.ts"
+          ],
+          "expected_outputs": [
+            "build exits 0",
+            "playwright reports pan-6033-home-sheet.spec.ts with 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 (NFR-2). Create src/dashboard/frontend/tests/pan-6033-home-sheet.spec.ts following tests/pan-4523-river-bands.spec.ts: startIsolatedDashboard from tests/fixtures/isolated-dashboard.js (npm run build first; it serves dist); addInitScript seeding localStorage pan-snapshot-cache-v1 with a busy-day snapshot (one question, one working issue, one ready issue, one finished issue, one active pause, one healthByIssueId entry with status 'failing') and overdeck:ui-mode set to simple then advanced; page.routeWebSocket closing /ws/rpc; page.route stubs for /api/prerequisites (all checks passing, memory availableGb 31.2), /api/metrics/summary ({ today: { totalCost: 10.77 } }), /api/issues/resource-allocated ([]), /api/registered-projects (two projects), /api/registry/features ({ entries: [] }) and /api/conversations ([]); viewport 390 x 844; assert document.documentElement.scrollWidth <= 390, the h1 'How can I help you?' and home-setup-strip in both modes, and in Advanced the home-memory-failure alert and home-projects; at most three page loads per it. Append the spec to the test:playwright script in src/dashboard/frontend/package.json."
+        },
+        "items": [
+          {
+            "id": "wi21-narrow-width-spec.ac1",
+            "title": "Given the busy snapshot at 390 x 844 in Simple mode, the spec asserts document.documentElement.scrollWidth <= 390 and the h1 'How can I help you?'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi21-narrow-width-spec.ac2",
+            "title": "Given the same snapshot in Advanced mode, the spec asserts scrollWidth <= 390 and that home-memory-failure and home-projects render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi21-narrow-width-spec.ac3",
+            "title": "The test:playwright script in src/dashboard/frontend/package.json contains tests/pan-6033-home-sheet.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi22a-docs-dashboard-views",
+        "title": "dashboard-views.mdx: Home one sheet and Feature registry on Knowledge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "! grep -n 'System briefing' features/dashboard-views.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds no 'System briefing' line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22a. In features/dashboard-views.mdx: change the line-32 table row for Home to 'The landing page: one sheet ordered by what needs you, and the composer.'; rewrite '## Home' (line 55) to describe the heading 'How can I help you?', the status line, the four Simple sections, Advanced's sections (Needs you table, Ready for a go-ahead, Working now with Paused, Finished this week, Projects, Memory activity, memory alert at the top), the quiet strip with no Hide button, and where the Feature registry and Activity moved; add the Feature registry section to '## Knowledge' (line 278)."
+        },
+        "items": [
+          {
+            "id": "wi22a-docs-dashboard-views.ac1",
+            "title": "features/dashboard-views.mdx contains 'How can I help you?' and names the sections Needs you, Ready when you are, Working now and Finished this week",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi22a-docs-dashboard-views.ac2",
+            "title": "features/dashboard-views.mdx no longer contains 'System briefing' or 'The **Hide** (×) button'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi22a-docs-dashboard-views.ac3",
+            "title": "The Knowledge section of features/dashboard-views.mdx names the Feature registry section, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi22b-docs-quickstart",
+        "title": "quickstart.mdx: Get set up collapses to one line, no Hide",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "quickstart.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22b. In quickstart.mdx lines 48-60, state that the Get set up card shows on Home while something required is missing and becomes one line at the bottom of Home once everything required passes, with Re-check there, and that there is no Hide button. Keep the rest of the section unchanged."
+        },
+        "items": [
+          {
+            "id": "wi22b-docs-quickstart.ac1",
+            "title": "quickstart.mdx states that Get set up becomes one line at the bottom of Home once every required check passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi22b-docs-quickstart.ac2",
+            "title": "quickstart.mdx contains no mention of hiding the Get set up card, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi22c-docs-architecture",
+        "title": "DASHBOARD-ARCHITECTURE.md: Home sheet paragraph and stale card references",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "! grep -n 'Paused card' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds no 'Paused card' line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22c. In docs/DASHBOARD-ARCHITECTURE.md add a 'Home sheet' paragraph after the Home composer paragraph (line 208) naming components/home/sheet/, components/home/advanced/, the Simple section files, useHomeDerivations, selectActivePauses, the presentational-section rule (D-12) and the Feature registry move; at line 1736 replace 'The Home page Paused card' with 'Home's paused count (selectActivePauses)'; at line 2589 replace 'The Home page's \"Needs you\" and \"Agents working\" cards' with 'Home's status line'. PAN-6032 edits the composer paragraph above; rebase onto it if it lands first."
+        },
+        "items": [
+          {
+            "id": "wi22c-docs-architecture.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'Home sheet' paragraph naming useHomeDerivations and components/home/sheet/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi22c-docs-architecture.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md no longer contains 'Paused card' or '\"Agents working\" cards', and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi22d-changelog",
+        "title": "Changelog entry for the Home one-sheet layout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:50:55Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6033.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22d. Create changelog.d/pan-6033.md in the format of changelog.d/README.md under '#### Improved': Home is one sheet in both modes ordered by what needs you, Get set up shrinks to a line once it passes, Allow once and Resume on Home rows, and the Feature registry moved to the Knowledge page."
+        },
+        "items": [
+          {
+            "id": "wi22d-changelog.ac1",
+            "title": "changelog.d/pan-6033.md contains an '#### Improved' heading and mentions the Feature registry on the Knowledge page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi22d-changelog.ac2",
+            "title": "npm run lint:docs exits 0 with the new entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi5-needs-you-row",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi10b-simple-ready",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi10c-simple-working",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi10d-simple-finished",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi10e-simple-fresh-install",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi13-advanced-ready",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi14-advanced-working",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi15-advanced-finished",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi17a-memory-activity",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi17b-projects-grid",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-allow-once-action",
+        "to": "wi5-needs-you-row",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi5-needs-you-row",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-needs-you-row",
+        "to": "wi10a-simple-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-needs-you-row",
+        "to": "wi12-advanced-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi9-setup-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi10a-simple-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi10b-simple-ready",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi10c-simple-working",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi10d-simple-finished",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi10e-simple-fresh-install",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-simple-strings",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi7-feature-registry-knowledge",
+        "to": "wi17a-memory-activity",
+        "type": "blocks"
+      },
+      {
+        "from": "wi7-feature-registry-knowledge",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi8-composer-seed",
+        "to": "wi10e-simple-fresh-install",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-home-derivations",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-home-derivations",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-active-pauses",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-active-pauses",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi9-setup-strip",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi9-setup-strip",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10a-simple-needs-you",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10b-simple-ready",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10c-simple-working",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10d-simple-finished",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10e-simple-fresh-install",
+        "to": "wi11-simple-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi12-advanced-needs-you",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi13-advanced-ready",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi14-advanced-working",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi15-advanced-finished",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi16-memory-failure-alert",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi17a-memory-activity",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi17b-projects-grid",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi11-simple-assembly",
+        "to": "wi18-advanced-assembly",
+        "type": "blocks"
+      },
+      {
+        "from": "wi11-simple-assembly",
+        "to": "wi21-narrow-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "wi18-advanced-assembly",
+        "to": "wi21-narrow-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-home-derivations",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-active-pauses",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-sheet-primitives",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-needs-you-row",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi7-feature-registry-knowledge",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi8-composer-seed",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi9-setup-strip",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10a-simple-needs-you",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10b-simple-ready",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10c-simple-working",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10d-simple-finished",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10e-simple-fresh-install",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi12-advanced-needs-you",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi13-advanced-ready",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi14-advanced-working",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi15-advanced-finished",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi16-memory-failure-alert",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi17a-memory-activity",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi17b-projects-grid",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi11-simple-assembly",
+        "to": "wi19-ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "wi11-simple-assembly",
+        "to": "wi20-ratchet-baselines",
+        "type": "blocks"
+      },
+      {
+        "from": "wi18-advanced-assembly",
+        "to": "wi20-ratchet-baselines",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

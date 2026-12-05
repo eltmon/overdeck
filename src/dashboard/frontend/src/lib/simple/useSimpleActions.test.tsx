@@ -102,3 +102,19 @@ describe('useSimpleActions CSRF (PAN-4670)', () => {
     expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/agents', expect.anything());
   });
 });
+
+describe('useSimpleActions allowOnce (PAN-6033 FR-7)', () => {
+  it('posts behavior allow to the permission respond route', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true })));
+    const { result } = renderHook(() => useSimpleActions(), { wrapper: createWrapper() });
+
+    act(() => result.current.allowOnce.mutate({ agentId: 'agent-pan-1', requestId: 'req-7' }));
+
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      '/api/agents/agent-pan-1/permissions/req-7/respond',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ behavior: 'allow' }) }),
+    ));
+    await waitFor(() => expect(result.current.allowOnce.isSuccess).toBe(true));
+    expect(vi.mocked(refreshDashboardState)).toHaveBeenCalled();
+  });
+});
