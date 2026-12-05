@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
+_Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,11 +8,13 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
 | 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
+| 1 | PAN-6136 | M | critical | ok |  |  | In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | ok |  |  | Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands. |
+| 8 | PAN-6134 | S | critical | ok |  |  | Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -33,6 +35,7 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
+| 14 | PAN-6135 | M | high | ok |  |  | Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -204,7 +207,6 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
 | 150 | PAN-2421 | XS | high | ok |  |  | dashboard server route tests flake under full-suite verification load |
-| 150 | PAN-6038 | L | medium | ok |  |  | /ws/browser stream protocol and BrowserPane viewer with take/release; P1 host merged, so this is the next browser pillar. |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
@@ -240,7 +242,6 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
 | 200 | PAN-6086 | M | medium | ok |  | PAN-6109 | Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
-| 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
@@ -324,17 +325,17 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6039 | L | medium | ok |  | PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
-| 300 | PAN-6040 | L | medium | ok |  | PAN-6038 | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
+| 300 | PAN-6039 | L | medium | ok |  |  | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
+| 300 | PAN-6040 | L | medium | ok |  |  | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
+| 302 | PAN-6042 | L | medium | ok |  |  | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
 | 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
 | 304 | PAN-6044 | L | medium | ok |  |  | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
 | 308 | PAN-6045 | L | medium | ok |  | PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
-| 310 | PAN-6047 | L | medium | ok |  | PAN-6038, PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
+| 310 | PAN-6047 | L | medium | ok |  | PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
@@ -346,14 +347,14 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
-| 320 | PAN-6049 | M | low | ok |  | PAN-6038 | DevTools docked in the browser pane; needs P2 stream. |
-| 320 | PAN-6071 | M | medium | ok |  | PAN-6038, PAN-6039, PAN-6044 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
+| 320 | PAN-6049 | M | low | ok |  |  | DevTools docked in the browser pane; needs P2 stream. |
+| 320 | PAN-6071 | M | medium | ok |  | PAN-6039, PAN-6044 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
 | 325 | PAN-6046 | L | low | ok |  | PAN-6044 | Password manager and passkeys/security keys in browser profiles; needs P8. |
-| 325 | PAN-6052 | M | low | ok |  | PAN-6038 | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
+| 325 | PAN-6052 | M | low | ok |  |  | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
 | 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
@@ -361,8 +362,8 @@ _Last sequenced: 2026-12-05T21:16:53Z · model: claude-opus-5-5 · open: 761_
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 330 | PAN-6048 | L | low | ok |  | PAN-6044 | Manifest V3 Chrome extensions in browser profiles; needs P8. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 335 | PAN-6050 | XL | low | ok |  | PAN-6038, PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
-| 335 | PAN-6051 | L | low | ok |  | PAN-6038 | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
+| 335 | PAN-6050 | XL | low | ok |  | PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
+| 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
@@ -781,6 +782,10 @@ New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-60
 
 New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.
 
+### PAN-6136 (rank 1)
+
+New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -800,6 +805,10 @@ New substrate issue ranked in the critical tier: since agent isolation went live
 ### PAN-6133 (rank 8)
 
 New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.
+
+### PAN-6134 (rank 8)
+
+New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.
 
 ### PAN-5685 (rank 9)
 
@@ -880,6 +889,10 @@ New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a fal
 ### PAN-6006 (rank 14)
 
 Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
+
+### PAN-6135 (rank 14)
+
+New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.
 
 ### PAN-4547 (rank 15)
 
@@ -1077,18 +1090,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 
 Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
 
-### PAN-4572 (rank 26)
-
-PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
-
-### PAN-5962 (rank 27)
-
-New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
-
-### PAN-4217 (rank 28)
-
-New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1096,10 +1097,10 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T21:16:53Z",
+  "generatedAt": "2026-12-05T22:17:00Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 761,
+  "openCount": 762,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1139,6 +1140,19 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago.",
       "rationale": "New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6136",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 85,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min.",
+      "rationale": "New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1204,6 +1218,19 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands.",
       "rationale": "New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6134",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host.",
+      "rationale": "New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1464,6 +1491,19 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
       "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6135",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done.",
+      "rationale": "New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3690,19 +3730,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "planning": "auto"
     },
     {
-      "issue": "PAN-6038",
-      "rank": 150,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "/ws/browser stream protocol and BrowserPane viewer with take/release; P1 host merged, so this is the next browser pillar.",
-      "rationale": "Raised from 297 to 150 because PAN-6037 (browser host) merged in #6061, leaving this as the unblocked next pillar of the PAN-6035 browser epic.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4302",
       "rank": 153,
       "size": "M",
@@ -4144,19 +4171,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544.",
       "rationale": "New: same hard-coded-operator defect as PAN-5544 (rank 200) in advisory-followup.ts; small fix that makes CodeRabbit follow-ups work for non-maintainer installs, so it sits right after its sibling.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6057",
-      "rank": 201,
-      "size": "L",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls.",
-      "rationale": "S1 (PAN-6054) merged, so S4 is unblocked; it moves up beside other high-importance items of the same score.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5214,9 +5228,7 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream.",
       "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
@@ -5229,9 +5241,7 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "importance": "medium",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038).",
       "rationale": "Re-entered the open backlog while in pipeline, so it is pinned at its prior rank 300 with its prior size, score and dependencies restored.",
       "gate": "auto",
@@ -5268,9 +5278,7 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "importance": "medium",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
       "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
       "gate": "auto",
@@ -5354,11 +5362,10 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "score": 46,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6038",
         "PAN-6042"
       ],
       "why": "Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6.",
-      "rationale": "Remote preview across linked machines; depends on P2 and P6.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5511,11 +5518,9 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "importance": "low",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "DevTools docked in the browser pane; needs P2 stream.",
-      "rationale": "Developer convenience pillar; lower priority than the core loop.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5527,11 +5532,11 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6038",
         "PAN-6039",
         "PAN-6044"
       ],
       "why": "Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5609,11 +5614,9 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "importance": "low",
       "score": 38,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2.",
-      "rationale": "Capture and sharing features; late in the epic order.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5717,11 +5720,10 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "score": 36,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6038",
         "PAN-6042"
       ],
       "why": "Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6.",
-      "rationale": "Native desktop rendering is an explicit later upgrade per the PRD core decision.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5732,11 +5734,9 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2.",
-      "rationale": "Mobile surface comes after the dashboard and desktop pillars.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10801,13 +10801,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
     },
     {
       "from": "PAN-2065",
-      "to": "PAN-6057",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-2065",
       "to": "PAN-6058",
       "type": "contains",
       "source": "github-ref",
@@ -11760,13 +11753,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6038",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6039",
       "type": "contains",
       "source": "github-ref",
@@ -11871,69 +11857,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "confidence": 1
     },
     {
-      "from": "PAN-6038",
-      "to": "PAN-6039",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6040",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6042",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6047",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6049",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6050",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6051",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6052",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6071",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6039",
       "to": "PAN-6071",
       "type": "unblocks",
@@ -12009,13 +11932,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6057",
-      "to": "PAN-6120",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
     },
     {
       "from": "PAN-6058",
@@ -12163,6 +12079,20 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6134",
+      "to": "PAN-6133",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6136",
+      "to": "PAN-6128",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",

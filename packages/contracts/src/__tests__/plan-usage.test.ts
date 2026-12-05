@@ -45,6 +45,8 @@ const account = {
   breakdown: [],
   routingRank: null,
   balances: [{ currency: "CNY", total: 110, granted: 10, toppedUp: 100 }],
+  resetCredits: null,
+  needsSignIn: false,
 }
 
 describe("plan-usage contract (PAN-6055)", () => {
@@ -82,6 +84,27 @@ describe("plan-usage contract (PAN-6055)", () => {
     for (const source of ["api", "cli", "hub", "http"]) {
       expect(Schema.decodeUnknownSync(PlanUsageSource)(source)).toBe(source)
     }
+  })
+
+  // PAN-6058: reset credits, needsSignIn and the pinned account key.
+  it("decodes an account with resetCredits and rejects one without needsSignIn", () => {
+    const withCredits = {
+      ...account,
+      resetCredits: {
+        availableCount: 2, nextExpiresAt: "2026-12-07T03:00:00.000Z", redeemable: false, checkedAt: "2026-12-05T10:00:00.000Z",
+        options: [{ kind: "full", label: "Full reset", availableCount: 2, expiresAt: "2026-12-07T03:00:00.000Z" }],
+      },
+    }
+    expect(Schema.decodeUnknownSync(PlanUsageAccount)(withCredits).resetCredits?.availableCount).toBe(2)
+    const { needsSignIn: _omit, ...noSignIn } = account
+    expect(() => Schema.decodeUnknownSync(PlanUsageAccount)(noSignIn)).toThrow()
+  })
+
+  it("decodes the committed mixed.json fixture with two redeemable Codex resets", async () => {
+    const decoded = Schema.decodeUnknownSync(PlanUsageSnapshot)(JSON.parse(await readFile(fixture("mixed.json"), "utf8")))
+    const codex = decoded.providers.find((p) => p.id === "codex")!
+    expect(codex.preferredAccountKey).toBeNull()
+    expect(codex.accounts.find((a) => a.key === "codex:native")!.resetCredits).toMatchObject({ availableCount: 2, redeemable: true })
   })
 
   describe("HttpQuotaResponse", () => {

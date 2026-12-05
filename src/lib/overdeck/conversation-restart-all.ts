@@ -17,6 +17,52 @@ import { listConversations, markConversationActive, setConversationHarness, type
 import { clearConversationStop } from './conversation-stop-marks.js';
 import { deliverMandatoryKimiResumeContext } from './resume-contract-delivery.js';
 
+/**
+ * Restart one live conversation: close its pane, respawn it (resuming the
+ * session when its transcript exists), wait for harness readiness, deliver
+ * kimi's resume context, and mark it active. PAN-6058 extracted it from the
+ * restart-all loop so the plan-usage restart route restarts only the idle
+ * conversations an account switch left on the old account.
+ */
+export async function restartConversationSession(
+  conv: Conversation,
+  deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
+): Promise<'restarted' | 'failed'> {
+  const respawn = markRespawnPending(conv.tmuxSession);
+  let attemptedHarness: RuntimeName = conv.harness ?? 'claude-code';
+  try {
+    await closeConversationPane(conv.tmuxSession);
+    const oldSessionId = conv.claudeSessionId;
+    const sessionFileForResume = await deps.resolveSessionFile(conv);
+    const canResume = !!oldSessionId && !!sessionFileForResume && existsSync(sessionFileForResume);
+    const harness = await resolveAllowedHarness(conv.harness, conv.model);
+    attemptedHarness = harness;
+    await spawnConversationSession(conv.tmuxSession, conv.cwd, oldSessionId ?? randomUUID(), conv.model ?? undefined, conv.effort ?? undefined, conv.issueId ?? undefined, canResume, harness, false, conversationLaunchContext(conv));
+    if (harness === 'acp' || harness === 'opencode' || harness === 'grok' || harness === 'antigravity' || harness === 'kimi-code' || harness === 'muse' || harness === 'prime-agent') {
+      await waitForConversationRuntimeReady(conv.tmuxSession, harness, 'respawn');
+    }
+    if (harness === 'kimi-code' && !conv.bareContext) {
+      await deliverMandatoryKimiResumeContext(
+        conv.tmuxSession, conv.cwd, resolveConversationDeliveryMethod(conv),
+      );
+    }
+    setConversationHarness(conv.name, harness);
+    markConversationActive(conv.name);
+    clearConversationStop(conv.name); // PAN-5673: restarted, so no longer stopped on purpose
+    return 'restarted';
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[conversations] Failed to restart ${conv.name}:`, msg);
+    // PAN-1837 review fix: kimi-code needs the same teardown-on-failure as
+    // acp — a failed capture must not leave a running tmux session with no
+    // owned native identity presented as a healthy conversation.
+    if (attemptedHarness === 'acp' || attemptedHarness === 'kimi-code' || attemptedHarness === 'opencode' || attemptedHarness === 'grok' || attemptedHarness === 'antigravity' || attemptedHarness === 'muse' || attemptedHarness === 'prime-agent') await stopConversationRuntime(conv, conv.name);
+    return 'failed';
+  } finally {
+    respawn.done();
+  }
+}
+
 export async function handleConversationRestartAll(
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
 ): Promise<ReturnType<typeof jsonResponse>> {
@@ -28,39 +74,8 @@ export async function handleConversationRestartAll(
     const convs = sessionOwners(allConvs.filter((c) => liveSessionNames.has(c.tmuxSession)));
     const results: { name: string; model: string | null; status: string }[] = [];
     for (const conv of convs) {
-      const respawn = markRespawnPending(conv.tmuxSession);
-      let attemptedHarness: RuntimeName = conv.harness ?? 'claude-code';
-      try {
-        await closeConversationPane(conv.tmuxSession);
-        const oldSessionId = conv.claudeSessionId;
-        const sessionFileForResume = await deps.resolveSessionFile(conv);
-        const canResume = !!oldSessionId && !!sessionFileForResume && existsSync(sessionFileForResume);
-        const harness = await resolveAllowedHarness(conv.harness, conv.model);
-        attemptedHarness = harness;
-        await spawnConversationSession(conv.tmuxSession, conv.cwd, oldSessionId ?? randomUUID(), conv.model ?? undefined, conv.effort ?? undefined, conv.issueId ?? undefined, canResume, harness, false, conversationLaunchContext(conv));
-        if (harness === 'acp' || harness === 'opencode' || harness === 'grok' || harness === 'antigravity' || harness === 'kimi-code' || harness === 'muse' || harness === 'prime-agent') {
-          await waitForConversationRuntimeReady(conv.tmuxSession, harness, 'respawn');
-        }
-        if (harness === 'kimi-code' && !conv.bareContext) {
-          await deliverMandatoryKimiResumeContext(
-            conv.tmuxSession, conv.cwd, resolveConversationDeliveryMethod(conv),
-          );
-        }
-        setConversationHarness(conv.name, harness);
-        markConversationActive(conv.name);
-        clearConversationStop(conv.name); // PAN-5673: restarted, so no longer stopped on purpose
-        results.push({ name: conv.name, model: conv.model, status: 'restarted' });
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.error(`[conversations] Failed to restart ${conv.name}:`, msg);
-        // PAN-1837 review fix: kimi-code needs the same teardown-on-failure as
-        // acp — a failed capture must not leave a running tmux session with no
-        // owned native identity presented as a healthy conversation.
-        if (attemptedHarness === 'acp' || attemptedHarness === 'kimi-code' || attemptedHarness === 'opencode' || attemptedHarness === 'grok' || attemptedHarness === 'antigravity' || attemptedHarness === 'muse' || attemptedHarness === 'prime-agent') await stopConversationRuntime(conv, conv.name);
-        results.push({ name: conv.name, model: conv.model, status: 'failed' });
-      } finally {
-        respawn.done();
-      }
+      const status = await restartConversationSession(conv, deps);
+      results.push({ name: conv.name, model: conv.model, status });
     }
     console.log(`[conversations] Restarted ${results.filter(r => r.status === 'restarted').length}/${convs.length} conversations`);
     return jsonResponse({ restarted: results.length, results });

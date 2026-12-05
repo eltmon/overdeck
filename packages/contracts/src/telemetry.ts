@@ -368,6 +368,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/pipeline/membership",
   "/api/plan-usage",
   "/api/plan-usage/refresh",
+  "/api/plan-usage/tightest",
   "/api/pull-requests",
   "/api/pull-requests/conversations",
   "/api/push/history",

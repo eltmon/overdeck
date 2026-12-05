@@ -8,6 +8,7 @@ import {
   claudePlanLabel,
   fetchClaudeUsage,
   parseClaudeOAuthUsage,
+  parseClaudeResetCredits,
   parseClaudeStatuslineDrop,
   parseRetryAfter,
 } from '../claude.js';
@@ -179,6 +180,53 @@ describe('readClaudeOAuthToken / readClaudeAccountEmail', () => {
   });
 });
 
+// PAN-6058 WI-4: Claude's banked reset credits (cedar_ember), view only.
+describe('parseClaudeResetCredits', () => {
+  const cedar = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'claude-oauth-usage-cedar.json'), 'utf-8')) as unknown;
+
+  it('counts the live grants of the cedar fixture and never marks them redeemable', () => {
+    const credits = parseClaudeOAuthUsage(cedar, NOW)!.resetCredits!;
+    expect(credits).toEqual({
+      availableCount: 3,
+      nextExpiresAt: '2026-12-06T03:00:00.000Z',
+      redeemable: false,
+      checkedAt: new Date(NOW).toISOString(),
+      options: [
+        { kind: 'full', label: 'Full reset', availableCount: 1, expiresAt: '2026-12-08T03:00:00.000Z' },
+        { kind: 'scoped', label: 'Model weekly reset', availableCount: 2, expiresAt: '2026-12-06T03:00:00.000Z' },
+      ],
+    });
+  });
+
+  it('returns null for cedar_ember null (the plain URL) and for a non-object', () => {
+    expect(parseClaudeOAuthUsage(sample, NOW)!.resetCredits).toBeNull();
+    expect(parseClaudeResetCredits(null, NOW)).toBeNull();
+    expect(parseClaudeResetCredits({ grants: [] }, NOW)).toBeNull();
+  });
+
+  it('counts 0 with no options for the ineligible probe block', () => {
+    const probe = {
+      eligible: false, ineligible_reason: 'surface', at_limit: false, exhausted: [], grants: [],
+      next_grant_id: null, weekly_resets_at: null, cooldown_until: null,
+    };
+    expect(parseClaudeResetCredits(probe, NOW)).toMatchObject({ availableCount: 0, nextExpiresAt: null, options: [], redeemable: false });
+  });
+
+  it('ignores a grant without an id, an expired grant and one not usable now', () => {
+    const credits = parseClaudeResetCredits({
+      eligible: true,
+      grants: [
+        { resets_left: 4, type: 'full' },
+        { id: 'old', resets_left: 1, type: 'session', ends_at: '2026-12-01T00:00:00.000Z' },
+        { id: 'wait', resets_left: 1, type: 'weekly', usable_now: false },
+        { id: 'ok', resets_left: 1, type: 'session' },
+      ],
+    }, NOW);
+    expect(credits).toMatchObject({ availableCount: 1, nextExpiresAt: null });
+    expect(credits!.options).toEqual([{ kind: 'session', label: '5-hour reset', availableCount: 1, expiresAt: null }]);
+  });
+});
+
 describe('fetchClaudeUsage', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -186,7 +234,7 @@ describe('fetchClaudeUsage', () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ seven_day: { utilization: 1 } }), { status: 200, headers: { 'retry-after': '30' } }));
     vi.stubGlobal('fetch', fetchMock);
     const result = await fetchClaudeUsage('test-token', new AbortController().signal);
-    expect(CLAUDE_OAUTH_USAGE_URL).toBe('https://api.anthropic.com/api/oauth/usage');
+    expect(CLAUDE_OAUTH_USAGE_URL).toBe('https://api.anthropic.com/api/oauth/usage?cedar_ember=1');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(CLAUDE_OAUTH_USAGE_URL);
