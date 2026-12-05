@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:07:41.056Z",
+  "updated": "2026-12-05T23:08:07.334Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,10 @@
   "sessionHistory": [],
   "items": {
     "archive-append-many": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6109",
-      "claimedAt": "2026-12-05T20:56:01.580Z"
+      "claimedAt": "2026-12-05T20:56:01.580Z",
+      "doneAt": "2026-12-05T23:08:07.333Z"
     },
     "paced-batch-writer": {
       "status": "pending",
@@ -36,6 +37,22 @@
     },
     "docs-paced-backfill": {
       "status": "pending"
+    },
+    "archive-append-many.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "archive-append-many.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "archive-append-many.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "archive-append-many.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
     }
   }
 }
