@@ -177,10 +177,16 @@ preflight (`resolveMergeSetMembers`), then each member's forge facts (open, not
 a draft, approved by its forge, checks passing, mergeable) and
 `polyrepoMergeStart`, which pins the member to its reviewed head. One member
 that is not ready holds the whole issue. A GitLab member needs a head pipeline
-that ran on its head: `manual` or `skipped` (green for the board and a manual
-merge) and a pipeline for an older commit hold it, unless the member declares
-`ci: none`. The door's readiness wait reads `manual` and `skipped` as pending
-for an automatic merge too (`requirePipelineRun`). The scheduler, the schedule door and
+that ran on its head. A head pipeline that is `manual` or `skipped` (green for
+the board and a manual merge) holds it, unless the member declares `ci: none`.
+A pipeline that ran on an older commit than the MR head always holds it,
+`ci: none` or not (a merged-results or merge-train pipeline, which runs on a
+merge ref, is exempt). The door's readiness wait and the GitLab merge's own
+wait read `manual` and `skipped` as pending for an automatic merge too
+(`requirePipelineRun`), except on a `ci: none` member. A member with a failed
+browser UAT at its head blocks when UAT is required, as in the one-PR gate. A
+member whose source branch is gone with no merged PR/MR found, but whose
+reviewed head its target does not contain, holds the whole set. The scheduler, the schedule door and
 the executor reach it through `automaticMergeGate` /
 `automaticMergeEligibility`; every other issue still gets the one-PR gate.
 

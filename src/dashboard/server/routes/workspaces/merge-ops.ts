@@ -50,7 +50,7 @@ import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
-import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
+import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, disarmPolyrepoMembersOutcome, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
@@ -579,16 +579,19 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       if (polyMoved) return refuseMerge(polyMoved);
       setStatus(issueId, { phase: 'merging' });
       // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
+      // PAN-6070: an automatic merge needs a pipeline that ran, except on a member that declares `ci: none`, as the gate allows.
+      const strictPipeline = (repoKey: string) => !!approvedHead && projectConfig?.workspace?.repos?.find(configRepo => configRepo.name === repoKey)?.ci !== 'none';
       const members: PolyrepoMember[] = activeRepos.map(repo => ({
         repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
-        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(approvedHead ? { requirePipelineRun: true } : {}),
+        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
       }));
       // PAN-6070 review: an automatic attempt checks once, unless it just pushed a target merge, which it must land in this attempt (D9).
       const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter, approvedHead && update.merged.length === 0 ? { timeoutMs: 0 } : {});
       if (notReady) {
-        const error = `${notReady} (${await disarmPolyrepoMembers(members, new Set(), getForgeAdapter)})`;
-        // PAN-6070 (D6): members still pending when the wait ran out (a pipeline still running) defer an automatic merge.
-        if (!approvedHead || !notReady.startsWith('Cannot merge: after ')) return refuseMerge(error);
+        const disarmed = await disarmPolyrepoMembersOutcome(members, new Set(), getForgeAdapter);
+        const error = `${notReady} (${disarmed.report})`;
+        // PAN-6070 (D6): members still pending when the wait ran out defer an automatic merge, unless one landed (or is unknown): a half-landed set fails.
+        if (!approvedHead || !notReady.startsWith('Cannot merge: after ') || disarmed.merged.length + disarmed.unknown.length > 0) return refuseMerge(error);
         setStatus(issueId, { phase: 'queued', notes: error });
         completePendingOperation(issueId, error);
         return { success: false, statusCode: 409, error, deferred: true, outcome: 'queued' };
@@ -605,6 +608,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             cwd: repoWorkspacePath,
             method: 'squash',
             matchHeadCommit: polyHeads.heads.get(repo.repoKey),
+            ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
           });
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
           upsertMergeSet(mergeSet);

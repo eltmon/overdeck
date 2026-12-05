@@ -204,6 +204,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
 import { triggerMerge } from '../merge-ops.js';
 import { automaticMergeHead, forgeMergeGate } from '../merge-strike.js';
 import { mergeSetHead } from '../polyrepo-merge-members.js';
+import { findProjectByTeam } from '../../../../../lib/projects.js';
 import { DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
@@ -748,6 +749,44 @@ describe('polyrepo merge door (PAN-5815)', () => {
         ciTestsRequired: () => false,
       });
       expect(gate).toEqual(expect.objectContaining({ ready: false, reason: 'repo-b: PR is not approved' }));
+    });
+
+    it('fails, never defers, when cleanup finds a member already landed (CodeRabbit 4812282291)', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+      // repo-a landed outside this attempt (an auto-merge armed earlier) while repo-b was pending.
+      mocks.cancelAutoMerge.mockImplementation(async (input: { cwd?: string }) => (input.cwd?.endsWith('repo-a') ? 'merged' : 'not-armed'));
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409 }));
+      expect(result.deferred).toBeUndefined();
+      expect(result.error).toContain('merged: repo-a; not merged: repo-b');
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'failed' }));
+    });
+
+    it('asks for a pipeline that ran, in the wait and the merge, except on a ci: none member (CodeRabbit 4812282304, 4812282319)', async () => {
+      const original = vi.mocked(findProjectByTeam).getMockImplementation()!;
+      vi.mocked(findProjectByTeam).mockImplementation(() => ({
+        workspace: { type: 'polyrepo', repos: [{ name: 'repo-a', path: 'repo-a' }, { name: 'repo-b', path: 'repo-b', ci: 'none' }] },
+        quality_gates: {},
+      }) as never);
+      try {
+        const result = await automatic();
+
+        expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+        const strictOn = (calls: unknown[][], repoKey: string) => calls
+          .map(([input]) => input as { cwd?: string; requirePipelineRun?: boolean })
+          .filter(input => input.cwd?.endsWith(repoKey))
+          .map(input => input.requirePipelineRun === true);
+        expect(strictOn(mocks.readMergeReadiness.mock.calls, 'repo-a')).toEqual([true]);
+        expect(strictOn(mocks.readMergeReadiness.mock.calls, 'repo-b')).toEqual([false]);
+        expect(strictOn(mocks.mergeReviewArtifact.mock.calls, 'repo-a')).toEqual([true]);
+        expect(strictOn(mocks.mergeReviewArtifact.mock.calls, 'repo-b')).toEqual([false]);
+      } finally {
+        vi.mocked(findProjectByTeam).mockImplementation(original);
+      }
     });
 
     it('fails, not defers, when a member is blocked by its forge', async () => {

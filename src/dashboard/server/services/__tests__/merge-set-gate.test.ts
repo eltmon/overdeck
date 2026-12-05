@@ -249,6 +249,47 @@ describe('GitLab head pipelines on the automatic path (PAN-6070 review)', () => 
   });
 });
 
+describe('member checks the one-PR gate also makes (CodeRabbit 4812282313, 4812282294)', () => {
+  const failedUat = vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'api'
+    ? { uatVerdict: { status: 'failed', sha: HEADS.api!, postedAt: null } }
+    : {}));
+
+  it('holds a member whose browser UAT failed at its head when UAT is required', async () => {
+    const result = await evaluateMergeSetGate(ISSUE, deps({ memberFacts: failedUat, uatRequired: async () => true }));
+    expect(result.ready).toBe(false);
+    expect(result.reason).toMatch(/^api: browser UAT failed on PR HEAD /);
+  });
+
+  it('holds it when the UAT policy cannot be read, and passes it when UAT is not required', async () => {
+    const unreadable = await evaluateMergeSetGate(ISSUE, deps({ memberFacts: failedUat, uatRequired: async () => { throw new Error('labels unreadable'); } }));
+    expect(unreadable.reason).toMatch(/^api: browser UAT failed on PR HEAD /);
+    await expect(evaluateMergeSetGate(ISSUE, deps({ memberFacts: failedUat, uatRequired: async () => false })))
+      .resolves.toEqual(expect.objectContaining({ ready: true }));
+  });
+
+  // api's source branch is gone and no merged MR was found, so the preflight skipped it as "no changes".
+  const skippedApi = (reviewedHeadLanded: MergeSetGateDeps['reviewedHeadLanded']) => deps({
+    reviewedHeadLanded,
+    members: vi.fn(async () => ({
+      mergeSet: mergeSet([{ ...API, repoMerge: 'skipped' }, FE]), alreadyLanded: new Set(['api']), activeRepos: [FE], blockers: [],
+    })),
+  });
+
+  it('holds the set when a skipped member\'s reviewed head is not in its target', async () => {
+    const result = await evaluateMergeSetGate(ISSUE, skippedApi(async () => false));
+    expect(result.ready).toBe(false);
+    expect(result.reason).toBe(`api: the review approved ${HEADS.api!.slice(0, 8)}, which main does not contain, but feature/min-1200 is gone from origin and no merged PR/MR was found, so the merge would leave that change out`);
+  });
+
+  it('holds it when that git check fails, and passes a skipped member whose reviewed head is already in its target', async () => {
+    const failing = await evaluateMergeSetGate(ISSUE, skippedApi(async () => { throw new Error('fetch failed'); }));
+    expect(failing.reason).toMatch(/^api: the review approved /);
+    const landed = vi.fn(async () => true);
+    await expect(evaluateMergeSetGate(ISSUE, skippedApi(landed))).resolves.toEqual(expect.objectContaining({ ready: true }));
+    expect(landed).toHaveBeenCalledWith(expect.objectContaining({ repoKey: 'api' }), HEADS.api);
+  });
+});
+
 describe('a half-landed merge set keeps its row identity (PAN-6070 review)', () => {
   // fe (mergeOrder 1) merged, then api (mergeOrder 2) failed: the executor marked the row failed.
   const landedFe = { ...FE, repoMerge: 'merged' as const };

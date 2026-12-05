@@ -63,6 +63,11 @@ describe('introLine (PAN-5965)', () => {
     expect(line).toContain('Turn the train off for this project to merge each ready feature on its own.');
   });
 
+  it('a polyrepo project with one configured member gets the train-on line too (CodeRabbit 4812282279)', () => {
+    expect(introLine({ mode: 'auto', manualMerge: null, polyrepo: ['api'], window: null, cooldownMinutes: 5, enabled: true }))
+      .toContain('two or more ready features');
+  });
+
   it('a polyrepo auto project with the train off merges each feature on its own (PAN-6070)', () => {
     expect(introLine({ mode: 'auto', manualMerge: null, polyrepo: ['fe', 'api'], window: null, cooldownMinutes: 5, enabled: false })).toMatch(/Cancel stops it\.$/);
   });

@@ -106,6 +106,19 @@ export async function disarmPolyrepoMembers(
   landed: ReadonlySet<string>,
   adapterFor: PolyrepoAdapterFor,
 ): Promise<string> {
+  return (await disarmPolyrepoMembersOutcome(members, landed, adapterFor)).report;
+}
+
+/**
+ * {@link disarmPolyrepoMembers} with the members found merged and those whose
+ * state could not be read (PAN-6070 review: an automatic attempt that finds a
+ * member landed during cleanup is a half-landed set, never a deferral).
+ */
+export async function disarmPolyrepoMembersOutcome(
+  members: readonly PolyrepoMember[],
+  landed: ReadonlySet<string>,
+  adapterFor: PolyrepoAdapterFor,
+): Promise<{ report: string; merged: string[]; unknown: string[] }> {
   const merged: string[] = [];
   const notMerged: string[] = [];
   const cancelled: string[] = [];
@@ -140,5 +153,5 @@ export async function disarmPolyrepoMembers(
   ];
   if (cancelled.length > 0) parts.push(`auto-merge cancelled on: ${cancelled.join(', ')}`);
   if (unknown.length > 0) parts.push(`could not confirm merge state or cancel auto-merge on: ${unknown.join(', ')}`);
-  return parts.join('; ');
+  return { report: parts.join('; '), merged, unknown };
 }

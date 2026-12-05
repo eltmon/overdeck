@@ -189,13 +189,13 @@ function errorText(err: unknown): string {
  */
 export async function mergeGitLabMrNow(
   mr: GitLabMrTarget,
-  options: { squash: boolean; pin: string | null },
+  options: { squash: boolean; pin: string | null; requirePipelineRun?: boolean },
 ): Promise<void> {
   const { pin } = options;
   const deadline = Date.now() + GITLAB_MERGE_TIMEOUT_MS;
   for (;;) {
     const view = await viewGitLabMr(mr);
-    const readiness = gitLabMergeReadiness(view, pin);
+    const readiness = gitLabMergeReadiness(view, pin, { requirePipelineRun: options.requirePipelineRun });
     if (readiness.state === 'merged') {
       if (pin && view.sha && !shaMatches(view.sha, pin)) {
         throw new Error(`GitLab MR ${mr.target} already merged at head ${short(view.sha)}, not the pinned ${short(pin)}`);

@@ -34,7 +34,7 @@ import { isAutoMergeEligible, type AutoMergeEligibility } from '../../../lib/clo
 import { issuePolyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
 import { readGitHubMemberReadyFacts } from '../../../lib/cloister/github-member-pr-facts.js';
 import { withMemberCi } from '../../../lib/cloister/member-ci.js';
-import { evaluateIssueMergeGate, type MergeGateResult } from '../../../lib/cloister/merge-gate.js';
+import { defaultUatRequired, evaluateIssueMergeGate, type MergeGateResult } from '../../../lib/cloister/merge-gate.js';
 import { evaluateMergeReadiness, readGitLabMrFacts, type MergeReadiness, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from '../../../lib/cloister/repo-merge-guards.js';
 import { readMemberMrFacts } from '../../../lib/cloister/review-artifact-targets.js';
@@ -87,6 +87,14 @@ export interface MergeSetGateDeps {
   mergeStart?: (repoDir: string, repo: MergeSetRepoState, issueId: string, reviewed: Readonly<Record<string, string>>) => Promise<MergeStart>;
   guards?: (issueId: string, facts: RepoGuardFacts) => Promise<RepoGuardVerdict>;
   ciTestsRequired?: (issueId: string) => boolean;
+  /** Whether a failed browser UAT blocks the issue; `defaultUatRequired`, as the one-PR gate reads it. */
+  uatRequired?: (issueId: string) => Promise<boolean>;
+  /**
+   * Whether a skipped member's reviewed head is already in its target branch
+   * (`repoPath` is the member's clone). By default `git merge-base --is-ancestor`
+   * after fetching the target.
+   */
+  reviewedHeadLanded?: (repo: MergeSetRepoState, reviewedHead: string) => Promise<boolean>;
 }
 
 type SinglePrGate = (issueId: string, deps?: object, options?: { preferBranch?: string }) => Promise<MergeGateResult>;
@@ -188,9 +196,14 @@ async function judgeMember(
     repoKey: repo.repoKey, forge: repo.forge, url, headSha: facts.headSha, ready,
     ...(reason ? { reason: `${repo.repoKey}: ${reason}` } : {}),
   });
+  // As the one-PR gate does: a failed UAT at the head blocks when UAT is required; a failed policy read holds.
+  const uatRequired = facts.uatVerdict?.status === 'failed'
+    ? await (deps.uatRequired ?? defaultUatRequired)(issueId).catch(() => true)
+    : false;
   // D9: the forge's approval is required for every member and never waived.
   const readiness = evaluateMergeReadiness(facts, {
     ciTestsRequired: facts.forge === 'github' && (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId),
+    uatRequired,
     requireApprovalAtHead: false,
     requireApproval: true,
   });
@@ -209,6 +222,35 @@ async function judgeMember(
     return verdict(false, `the PR/MR head ${short(facts.headSha)} is not the pushed branch ${short(start.head)}; a push landed between reads`);
   }
   return verdict(true);
+}
+
+async function defaultReviewedHeadLanded(repo: MergeSetRepoState, reviewedHead: string): Promise<boolean> {
+  const git = memberGit(repo.repoPath);
+  await git(`fetch origin ${repo.targetBranch}`);
+  return git(`merge-base --is-ancestor ${reviewedHead} origin/${repo.targetBranch}`).then(() => true, () => false);
+}
+
+/**
+ * The preflight treats a member whose source branch is gone, with no merged
+ * PR/MR found, as having no changes, and skips it. That is right for a member
+ * the issue never changed, whose reviewed head is already in its target, and
+ * wrong for one whose reviewed change was never merged: the rest of the set
+ * would land without it. The refusal for the first such member, or null.
+ */
+async function vanishedReviewedChange(
+  preflight: MergeSetMembers,
+  reviewed: Readonly<Record<string, string>>,
+  deps: MergeSetGateDeps,
+): Promise<string | null> {
+  for (const repo of preflight.mergeSet.repos) {
+    const reviewedHead = reviewed[repo.repoKey];
+    if (!repo.required || repo.repoMerge !== 'skipped' || !preflight.alreadyLanded.has(repo.repoKey) || !reviewedHead) continue;
+    const landed = await (deps.reviewedHeadLanded ?? defaultReviewedHeadLanded)(repo, reviewedHead).catch(() => false);
+    if (!landed) {
+      return `${repo.repoKey}: the review approved ${short(reviewedHead)}, which ${repo.targetBranch} does not contain, but ${repo.sourceBranch} is gone from origin and no merged PR/MR was found, so the merge would leave that change out`;
+    }
+  }
+  return null;
 }
 
 /**
@@ -245,6 +287,9 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
     if (unknown.length > 0) {
       return notReady(`the review approved ${unknown.join(', ')}, which the merge set for ${issueId} does not include`, { facts });
     }
+
+    const vanished = await vanishedReviewedChange(preflight, reviewed.heads, deps);
+    if (vanished) return notReady(vanished, { facts });
 
     const workspace = await (deps.workspacePath ?? defaultWorkspacePath)(issueId);
     if (!workspace) return notReady(`the workspace for ${issueId} does not exist`, { facts });

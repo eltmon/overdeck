@@ -128,7 +128,8 @@ export interface MergeReviewArtifactInput extends ReviewArtifactRef {
   matchHeadCommit?: string;
   /**
    * PAN-6070: an automatic merge needs a pipeline that ran. A GitLab head
-   * pipeline that is `manual` or `skipped` then reads as pending, not ready.
+   * pipeline that is `manual` or `skipped` then reads as pending, not ready,
+   * in `readMergeReadiness` and in the merge's own wait.
    */
   requirePipelineRun?: boolean;
 }
@@ -667,6 +668,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
     await mergeGitLabMrNow(gitLabMrTarget(input), {
       squash: input.method === 'squash' || !input.method,
       pin: pinnedHeadSha(input),
+      requirePipelineRun: input.requirePipelineRun,
     });
   },
 

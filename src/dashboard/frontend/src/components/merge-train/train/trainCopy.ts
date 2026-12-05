@@ -88,7 +88,7 @@ export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'win
     return `${MANUAL_MERGE_REASON[project.manualMerge]} With the train on, two or more ready features are tested together in a batch that you merge. A single ready feature waits for the Merge button on its issue page.`;
   }
   // PAN-6070 (D5): with the train on, a polyrepo batch is never auto-promoted, so it waits for the operator.
-  if (project.enabled && !project.window && (project.polyrepo?.length ?? 0) > 1) {
+  if (project.enabled && !project.window && project.polyrepo != null) {
     return `With the train on, two or more ready features are tested together in a batch that you merge, and a single ready feature waits for the Merge button on its issue page. High-priority PRs merge on their own ${project.cooldownMinutes} minutes after they are ready. Turn the train off for this project to merge each ready feature on its own.`;
   }
   if (project.window) {
