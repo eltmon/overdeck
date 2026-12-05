@@ -39,6 +39,9 @@ at once. Revisit this if the steady-state heap passes 1 GiB.
   high-throughput binary-like terminal data reliably.
 - `/ws/voice` — Raw WebSocket: microphone audio in, transcript events out.
 - `/ws/autopreso` — Raw WebSocket: whiteboard element stream.
+- `/ws/browser?tabId=<id>` — Effect route (`routes/browser-stream.ts`, PAN-6038): one server
+  browser tab as JPEG frames (binary) plus JSON control, tab and prompt messages; viewer input
+  back. Needs the `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#stream-protocol).
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
