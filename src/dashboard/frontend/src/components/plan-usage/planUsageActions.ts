@@ -3,9 +3,12 @@
  * machine selector call. Each wrapper answers `{ ok: true, body }` or
  * `{ ok: false, error, status, retryable }` and never throws, so callers
  * render the server's fixed error text. Every mutation is admin-only on the
- * server (an operator click in the browser, never an agent or a phone).
+ * server (an operator click in the browser, never an agent or a phone) and
+ * carries the dashboard session's CSRF header, like every other mutation.
  */
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
+
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 
 export type ActionResult<T> =
   | { ok: true; body: T }
@@ -61,8 +64,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<ActionResul
   return { ok: true, body: json as T };
 }
 
-function post<T>(path: string, body: unknown): Promise<ActionResult<T>> {
-  return request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function post<T>(path: string, body: unknown): Promise<ActionResult<T>> {
+  const headers = await dashboardMutationJsonHeaders().catch(() => null);
+  if (!headers) return { ok: false, error: 'Dashboard session unavailable; reload the page', status: 0, retryable: false };
+  return request<T>(path, { method: 'POST', headers, body: JSON.stringify(body) });
 }
 
 /** Pin an account (null: automatic order). */

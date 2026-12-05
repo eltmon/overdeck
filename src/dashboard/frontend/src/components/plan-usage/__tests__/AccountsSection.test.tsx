@@ -8,6 +8,7 @@ import { NOW, account, provider, win } from './fixtures';
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
+vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' }) }));
 const terminal = vi.hoisted(() => ({ popoutTerminal: vi.fn() }));
 vi.mock('../../TerminalPanel', () => terminal);
 
@@ -59,6 +60,7 @@ describe('AccountsSection (PAN-6058)', () => {
     await waitFor(() => expect(onSwitched).toHaveBeenCalledWith({ snapshot: null, changed: true, stillOnOld: [], note: null }));
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/plan-usage/accounts/switch');
     expect(body(0)).toEqual({ provider: 'codex', accountKey: 'codex:pool:work.json' });
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ 'x-overdeck-csrf-token': 'csrf' });
   });
 
   it('shows the server error in a toast when the switch is refused', async () => {

@@ -9,6 +9,7 @@ import { account, provider, win } from './fixtures';
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
+vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' }) }));
 vi.mock('../../TerminalPanel', () => ({ popoutTerminal: vi.fn() }));
 
 const STILL_ON_OLD = [
