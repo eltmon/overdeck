@@ -350,6 +350,18 @@ describe('CodexAppServerHost', () => {
     }));
   });
 
+  it('writes account/rateLimits/updated as a plan-usage live drop (PAN-6054)', async () => {
+    const manager = new FakeManager();
+    makeHost(manager);
+    const rateLimits = { primary: { usedPercent: 72, windowDurationMins: 300, resetsAt: 1783095062 }, secondary: null };
+
+    manager.emit('notification', { method: 'account/rateLimits/updated', params: { rateLimits } });
+
+    const dropPath = join(overdeckHome, 'cache', 'plan-usage', 'live', 'codex-agent-host-test.json');
+    await vi.waitFor(() => expect(existsSync(dropPath)).toBe(true));
+    expect(JSON.parse(readFileSync(dropPath, 'utf8'))).toEqual(rateLimits);
+  });
+
   it('passes per-turn model changes through natively on turn/start', async () => {
     const manager = new FakeManager();
     const host = makeHost(manager);

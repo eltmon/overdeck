@@ -30,6 +30,7 @@ import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
 import { isEffortLevel } from '@overdeck/contracts';
 import { applyCodexPromptMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
+import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -485,6 +486,8 @@ export class CodexAppServerHost {
       this.spawns.observe(message);
       this.renderNotification(message);
       this.recordObservedActivity(message);
+      // PAN-6054: plan-usage live drop for the dashboard's usage widget.
+      if (message.method === 'account/rateLimits/updated') void writeLiveDrop(codexLiveDropName(this.options.agentId), asRecord(message.params).rateLimits, liveDropDir(this.overdeckHome));
       void this.appendEvent('notification', message as JsonRecord);
     });
     this.manager.on('request', (message: AppServerMessage) => {
