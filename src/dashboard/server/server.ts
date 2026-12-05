@@ -162,6 +162,7 @@ import { prereqsRouteLayer } from './routes/prereqs.js';
 import { cliproxyRouteLayer } from './routes/cliproxy.js';
 import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { planUsageRouteLayer } from './routes/plan-usage.js';
+import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
@@ -495,6 +496,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   cliproxyRouteLayer,
   githubQuotaRouteLayer,
   planUsageRouteLayer,
+  planUsageSetupRouteLayer,
   githubIdentitiesRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,

@@ -177,3 +177,54 @@ export const HttpQuotaResponse = Schema.Struct({
   accounts: Schema.Array(HttpQuotaAccount),
 })
 export type HttpQuotaResponse = typeof HttpQuotaResponse.Type
+
+// ─── Settings → Usage setup (PAN-6055) ───────────────────────────────────────
+//
+// `GET /api/plan-usage/setup` (admin): each provider's usage access and
+// whether its key is saved, and each hub/HTTP source with its own status.
+// It never carries a credential value.
+
+export const PlanUsageAccessSetting = Schema.Literals(["allowed", "denied", "ask"])
+export type PlanUsageAccessSetting = typeof PlanUsageAccessSetting.Type
+
+export const PlanUsageSetupCredential = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["api-key", "session-token"]),
+  label: Schema.String,
+  help: Schema.String,
+  /** A value is saved; the value itself is never sent. */
+  set: Schema.Boolean,
+})
+export type PlanUsageSetupCredential = typeof PlanUsageSetupCredential.Type
+
+export const PlanUsageSetupProvider = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  launchedByOverdeck: Schema.Boolean,
+  defaultAccess: Schema.Literals(["allowed", "ask"]),
+  access: PlanUsageAccessSetting,
+  localRead: Schema.Boolean,
+  /** The Settings "Usage access" description; null hides the access row. */
+  reads: Schema.NullOr(Schema.String),
+  credential: Schema.NullOr(PlanUsageSetupCredential),
+})
+export type PlanUsageSetupProvider = typeof PlanUsageSetupProvider.Type
+
+export const PlanUsageSetupSource = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["hub", "http"]),
+  url: Schema.String,
+  label: Schema.NullOr(Schema.String),
+  secretSet: Schema.Boolean,
+  status: Schema.Literals(["ok", "error", "pending"]),
+  error: Schema.NullOr(Schema.String),
+  accounts: Schema.Number,
+})
+export type PlanUsageSetupSource = typeof PlanUsageSetupSource.Type
+
+export const PlanUsageSetup = Schema.Struct({
+  providers: Schema.Array(PlanUsageSetupProvider),
+  sources: Schema.Array(PlanUsageSetupSource),
+  zaiSite: Schema.Literals(["z.ai", "bigmodel"]),
+})
+export type PlanUsageSetup = typeof PlanUsageSetup.Type
