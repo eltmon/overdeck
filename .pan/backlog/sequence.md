@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T11:03:54Z · model: claude-opus-5-5 · open: 733_
+_Last sequenced: 2026-12-05T11:15:51Z · model: claude-opus-5-5 · open: 734_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -261,6 +261,7 @@ _Last sequenced: 2026-12-05T11:03:54Z · model: claude-opus-5-5 · open: 733_
 | 252 | PAN-4203 | L | high | ok |  |  | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
 | 253 | PAN-3789 | L | medium | needs-refinement |  |  | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
 | 254 | PAN-3175 | M | high | ok |  |  | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
+| 255 | PAN-6075 | M | medium | ok |  |  | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
 | 258 | PAN-3332 | S | high | ok |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
 | 259 | PAN-4426 | M | medium | ok |  |  | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
 | 260 | PAN-4345 | XS | medium | ok |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
@@ -1068,10 +1069,10 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T11:03:54Z",
+  "generatedAt": "2026-12-05T11:15:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 733,
+  "openCount": 734,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -4361,6 +4362,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "condition": "ok",
       "dependsOn": [],
       "why": "Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6075",
+      "rank": 255,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070.",
+      "rationale": "New issue split from in-pipeline PAN-6070 (decision D1). It extends the PAN-5786 reviewed-heads record to single-repo GitLab so an approval cannot carry over to unreviewed pushes; ranked beside other merge-train work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11680,6 +11694,13 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6070",
+      "to": "PAN-6075",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6073",
