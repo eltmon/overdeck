@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6044",
   "created": "2026-12-05T12:57:21.498Z",
-  "updated": "2026-12-05T16:32:32.615Z",
+  "updated": "2026-12-05T16:32:33.987Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -272,6 +272,11 @@
     "profile-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T16:32:32.615Z"
+    },
+    "site-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:32:33.986Z"
     }
   }
 }
