@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useCallback, useState, type ReactNode } from 'react'
 import {
   usePanesStore,
+  openBrowserPane,
   selectPanesForWorkspace,
   selectActivePaneId,
   type WorkspacePane,
@@ -49,7 +50,8 @@ import { BrowserPane } from './panes/BrowserPane'
 import { EditorPane } from './panes/EditorPane'
 import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
 import type { StageContext, PaneWrapperProps, StageApi } from './types'
-import { StageDeckProvider, type StageDeckContextValue, type OpenBesideInput, type OpenDockInput } from './StageDeckContext'
+import { StageDeckProvider, type StageDeckContextValue, type OpenBesideInput, type OpenBrowserBesideInput, type OpenDockInput } from './StageDeckContext'
+import { layoutBeside } from './stageBesideLayout'
 import { openCodePane } from '../explorer/openCodePane'
 import { useWorkDockStore } from '../dock/workDockStore'
 import { WorkDock } from '../dock/WorkDock'
@@ -582,26 +584,37 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     (input: OpenBesideInput): string => {
       const beside = input.besidePaneId ?? activeId
       const id = openCodePane(deckKey, { rootId: input.rootId, path: input.path, line: input.line, preview: input.preview })
-      if (layout && leafCount(layout) > 1) {
-        if (!hasLeaf(layout, id)) {
-          const leaves = collectLeafIds(layout)
-          const isCode = (leafId: string): boolean => panesById.get(leafId)?.paneType === 'code'
-          // A region already showing a code pane is reused before any other, so the chat keeps its region.
-          // With no explicit beside pane, an active code pane is that region (the next file replaces it).
-          const codeRegion =
-            leaves.find((leafId) => leafId !== beside && isCode(leafId)) ??
-            (input.besidePaneId === undefined && isCode(beside) ? beside : undefined)
-          const target = codeRegion ?? leaves.find((leafId) => leafId !== beside) ?? leaves[0]
-          if (target) setLayout(replaceLeaf(layout, target, id))
-        }
-      } else if (beside && beside !== id) {
-        setLayout({ kind: 'split', dir: 'row', a: leaf(beside), b: leaf(id), ratio: 0.5 })
-      }
+      // A region already showing a code pane is reused before any other, so the chat keeps its region.
+      // With no explicit beside pane, an active code pane is that region (the next file replaces it).
+      const next = layoutBeside({
+        layout,
+        beside,
+        id,
+        prefer: (leafId) => panesById.get(leafId)?.paneType === 'code',
+        besideExplicit: input.besidePaneId !== undefined,
+      })
+      if (next) setLayout(next)
       setActivePane(deckKey, id)
       return id
     },
     [deckKey, activeId, layout, panesById, setActivePane, setLayout],
   )
+  // PAN-6038 D-11, D-13: a conversation's or issue's browser pane beside the pane that opened it;
+  // a second open focuses the same pane.
+  const openBrowserBeside = (input: OpenBrowserBesideInput): string => {
+    const beside = input.besidePaneId ?? activeId
+    const id = openBrowserPane(deckKey, input.owner, input.url)
+    const next = layoutBeside({
+      layout,
+      beside,
+      id,
+      prefer: (leafId) => panesById.get(leafId)?.paneType === 'browser',
+      besideExplicit: input.besidePaneId !== undefined,
+    })
+    if (next) setLayout(next)
+    setActivePane(deckKey, id)
+    return id
+  }
   // PAN-5290 C-D3: a code pane's scoped conversation is the first other layout leaf bound to a known conversation.
   const conversationBeside = useCallback(
     (paneId: string): Conversation | null => {
@@ -617,8 +630,8 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     [layoutLeafIds, panesById, conversations],
   )
   const deckContextValue: StageDeckContextValue = useMemo(
-    () => ({ deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openDock, conversationBeside }),
-    [deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openDock, conversationBeside],
+    () => ({ deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openBrowserBeside, openDock, conversationBeside }),
+    [deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openBrowserBeside, openDock, conversationBeside],
   )
   // The focused leaf follows the active tab when it's in the layout.
   const focusedPaneId = splitActive
