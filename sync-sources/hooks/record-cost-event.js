@@ -19210,7 +19210,8 @@ const ACP_CAPABILITIES = {
 	skillSlashCommands: false,
 	skillMention: null,
 	conversationSkillApply: null,
-	startupMenuStallSignal: false
+	startupMenuStallSignal: false,
+	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
 	contextChannel: "acp-initial-context",
@@ -19239,7 +19240,8 @@ const OPENCODE_CAPABILITIES = {
 	skillSlashCommands: false,
 	skillMention: null,
 	conversationSkillApply: null,
-	startupMenuStallSignal: false
+	startupMenuStallSignal: false,
+	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });
 ({ ...OPENCODE_CAPABILITIES });
@@ -40570,12 +40572,21 @@ function stripProjectTtsEndpoint(config) {
 */
 function stripProjectSecurity(config) {
 	if (!config) return config;
-	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...rest } = config;
+	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
+	const rest = stripAgentIsolation(stripped);
 	if (rest.mcp?.public === void 0) return rest;
 	const { public: _public, ...mcp } = rest.mcp;
 	return {
 		...rest,
 		mcp
+	};
+}
+function stripAgentIsolation(config) {
+	if (config.agents?.isolation === void 0) return config;
+	const { isolation: _isolation, ...agents } = config.agents;
+	return {
+		...config,
+		agents
 	};
 }
 /**
@@ -40702,6 +40713,40 @@ function loadConfigSync() {
 	return result;
 }
 //#endregion
+//#region ../../src/lib/git-repo-exec-guard.ts
+/**
+* PAN-5754: git that Overdeck runs outside a sandbox never runs code the repository supplies.
+*
+* The dashboard runs git in agent workspaces (status reads, forwarded verbs, `pan done`, review,
+* merge and verification paths). A workspace is writable by its agent, and a repository can name
+* commands git runs: hooks (`core.hooksPath` may be relative to the worktree) and an fsmonitor
+* command. `applyGitRepoExecGuard` adds config entries through `GIT_CONFIG_COUNT`, which outrank
+* every config file: `core.hooksPath=/dev/null` and `core.fsmonitor=false`. The dashboard applies
+* it to its own environment at boot, so every git child it starts inherits it.
+*
+* Terminal panes must keep the repository's hooks (an agent's own commits run them in its
+* sandbox), so `withoutGitRepoExecGuard` removes exactly the entries the guard added;
+* `buildChildEnv` calls it for every pane environment.
+*/
+const GIT_REPO_EXEC_GUARD_ENTRIES = [["core.hooksPath", "/dev/null"], ["core.fsmonitor", "false"]];
+/** Set while the guard is applied: the `GIT_CONFIG_COUNT` the environment had before it. */
+const GIT_REPO_EXEC_GUARD_MARKER = "OVERDECK_GIT_EXEC_GUARD_BASE";
+/** Remove the guard's entries from `env` in place, restoring the count it had before. */
+function withoutGitRepoExecGuard(env) {
+	const marker = env[GIT_REPO_EXEC_GUARD_MARKER];
+	if (marker === void 0) return env;
+	const base = Number(marker);
+	const record = env;
+	GIT_REPO_EXEC_GUARD_ENTRIES.forEach((_, offset) => {
+		delete record[`GIT_CONFIG_KEY_${base + offset}`];
+		delete record[`GIT_CONFIG_VALUE_${base + offset}`];
+	});
+	if (base > 0) record.GIT_CONFIG_COUNT = String(base);
+	else delete record.GIT_CONFIG_COUNT;
+	delete record[GIT_REPO_EXEC_GUARD_MARKER];
+	return env;
+}
+//#endregion
 //#region ../../src/lib/child-env.ts
 /**
 * buildChildEnv — sanitized environment for spawned child processes.
@@ -40759,6 +40804,13 @@ function buildChildEnv(baseEnv = process.env, overrides) {
 	}
 	if (overrides) for (const [k, v] of Object.entries(overrides)) out[k] = v;
 	return out;
+}
+/**
+* The environment a terminal server (tmux) starts with, which every pane inherits: sanitized, and
+* without the dashboard's git guard (PAN-5754), so an agent's own commits run the repository's hooks.
+*/
+function buildPaneServerEnv(baseEnv = process.env) {
+	return withoutGitRepoExecGuard(buildChildEnv(baseEnv));
 }
 Object.fromEntries([...PROVIDER_ENV_KEYS].map((k) => [k, ""]));
 promisify$1(execFile$1);
@@ -41078,7 +41130,7 @@ async function ensureOverdeckTmuxServerAsync(cleanEnv) {
 }
 async function reloadManagedTmuxConfigAsync() {
 	try {
-		const cleanEnv = buildChildEnv();
+		const cleanEnv = buildPaneServerEnv();
 		await ensureOverdeckTmuxServerAsync(cleanEnv);
 		await execFileAsync("tmux", [
 			"-L",
