@@ -4,17 +4,17 @@
     "created": "2026-12-05T00:50:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6033: Home one-sheet layout for Simple and Advanced, and the Feature registry moves to Knowledge",
-    "updated": "2026-12-05T01:01:42.183Z"
+    "updated": "2026-12-05T01:03:01.274Z"
   },
   "plan": {
     "id": "pan-6033",
     "title": "Home one-sheet layout for Simple and Advanced, and the Feature registry moves to Knowledge",
-    "status": "proposed",
+    "status": "running",
     "uid": "3b17435d-44bc-4f56-ba54-f8a0fca461d7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T00:50:55Z",
-    "updated": "2026-12-05T01:01:42.183Z",
+    "updated": "2026-12-05T01:03:01.274Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6033",
@@ -2464,5 +2464,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
