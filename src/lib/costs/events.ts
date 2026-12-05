@@ -21,6 +21,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 import type { EffortLevel } from '@overdeck/contracts';
 import { insertCostEvent } from '../overdeck/cost-sync.js';
+import type { SqliteDatabase } from '../database/driver.js';
 import { appendToWal } from './wal.js';
 
 // ============== Types ==============
@@ -235,6 +236,17 @@ function ensureEventsFile(): void {
 
 // ============== Event Writing ==============
 
+export interface AppendCostEventOptions {
+  /**
+   * PAN-5879: the connection for the SQLite row. Omitted, the row goes through
+   * the shared door (getOverdeckDatabase). The cost hook passes an insert-only
+   * connection from openOverdeckDatabaseForInsert (overdeck/insert-only-db.ts),
+   * or null when overdeck.db does not exist; null skips the SQLite write and
+   * the JSONL line stays the record.
+   */
+  readonly db?: SqliteDatabase | null;
+}
+
 /**
  * Append a cost event to the log
  *
@@ -248,7 +260,7 @@ function ensureEventsFile(): void {
  * 2. Event timestamps provide ordering
  * 3. Aggregation is commutative (order doesn't affect totals)
  */
-export function appendCostEvent(event: CostEvent): void {
+export function appendCostEvent(event: CostEvent, options: AppendCostEventOptions = {}): void {
   ensureEventsFile();
 
   // Validate required fields
@@ -262,7 +274,8 @@ export function appendCostEvent(event: CostEvent): void {
 
   // Dual-write to SQLite (best-effort — JSONL remains canonical)
   try {
-    insertCostEvent(event);
+    if (options.db === undefined) insertCostEvent(event);
+    else if (options.db !== null) insertCostEvent(event, options.db);
   } catch (err) {
     console.error('[cost-events] SQLite write failed (continuing with JSONL):', err);
   }

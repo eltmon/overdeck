@@ -7,7 +7,7 @@
  * Herdr socket.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -78,6 +78,7 @@ vi.mock('../../agents.js', async (importOriginal) => {
 import { spawnPlanningSession } from '../spawn-planning-session.js';
 import { registerTerminalBackend } from '../../terminal-backends/registry.js';
 import { getAgentState } from '../../agents.js';
+import { isAgentStartInFlight, startClaimPath } from '../../agents/start-claim.js';
 
 let herdr: FakeTerminalBackend;
 let tmux: FakeTerminalBackend;
@@ -209,5 +210,23 @@ describe('spawnPlanningSession pre-trusts the workspace (PAN-3905)', () => {
     expect(herdr.starts).toHaveLength(1);
     const data = JSON.parse(readFileSync(claudeJsonPath, 'utf-8'));
     expect(data.projects[workspace]).toMatchObject({ hasTrustDialogAccepted: true });
+  });
+});
+
+describe('spawnPlanningSession holds a start claim for the whole launch (PAN-6068)', () => {
+  it('is in flight to the stuck-launch settle while it launches, and releases the claim after', async () => {
+    mocks.host = 'herdr';
+    const sessionName = 'planning-pan-6068-claim';
+    let inFlightDuringLaunch: boolean | undefined;
+    mocks.resolveHarness.mockImplementationOnce(async () => {
+      inFlightDuringLaunch = await isAgentStartInFlight(sessionName);
+      return 'claude-code';
+    });
+
+    const result = await spawnPlanner(sessionName);
+
+    expect(result).toEqual({ success: true });
+    expect(inFlightDuringLaunch).toBe(true);
+    expect(existsSync(startClaimPath(sessionName))).toBe(false);
   });
 });

@@ -20,6 +20,7 @@ import {
 import { getDefaultConfig, saveConfig, loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { installIsolationPrerequisites } from '../../lib/isolation-prereqs/step.js';
 import { Effect } from 'effect';
 import { detectPlatform } from '../../lib/platform.js';
 import { detectDnsSyncMethod, ensureBaseDomain, syncDnsToWindows } from '../../lib/dns.js';
@@ -698,6 +699,10 @@ async function installCommand(options: InstallOptions): Promise<void> {
       spinner.warn(`Could not add DNS entry for ${domain}. You may need to add it manually.`);
     }
   }
+
+  // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
+  // after everything else; a declined or interrupted sudo leaves the rest of the install done.
+  await installIsolationPrerequisites('install', spinner);
 
   // Done!
   console.log('');

@@ -5,6 +5,7 @@ import { hasCompletionMarkerForAgent } from './agents/supervisor-channels.js';
 import { claudeSessionTranscriptExists } from './runtimes/storage/claude-code.js';
 import { getPrFacts } from './cloister/pr-facts.js';
 import { isAlive, isConfirmedDead } from './agents/liveness.js';
+import { freshLaunchCommand } from './agents/agent-state-read.js';
 
 export type WorkAgentOperation = 'start' | 'resume' | 'restart_with_context' | 'reset_session';
 export type WorkAgentRecommendedAction = 'start' | 'resume' | 'restart_with_context' | 'reset_session' | 'none';
@@ -240,8 +241,27 @@ export async function assertCanStartFresh(agentOrIssueId: string, options: Start
 export async function assertCanResumeSession(agentOrIssueId: string): Promise<WorkAgentLifecycleState> {
   const lifecycle = await getWorkAgentLifecycleState(agentOrIssueId);
   if (!lifecycle.canResumeSession && !lifecycle.isRunningButStuck) {
-    throw new Error(lifecycle.reason || `Cannot resume session for ${lifecycle.agentId}`);
+    throw new Error(resumeRefusalReason(lifecycle));
   }
   return lifecycle;
+}
+
+/**
+ * PAN-6068: a refusal says why, and when there is nothing to resume it names
+ * the command that launches the agent fresh. A launch that never started its
+ * harness (state.json still `starting`, no live pane, no transcript) matched no
+ * reason branch above, so `pan resume` refused with a bare "Cannot resume
+ * session" and no next step.
+ */
+function resumeRefusalReason(lifecycle: WorkAgentLifecycleState): string {
+  const { agentId } = lifecycle;
+  if (lifecycle.recommendedAction !== 'start' || lifecycle.hasLivePane) {
+    return lifecycle.reason || `Cannot resume session for ${agentId}: status=${lifecycle.agentStatus}, its pane is still live.`;
+  }
+  const reason = lifecycle.reason
+    || `Agent ${agentId} has no harness session to resume (status=${lifecycle.agentStatus}, no live pane${lifecycle.hasSavedSession && !lifecycle.hasResumableTranscript ? ', and its saved session wrote no transcript' : ''}).`;
+  const state = getAgentState(agentId);
+  const command = state ? freshLaunchCommand(state) : null;
+  return command ? `${reason} Run '${command}' to launch it fresh.` : reason;
 }
 

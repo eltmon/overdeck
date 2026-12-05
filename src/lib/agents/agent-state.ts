@@ -118,7 +118,27 @@ registerActiveReviewArtifactContextReader((issueId) => {
   };
 });
 
-function prepareAgentStateForSave(state: AgentState): AgentState {
+/**
+ * PAN-6068: date the launch a `starting` write belongs to. A row entering
+ * `starting` from another status, or a fresh state object with no launch time
+ * (a new spawn over an old row), begins a launch now. A `starting` row
+ * re-saved during the same launch keeps its time. A resume or restart of a
+ * row that is already `starting` calls {@link beginAgentLaunch} instead.
+ */
+function stampLaunchStart(state: AgentState, oldStatus: AgentState['status'] | undefined): void {
+  if (state.status !== 'starting') return;
+  if (oldStatus === 'starting' && state.launchStartedAt) return;
+  state.launchStartedAt = new Date().toISOString();
+}
+
+/** PAN-6068: mark a relaunch (resume, restart): `starting`, with this launch's own start time. */
+export function beginAgentLaunch(state: AgentState): void {
+  state.status = 'starting';
+  state.launchStartedAt = new Date().toISOString();
+}
+
+function prepareAgentStateForSave(state: AgentState, oldStatus: AgentState['status'] | undefined): AgentState {
+  stampLaunchStart(state, oldStatus);
   if (state.status === 'running' || state.status === 'starting') {
     delete state.stoppedAt;
   } else if (state.status === 'stopped' && !state.stoppedAt) {
@@ -138,7 +158,7 @@ export function saveAgentStateSync(state: AgentState): void {
   const oldState = getAgentState(state.id);
   const oldStatus = oldState?.status;
 
-  prepareAgentStateForSave(state);
+  prepareAgentStateForSave(state, oldStatus);
 
   writeAgentStateJson(state);
 
@@ -159,19 +179,31 @@ export function saveAgentStateSync(state: AgentState): void {
  *
  * Reads fresh from disk so a stale in-memory state cannot clobber writes the
  * failure path already made. Call it LAST on every spawn failure path.
+ *
+ * PAN-6068: `onlyIf` makes the write conditional on the row read here, with no
+ * await between that check and the write, so a caller that settles a launch
+ * it observed earlier never stamps a newer launch `stopped`. Resolves true
+ * only when the failure was written.
  */
-export async function markSpawnFailed(agentId: string, reason: string): Promise<void> {
+export async function markSpawnFailed(
+  agentId: string,
+  reason: string,
+  opts: { onlyIf?: (current: AgentState) => boolean } = {},
+): Promise<boolean> {
   try {
     const current = getAgentState(agentId);
-    if (!current) return;
+    if (!current) return false;
+    if (opts.onlyIf && !opts.onlyIf(current)) return false;
     current.id ||= agentId;
     current.status = 'stopped';
     current.stoppedAt = new Date().toISOString();
     current.lastFailureAt = current.stoppedAt;
     current.lastFailureReason = reason;
     saveAgentStateSync(current);
+    return true;
   } catch (err) {
     console.warn(`[${agentId}] could not record spawn failure: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
   }
 }
 
@@ -210,6 +242,7 @@ export const saveAgentState = (state: AgentState): Effect.Effect<void, FsError> 
     });
     const oldStatus = oldState?.status;
 
+    stampLaunchStart(state, oldStatus);
     if (state.status === 'running' || state.status === 'starting') {
       delete state.stoppedAt;
     } else if (state.status === 'stopped' && !state.stoppedAt) {

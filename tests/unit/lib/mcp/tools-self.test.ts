@@ -120,7 +120,7 @@ describe('MCP self tools (PAN-4927 W-SELF1)', () => {
     });
 
     it('secret_wait maps a route 404 to a tool error starting HTTP 404', async () => {
-      const api = fakeApi({ [WAIT_R1]: { status: 404, json: { error: 'no such request; a dashboard restart forgets requests, so call request_secret again', code: 'unknown-request' } } });
+      const api = fakeApi({ [WAIT_R1]: { status: 404, json: { error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call request_secret again', code: 'unknown-request' } } });
       const client = await connectClient(api, ['read:state'], true);
       const result = await callTool(client, 'secret_wait', { requestId: 'r1' });
       expect(result.isError).toBe(true);
@@ -176,7 +176,7 @@ describe('MCP self tools (PAN-4927 W-SELF1)', () => {
     });
 
     it('link_machine_wait maps a route 404 to a tool error starting HTTP 404', async () => {
-      const api = fakeApi({ [WAIT_L1]: { status: 404, json: { error: 'no such request; a dashboard restart forgets requests, so call link_machine again', code: 'unknown-request' } } });
+      const api = fakeApi({ [WAIT_L1]: { status: 404, json: { error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call link_machine again', code: 'unknown-request' } } });
       const client = await connectClient(api, ['read:state'], true);
       const result = await callTool(client, 'link_machine_wait', { requestId: 'l1' });
       expect(result.isError).toBe(true);

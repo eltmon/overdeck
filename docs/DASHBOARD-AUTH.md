@@ -407,10 +407,13 @@ agent's pending request for the same name. An agent may hold 20 pending
 requests (**429** `too-many-requests`). `GET /api/self/secret-requests/:id/wait`
 (`read:state`) blocks at most 50 s and answers `pending` with `next`,
 `delivered` with `file` (a path, never the value), `declined` or `expired`.
-Only the requesting agent can wait on its request. Requests live in dashboard
-memory (`src/dashboard/server/services/agent-requests.ts`), so after a restart
-a wait answers **404** `unknown-request`, as it does for another agent's id,
-and the agent calls `request_secret` again. The MCP tools over these routes
+Only the requesting agent can wait on its request. Requests survive a dashboard
+restart: the store (`src/dashboard/server/services/agent-requests.ts`) writes
+them through to `overdeck.db` (`agent_requests`, metadata only, never a value)
+and reloads pending and recently ended ones on first use (PAN-5986). A wait on
+a request that expired while the dashboard was down, ended over an hour ago,
+or belongs to another agent answers **404** `unknown-request`, and the agent
+calls `request_secret` again. The MCP tools over these routes
 are `request_secret` and `secret_wait`.
 
 Pull request watches and links (PAN-4943, W-PR1) are self routes too.

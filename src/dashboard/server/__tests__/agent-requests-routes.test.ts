@@ -231,7 +231,7 @@ describe('self secret request handlers', () => {
     const { requestId } = created.body as { requestId: string };
     await expect(handleSecretRequestWait(agentCredential('agent-pan-2'), requestId, '1', undefined, { requests, caller: callerDeps })).resolves.toEqual({
       status: 404,
-      body: { error: 'no such request; a dashboard restart forgets requests, so call request_secret again', code: 'unknown-request' },
+      body: { error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call request_secret again', code: 'unknown-request' },
     });
   });
 
@@ -343,7 +343,7 @@ describe('self machine-link request routes through the gate', () => {
 describe('self machine-link request handlers', () => {
   const unknownLink = {
     status: 404,
-    body: { error: 'no such request; a dashboard restart forgets requests, so call link_machine again', code: 'unknown-request' },
+    body: { error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call link_machine again', code: 'unknown-request' },
   };
 
   it('refuses a root session and the internal token with 403 not-an-agent-token', () => {
@@ -452,7 +452,7 @@ describe('self machine-link request handlers', () => {
       await expect(handleMachineLinkRequestWait(agentCredential('agent-pan-1'), secretId, null, undefined, { requests, caller: callerDeps })).resolves.toEqual(unknownLink);
       await expect(handleSecretRequestWait(agentCredential('agent-pan-1'), linkId, null, undefined, { requests, caller: callerDeps })).resolves.toEqual({
         status: 404,
-        body: { error: 'no such request; a dashboard restart forgets requests, so call request_secret again', code: 'unknown-request' },
+        body: { error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call request_secret again', code: 'unknown-request' },
       });
     });
 

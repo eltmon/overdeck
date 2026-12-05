@@ -17,6 +17,10 @@ import {
   type GhLoginCheck,
   type HostBackendCheck,
 } from '../../../../lib/first-run-checks.js';
+import {
+  checkIsolationPrerequisites,
+  type IsolationPrerequisitesReport,
+} from '../../../../lib/isolation-prereqs/report.js';
 import type { SystemHealthSnapshot } from '../../services/system-health-service.js';
 
 export interface MemoryReport {
@@ -32,6 +36,8 @@ export interface PrerequisitesReportWithFirstRun extends PrerequisitesReport {
   };
   readonly backend: HostBackendCheck;
   readonly memory: MemoryReport | null;
+  /** PAN-6073: Linux only (null elsewhere): bubblewrap and the managed socat for agent isolation. */
+  readonly isolation: IsolationPrerequisitesReport | null;
 }
 
 export interface PrerequisitesReportDeps {
@@ -40,6 +46,7 @@ export interface PrerequisitesReportDeps {
   readonly checkGhLogin: typeof checkGhLogin;
   readonly checkHostBackend: typeof checkHostBackend;
   readonly getHealth: () => Promise<SystemHealthSnapshot>;
+  readonly checkIsolation: () => Promise<IsolationPrerequisitesReport | null>;
 }
 
 async function defaultGetHealth(): Promise<SystemHealthSnapshot> {
@@ -53,6 +60,7 @@ const defaultDeps: PrerequisitesReportDeps = {
   checkGhLogin,
   checkHostBackend,
   getHealth: defaultGetHealth,
+  checkIsolation: () => checkIsolationPrerequisites(),
 };
 
 function round1(value: number): number {
@@ -83,11 +91,12 @@ export async function buildPrerequisitesReport(
   const catalogReport = await deps.checkPrerequisites();
   const tmuxFound = catalogReport.checks.find((check) => check.id === 'tmux')?.found ?? false;
 
-  const [claude, gh, backend, memory] = await Promise.all([
+  const [claude, gh, backend, memory, isolation] = await Promise.all([
     deps.checkClaudeLogin({ force }),
     deps.checkGhLogin({ force }),
     deps.checkHostBackend({ force, tmuxFound }),
     buildMemoryReport(deps),
+    deps.checkIsolation().catch(() => null),
   ]);
 
   return {
@@ -95,5 +104,6 @@ export async function buildPrerequisitesReport(
     auth: { claude, gh },
     backend,
     memory,
+    isolation,
   };
 }

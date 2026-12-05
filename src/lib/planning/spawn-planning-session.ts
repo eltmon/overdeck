@@ -414,6 +414,20 @@ export function buildPlanningSessionEnv(startedBy: string): Record<string, strin
  * is sent. It updates agent state to 'running' on success or 'failed' on error.
  */
 export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
+  // PAN-6068: hold the start claim for the whole launch, so the deacon's
+  // stuck-launch settle (dead-agent-settle.ts) sees a planning launch that is
+  // slow (workspace, stack) as in flight while this process lives. Best-effort:
+  // a claim another start holds does not refuse the launch, as before.
+  const { claimAgentStart } = await import('../agents/start-claim.js');
+  const startClaim = await claimAgentStart(opts.sessionName).catch(() => null);
+  try {
+    return await spawnClaimedPlanningSession(opts);
+  } finally {
+    await startClaim?.release().catch(() => undefined);
+  }
+}
+
+async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
   const { issue, workspacePath, projectPath, sessionName, workspaceLocation, startDocker, shadowMode, model: modelOverride, effort, auto, probe, autoSpawnOnFinalize, workModel, hostOverride, startedBy, onProgress } = opts;
   const issueLower = issue.identifier.toLowerCase();
   const agentStateDir = join(homedir(), '.overdeck', 'agents', sessionName);
