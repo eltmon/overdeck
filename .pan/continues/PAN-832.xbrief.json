@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T11:17:03.830Z",
+  "updated": "2026-12-05T11:30:12.116Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,30 @@
       "doneAt": "2026-12-05T11:16:51.386Z"
     },
     "live-figures-resolver": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-832",
-      "claimedAt": "2026-12-05T11:17:03.829Z"
+      "claimedAt": "2026-12-05T11:17:03.829Z",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
     }
   }
 }
