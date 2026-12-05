@@ -89,7 +89,8 @@ export function useBrowserTab(pane: WorkspacePane, deckKey: string): BrowserTabB
 
   useEffect(() => {
     let cancelled = false
-    const current = currentPane()
+    // The store holds the pane's latest record (a retry clears its tab id there first).
+    const current = usePanesStore.getState().panesByWorkspace[deckKey]?.find((entry) => entry.paneId === paneId) ?? currentPane()
     resolveTabOnce(`${deckKey}\u0000${paneId}\u0000${attempt}`, current).then(
       (resolved) => {
         if (cancelled) return
@@ -109,6 +110,8 @@ export function useBrowserTab(pane: WorkspacePane, deckKey: string): BrowserTabB
     tabId,
     error,
     retry: () => {
+      // Drop the old tab at once, so nothing streams a tab that is gone while the new one resolves.
+      setTabId(null)
       setError(null)
       setAttempt((value) => value + 1)
     },

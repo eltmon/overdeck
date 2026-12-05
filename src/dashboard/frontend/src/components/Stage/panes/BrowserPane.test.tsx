@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -185,6 +185,30 @@ describe('popups (D-9)', () => {
     })
     await waitFor(() => expect(FakeWebSocket.sockets.length).toBeGreaterThan(before))
     expect(FakeWebSocket.sockets.at(-1)!.url).toContain('tabId=tab-7')
+  })
+})
+
+describe('a closed tab (WI-19)', () => {
+  it('opens exactly one new tab from "Open a new tab" and streams it', async () => {
+    let opened = 0
+    routes = (call) => {
+      if (call.url === '/api/browser/tabs/dead') return { status: 200, body: snapshot('dead', 'x') }
+      if (call.method === 'POST') return { status: 201, body: snapshot(`fresh-${++opened}`, 'x') }
+      return { status: 404, body: {} }
+    }
+    const pane = addPane({ browserTabId: 'dead' })
+    const { findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=dead'))).toBe(true))
+    const dead = socketFor('dead')
+    act(() => {
+      dead.emit('open')
+      dead.emit('close', { code: 4404, reason: 'tab closed' })
+    })
+    fireEvent.click(await findByRole('button', { name: 'Open a new tab' }))
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=fresh-1'))).toBe(true))
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+    expect(FakeWebSocket.urls.filter((url) => url.includes('tabId=dead'))).toHaveLength(1)
+    expect(storedPane(pane.paneId)?.browserTabId).toBe('fresh-1')
   })
 })
 
