@@ -62,6 +62,7 @@ import {
   type BrowserTabFilter,
 } from './tab-manager.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
+import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
@@ -446,6 +447,7 @@ export const make = (deps: ServerBrowserDeps) =>
         installFileChooser(tab);
         // HTTP auth challenges (WI-9); without it a 401 page simply shows its body.
         await installDocumentFetch(tab).catch((error: unknown) => deps.warn('[browser] HTTP auth interception failed:', error));
+        await installExternalApp(tab).catch((error: unknown) => deps.warn('[browser] external-app detection failed:', error));
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
           throw new BrowserTabNotFoundError({ tabId: tab.tabId });
