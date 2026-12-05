@@ -58,6 +58,7 @@ import { validateOrigin } from './origin-validation.js';
 import { reopenWorkspaceState } from '../../../lib/reopen.js';
 import { getGitHubConfig, getRallyConfig } from '../services/tracker-config.js';
 import { getCostForIssueAggregate } from '../../../lib/overdeck/cost-sync.js';
+import { resolveIssueDailyLimit } from '../services/issue-daily-limit.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { CacheService } from '../services/cache-service.js';
@@ -779,6 +780,8 @@ const getIssueCostsRoute = HttpRouter.add(
 
     const issueData = getCostForIssueAggregate(id);
     const agents = yield* Effect.promise(() => getCachedRunningAgents());
+    // PAN-6057 (D-13): today's spend against cost_limits.per_issue_usd, or null when unset.
+    const dailyLimit = yield* Effect.promise(() => resolveIssueDailyLimit(id));
     const resolvedCost = resolveIssueHeadlineCost({
       issueId: id,
       aggregateCost: issueData?.totalCost,
@@ -804,6 +807,7 @@ const getIssueCostsRoute = HttpRouter.add(
         byStage: {},
         budget: undefined,
         budgetWarning: false,
+        dailyLimit,
       });
     }
 
@@ -835,6 +839,7 @@ const getIssueCostsRoute = HttpRouter.add(
       ),
       budget: undefined,
       budgetWarning: issueData.budgetWarning,
+      dailyLimit,
       lastUpdated: issueData.lastUpdated,
     });
   })),

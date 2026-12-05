@@ -53,13 +53,21 @@ export function IssueCostChip({ issueId }: { issueId: string }) {
   const { data } = useIssueCostsQuery(issueId);
   const total = data?.resolvedTotalCost ?? data?.totalCost ?? 0;
   if (!(total > 0)) return null;
+  // PAN-6057 (D-13): today's spend against the per-issue cost limit, when one is configured.
+  const daily = data?.dailyLimit ?? null;
+  const nearLimit = daily !== null && daily.spentTodayUsd >= daily.limitUsd * daily.alertThreshold;
   return (
     <span
       data-testid="drawer-cost"
-      title="Spend on this issue so far"
+      title={daily ? 'Spend on this issue so far · today against the per-issue cost limit' : 'Spend on this issue so far'}
       className="shrink-0 font-mono-ui text-[12px] tabular-nums text-signal-cost-foreground"
     >
       <Money usd={total} />
+      {daily && (
+        <span data-testid="drawer-cost-today" className={nearLimit ? 'text-warning-foreground' : undefined}>
+          {' · today '}<Money usd={daily.spentTodayUsd} />{' of '}<Money usd={daily.limitUsd} />
+        </span>
+      )}
     </span>
   );
 }
