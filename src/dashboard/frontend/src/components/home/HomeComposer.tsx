@@ -24,7 +24,8 @@ import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
 import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
 import { loadRecentSkills, pickedInText, rememberSkill } from './homeSkills';
 import { skillMentionInsert } from '../chat/composerTriggers';
-import { getHarnessBehavior } from '@overdeck/contracts';
+import { getHarnessBehavior, harnessSupportsScheduledMessages } from '@overdeck/contracts';
+import { SendModeMenu, type DeliverAs } from '../chat/SendModeMenu';
 import { homeSkillMenuChrome } from './HomeSkillMenuChrome';
 import { SkillOffWarning } from './SkillOffWarning';
 import { useHomeSkillStates } from './useHomeSkillStates';
@@ -55,6 +56,24 @@ const TALK_PROJECT_STORAGE_KEY = 'overdeck:talk-project';
 
 interface ConversationSpawn {
   name: string;
+  /** PAN-6034: the draft attachments' paths after the create moved them. */
+  attachments?: string[];
+}
+
+/**
+ * PAN-6034 FR-14: "when the limit resets" — the new conversation holds its first
+ * message on the server. The message is composed like the conversation
+ * composer's: the moved attachments' `@` lines, then the text. If the schedule
+ * fails, the text becomes the conversation's composer draft, so nothing is lost.
+ */
+async function scheduleFirstMessage(conv: ConversationSpawn, text: string): Promise<void> {
+  const composed = [(conv.attachments ?? []).map((path) => `@${path}`).join('\n'), text].filter(Boolean).join('\n');
+  const res = await fetch(`/api/conversations/${encodeURIComponent(conv.name)}/scheduled-messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: composed }),
+  }).catch(() => null);
+  if (!res?.ok) saveDraft(conv.name, composed);
 }
 
 function initialProjectKey(projects: RegisteredProject[]): string | undefined {
@@ -181,7 +200,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   };
 
   const spawn = useMutation({
-    mutationFn: async (params: { body: HomeCreateBody; command?: string }): Promise<ConversationSpawn> => {
+    mutationFn: async (params: { body: HomeCreateBody; command?: string; scheduleText?: string }): Promise<ConversationSpawn> => {
       const res = await fetch('/api/conversations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -196,7 +215,9 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         const err = await res.json().catch(() => ({})) as { error?: string };
         throw new Error(err.error || `Failed to start the conversation (${res.status})`);
       }
-      return res.json() as Promise<ConversationSpawn>;
+      const conv = await res.json() as ConversationSpawn;
+      if (params.scheduleText !== undefined) await scheduleFirstMessage(conv, params.scheduleText);
+      return conv;
     },
     onSuccess: (conv, params) => {
       rememberProjectChoice(projectKey);
@@ -231,6 +252,15 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const skillForm = getHarnessBehavior(harness ?? 'claude-code').capabilities.skillMention;
   const pickedInUse = pickedInText(picked, text);
   const skillStates = useHomeSkillStates(projectKey, pickedInUse.length > 0);
+
+  // PAN-6034 FR-13: Send mode, only for a harness whose new conversations can schedule.
+  const [sendMode, setSendMode] = useState<DeliverAs>('auto');
+  const scheduleAvailable = harnessSupportsScheduledMessages(harness ?? 'claude-code');
+  const effectiveSendMode: DeliverAs = scheduleAvailable ? sendMode : 'auto';
+  const handleHarnessChange = (next: Harness | undefined) => {
+    setHarness(next);
+    if (!harnessSupportsScheduledMessages(next ?? 'claude-code')) setSendMode('auto');
+  };
   const runsSkills = skillForm ? pickedInUse.map((name) => skillMentionInsert(name, skillForm).trimEnd()).join(' ') : '';
   const routes = homeSendRoutes({
     where: homeWhere(selectedProjectLabel),
@@ -271,7 +301,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     const plan = planHomeSend({
       route: id,
       text: raw,
-      sendMode: 'normally',
+      sendMode: effectiveSendMode === 'when_limit_resets' ? 'when_limit_resets' : 'normally',
       uploaded: uploadedPaths,
       uploading: pendingAttachments.filter((attachment) => !attachment.serverPath && !attachment.error).length,
       failed: pendingAttachments.filter((attachment) => attachment.error).length,
@@ -291,7 +321,11 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       return;
     }
     if (!model) return;
-    spawn.mutate({ body: plan.body, ...(plan.then === 'handoff-command' ? { command: plan.command } : {}) });
+    spawn.mutate({
+      body: plan.body,
+      ...(plan.then === 'handoff-command' ? { command: plan.command } : {}),
+      ...(plan.then === 'schedule' ? { scheduleText: plan.scheduleText } : {}),
+    });
   };
   const send = (id: HomeRouteId) => sendText(id, text);
 
@@ -368,11 +402,23 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             />
           </div>
           <div className="min-w-0 max-w-full max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
-            <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={setHarness} followProviderDefault disabled={spawn.isPending} />
+            <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={spawn.isPending} />
           </div>
           <div className="min-w-0 max-w-full">
             <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} />
           </div>
+          {scheduleAvailable && (
+            <div className="min-w-0 max-w-full" data-testid="home-composer-send-mode">
+              <SendModeMenu
+                value={effectiveSendMode}
+                onChange={setSendMode}
+                steerKind={getHarnessBehavior(harness ?? 'claude-code').steerKind}
+                sessionAlive={false}
+                scheduleAvailable
+                newConversation
+              />
+            </div>
+          )}
           <div className={styles.composerToolbarSpacer} />
           <button
             type="button"
@@ -414,6 +460,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             homeWhere(undefined)
           )}
           {runsSkills && <> and runs {runsSkills}</>}
+          {effectiveSendMode === 'when_limit_resets' && ' when the limit resets'}
         </span>
         {mode === 'advanced' && (
           <span className="hidden gap-x-3 sm:inline-flex">

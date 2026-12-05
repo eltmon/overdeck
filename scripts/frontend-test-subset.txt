@@ -485,6 +485,7 @@ src/components/flywheel/__tests__/FlywheelShippedToday.test.tsx
 src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx
 src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx
 src/components/home/__tests__/AnywhereSetUpRow.test.tsx
+src/components/home/__tests__/HomeComposer.sendMode.test.tsx
 src/components/home/__tests__/HomeComposer.test.tsx
 src/components/home/__tests__/HomeComposerProjectChip.test.tsx
 src/components/home/__tests__/HomeSendButton.test.tsx

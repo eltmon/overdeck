@@ -561,4 +561,57 @@ describe('HomeComposer', () => {
       expect(screen.getByRole('menuitem', { name: /Run in a terminal/ })).toHaveTextContent('Skills only run in a conversation');
     });
   });
+
+  // PAN-6034 WI-20: Send mode on Home; "when the limit resets" schedules the first message.
+  describe('send mode (FR-13, FR-14)', () => {
+    const scheduledPosts = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url) === '/api/conversations/conv-e2e/scheduled-messages' && init?.method === 'POST');
+
+    function chooseWhenLimitResets() {
+      fireEvent.click(screen.getByRole('button', { name: /^Send:/ }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /when the limit resets/ }));
+    }
+
+    it('shows the Send mode button for Claude Code, enabled without a session', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.getByRole('button', { name: /^Send: normally/ })).toBeEnabled();
+    });
+
+    it('"normally" posts the create with the message as before', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('now please');
+      pressEnter();
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      expect(JSON.parse(String(conversationPosts()[0]![1]!.body)).message).toBe('now please');
+      expect(scheduledPosts()).toHaveLength(0);
+    });
+
+    it('"when the limit resets" creates without a message, then schedules the text', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      chooseWhenLimitResets();
+      expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('when the limit resets');
+      typeText('later please');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.deliverFirstMessage).toBe(false);
+      expect(body).not.toHaveProperty('message');
+      expect(JSON.parse(String(scheduledPosts()[0]![1]!.body))).toEqual({ message: 'later please' });
+    });
+
+    it('a failed schedule saves the text as the conversation draft and still navigates', async () => {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/scheduled-messages')) return Response.json({ error: 'boom' }, { status: 500 });
+        return base(input, init);
+      });
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      chooseWhenLimitResets();
+      typeText('later please');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      expect(localStorage.getItem('conv-draft:conv-e2e')).toBe('later please');
+    });
+  });
 });
