@@ -917,3 +917,9 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Handoff PRs fixing two issues (#5991 closed PAN-5964 + PAN-5963): close-out can't see the second issue's fix (no PR on its own branch) even with --accept-merged; filed PAN-5999. GitHub closes the issue anyway.
 - PAN-5966 deploy invalidated and cleaned the 3 stale MYN UAT batches on the first boot reconcile, exactly as the reviewer predicted (0 uat/* left locally or on origin).
 - Private security findings go in ~/.overdeck/tmp/<issue>-private/, never in the public repo or a workspace path that isn't gitignored.
+
+## 2026-12-05 learnings
+
+- **PAN-5925 shipped (review start refused Overdeck's own bookkeeping).** PAN-6033's review sat 45 min after verification passed: `resumeAgent` wrote an uncommitted `resume` entry to `.pan/continues/<ID>.xbrief.json`, and the resumed dispatch and the deacon-lite retry both refused that dirt. The fix ignores exactly that one file, only for the in-process resumed dispatch or a deacon-lite request carrying the internal token. The first version was agent-selectable (a body `source`) and also skipped `.pan/specs`, which reviewers read from the working tree; the independent review caught both. Follow-up: PAN-6062 (recovery silently skips a tail left by an interrupted dispatch).
+- **Large feature PRs with new privileged surface get an independent security read before merge.** PAN-6037's browser host passed pipeline review but ran a user-writable binary as root under `sudo pan browser setup` and installed a host-wide AppArmor glob. Hold the PR (merge-hold loop) as soon as it shows up, not when it is approved.
+- **Background script trap:** `pgrep -f "pan reload"` inside a script whose own command line contains `pan reload` matches itself and waits forever. Match on an anchored process name or poll the health endpoint instead.
