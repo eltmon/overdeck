@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T21:00:14.809Z",
+  "updated": "2026-12-05T21:40:19.609Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,7 +10,7 @@
   "sessionHistory": [],
   "items": {
     "archive-append-many": {
-      "status": "in_progress",
+      "status": "blocked",
       "claimedBy": "agent-pan-6109",
       "claimedAt": "2026-12-05T20:56:01.580Z"
     },
