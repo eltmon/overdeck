@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { isoFromEpochOrIso, percentOf, windowFromDuration, type CollectorContext } from '../collector.js';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../config-keys.js', () => ({ configApiKey: () => null }));
+
+import { isoFromEpochOrIso, percentOf, windowFromDuration } from '../collector.js';
 import { PLAN_USAGE_COLLECTORS } from '../collectors.js';
 import { PLAN_USAGE_PROVIDERS } from '../plan-capacity.js';
 import { PLAN_USAGE_PROVIDER_TABLE, providerInfo } from '../providers.js';
+import { fakeContext } from './helpers/collector-context.js';
 
 const FR7_ORDER = [
   'claude', 'codex', 'kimi', 'grok', 'zai', 'opencode-go',
@@ -68,12 +72,14 @@ describe('PLAN_USAGE_COLLECTORS', () => {
     expect(PLAN_USAGE_COLLECTORS.map((collector) => collector.id)).toEqual(FR7_ORDER.slice(2));
   });
 
-  it('each stub reports one not_configured <id>:native account', async () => {
-    const ctx = {} as CollectorContext;
+  it('with nothing set up, each reports one not_configured <id>:native account and sends nothing', async () => {
     for (const collector of PLAN_USAGE_COLLECTORS) {
+      const ctx = fakeContext();
       const accounts = await collector.collect(ctx);
       expect(accounts).toHaveLength(1);
       expect(accounts[0]).toMatchObject({ key: `${collector.id}:native`, status: 'not_configured', error: null });
+      expect(ctx.fetch).not.toHaveBeenCalled();
+      expect(ctx.execFile).not.toHaveBeenCalled();
     }
   });
 });
