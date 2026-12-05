@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T21:57:34.852Z",
+  "updated": "2026-12-05T22:03:18.452Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,9 +270,26 @@
       "doneAt": "2026-12-05T21:57:20.294Z"
     },
     "home-skills-lib": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6034",
-      "claimedAt": "2026-12-05T21:57:34.852Z"
+      "claimedAt": "2026-12-05T21:57:34.852Z",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
     }
   }
 }
