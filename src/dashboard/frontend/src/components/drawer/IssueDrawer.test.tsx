@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WS_METHODS } from '@overdeck/contracts';
 
@@ -357,7 +357,6 @@ describe('IssueDrawer', () => {
     resolveArtifacts(Response.json({ artifacts: [] }));
     expect(await screen.findByText('No artifacts published for this issue yet.')).toBeInTheDocument();
 
-    queryClient.clear();
     vi.spyOn(window, 'fetch').mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/workspaces/PAN-1/artifacts') {
@@ -367,6 +366,11 @@ describe('IssueDrawer', () => {
       return Promise.resolve(Response.json({ success: true }));
     });
 
+    // `clear()` drops the query without telling the mounted observer, so it
+    // never refetched; `resetQueries` resets it and refetches the active one.
+    await act(async () => {
+      await queryClient.resetQueries({ queryKey: ['drawer-artifacts', 'PAN-1'] });
+    });
     rerender(drawerUi(queryClient));
 
     expect(await screen.findByText('Failed to load artifacts')).toBeInTheDocument();
