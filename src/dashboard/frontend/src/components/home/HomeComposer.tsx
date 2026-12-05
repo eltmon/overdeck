@@ -22,6 +22,8 @@ import { useComposerAttachments } from '../chat/useComposerAttachments';
 import { getAttachmentAccept, useComposerStore } from '../../lib/composerStore';
 import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
 import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
+import { loadRecentSkills, rememberSkill } from './homeSkills';
+import { homeSkillMenuChrome } from './HomeSkillMenuChrome';
 import { VoiceWidget } from '../chat/VoiceWidget';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
 import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
@@ -200,6 +202,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       // The create moved the draft's files into the conversation; start a fresh draft.
       consumeAttachments(attachmentKey);
       setDraftId(crypto.randomUUID());
+      setPicked([]);
       clearComposer();
       window.location.assign(`/conv/${encodeURIComponent(conv.name)}`);
     },
@@ -221,6 +224,14 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const routes = homeSendRoutes({ where: homeWhere(selectedProjectLabel), codexAvailable, harness, attachments: pendingAttachments.length });
   const terminalRoute = routes.find((r) => r.id === 'terminal');
   const codexRoute = routes.find((r) => r.id === 'codex');
+
+  // PAN-6034 FR-6..FR-12: skills follow the project chip; menu picks are remembered as recents.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [recentSkills, setRecentSkills] = useState(loadRecentSkills);
+  const handleSkillInserted = (name: string) => {
+    setPicked((current) => (current.includes(name) ? current : [...current, name]));
+    setRecentSkills(rememberSkill(name));
+  };
 
   // FR-11: a hand-off that could not be stored keeps the text and says so.
   const [terminalError, setTerminalError] = useState<string | null>(null);
@@ -248,7 +259,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       uploading: pendingAttachments.filter((attachment) => !attachment.serverPath && !attachment.error).length,
       failed: pendingAttachments.filter((attachment) => attachment.error).length,
       harness,
-      picked: [],
+      picked,
       draftId,
     });
     if (plan.kind === 'noop') return;
@@ -299,7 +310,12 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         />
         <ComposerPromptEditor
           conversationName={HOME_DRAFT_KEY}
+          harness={harness}
           excludeConversationOnlyCommands
+          skillContext={projectKey ? { projectKey } : { global: true }}
+          skillRecents={recentSkills}
+          onSkillInserted={handleSkillInserted}
+          menuChrome={homeSkillMenuChrome(selectedProjectLabel)}
           fileRootId={projectKey ? `project:${projectKey}` : null}
           placeholder={homeEditorHint(Boolean(projectKey), harness)}
           disabled={spawn.isPending}

@@ -487,6 +487,7 @@ src/components/home/__tests__/AnywhereSetUpRow.test.tsx
 src/components/home/__tests__/HomeComposer.test.tsx
 src/components/home/__tests__/HomeComposerProjectChip.test.tsx
 src/components/home/__tests__/HomeSendButton.test.tsx
+src/components/home/__tests__/HomeSkillMenuChrome.test.tsx
 src/components/home/__tests__/homeComposerIntents.test.ts
 src/components/home/__tests__/homeSendPlan.test.ts
 src/components/home/__tests__/homeSkills.test.ts

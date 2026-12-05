@@ -17,6 +17,8 @@ const { editorState } = vi.hoisted(() => ({
     props: null as null | {
       slashCommandsEnabled?: boolean;
       excludeConversationOnlyCommands?: boolean;
+      skillContext?: unknown;
+      onSkillInserted?: (name: string) => void;
       fileRootId?: string | null;
       placeholder?: string;
       onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
@@ -481,6 +483,31 @@ describe('HomeComposer', () => {
       expect(conversationPosts()).toHaveLength(0);
       expect(screen.getByRole('alert')).toHaveTextContent('/pan fork works only inside a conversation that is already open.');
       expect(editorState.text).toBe('/pan fork');
+    });
+  });
+
+  // PAN-6034 WI-17: the skills list follows the project chip; picks become recents.
+  describe('skills (FR-7, FR-12)', () => {
+    it('scopes skills to the chosen project, or globally without one', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(editorState.props!.skillContext).toEqual({ global: true });
+    });
+
+    it('scopes skills to the project key', async () => {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/registered-projects') return Response.json([{ key: 'overdeck', path: '/p/overdeck' }]);
+        return base(input, init);
+      });
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      await waitFor(() => expect(editorState.props!.skillContext).toEqual({ projectKey: 'overdeck' }));
+    });
+
+    it('remembers an inserted skill first in the recents', () => {
+      localStorage.setItem('overdeck:home-recent-skills', JSON.stringify(['docx']));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      act(() => editorState.props!.onSkillInserted!('bug-fix'));
+      expect(JSON.parse(localStorage.getItem('overdeck:home-recent-skills')!)).toEqual(['bug-fix', 'docx']);
     });
   });
 });
