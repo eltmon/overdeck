@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6036",
   "created": "2026-12-05T01:34:04.470Z",
-  "updated": "2026-12-05T02:10:50.904Z",
+  "updated": "2026-12-05T02:10:57.177Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "scene-settings.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T02:10:50.903Z"
+    },
+    "critique-pass": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:10:57.177Z"
     }
   }
 }
