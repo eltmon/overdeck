@@ -21,6 +21,7 @@ import { buildNeedsYouItems, isSubjectUnresolved, type NeedsYouSources } from '.
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
 import { buildProjectResolver } from '../projectOf'
 import { useRestartRecoveryDialogStore } from '../../restartRecoveryDialogStore'
+import { consumePendingReveal } from '../../flywheelReveal'
 
 const projectOf = buildProjectResolver(
   [
@@ -140,18 +141,20 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(items.map((i) => i.key)).toEqual(['issue:PAN-12', 'flywheel:merge-pan-12'])
   })
 
-  it('strips the target from ask and opens it in a new tab', () => {
+  it('strips the target from ask and opens the row\'s Flywheel card, not the target', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     const target = 'https://example.com/decide'
     const [item] = buildNeedsYouItems(sources({ flywheelRows: [row(`decide X <${target}>`)] }))
     expect(item.ask).not.toContain('<')
     expect(item.target).toBe(target)
     item.open()
-    expect(openSpy).toHaveBeenCalledWith(target, '_blank', 'noopener,noreferrer')
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(window.location.pathname).toBe('/flywheel')
+    expect(consumePendingReveal()).toEqual({ rowKey: needsYouItemKey(`decide X <${target}>`) })
     openSpy.mockRestore()
   })
 
-  it('treats a malformed target as absent, falling back to the issue instead of a dead window.open (review finding)', () => {
+  it('treats a malformed target as absent and still opens the Flywheel card (review finding)', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     const pushState = vi.spyOn(window.history, 'pushState')
     const [item] = buildNeedsYouItems(sources({ flywheelRows: [row('Review PAN-12 <https://%>')] }))
@@ -159,7 +162,7 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(item.issueId).toBe('PAN-12')
     item.open()
     expect(openSpy).not.toHaveBeenCalled()
-    expect(window.location.pathname).toBe('/issues/PAN-12')
+    expect(window.location.pathname).toBe('/flywheel')
     openSpy.mockRestore()
     pushState.mockRestore()
   })
@@ -172,15 +175,19 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(item.title).toBe('Flywheel')
   })
 
-  it('opens the issue page for a row without a target, and the Flywheel page for a row without an id', () => {
+  it('opens the row\'s Flywheel card whether or not the row names an issue', () => {
     const pushState = vi.spyOn(window.history, 'pushState')
+    window.history.pushState({}, '', '/')
     const [withId] = buildNeedsYouItems(sources({ flywheelRows: [row('Merge PAN-12 needs you')] }))
     withId.open()
-    expect(window.location.pathname).toBe('/issues/PAN-12')
+    expect(window.location.pathname).toBe('/flywheel')
+    expect(consumePendingReveal()).toEqual({ rowKey: needsYouItemKey('Merge PAN-12 needs you') })
 
+    window.history.pushState({}, '', '/')
     const [withoutId] = buildNeedsYouItems(sources({ flywheelRows: [row('Approve the restart')] }))
     withoutId.open()
     expect(window.location.pathname).toBe('/flywheel')
+    expect(consumePendingReveal()).toEqual({ rowKey: needsYouItemKey('Approve the restart') })
     pushState.mockRestore()
   })
 
