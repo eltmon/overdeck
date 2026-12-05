@@ -8,10 +8,8 @@ import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
-import { trustTabCertificate, type CertificateDeps, type ExpectedCertificate } from './certificate-trust.js';
 import {
-  BrowserCertificateChangedError,
-  BrowserCertificateNotTrustableError,
+  BrowserCertificateTrustUnavailableError,
   BrowserRequestNotPendingError,
   toServerBrowserError,
   type ServerBrowserError,
@@ -33,10 +31,10 @@ export interface ServerBrowserSiteSeams {
   readonly tabsForProfile: (profileId: string) => Effect.Effect<readonly BrowserTabSnapshot[]>;
   readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
   /**
-   * Trusts the tab's certificate failure for its profile and loads it (§5.10). `expected` is what
-   * the operator saw; a different current failure answers BrowserCertificateChangedError.
+   * P8b seam for trusting the tab's certificate failure (§5.10). Not available in P8 (operator
+   * decision 2026-12-05): always BrowserCertificateTrustUnavailableError for a known tab.
    */
-  readonly trustCertificate: (tabId: string, expected: ExpectedCertificate) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
+  readonly trustCertificate: (tabId: string) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
   /** Answers the tab's pending permission request (§5.9); BrowserRequestNotPendingError when none matches. */
   readonly answerPermission: (
     tabId: string,
@@ -49,7 +47,6 @@ export interface ServerBrowserSiteSeams {
 export interface SiteSeamsContext {
   readonly tabs: ReadonlyMap<string, ServerTab>;
   readonly manager: BrowserTabManager['Service'];
-  readonly certificates: CertificateDeps;
   readonly warn: (message: string, error?: unknown) => void;
   /** Opens (or reuses) the profile's partition context, starting the engine and gating a cold launch. */
   readonly openPartition: (profileId: string) => Promise<BrowserContext>;
@@ -88,17 +85,10 @@ export function makeSiteSeams(ctx: SiteSeamsContext): ServerBrowserSiteSeams {
       }),
     tabsForProfile: (profileId) => Effect.promise(() => ctx.listedTabs(profileId)),
     setSiteState: (input) => ctx.manager.setSiteState(input),
-    trustCertificate: (tabId, expected) =>
+    trustCertificate: (tabId) =>
       attempt(async () => {
-        const outcome = await trustTabCertificate(tabId, expected, {
-          manager: ctx.manager,
-          certificates: ctx.certificates,
-          restartPartition: ctx.closePartition,
-          reload: ctx.loadTab,
-        });
-        if (outcome === 'not_trustable') throw new BrowserCertificateNotTrustableError({ tabId });
-        if (outcome === 'changed') throw new BrowserCertificateChangedError({ tabId });
-        return run(ctx.manager.get(tabId));
+        await run(ctx.manager.get(tabId));
+        throw new BrowserCertificateTrustUnavailableError({ tabId });
       }),
     answerPermission: (tabId, requestId, decision, remember) =>
       attempt(async () => {

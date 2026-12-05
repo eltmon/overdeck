@@ -1,34 +1,30 @@
 /**
- * Certificate trust (PAN-6044, PRD §5.10, D-8, ORCA-34, T3-46): opening a staging server whose
- * certificate a private authority signed, trusted per profile and bound to one public key.
+ * Certificate failures (PAN-6044, PRD §5.10, D-8, ORCA-34, T3-46).
  *
- * - Chromium itself decides. Each persistent partition launches with
- *   `--ignore-certificate-errors-spki-list=<the profile's trusted SPKI hashes>`
- *   (server-browser-contexts.ts), so Chromium accepts a certificate error only for a certificate
- *   whose key the operator trusted, judged on the certificate it actually received. Trusting or
- *   forgetting changes the list, so it restarts the partition. Incognito runs on the shared
- *   browser and cannot trust certificates.
- * - Every other certificate error is cancelled on the page's own CDP session
- *   (`Security.setOverrideCertificateErrors`); no probe and no cache is in that decision. A cancel
- *   surfaces in Playwright as a silent `net::ERR_ABORTED`, so cancelled URLs are remembered for
- *   10 s and `tab-page.ts` turns a main-frame ERR_ABORTED that matches one into
- *   `LoadFailed { description: 'net::<error>' }` plus the snapshot's `certificateError`.
- * - The failure's details (issuer, subject, validity, SHA-256 fingerprint and SPKI hash) come from
- *   a fingerprint probe, a Node TLS connection to the same origin. They describe the certificate
- *   the operator is asked to trust, and the SPKI hash shown is exactly the key Chromium is then
- *   told to accept. The trust request names the origin and fingerprint the operator saw; the
- *   server refuses when the tab's current failure differs.
+ * Every certificate error Chromium reports on a page's own CDP session is cancelled
+ * (`Security.setOverrideCertificateErrors`). A cancel surfaces in Playwright as a silent
+ * `net::ERR_ABORTED`, so cancelled URLs are remembered for 10 s and `tab-page.ts` turns a
+ * main-frame ERR_ABORTED that matches one into `LoadFailed { description: 'net::<error>' }` plus
+ * the snapshot's `certificateError`, whose details (issuer, subject, validity, SHA-256 fingerprint,
+ * SPKI hash) come from a fingerprint probe: a Node TLS connection to the same origin.
+ *
+ * Trusting a certificate is not available in P8 (operator decision 2026-12-05, after the security
+ * re-check of PR #6105). It would have to bind to the exact certificate Chromium received, and
+ * nothing Overdeck can drive offers that: CDP shows no certificate while a certificate error is
+ * pending (and `Network.getCertificate` hangs while the response is held), and Chromium's
+ * `--ignore-certificate-errors-spki-list` hashes every certificate the server presents,
+ * intermediates included, before verification, clears every error on a match and ignores the
+ * hostname (services/network/ignore_errors_cert_verifier.cc). Every failure therefore reports
+ * `trustable: false` with `TRUST_UNAVAILABLE_REASON`; a follow-up issue tracks a design that can
+ * see the certificate.
  */
 import { createHash, X509Certificate } from 'node:crypto';
 import * as NodeNet from 'node:net';
 import * as NodeTls from 'node:tls';
 
-import type { BrowserCertificateError, BrowserTrustedCertificate } from '@overdeck/contracts';
-import { Effect } from 'effect';
+import type { BrowserCertificateError } from '@overdeck/contracts';
 
 import type { ServerTab } from './host-types.js';
-import type { TrustInput } from './site-store.js';
-import type { BrowserTabManager } from './tab-manager.js';
 
 export const TRUSTABLE_CERTIFICATE_ERRORS: Readonly<Record<string, number>> = {
   ERR_CERT_COMMON_NAME_INVALID: -200,
@@ -57,10 +53,11 @@ export const CERTIFICATE_PROBE_TIMEOUT_MS = 5_000;
 export const CERTIFICATE_PROBE_CACHE_MS = 60_000;
 /** The most origins the probe cache holds; the oldest is evicted first. */
 export const CERTIFICATE_PROBE_CACHE_MAX = 64;
-export const INCOGNITO_TRUST_REASON = 'Certificates cannot be trusted in Incognito. Open the page in another profile.';
+/** Why no certificate failure is trustable in P8 (see the module header). */
+export const TRUST_UNAVAILABLE_REASON =
+  "Overdeck cannot trust this certificate yet: it cannot check the exact certificate the browser received.";
 
 export const UNTRUSTABLE_ERROR_REASON = 'This certificate error cannot be bypassed.';
-export const PROBE_FAILED_REASON = "Overdeck could not read this server's certificate.";
 
 export const isTrustableCertificateError = (errorType: string) => Object.hasOwn(TRUSTABLE_CERTIFICATE_ERRORS, errorType);
 
@@ -159,17 +156,10 @@ export function createCertificateProbe(
   };
 }
 
-/** The certificate operations the host uses. */
+/** The certificate operations the host uses: the probe that describes a failure. */
 export interface CertificateDeps {
-  readonly insertTrust: (input: TrustInput) => Promise<BrowserTrustedCertificate>;
-  /** The profile's trusted SPKI hashes, for its partition's launch flag. */
-  readonly trustedSpkis: (profileId: string) => Promise<readonly string[]>;
   readonly probe: ProbeCertificate;
 }
-
-/** Chromium's launch flag for a profile's trusted keys, or none. */
-export const spkiListArgs = (spkis: readonly string[]): string[] =>
-  spkis.length === 0 ? [] : [`--ignore-certificate-errors-spki-list=${[...new Set(spkis)].join(',')}`];
 
 const withoutHash = (url: string) => {
   const parsed = URL.parse(url);
@@ -194,8 +184,7 @@ interface CertificateErrorEvent {
 
 /**
  * Cancels every certificate error Chromium reports on the tab's own CDP session (D-8) and
- * remembers the cancelled URL. A trusted key never reaches here: Chromium accepts it through the
- * partition's SPKI list, judged on the certificate it received.
+ * remembers the cancelled URL.
  */
 export async function installCertificateHandler(
   tab: Pick<ServerTab, 'cdp' | 'certificateCancels'>,
@@ -217,30 +206,25 @@ export async function installCertificateHandler(
   await tab.cdp.send('Security.setOverrideCertificateErrors', { override: true });
 }
 
-/** The snapshot's certificate failure for a cancelled main-frame load: trustable only with a probe. */
+/**
+ * The snapshot's certificate failure for a cancelled main-frame load. Never trustable in P8; the
+ * reason says why (an error that can never be bypassed, or trust not available yet).
+ */
 export async function describeCertificateFailure(
   url: string,
   errorType: string,
   probe: ProbeCertificate,
-  options: { readonly incognito?: boolean } = {},
 ): Promise<BrowserCertificateError> {
   const origin = URL.parse(url)?.origin ?? url;
-  const trustable = isTrustableCertificateError(errorType);
-  const details = trustable ? await probe(origin).catch(() => null) : null;
-  const reason = !trustable
-    ? UNTRUSTABLE_ERROR_REASON
-    : details === null
-      ? PROBE_FAILED_REASON
-      : options.incognito === true
-        ? INCOGNITO_TRUST_REASON
-        : null;
+  const bypassable = isTrustableCertificateError(errorType);
+  const details = bypassable ? await probe(origin).catch(() => null) : null;
   return {
     url,
     origin,
     error: errorType,
     code: certificateErrorCode(errorType),
-    trustable: reason === null,
-    reason,
+    trustable: false,
+    reason: bypassable ? TRUST_UNAVAILABLE_REASON : UNTRUSTABLE_ERROR_REASON,
     issuer: details?.issuer ?? null,
     subject: details?.subject ?? null,
     validFrom: details?.validFrom ?? null,
@@ -248,58 +232,4 @@ export async function describeCertificateFailure(
     fingerprint256: details?.fingerprint256 ?? null,
     spki256: details?.spki256 ?? null,
   };
-}
-
-/** What the operator saw and asks to trust; the server refuses when the tab's failure differs. */
-export interface ExpectedCertificate {
-  readonly origin: string;
-  readonly fingerprint256: string;
-}
-
-export type TrustOutcome = 'trusted' | 'not_trustable' | 'changed';
-
-/**
- * Trusts the certificate the tab failed on (§5.10): checks it is the one the operator saw, stores
- * the record (with its SPKI hash), restarts the profile's partition so Chromium launches with the
- * new SPKI list, then loads this tab and every other tab of the profile that failed on the same
- * origin and certificate again.
- */
-export async function trustTabCertificate(
-  tabId: string,
-  expected: ExpectedCertificate,
-  internals: {
-    readonly manager: BrowserTabManager['Service'];
-    readonly certificates: Pick<CertificateDeps, 'insertTrust'>;
-    readonly restartPartition: (profileId: string) => Promise<unknown>;
-    readonly reload: (tabId: string) => Promise<unknown>;
-  },
-): Promise<TrustOutcome> {
-  const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
-  const snapshot = await run(internals.manager.get(tabId));
-  const failure = snapshot.certificateError;
-  if (!failure?.trustable || failure.fingerprint256 === null || failure.spki256 === null) return 'not_trustable';
-  if (failure.origin !== expected.origin || failure.fingerprint256 !== expected.fingerprint256.replaceAll(':', '').toLowerCase()) {
-    return 'changed';
-  }
-  await internals.certificates.insertTrust({
-    profileId: snapshot.profileId,
-    origin: failure.origin,
-    error: failure.error,
-    fingerprint256: failure.fingerprint256,
-    spki256: failure.spki256,
-    issuer: failure.issuer ?? '',
-    subject: failure.subject ?? '',
-    validTo: failure.validTo,
-  });
-  const listed = (await run(internals.manager.list({ includeHidden: true }))).tabs;
-  const affected = listed.filter(
-    (tab) =>
-      tab.profileId === snapshot.profileId &&
-      tab.certificateError?.origin === failure.origin &&
-      tab.certificateError.fingerprint256 === failure.fingerprint256,
-  );
-  for (const tab of affected) await run(Effect.ignore(internals.manager.setSiteState({ tabId: tab.tabId, certificateError: null })));
-  await internals.restartPartition(snapshot.profileId);
-  for (const tab of affected) await internals.reload(tab.tabId).catch(() => undefined);
-  return 'trusted';
 }

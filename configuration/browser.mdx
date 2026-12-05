@@ -214,8 +214,7 @@ never pile up to `browser.max_tabs`.
 
 ## Profiles
 
-A profile is a separate cookie jar with its own storage, cache, site settings and trusted
-certificates. Every tab has one profile, fixed when the tab opens. Manage profiles in
+A profile is a separate cookie jar with its own storage, cache and site settings. Every tab has one profile, fixed when the tab opens. Manage profiles in
 **Settings → Browser → Profiles** or with `pan browser profile`.
 
 | Kind | What it is |
@@ -268,19 +267,15 @@ reads the color scheme once, at startup, can still see the previous site's value
 
 ## Certificates
 
-A staging server whose certificate a private authority signed fails to load with a certificate
-error. When the error is one of `ERR_CERT_AUTHORITY_INVALID`, `ERR_CERT_COMMON_NAME_INVALID` or
-`ERR_CERT_DATE_INVALID`, and Overdeck can read the server's certificate, you can trust it for that
-tab's profile: from the tab, or with `pan browser cert trust <tabId>`, which shows the certificate's
-issuer, SHA-256 fingerprint and public-key (SPKI) hash first. Other certificate errors cannot be
-bypassed, and Incognito cannot trust certificates.
+A page whose certificate fails to verify (for example a staging server signed by a private
+authority) does not load. The tab shows the error and the certificate's details: issuer, subject,
+validity, SHA-256 fingerprint and public-key (SPKI) hash. `pan browser cert trust <tabId>` prints
+the same details.
 
-Trust is per profile and bound to that certificate's public key, and Chromium itself checks it on
-every connection: when the server starts using another key, the page fails again. Trusting restarts
-that profile's browser so the new trust takes effect. Forget a trusted certificate in
-**Settings → Browser → Site settings** or with `pan browser cert forget <id>`. Forgetting restarts
-that profile's browser, so its open tabs load again and check the certificate. Clearing a
-profile's cookies also forgets its trusted certificates.
+Trusting a certificate is not available yet. Overdeck would have to bind the trust to the exact
+certificate the browser received, for one site and one error, and the browser engine does not yet
+offer a way to do that safely. Until it does, every certificate error is refused. Follow
+[#6138](https://github.com/eltmon/overdeck/issues/6138).
 
 ## Browser identity
 
@@ -298,7 +293,7 @@ mode Chase (in any frame) and Coupang, Danawa and SSG (top-level pages) get Chro
 ## Clear cookies
 
 Clearing a profile's cookies signs every tab that uses it out of every site, agents' tabs included.
-Saved passwords, history and site settings stay; trusted certificates are forgotten. It cannot be
+Saved passwords, history and site settings stay. It cannot be
 undone. Use **Settings → Browser** (the Profiles table's "Clear data", or "Session & cookies") or
 `pan browser profile clear <id>`. "Clear Google cookies" (`--google`) removes only `google.com`
 cookies, which ends Google and YouTube sign-ins on Google's own pages. Clearing `Incognito` closes

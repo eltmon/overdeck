@@ -24,8 +24,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import {
-  BrowserCertificateChangedError,
-  BrowserCertificateNotTrustableError,
+  BrowserCertificateTrustUnavailableError,
   BrowserInvalidUrlError,
   BrowserNoHistoryError,
   BrowserOwnerNotFoundError,
@@ -80,11 +79,8 @@ export function browserErrorResponse(error: ServerBrowserError) {
   if (error instanceof BrowserRequestNotPendingError) {
     return jsonResponse({ error: 'request_not_pending', message: error.message }, { status: 409 });
   }
-  if (error instanceof BrowserCertificateNotTrustableError) {
-    return jsonResponse({ error: 'certificate_not_trustable', message: error.message }, { status: 409 });
-  }
-  if (error instanceof BrowserCertificateChangedError) {
-    return jsonResponse({ error: 'certificate_changed', message: error.message }, { status: 409 });
+  if (error instanceof BrowserCertificateTrustUnavailableError) {
+    return jsonResponse({ error: 'certificate_trust_unavailable', message: error.message }, { status: 409 });
   }
   if (error instanceof BrowserUnavailableError) {
     return jsonResponse(

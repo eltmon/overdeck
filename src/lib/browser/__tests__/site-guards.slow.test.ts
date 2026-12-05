@@ -50,7 +50,6 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
   let httpsServer: HttpsServer;
   let httpsPort: number;
   let leafFingerprint: string;
-  let otherCertificate: { key: Buffer; cert: Buffer };
   const contexts: BrowserContext[] = [];
   let built: Promise<ServerBrowser['Service']> | null = null;
   const host = () => (built ??= buildHost());
@@ -159,7 +158,6 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
       return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
     };
     const { key, cert } = makeCertificate('tls');
-    otherCertificate = makeCertificate('tls-other');
     leafFingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
     httpsServer = createHttpsServer({ key, cert }, (_request, response) => {
       response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Staging</title><p>secure</p>');
@@ -263,52 +261,28 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     );
   }, 90_000);
 
-  it('certificate failures are recorded, trusted per profile and forgotten with a restart (CP-C)', async () => {
+  it('certificate failures are recorded with the certificate details; trusting is not available yet (CP-C)', async () => {
     const browser = await host();
     const owner = { kind: 'issue', issueId: 'PAN-6044' } as const;
     const url = `https://localhost:${httpsPort}/`;
 
-    // The first load fails with the certificate error and the probe's fingerprint.
+    // The load fails with the certificate error, the probe's fingerprint and SPKI hash.
     const opened = await Effect.runPromise(browser.openTab({ owner, profileId: 'p-cert', url, force: true }));
     await vi.waitFor(async () => {
       const snapshot = await tabOf(browser, opened.tabId);
       expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
-      expect(snapshot.certificateError).toMatchObject({ trustable: true, fingerprint256: leafFingerprint, origin: url.slice(0, -1) });
+      expect(snapshot.certificateError).toMatchObject({ trustable: false, fingerprint256: leafFingerprint, origin: url.slice(0, -1) });
+      expect(snapshot.certificateError?.spki256).toMatch(/^[A-Za-z0-9+/]{43}=$/);
     }, { timeout: 20_000, interval: 100 });
 
-    // After trust the page loads: Chromium relaunches the partition with the trusted key.
-    const failure = (await tabOf(browser, opened.tabId)).certificateError!;
-    await Effect.runPromise(browser.trustCertificate(opened.tabId, { origin: failure.origin, fingerprint256: failure.fingerprint256! }));
-    await vi.waitFor(async () => {
-      const snapshot = await tabOf(browser, opened.tabId);
-      expect(snapshot.navStatus).toMatchObject({ _tag: 'Success', title: 'Staging' });
-      expect(snapshot.certificateError).toBeUndefined();
-    }, { timeout: 20_000, interval: 100 });
-    expect(certificates.records).toEqual([expect.objectContaining({ fingerprint256: leafFingerprint, spki256: failure.spki256 })]);
+    // Operator decision 2026-12-05: trusting is not available in P8.
+    const refused = await Effect.runPromise(Effect.flip(browser.trustCertificate(opened.tabId)));
+    expect(refused).toMatchObject({ _tag: 'BrowserCertificateTrustUnavailableError' });
 
-    // Security review: Chromium itself checks the key, on the certificate it receives. The same
-    // trusted origin serving another certificate fails, whatever a probe would have seen.
-    httpsServer.setSecureContext(otherCertificate);
-    httpsServer.closeAllConnections();
+    // A reload fails the same way: every certificate error is cancelled.
     await Effect.runPromise(browser.reload(opened.tabId));
     await vi.waitFor(async () => {
-      const snapshot = await tabOf(browser, opened.tabId);
-      expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
-    }, { timeout: 20_000, interval: 100 });
-    httpsServer.setSecureContext({ key: readFileSync(join(home, 'tls-key.pem')), cert: readFileSync(join(home, 'tls-cert.pem')) });
-    httpsServer.closeAllConnections();
-    await Effect.runPromise(browser.reload(opened.tabId));
-    await vi.waitFor(async () => {
-      expect((await tabOf(browser, opened.tabId)).navStatus).toMatchObject({ _tag: 'Success', title: 'Staging' });
-    }, { timeout: 20_000, interval: 100 });
-
-    // Forget (delete the record, restart the partition): the next load fails again.
-    certificates.records.length = 0;
-    expect(await Effect.runPromise(browser.restartPartition('p-cert'))).toBe(1);
-    await Effect.runPromise(browser.loadTab(opened.tabId, { force: true }));
-    await vi.waitFor(async () => {
-      const snapshot = await tabOf(browser, opened.tabId);
-      expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
+      expect((await tabOf(browser, opened.tabId)).navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
     }, { timeout: 20_000, interval: 100 });
   }, 90_000);
 });

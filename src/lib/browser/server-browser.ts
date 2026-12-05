@@ -71,7 +71,7 @@ import {
   type BrowserTabFilter,
 } from './tab-manager.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
-import { createCertificateProbe, spkiListArgs, type CertificateDeps } from './certificate-trust.js';
+import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
 import { installTabGuards, type SitePermissionStore } from './tab-guards.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
@@ -223,11 +223,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     profileExists: (profileId) => profileExists(profileId),
     siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
     sitePermissions: sites,
-    certificates: {
-      insertTrust: sites.insertTrust,
-      trustedSpkis: async (profileId) => (await sites.listTrust(profileId)).map((record) => record.spki256),
-      probe: createCertificateProbe(),
-    },
+    certificates: { probe: createCertificateProbe() },
     ...overrides,
   };
 }
@@ -353,7 +349,6 @@ export const make = (deps: ServerBrowserDeps) =>
           },
           onContextClose: (context) => onContextClosed(context),
           idleBrowserMs: IDLE_BROWSER_MS,
-          partitionArgs: async (profileId) => spkiListArgs(await deps.certificates.trustedSpkis(profileId)),
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);
@@ -976,7 +971,6 @@ export const make = (deps: ServerBrowserDeps) =>
       ...makeSiteSeams({
         tabs,
         manager,
-        certificates: deps.certificates,
         warn: deps.warn,
         openPartition: async (profileId) => {
           const contexts = await ensureEngine(false);

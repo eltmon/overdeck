@@ -13,7 +13,6 @@
 // ORCA-16) and the persistent cache is keyed by `partitionKey` for the local host; isolated
 // shared contexts keep a separate key shape. `closeContext` closes one partition without
 // deleting files, and `onContextOpen` runs once for each context this pool creates.
-// `partitionArgs` adds a profile's trusted-key flag to its persistent launch (certificate-trust.ts).
 // `presentAsChrome`/`chromeIdentity` became `presentIdentity`/`identityFor` (site-identity.ts):
 // the identity mode chooses whether the Google Chrome brand is added; the launch
 // `--user-agent` flag is unchanged.
@@ -97,11 +96,7 @@ interface Options {
    * re-applies remembered site permissions). A failure is ignored: the context stays usable.
    */
   readonly onContextOpen?: (context: BrowserContext, profileId: string) => void | Promise<void>;
-  /**
-   * PAN-6044: the launch arguments a persistent partition adds for its profile (the trusted-key
-   * `--ignore-certificate-errors-spki-list`); read at each launch, so a restart picks up changes.
-   */
-  readonly partitionArgs?: (profileId: string) => Promise<readonly string[]>;
+
 }
 
 /** Cache key of a context: the local partition, or an isolated shared context. */
@@ -286,12 +281,10 @@ export class ServerBrowserContexts {
     await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
     await NodeFSP.chmod(directory, 0o700);
     const { executable, ...options } = await this.launchOptions();
-    const extraArgs = (await this.options.partitionArgs?.(profileId)) ?? [];
     const { chromium } = loadPlaywright();
     const context = await this.launch(executable, (executablePath) =>
       chromium.launchPersistentContext(directory, {
         ...options,
-        args: [...options.args, ...extraArgs],
         ...contextOptions,
         executablePath,
       }),

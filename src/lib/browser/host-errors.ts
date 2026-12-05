@@ -87,16 +87,6 @@ export class BrowserRequestNotPendingError extends Schema.TaggedErrorClass<Brows
   }
 }
 
-/** PAN-6044: the tab's certificate failure cannot be trusted (route → 409 `certificate_not_trustable`). */
-export class BrowserCertificateNotTrustableError extends Schema.TaggedErrorClass<BrowserCertificateNotTrustableError>()(
-  'BrowserCertificateNotTrustableError',
-  { tabId: Schema.String },
-) {
-  override get message() {
-    return 'This tab has no certificate failure Overdeck can trust.';
-  }
-}
-
 /**
  * `attachViewer` refused (PAN-6038, FR-12): the tab stopped (`Crashed`, or `Unavailable` after an
  * engine loss) and waits for a manual load. Attaching must not relaunch it, or a page that always
@@ -110,13 +100,16 @@ export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNo
   }
 }
 
-/** PAN-6044: the tab's certificate failure is not the one the trust request names (route → 409 `certificate_changed`). */
-export class BrowserCertificateChangedError extends Schema.TaggedErrorClass<BrowserCertificateChangedError>()(
-  'BrowserCertificateChangedError',
+/**
+ * PAN-6044: trusting a certificate is not available yet (operator decision 2026-12-05; see
+ * certificate-trust.ts). Route → 409 `certificate_trust_unavailable`.
+ */
+export class BrowserCertificateTrustUnavailableError extends Schema.TaggedErrorClass<BrowserCertificateTrustUnavailableError>()(
+  'BrowserCertificateTrustUnavailableError',
   { tabId: Schema.String },
 ) {
   override get message() {
-    return 'The certificate this tab failed on is not the one you were shown. Look at the new details before trusting it.';
+    return 'Overdeck cannot trust a certificate yet: it cannot check the exact certificate the browser received.';
   }
 }
 
@@ -129,8 +122,7 @@ export type ServerBrowserError =
   | BrowserNoHistoryError
   | BrowserProfileNotFoundError
   | BrowserRequestNotPendingError
-  | BrowserCertificateNotTrustableError
-  | BrowserCertificateChangedError
+  | BrowserCertificateTrustUnavailableError
   | BrowserOperationError;
 
 export const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
@@ -142,8 +134,7 @@ export const isServerBrowserError = (cause: unknown): cause is ServerBrowserErro
   cause instanceof BrowserNoHistoryError ||
   cause instanceof BrowserProfileNotFoundError ||
   cause instanceof BrowserRequestNotPendingError ||
-  cause instanceof BrowserCertificateNotTrustableError ||
-  cause instanceof BrowserCertificateChangedError ||
+  cause instanceof BrowserCertificateTrustUnavailableError ||
   cause instanceof BrowserOperationError;
 
 export const toServerBrowserError = (cause: unknown): ServerBrowserError => {

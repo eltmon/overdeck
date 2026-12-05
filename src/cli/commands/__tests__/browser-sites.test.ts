@@ -116,34 +116,30 @@ describe('pan browser site verbs (PAN-6044)', () => {
     expect(logs[0]).toBe('Forgot the certificate; 2 open tabs will load again.');
   });
 
-  it('cert trust shows the certificate, then sends the origin and fingerprint the operator saw', async () => {
+  it('cert trust shows the certificate and says trusting is not available yet', async () => {
     const failure = {
       url: 'https://staging.test:8443/', origin: 'https://staging.test:8443', error: 'ERR_CERT_AUTHORITY_INVALID', code: -202,
-      trustable: true, reason: null, issuer: 'Internal CA', subject: 'staging.test', validFrom: null, validTo: '2027-01-01T00:00:00.000Z',
+      trustable: false, reason: 'Overdeck cannot trust this certificate yet: it cannot check the exact certificate the browser received.',
+      issuer: 'Internal CA', subject: 'staging.test', validFrom: null, validTo: '2027-01-01T00:00:00.000Z',
       fingerprint256: 'ab'.repeat(32), spki256: 'A'.repeat(43) + '=',
     };
     callDashboard.mockResolvedValueOnce(json(200, tab({ certificateError: failure })));
-    callDashboard.mockResolvedValueOnce(json(200, tab()));
     await run('cert', 'trust', 't-1');
-    expect(callDashboard).toHaveBeenNthCalledWith(1, '/api/browser/tabs/t-1', { method: 'GET' });
-    expect(callDashboard).toHaveBeenNthCalledWith(2, '/api/browser/tabs/t-1/certificate/trust', {
-      method: 'POST',
-      body: { origin: 'https://staging.test:8443', fingerprint256: 'ab'.repeat(32) },
-    });
-    expect(logs.slice(0, 4)).toEqual([
-      "Trusting https://staging.test:8443 (ERR_CERT_AUTHORITY_INVALID) for this tab's profile:",
+    expect(callDashboard).toHaveBeenCalledExactlyOnceWith('/api/browser/tabs/t-1', { method: 'GET' });
+    expect(logs).toEqual([
+      'https://staging.test:8443 failed with ERR_CERT_AUTHORITY_INVALID:',
       '  issuer Internal CA, subject staging.test, valid until 2027-01-01T00:00:00.000Z',
       `  SHA-256 ${'ab'.repeat(32)}`,
-      `  public key (SPKI) ${'A'.repeat(43)}=`,
     ]);
+    expect(errors).toEqual([failure.reason]);
+    expect(process.exitCode).toBe(1);
   });
 
-  it('cert trust refuses a tab without a trustable failure', async () => {
+  it('cert trust says when the tab has no certificate failure', async () => {
     callDashboard.mockResolvedValueOnce(json(200, tab()));
     await run('cert', 'trust', 't-1');
-    expect(errors).toEqual(['Tab t-1 has no certificate failure to trust.']);
+    expect(errors).toEqual(['Tab t-1 has no certificate failure.']);
     expect(process.exitCode).toBe(1);
-    expect(callDashboard).toHaveBeenCalledTimes(1);
   });
 
   it('permission reads the pending request id, then answers it', async () => {

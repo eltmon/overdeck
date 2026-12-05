@@ -14,19 +14,17 @@ import {
   CERTIFICATE_PROBE_CACHE_MAX,
   createCertificateProbe,
   describeCertificateFailure,
-  INCOGNITO_TRUST_REASON,
   installCertificateHandler,
-  PROBE_FAILED_REASON,
   readServerCertificate,
   spkiHash,
-  spkiListArgs,
+  TRUST_UNAVAILABLE_REASON,
   takeCertificateCancel,
   UNTRUSTABLE_ERROR_REASON,
   type CertificateProbe,
 } from '../certificate-trust.js';
 import { createSqliteProfileStore } from '../profile-store.js';
 import { BrowserCertificateNotFoundError, make } from '../profiles.js';
-import { BrowserCertificateChangedError, BrowserCertificateNotTrustableError } from '../server-browser.js';
+import { BrowserCertificateTrustUnavailableError } from '../server-browser.js';
 import { createSqliteSiteStore } from '../site-store.js';
 import { hostHarness, memoryCertificates, settle, stopServerBrowser } from './browser-host-fakes.js';
 
@@ -118,12 +116,7 @@ describe('installCertificateHandler', () => {
   });
 });
 
-describe('the SPKI launch flag', () => {
-  it("binds a partition to the profile's trusted keys", () => {
-    expect(spkiListArgs([])).toEqual([]);
-    expect(spkiListArgs(['a=', 'b=', 'a='])).toEqual(['--ignore-certificate-errors-spki-list=a=,b=']);
-  });
-
+describe('the SPKI hash shown with a failure', () => {
   it('hashes the SubjectPublicKeyInfo the way Chromium does', () => {
     // Expected value from openssl: x509 -pubkey | pkey -pubin -outform der | dgst -sha256 -binary | base64.
     expect(spkiHash(new X509Certificate(TEST_CERTIFICATE).raw)).toBe(TEST_SPKI);
@@ -131,14 +124,14 @@ describe('the SPKI launch flag', () => {
 });
 
 describe('describeCertificateFailure', () => {
-  it('is trustable for a supported error with a probe', async () => {
+  it('reports the details of a bypassable error but is never trustable in P8 (operator decision)', async () => {
     expect(await describeCertificateFailure('https://localhost:8443/a', 'ERR_CERT_AUTHORITY_INVALID', async () => probeResult)).toEqual({
       url: 'https://localhost:8443/a',
       origin: 'https://localhost:8443',
       error: 'ERR_CERT_AUTHORITY_INVALID',
       code: -202,
-      trustable: true,
-      reason: null,
+      trustable: false,
+      reason: TRUST_UNAVAILABLE_REASON,
       issuer: 'Internal CA',
       subject: 'localhost',
       validFrom: '2026-01-01T00:00:00.000Z',
@@ -148,18 +141,11 @@ describe('describeCertificateFailure', () => {
     });
   });
 
-  it('is never trustable in Incognito, with a reason', async () => {
-    const failure = await describeCertificateFailure('https://localhost:8443/', 'ERR_CERT_AUTHORITY_INVALID', async () => probeResult, {
-      incognito: true,
-    });
-    expect(failure).toMatchObject({ trustable: false, reason: INCOGNITO_TRUST_REASON, spki256: SPKI });
-  });
-
-  it('is not trustable for an unsupported error or a failed probe, with a reason', async () => {
+  it('names a never-bypassable error, and reports no details when the probe fails', async () => {
     const revoked = await describeCertificateFailure('https://a.test/', 'ERR_CERT_REVOKED', async () => probeResult);
     expect(revoked).toMatchObject({ trustable: false, reason: UNTRUSTABLE_ERROR_REASON, code: -206, fingerprint256: null });
     const unreadable = await describeCertificateFailure('https://a.test/', 'ERR_CERT_DATE_INVALID', async () => null);
-    expect(unreadable).toMatchObject({ trustable: false, reason: PROBE_FAILED_REASON, code: -201 });
+    expect(unreadable).toMatchObject({ trustable: false, reason: TRUST_UNAVAILABLE_REASON, code: -201, fingerprint256: null });
   });
 });
 
@@ -261,7 +247,7 @@ describe('certificate failures in the host (PAN-6044)', () => {
       code: -202,
       description: 'net::ERR_CERT_AUTHORITY_INVALID',
     });
-    expect(snapshot.certificateError).toMatchObject({ trustable: true, fingerprint256: FINGERPRINT, origin: 'https://localhost:8443' });
+    expect(snapshot.certificateError).toMatchObject({ trustable: false, fingerprint256: FINGERPRINT, origin: 'https://localhost:8443' });
   });
 
   it('reports nothing for an ordinary ERR_ABORTED', async () => {
@@ -275,41 +261,15 @@ describe('certificate failures in the host (PAN-6044)', () => {
     expect(snapshot.certificateError).toBeUndefined();
   });
 
-  const seen = { origin: 'https://localhost:8443', fingerprint256: FINGERPRINT };
-
-  it('trustCertificate stores the key, restarts the partition so Chromium launches with it, and loads the URL again', async () => {
-    const { harness, host, tab, page, certificates } = await failOnCertificate(probeResult);
-    const trusted = await Effect.runPromise(host.trustCertificate(tab.tabId, seen));
-    expect(trusted.certificateError).toBeUndefined();
-    expect(certificates.records).toEqual([expect.objectContaining({ origin: 'https://localhost:8443', fingerprint256: FINGERPRINT, spki256: SPKI })]);
-    expect(await certificates.trustedSpkis('p-1')).toEqual([SPKI]);
-    // The old Chromium is gone; a new partition loads the page.
-    expect(page.closed).toBe(true);
-    expect(harness.contextOpens.get('p-1')).toBe(2);
-    expect(harness.contexts.get('p-1')!.pagesOpened.at(-1)!.gotos).toEqual(['https://localhost:8443/']);
-  });
-
-  it('trustCertificate refuses when the current failure is not the one the operator saw (security review)', async () => {
-    const { host, tab, certificates } = await failOnCertificate(probeResult);
-    for (const other of [{ ...seen, fingerprint256: 'cd'.repeat(32) }, { ...seen, origin: 'https://evil.test' }]) {
-      expect(await Effect.runPromise(Effect.flip(host.trustCertificate(tab.tabId, other)))).toBeInstanceOf(BrowserCertificateChangedError);
-    }
-    expect(certificates.records).toEqual([]);
-  });
-
-  it('trustCertificate fails when the failure cannot be trusted, and in Incognito', async () => {
-    const { host, tab } = await failOnCertificate(null);
+  it('trustCertificate answers that trusting is not available yet (operator decision 2026-12-05)', async () => {
+    const { host, tab } = await failOnCertificate(probeResult);
     expect((await Effect.runPromise(host.getTab(tab.tabId))).certificateError).toMatchObject({
       trustable: false,
-      reason: PROBE_FAILED_REASON,
+      reason: TRUST_UNAVAILABLE_REASON,
     });
-    expect(await Effect.runPromise(Effect.flip(host.trustCertificate(tab.tabId, seen)))).toBeInstanceOf(BrowserCertificateNotTrustableError);
-
-    const incognito = await failOnCertificate(probeResult, 'incognito');
-    expect((await Effect.runPromise(incognito.host.getTab(incognito.tab.tabId))).certificateError).toMatchObject({
-      trustable: false,
-      reason: INCOGNITO_TRUST_REASON,
-    });
+    const error = await Effect.runPromise(Effect.flip(host.trustCertificate(tab.tabId)));
+    expect(error).toBeInstanceOf(BrowserCertificateTrustUnavailableError);
+    expect(await Effect.runPromise(Effect.flip(host.trustCertificate('no-such-tab')))).toMatchObject({ _tag: 'BrowserTabNotFoundError' });
   });
 
   it('a new main-frame navigation clears the certificate failure', async () => {

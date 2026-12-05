@@ -11,12 +11,12 @@
  *   PUT    /api/browser/sites/display                  { profileId, site, zoomPercent?: number|null, appearance?: …|null }
  *   DELETE /api/browser/sites/certificates/:id         → { reloadedTabs }
  *   POST   /api/browser/tabs/:tabId/permission         { requestId, decision: 'allow'|'block'|'dismiss', remember } → snapshot
- *   POST   /api/browser/tabs/:tabId/certificate/trust  { origin, fingerprint256 } → snapshot
+ *   POST   /api/browser/tabs/:tabId/certificate/trust  → 409 certificate_trust_unavailable (P8b seam; trust is not available yet)
  *
  * `decision: 'ask'` deletes the stored decision; a display write with both values null deletes
  * the row. Errors: 400 bad_request / invalid_site, 404 profile_not_found / certificate_not_found,
- * 409 request_not_pending / certificate_not_trustable / certificate_changed (the tab's current
- * failure is not the certificate the request names: the operator must see the new details first).
+ * 409 request_not_pending / certificate_trust_unavailable (trusting a certificate is not available
+ * in P8: Overdeck cannot check the exact certificate the browser received; see certificate-trust.ts).
  */
 import type { BrowserAppearance } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
@@ -134,15 +134,11 @@ const trustCertificateRoute = HttpRouter.add(
   'POST',
   '/api/browser/tabs/:tabId/certificate/trust',
   httpHandler(Effect.gen(function* () {
-    const { rejection, body } = yield* guardedBody;
+    const { rejection } = yield* guardedBody;
     if (rejection) return rejection;
-    const { origin, fingerprint256 } = body;
-    if (typeof origin !== 'string' || origin === '' || typeof fingerprint256 !== 'string' || !/^[0-9a-fA-F:]{64,95}$/.test(fingerprint256)) {
-      return badRequest('origin and fingerprint256 (the certificate you were shown) are required.');
-    }
     const tabId = yield* tabIdParam;
     const browser = yield* ServerBrowser;
-    return yield* browser.trustCertificate(tabId, { origin, fingerprint256 }).pipe(
+    return yield* browser.trustCertificate(tabId).pipe(
       Effect.map((snapshot) => jsonResponse(snapshot)),
       Effect.catch((error) => Effect.succeed(browserErrorResponse(error))),
     );

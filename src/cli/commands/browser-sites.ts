@@ -125,22 +125,19 @@ interface CertificateFailure {
   readonly spki256: string | null;
 }
 
-/** Shows the certificate the tab failed on, then trusts exactly that one (the server re-checks it). */
+/**
+ * Shows the certificate the tab failed on. Trusting a certificate is not available yet (operator
+ * decision 2026-12-05): the verb prints the reason and exits 1.
+ */
 export async function browserCertTrustCommand(tabId: string): Promise<void> {
   const current = await browserRequest(tabPath(tabId), { method: 'GET' });
   if (!current) return;
   const failure = (current.body as { certificateError?: CertificateFailure }).certificateError;
-  if (failure === undefined) return usageError(`Tab ${tabId} has no certificate failure to trust.`);
-  if (!failure.trustable || failure.fingerprint256 === null) return usageError(failure.reason ?? 'This certificate cannot be trusted.');
-  console.log(`Trusting ${failure.origin} (${failure.error}) for this tab's profile:`);
+  if (failure === undefined) return usageError(`Tab ${tabId} has no certificate failure.`);
+  console.log(`${failure.origin} failed with ${failure.error}:`);
   console.log(`  issuer ${failure.issuer ?? '—'}, subject ${failure.subject ?? '—'}${failure.validTo ? `, valid until ${failure.validTo}` : ''}`);
-  console.log(`  SHA-256 ${failure.fingerprint256}`);
-  console.log(`  public key (SPKI) ${failure.spki256 ?? '—'}`);
-  const answer = await browserRequest(tabPath(tabId, 'certificate/trust'), {
-    method: 'POST',
-    body: { origin: failure.origin, fingerprint256: failure.fingerprint256 },
-  });
-  if (answer) console.log(tabLine(answer.body as TabSnapshot));
+  if (failure.fingerprint256) console.log(`  SHA-256 ${failure.fingerprint256}`);
+  return usageError(failure.reason ?? 'This certificate cannot be trusted.');
 }
 
 export async function browserPermissionCommand(tabId: string, decision: string, options: { remember?: boolean }): Promise<void> {
@@ -202,7 +199,7 @@ export function registerBrowserSiteCommands(browser: Command): void {
 
   cert
     .command('trust <tabId>')
-    .description("Trust the certificate the tab failed on, for the tab's profile, and load the page")
+    .description('Show the certificate the tab failed on (trusting a certificate is not available yet)')
     .action((tabId: string) => browserCertTrustCommand(tabId));
 
   browser
