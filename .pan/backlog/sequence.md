@@ -1,11 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T00:31:44Z · model: claude-opus-5-5 · open: 707_
+_Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
+| 1 | PAN-6033 | L | medium | ok |  |  | In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge. |
+| 1 | PAN-6034 | L | medium | ok |  | PAN-6032 | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -350,7 +352,7 @@ _Last sequenced: 2026-12-05T00:31:44Z · model: claude-opus-5-5 · open: 707_
 | 405 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
 | 406 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
 | 406 | PAN-5976 | S | medium | ok |  |  | Home composer shrinks to ~120 px beside the project chip and the mode button clips to "Simpl" at 390 px phone width. |
-| 407 | PAN-6032 | L | medium | needs-refinement |  |  | Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands. |
+| 407 | PAN-6032 | L | medium | ok |  |  | Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands. |
 | 408 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 409 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 410 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -482,6 +484,7 @@ _Last sequenced: 2026-12-05T00:31:44Z · model: claude-opus-5-5 · open: 707_
 | 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
 | 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
 | 549 | PAN-2295 | L | medium | needs-refinement |  |  | built-in web browser surface (openable like terminal/Claude Code/Codex) + native Agentation integration |
+| 549 | PAN-6035 | XL | medium | needs-refinement | ✓ |  | Epic: Overdeck Browser parity (streamed browser, annotate-to-agent, cookie import); body is a PRD placeholder, no children yet. |
 | 550 | PAN-3767 | S | medium | ok |  |  | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
 | 551 | PAN-3615 | S | medium | needs-refinement |  |  | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
 | 552 | PAN-3558 | S | medium | ok |  |  | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
@@ -718,6 +721,14 @@ _Last sequenced: 2026-12-05T00:31:44Z · model: claude-opus-5-5 · open: 707_
 ### PAN-5986 (rank 1)
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
+
+### PAN-6033 (rank 1)
+
+New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 1 per the in-pipeline rule. It mounts the PAN-6032 composer but can run in parallel.
+
+### PAN-6034 (rank 1)
+
+New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
 ### PAN-5567 (rank 5)
 
@@ -1027,14 +1038,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 
 Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
 
-### PAN-5139 (rank 54)
-
-New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
-
-### PAN-3560 (rank 55)
-
-New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1042,10 +1045,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T00:31:44Z",
+  "generatedAt": "2026-12-05T01:03:17Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 707,
+  "openCount": 710,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1057,6 +1060,34 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "dependsOn": [],
       "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
       "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6033",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge.",
+      "rationale": "New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 1 per the in-pipeline rule. It mounts the PAN-6032 composer but can run in parallel.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6034",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6032"
+      ],
+      "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
+      "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5452,7 +5483,7 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "size": "L",
       "importance": "medium",
       "score": 50,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands.",
       "rationale": "New issue: ranked beside PAN-5976 (Home composer shrinks at phone width), which this redesign likely subsumes; needs-refinement until the PRD is committed.",
@@ -7100,6 +7131,20 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "why": "built-in web browser surface (openable like terminal/Claude Code/Codex) + native Agentation integration",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6035",
+      "rank": 549,
+      "size": "XL",
+      "importance": "medium",
+      "score": 44,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Epic: Overdeck Browser parity (streamed browser, annotate-to-agent, cookie import); body is a PRD placeholder, no children yet.",
+      "rationale": "New epic whose body is only a PRD placeholder and lists no children; ranked beside PAN-2295 (built-in browser surface) until its PRD and child issues land.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
     },
     {
       "issue": "PAN-3767",
@@ -10003,6 +10048,13 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "confidence": 0.6
     },
     {
+      "from": "PAN-2295",
+      "to": "PAN-6035",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-2337",
       "to": "PAN-2932",
       "type": "unblocks",
@@ -10960,6 +11012,20 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6032",
+      "to": "PAN-6033",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6032",
+      "to": "PAN-6034",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-750",
