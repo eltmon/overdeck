@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-05T22:47:53.278Z",
+  "updated": "2026-12-05T22:48:05.333Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "overlay-tools.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T22:47:53.278Z"
+    },
+    "overlay-style": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T22:48:05.333Z"
     }
   }
 }
