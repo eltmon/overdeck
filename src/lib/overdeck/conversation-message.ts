@@ -56,6 +56,12 @@ import { isRewinding } from '../conversations/rewind-lock.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
 import {
+  isImageAttachmentPath,
+  MAX_ATTACHMENT_PATHS_PER_MESSAGE,
+  partitionAttachmentsForModel,
+  transformMessageForHarness,
+} from './conversation-attachment-stage.js';
+import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
   pickDeliverAs,
@@ -64,7 +70,6 @@ import {
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_MESSAGE_LENGTH = 50_000;
-const MAX_ATTACHMENT_PATHS_PER_MESSAGE = 64;
 const ATTACHMENT_CHECK_BATCH_SIZE = 8;
 const MAX_FILENAME_LENGTH = 255;
 const UPLOAD_READ_TIMEOUT_MS = 10_000;
@@ -101,10 +106,8 @@ const ALLOWED_UPLOAD_MIME_TYPES = new Map<string, string>([
 
 // PAN-5852: the lists live in a leaf so the attachment GET route's resolver can read them without a cycle.
 export { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS };
-
-export function isImageAttachmentPath(path: string): boolean {
-  return IMAGE_ATTACHMENT_EXTENSIONS.includes(extname(path).toLowerCase() as typeof IMAGE_ATTACHMENT_EXTENSIONS[number]);
-}
+// PAN-6034: the attachment stage lives in a leaf so the create handler can compose a first message without a cycle.
+export { isImageAttachmentPath, MAX_ATTACHMENT_PATHS_PER_MESSAGE, partitionAttachmentsForModel, transformMessageForHarness };
 
 export interface UploadValidationError {
   error: string;
@@ -387,47 +390,6 @@ export async function handleConversationImageDelete(
     return jsonResponse({ error: 'Attachment not found for conversation' }, { status: 404 });
   }
   return jsonResponse({ ok: true });
-}
-
-export function transformMessageForHarness(message: string, harness: RuntimeName, attachmentPaths: string[]): string {
-  if (getHarnessBehavior(harness).capabilities.attachmentDelivery === 'native') return message;
-  if (attachmentPaths.length === 0) return message;
-
-  let userText = message;
-  for (const path of attachmentPaths) {
-    userText = userText.split(`@${path}`).join('');
-  }
-  userText = userText.trim();
-  const attachments = attachmentPaths.map((path) => `- ${path}`).join('\n');
-  if (!userText) {
-    return `Use the Read tool to inspect these attached files, then describe what you see:\n${attachments}`;
-  }
-  return `Use the Read tool to inspect these attached files:\n${attachments}\n\nMessage:\n${userText}`;
-}
-
-export function partitionAttachmentsForModel(
-  message: string,
-  attachmentPaths: string[],
-  supportsImages: boolean,
-): { outboundMessage: string; effectiveAttachmentPaths: string[]; droppedImageCount: number } {
-  if (attachmentPaths.length === 0 || supportsImages) {
-    return { outboundMessage: message, effectiveAttachmentPaths: attachmentPaths, droppedImageCount: 0 };
-  }
-
-  const imagePaths = attachmentPaths.filter((p) => isImageAttachmentPath(p));
-  const nonImagePaths = attachmentPaths.filter((p) => !isImageAttachmentPath(p));
-
-  let outboundMessage = message;
-  for (const p of imagePaths) {
-    outboundMessage = outboundMessage.split(`@${p}`).join('');
-  }
-  outboundMessage = outboundMessage.trim();
-
-  return {
-    outboundMessage,
-    effectiveAttachmentPaths: nonImagePaths,
-    droppedImageCount: imagePaths.length,
-  };
 }
 
 const DEFAULT_MESSAGE_DEPENDENCIES: ConversationMessageDependencies = {
