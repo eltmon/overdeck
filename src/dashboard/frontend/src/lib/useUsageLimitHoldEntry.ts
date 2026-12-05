@@ -16,11 +16,31 @@ import { fetchUsageLimitHold, USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHol
  * Needs-you decisions (useDecisions) or a conversation's limit card —
  * publishes into it.
  */
-const useHeldSessions = create<{ bySession: ReadonlyMap<string, UsageLimitHoldEntry> }>(() => ({ bySession: new Map() }));
+interface HeldSessionsState {
+  /** False until the first hold response arrives. */
+  loaded: boolean;
+  bySession: ReadonlyMap<string, UsageLimitHoldEntry>;
+}
+
+const useHeldSessions = create<HeldSessionsState>(() => ({ loaded: false, bySession: new Map() }));
 
 export function publishUsageLimitHold(snapshot: UsageLimitHoldSnapshot | undefined): void {
   if (!snapshot) return;
-  useHeldSessions.setState({ bySession: new Map(snapshot.entries.map((entry) => [entry.session, entry])) });
+  useHeldSessions.setState({ loaded: true, bySession: new Map(snapshot.entries.map((entry) => [entry.session, entry])) });
+}
+
+/** The current held entries, and a subscription to every later publish (WI-17 toasts). */
+export function readHeldSessions(): HeldSessionsState {
+  return useHeldSessions.getState();
+}
+
+/** Test seam: back to "no response yet". */
+export function _resetHeldSessionsForTests(): void {
+  useHeldSessions.setState({ loaded: false, bySession: new Map() });
+}
+
+export function subscribeHeldSessions(listener: (state: HeldSessionsState) => void): () => void {
+  return useHeldSessions.subscribe(listener);
 }
 
 /** A row's hold entry by terminal session, or null. */
