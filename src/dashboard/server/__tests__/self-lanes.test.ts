@@ -2,7 +2,9 @@
  * PAN-4938 (PAN-4927 W-DEL1, D-11, D-12): the self lane routes take the lane's
  * parent from the conversation token, never the body.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/config.js';
 
 import type { WorkerReport } from '../../../lib/agents/worker/report.js';
 import type { LaneLaunchRequest } from '../../../lib/lanes/types.js';
@@ -175,5 +177,20 @@ describe('POST /api/self/lanes/report (PAN-4938 D-12)', () => {
     expect((await handleSelfLaneReport(CONVERSATION_TOKEN, { report: 'r', status: 'finished' }, undefined, deps)).status).toBe(400);
     expect((await handleSelfLaneReport(CONVERSATION_TOKEN, { report: '' }, undefined, deps)).status).toBe(400);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('POST /api/self/lanes from an isolated lane (PAN-5754)', () => {
+  const LANE_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate'], agentId: 'abc', agentKind: 'conversation', role: 'worker' };
+
+  it('refuses a machine, a directory, a project or an unsandboxed harness with 403', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
+    for (const extra of [{ machine: 'laptop' }, { at: '/home/op/Projects/app' }, { project: 'other' }, { harness: 'pi' }]) {
+      const launch = launchStub();
+      const result = await handleSelfLaneStart(LANE_TOKEN, { role: 'builder', brief: 'b', key: 'k', ...extra }, false, { caller: callerDeps, launch });
+      expect(result, JSON.stringify(extra)).toMatchObject({ status: 403, body: { code: 'isolated-launch' } });
+      expect(launch).not.toHaveBeenCalled();
+    }
   });
 });

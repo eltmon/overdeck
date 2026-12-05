@@ -40,6 +40,25 @@ describe('applyCodexPromptMemory (PAN-5359)', () => {
     });
   });
 
+  it('PAN-5754: posts with the Bearer agent token in an isolated context and never reads the internal token', async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'pan-5754-prompt-memory-'));
+    try {
+      const tokenFile = join(dir, 'mcp-token');
+      writeFileSync(tokenFile, `odk_${'d'.repeat(64)}\n`);
+      const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ ok: true, context: 'MEM' }), { status: 202 }));
+      const { token: _token, ...rest } = deps({ fetchImpl: fetchImpl as unknown as typeof fetch, env: { OVERDECK_AGENT_TOKEN_FILE: tokenFile } });
+      await applyCodexPromptMemory({ prompt: 'build it', agentId: 'agent-pan-1', sessionId: 's1' }, rest);
+      const headers = fetchImpl.mock.calls[0]![1]?.headers as Record<string, string>;
+      expect(headers.authorization).toBe(`Bearer odk_${'d'.repeat(64)}`);
+      expect(headers['x-overdeck-internal-token']).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('never calls fetch and returns the original prompt when OVERDECK_BARE_CONTEXT=1', async () => {
     const fetchImpl = vi.fn();
 

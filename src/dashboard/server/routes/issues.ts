@@ -54,6 +54,7 @@ import { generateTasksForIssue } from '../../../lib/overdeck/task-generation.js'
 import { loadWorkspaceMetadata as loadWorkspaceMetadataStatic } from '../../../lib/remote/workspace-metadata.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { refuseCompletePlanning } from './self-or-internal.js';
 import { validateOrigin } from './origin-validation.js';
 import { reopenWorkspaceState } from '../../../lib/reopen.js';
 import { getGitHubConfig, getRallyConfig } from '../services/tracker-config.js';
@@ -365,6 +366,8 @@ const postIssueCompletePlanningRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
+    const refused = refuseCompletePlanning(request, id); // PAN-5754 WI-14
+    if (refused) return refused;
     const body = yield* readJsonBody;
     const eventStore = yield* EventStoreService;
     const linear = yield* LinearClient;

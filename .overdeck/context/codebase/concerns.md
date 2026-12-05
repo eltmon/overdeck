@@ -983,9 +983,31 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` still say it blocks
   destructive commands (#5566). The real guardrails are the agent `git`/`gh` PATH shims
   (`launcher-git-guard.ts`), the workspace deny rules (`claude-settings-overlay.ts`), the
-  tmux-send-keys guard and the primary-checkout `--cwd` refusals; none is a sandbox. A project's
+  tmux-send-keys guard and the primary-checkout `--cwd` refusals; none is a sandbox. Since PAN-5754 an
+  isolated Claude Code agent (any token role but `conversation`/`flywheel`) runs Bash in Claude Code's
+  sandbox with `allowUnsandboxedCommands: false`, and its `--settings` deny rules hold even when this hook
+  answers allow (`agent-isolation/claude-settings.ts`); operator conversations and the Flywheel keep the
+  old behaviour. A project's
   `.pan.yaml` can also set `claude.permissionMode` / `codex.permissionMode` (`stripProjectSecurity`
-  keeps them), resolved from the launching process's cwd.
+  keeps them), resolved from the launching process's cwd. `stripProjectSecurity`
+  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use` and `mcp.public`,
+  so a committed `.pan.yaml` can set any `agents.*` key (PAN-5754 adds `agents.isolation` to it).
+- **Any local process is the operator on the dashboard** (verified 2026-12-03, PAN-5754 planning) —
+  an uncredentialed loopback peer passes gate rule 4 and always mints the root session
+  (`isTrustedLocalCaller`), so an agent needs no token file: `curl -X POST
+  127.0.0.1:3011/api/dashboard/session` is enough. Claude Code's Bash sandbox does not close
+  this: its proxy forwards to host loopback when `NO_PROXY` is cleared, `deniedDomains` ignores
+  CIDR (`127.0.0.0/8` blocks nothing), and Traefik is reachable through a Docker bridge gateway
+  the dashboard trusts as a local client. Name entries (`127.0.0.1`, `localhost`, `*.localhost`)
+  are checked after DNS resolution. Other sandbox facts from the same probes: permission rules
+  need `Read(//abs/path)` (a single `/` is relative to the settings file and silently matches
+  nothing); `denyWrite` on a directory does not stop `connect()` to a Unix socket inside it, but
+  `denyRead` masks it; `allowUnixSockets` path lists do nothing on Linux; hooks and stdio MCP
+  servers run outside the sandbox; sandboxed commands get their own PID namespace.
+- **Gate admission misreads pids from a PID namespace** (found planning PAN-5754) —
+  `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
+  sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own
+  pids are namespace-local. Records need the PID namespace before liveness can be trusted.
 - **Codex app-server threads ignore `codex.permissionMode`** (verified 2026-11-18, #5567) —
   `codex/app-server-host.ts` `threadOptions` always passes `runtimeMode: 'default'`, which
   `app-server-manager.ts` `mapRuntimeMode` turns into on-request approval and `workspace-write`;

@@ -52,6 +52,7 @@ import {
   type NormalizedChannelPermissionRequestFields,
 } from './permission-payload.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
+import { dashboardAuthHeaders, isIsolatedAgentContext } from '../dashboard-client/agent-credential.js';
 
 /**
  * Resolve the per-agent ID from env. Tests import this module to call the
@@ -349,14 +350,20 @@ export async function pushPermissionDecisionNotification(
   return { ok: true, status: 200, body: 'ok' };
 }
 
-async function forwardPermissionRequestToDashboard(
-  agentId: string,
-  request: ChannelPermissionRequest,
-): Promise<void> {
+function internalTokenHeader(): Record<string, string> {
   const token = getInternalToken();
   if (!token) {
     throw new Error('internal token unavailable; dashboard permission relay not configured');
   }
+  return { [INTERNAL_TOKEN_HEADER]: token };
+}
+
+async function forwardPermissionRequestToDashboard(
+  agentId: string,
+  request: ChannelPermissionRequest,
+): Promise<void> {
+  // PAN-5754: an isolated agent relays with its own agent token (the route accepts it for itself).
+  const authHeaders = isIsolatedAgentContext() ? dashboardAuthHeaders() : internalTokenHeader();
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2_000);
@@ -368,7 +375,7 @@ async function forwardPermissionRequestToDashboard(
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          [INTERNAL_TOKEN_HEADER]: token,
+          ...authHeaders,
         },
         body: JSON.stringify({
           requestId: request.requestId,

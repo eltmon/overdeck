@@ -139,6 +139,7 @@
               "configuration/knowledge",
               "configuration/harnesses",
               "configuration/permissions",
+              "configuration/agent-isolation",
               "configuration/model-routing",
               "configuration/model-presets",
               "configuration/local-models",
