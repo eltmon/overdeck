@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T13:00:56.215Z",
+  "updated": "2026-12-05T13:01:05.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -290,6 +290,11 @@
     "rollup-breakdowns.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T13:00:56.215Z"
+    },
+    "spend-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:01:05.409Z"
     }
   }
 }
