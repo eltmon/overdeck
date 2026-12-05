@@ -114,12 +114,6 @@ const ROUTES: Record<string, unknown> = {
   '/api/issues/resource-allocated': [],
 };
 
-function summaryCardValue(label: string): string {
-  const card = screen.getByText(label).closest('div');
-  if (!card) throw new Error(`Missing summary card: ${label}`);
-  return card.textContent ?? '';
-}
-
 describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -177,17 +171,19 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <NeedsYouIndicator />
-        <AgentsMenu />
-        <HomePage />
+        <DialogProvider>
+          <NeedsYouIndicator />
+          <AgentsMenu />
+          <HomePage />
+        </DialogProvider>
       </QueryClientProvider>,
     );
 
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent(`Needs you · ${N}`));
     await waitFor(() => expect(screen.getByTestId('agents-menu-trigger')).toHaveTextContent(`${M} agents working`));
-    expect(summaryCardValue('Needs you')).toContain(String(N));
-    expect(summaryCardValue('Needs you')).toMatch(new RegExp(`^Needs you${N}`));
-    expect(summaryCardValue('Agents working')).toMatch(new RegExp(`^Agents working${M}`));
+    // PAN-6033: Home's status line replaced the tiles.
+    expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(new RegExp(`^${N}need you$`));
+    expect(screen.getByTestId('home-status-working')).toHaveTextContent(new RegExp(`^${M}agents working$`));
   });
 });
 

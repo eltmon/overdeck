@@ -811,11 +811,6 @@ export default function App() {
     onCockpitChange(projectKey, issueId);
   }, [openIssue, resolveDeckKey, setActiveTab, onCockpitChange]);
 
-  const handleOpenWorkspaceHome = useCallback((issueId: string) => {
-    setActiveTab('kanban');
-    openIssue(issueId);
-  }, [openIssue, setActiveTab]);
-
   return (
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
@@ -873,7 +868,6 @@ export default function App() {
             onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
-            onOpenWorkspaceHome={handleOpenWorkspaceHome}
             onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}
