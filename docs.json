@@ -147,6 +147,7 @@
               "configuration/jev",
               "configuration/semgrep",
               "configuration/computer-use",
+              "configuration/browser",
               "configuration/context-layers",
               "configuration/docs-rag",
               "configuration/skills",

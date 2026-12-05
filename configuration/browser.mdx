@@ -1,0 +1,143 @@
+---
+title: Browser
+description: The server-owned browser engine (Chromium through Playwright), its config, host setup, failure reasons and Memory Saver
+---
+
+# Browser
+
+Overdeck runs one Chromium browser on the machine that runs the dashboard. Its tabs belong to a
+conversation, an issue workspace, or nobody ("floating"), and they live on the server: a
+frontend reload changes nothing, and after a server restart the tabs come back unloaded and load
+on first use. This page covers the engine, its config, host setup and the reasons it can refuse
+to start. The `pan browser` verbs are listed under
+[CLI commands](/cli/core-commands#pan-browser).
+
+The dashboard's browser pane still shows a plain embedded page in this release. The stream
+viewer that shows these server tabs in the dashboard comes in a later release.
+
+## Set up the host
+
+Run this once, as yourself:
+
+```bash
+pan browser setup
+```
+
+It downloads Playwright's Chromium (about 400 MB on disk) into Playwright's cache, `~/.cache/ms-playwright`
+on Linux, `~/Library/Caches/ms-playwright` on macOS and `%USERPROFILE%\AppData\Local\ms-playwright`
+on Windows, unless you set `PLAYWRIGHT_BROWSERS_PATH`. On macOS and Windows that is all.
+
+On Linux it also checks three things the browser needs from the system:
+
+- **Chrome's sandbox.** Ubuntu 23.10 and later block the unprivileged user namespaces the sandbox
+  uses unless an AppArmor profile allows them.
+- **Shared libraries** Chromium links against (`libnss3`, `libgbm1` and similar).
+- **System fonts.** Without them pages render no text.
+
+When something needs root, setup prints what is missing and the exact command to run, then exits
+with code 1:
+
+```text
+This needs root. Run:
+
+  sudo /usr/bin/node /home/you/.bun/install/global/node_modules/overdeck/dist/cli/index.js browser setup
+```
+
+Run that command. Under `sudo` setup never downloads anything. It writes the AppArmor profile
+`/etc/apparmor.d/overdeck-chromium` (it allows the sandbox for
+`/**/ms-playwright/chromium-*/chrome-linux*/chrome`) and loads it with `apparmor_parser -r`, then
+installs the missing libraries and `fontconfig fonts-liberation` with `apt-get`. On a system
+without `apt-get` it prints the package names for you to install.
+
+The AppArmor profile covers only Playwright's own Chromium in a `ms-playwright` directory. A
+`PLAYWRIGHT_BROWSERS_PATH` that is not named `ms-playwright`, or an external engine, needs your own
+profile when the sandbox is blocked.
+
+Check the result at any time:
+
+```bash
+pan browser status
+```
+
+## Config
+
+The `browser:` block lives in `~/.overdeck/config.yaml` only. Overdeck ignores it in a project's
+`.pan.yaml`, so a committed file can never choose the program the server starts. Every key is
+optional.
+
+```yaml
+browser:
+  engine: auto            # auto | bundled | external
+  executable: /usr/bin/chromium   # absolute path; required when engine: external
+  sandbox: true
+  max_tabs: 32            # 1-64
+  memory_saver:
+    enabled: true
+    idle_hours: 4         # whole hours, 1-168
+```
+
+| Key | Default | Range | What it does |
+| --- | --- | --- | --- |
+| `engine` | `auto` | `auto`, `bundled`, `external` | `auto` uses Playwright's Chromium when it is installed, else `executable`. `bundled` and `external` force one. |
+| `executable` | unset | an absolute path | The Chromium binary for `engine: external`, or the fallback for `auto`. |
+| `sandbox` | `true` | `true`, `false` | Chrome's sandbox. Only `false` here turns it off; a launch error never does. |
+| `max_tabs` | `32` | 1 to 64 | The most tabs the server keeps, loaded or not. One more is refused with `tab_limit_reached`. |
+| `memory_saver.enabled` | `true` | `true`, `false` | Frees tabs nobody has looked at for a while. |
+| `memory_saver.idle_hours` | `4` | 1 to 168 | Awake hours a tab goes unviewed before Memory Saver frees it. Values are rounded and clamped to the range. |
+
+An invalid value stops the config from loading with a message such as
+`config.yaml: browser.engine must be one of auto, bundled, external`.
+
+## When the engine cannot start
+
+Every refusal has a reason, a message, and a fix when one exists. `pan browser status` prints the
+message, then `Fix: <command>`, and exits 1. The routes answer `503` with
+`{ error: "browser_unavailable", reason, message, fixCommand }`.
+
+| Reason | What it means | Fix |
+| --- | --- | --- |
+| `driver_missing` | Overdeck could not load `playwright-core`. The desktop app does not bundle it yet. | Run Overdeck from its npm install, or reinstall it. |
+| `engine_not_installed` | No Playwright Chromium and no usable `browser.executable`. | `pan browser setup` |
+| `executable_not_found` | `engine: external`, but `browser.executable` is missing or not executable. | Set `browser.executable` to an absolute path. |
+| `unsupported_platform` | Playwright has no Chromium for this platform (for example Linux on musl, or 32-bit Linux). | Install Chromium yourself and use `engine: external`. |
+| `sandbox_blocked` | The kernel blocks Chrome's sandbox (AppArmor on Ubuntu 23.10 and later). | `sudo pan browser setup` (the exact command is printed) |
+| `missing_libraries` | Chromium cannot load shared libraries; the response names them. | `sudo pan browser setup` |
+| `running_as_root` | The server runs as root with the sandbox on, which Chrome refuses. | Run Overdeck as a normal user, or set `browser.sandbox: false` and restart the dashboard. |
+| `profile_in_use` | Another Overdeck server on this machine owns the browser profile (`~/.overdeck/browser/host.lock`). | Stop it, or give this dashboard its own `OVERDECK_HOME`. |
+| `resource_pressure` | Starting the engine was refused because the CPU is saturated or memory is under hard pressure. | Try again later, or force it (`--force`, or `force: true`). |
+| `launch_failed` | Chromium did not start for another reason; the message has the first line of its error. | Read the message. |
+
+Opening a tab in a running engine is never refused for load; only a cold start is.
+
+## Memory Saver
+
+A tab nobody views keeps a whole Chromium renderer alive. Memory Saver frees it after
+`memory_saver.idle_hours` of **awake** time, so a night of sleep does not count. A freed tab stays
+in the list as unloaded, with its URL, back/forward history and scroll position, and loads again
+the next time anything uses it.
+
+Memory Saver never frees a tab that:
+
+- has a viewer attached,
+- shows a page reached by a form POST,
+- has form fields edited since it loaded,
+- plays sound,
+- shows a PDF,
+- or is held by another Overdeck feature.
+
+A check that fails or takes over 2 seconds counts as "keep it".
+
+When the machine runs critically low on memory, Memory Saver also frees the tab seen least
+recently among those hidden for at least 10 minutes, one tab per minute, until memory recovers.
+
+## Tabs after crashes and restarts
+
+- **A page crashes:** a fresh page takes over the same tab and loads the crashed URL. The third
+  crash within 5 minutes stops this, and the tab shows as crashed until you load it again.
+- **The engine dies:** every tab shows as unloaded and the next use starts the engine again. After
+  three failed starts within 10 minutes the tabs show as unavailable, with the reason, until you
+  load one.
+- **The machine wakes from sleep:** each live tab is checked, and a page that no longer answers is
+  replaced.
+- **The dashboard restarts** (`pan reload`, `pan restart`): Chromium stops with it. Open tabs are
+  saved in `overdeck.db` and come back as unloaded tabs that load on first use.
