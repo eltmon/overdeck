@@ -132,8 +132,3 @@ export async function socketInodesHeldBy(pids: Iterable<number>, fs: ProcFs = re
   }
   return inodes;
 }
-
-/** True when some pid in `pids` holds `socket:[inode]`. Removed by WI-4 with its only caller. */
-export async function pidsHoldSocket(pids: Iterable<number>, inode: string, fs: ProcFs = realProcFs): Promise<boolean> {
-  return (await socketInodesHeldBy(pids, fs)).has(inode);
-}
