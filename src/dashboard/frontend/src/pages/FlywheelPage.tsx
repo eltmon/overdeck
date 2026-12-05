@@ -95,13 +95,25 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
   // page exists, so the subscription alone would miss it.
   useEffect(() => {
     const reveal = () => {
-      if (!consumePendingReveal()) return;
+      const request = consumePendingReveal();
+      if (!request) return;
       setTab('status');
       // The tab's content mounts on the next paint, so the scroll waits for it.
       window.requestAnimationFrame(() => {
-        const target = document.querySelector('[data-testid="flywheel-needs-you"]')
+        // Keys are free text (quotes, `!`), so compare attributes instead of building a selector.
+        const card = request.rowKey
+          ? [...document.querySelectorAll<HTMLElement>('[data-needs-you-key]')]
+              .find((el) => el.getAttribute('data-needs-you-key') === request.rowKey) ?? null
+          : null;
+        const target = card
+          ?? document.querySelector('[data-testid="flywheel-needs-you"]')
           ?? document.querySelector('[data-attention="needs-you"]');
         target?.scrollIntoView({ block: 'center' });
+        if (card) {
+          // Mark the card the user came for until they move on (cleared after a few seconds).
+          card.setAttribute('data-revealed', 'true');
+          window.setTimeout(() => card.removeAttribute('data-revealed'), 4_000);
+        }
       });
     };
     reveal();
