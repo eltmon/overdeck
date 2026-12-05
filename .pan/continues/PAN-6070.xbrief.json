@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T13:14:23.506Z",
+  "updated": "2026-12-05T13:31:24.309Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,34 @@
     "eligibility-readiness.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T13:14:23.505Z"
+    },
+    "merge-set-gate": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
     }
   }
 }
