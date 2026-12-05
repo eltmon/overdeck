@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
+_Last sequenced: 2026-12-05T17:37:29Z · model: claude-opus-5-5 · open: 739_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
-| 1 | PAN-6098 | S | high | ok |  |  | In pipeline: Pipeline '24h spend' tile sums only events streamed since page load; compute a server-side 24h sum. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -23,7 +22,6 @@ _Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
-| 12 | PAN-6090 | S | high | ok |  |  | Cost archive loader reads events.jsonl (505 MB) as one string; crosses Node 512 MiB cap in ~5 days, then cost services throw |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -83,7 +81,7 @@ _Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
 | 39 | PAN-2954 | XS | critical | ok |  |  | postMergeLifecycle refuses GitLab projects |
 | 40 | PAN-6024 | S | high | ok |  |  | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
 | 41 | PAN-6023 | S | high | ok |  |  | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 41 | PAN-6091 | M | medium | ok |  | PAN-6090 | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 41 | PAN-6091 | M | medium | ok |  |  | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
 | 42 | PAN-6025 | S | high | ok |  |  | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
@@ -136,6 +134,7 @@ _Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
 | 89 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
 | 90 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
 | 91 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 91 | PAN-6102 | S | high | ok |  |  | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
 | 93 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
@@ -203,7 +202,6 @@ _Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
 | 176 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
 | 178 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
 | 179 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
-| 180 | PAN-6102 | S | high | ok |  | PAN-6055 | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
 | 181 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
 | 182 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
@@ -280,7 +278,6 @@ _Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
 | 263 | PAN-4530 | XS | medium | ok |  |  | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
 | 264 | PAN-3533 | L | high | ok |  |  | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
 | 265 | PAN-3107 | S | high | ok |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
-| 265 | PAN-6055 | L | medium | ok |  |  | Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent. |
 | 266 | PAN-4512 | M | medium | needs-refinement |  |  | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
 | 269 | PAN-4510 | S | medium | ok |  |  | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
 | 270 | PAN-2190 | L | high | ok |  |  | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
@@ -758,10 +755,6 @@ New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 b
 
 New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.
 
-### PAN-6098 (rank 1)
-
-New in-pipeline issue pinned at rank 1; small substrate bug with a clear fix and test, informed by the PAN-6093 cost-scope question.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -821,10 +814,6 @@ Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as 
 ### PAN-5967 (rank 12)
 
 Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.
-
-### PAN-6090 (rank 12)
-
-New bug with a hard deadline: the archive grows ~6.5 MB/day and passes the string cap in about five days, after which every fresh cost-door process (backfill, reconcile, WAL sync, costs routes) throws on first append. Small fix (stream lines with the existing bounded reader or dedupe in SQLite) with a clear test.
 
 ### PAN-4710 (rank 13)
 
@@ -1064,11 +1053,19 @@ New issue: the default harness wedges silently on a new user's first agent, so i
 
 ### PAN-6091 (rank 41)
 
-New bug: cross-process reconcile appends duplicate rows to the JSONL archive while SQLite stays clean. Make append idempotent, then run a one-off repair; the repair path needs PAN-6090 first because deduplicateEvents also reads the whole file.
+PAN-6090 merged (#6100), so the dedup repair is unblocked; rank held at 41: make the archive append idempotent, then run the one-off repair.
 
 ### PAN-6025 (rank 42)
 
 New issue: every fresh install shows a false red tracker error from a one-line default; small fix with large first-run impact, sibling of PAN-4629.
+
+### PAN-4240 (rank 43)
+
+A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
+
+### PAN-3565 (rank 44)
+
+New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1077,10 +1074,10 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T17:06:22Z",
+  "generatedAt": "2026-12-05T17:37:29Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 742,
+  "openCount": 739,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1105,19 +1102,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "dependsOn": [],
       "why": "In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head.",
       "rationale": "New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6098",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Pipeline '24h spend' tile sums only events streamed since page load; compute a server-side 24h sum.",
-      "rationale": "New in-pipeline issue pinned at rank 1; small substrate bug with a clear fix and test, informed by the PAN-6093 cost-scope question.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1313,19 +1297,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "dependsOn": [],
       "why": "Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running.",
       "rationale": "Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6090",
-      "rank": 12,
-      "size": "S",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Cost archive loader reads events.jsonl (505 MB) as one string; crosses Node 512 MiB cap in ~5 days, then cost services throw",
-      "rationale": "New bug with a hard deadline: the archive grows ~6.5 MB/day and passes the string cap in about five days, after which every fresh cost-door process (backfill, reconcile, WAL sync, costs routes) throws on first append. Small fix (stream lines with the existing bounded reader or dedupe in SQLite) with a clear test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2103,11 +2074,9 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "importance": "medium",
       "score": 62,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6090"
-      ],
+      "dependsOn": [],
       "why": "events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes",
-      "rationale": "New bug: cross-process reconcile appends duplicate rows to the JSONL archive while SQLite stays clean. Make append idempotent, then run a one-off repair; the repair path needs PAN-6090 first because deduplicateEvents also reads the whole file.",
+      "rationale": "PAN-6090 merged (#6100), so the dedup repair is unblocked; rank held at 41: make the archive append idempotent, then run the one-off repair.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2785,6 +2754,19 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "dependsOn": [],
       "why": "Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked.",
       "rationale": "Its parent fix PAN-5881 merged and closed, so the dependency is dropped; rank stays because it already reflects the unblocked follow-up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6102",
+      "rank": 91,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests.",
+      "rationale": "PAN-6055 merged (#6096), so this substrate fix is unblocked; lifted from 180 to 91 beside other small unblocked high-importance fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3645,21 +3627,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "rationale": "Re-ranked up. It carries the substrate-improvement label, which the ranking rules floor at high importance regardless of how small the change reads. The substance is modest — a stale commitlint scope-enum — but it warns on the majority of legitimate commits and trains every agent to ignore commitlint output, which quietly disarms a gate.",
       "gate": "auto",
       "planning": "skip"
-    },
-    {
-      "issue": "PAN-6102",
-      "rank": 180,
-      "size": "S",
-      "importance": "high",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6055"
-      ],
-      "why": "Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests.",
-      "rationale": "New follow-up from the PAN-6055 review (PR #6096, still open): a substrate-labeled bug with exact file pointers, ranked high but after PAN-6055 lands.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-2642",
@@ -4613,19 +4580,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "why": "OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap.",
       "gate": "auto",
       "planning": "interactive"
-    },
-    {
-      "issue": "PAN-6055",
-      "rank": 265,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent.",
-      "rationale": "S1 (PAN-6054) merged, so S2 is unblocked and moves up slightly, staying behind S3.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-4512",
@@ -10521,13 +10475,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
     },
     {
       "from": "PAN-2065",
-      "to": "PAN-6055",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-2065",
       "to": "PAN-6056",
       "type": "contains",
       "source": "github-ref",
@@ -11710,13 +11657,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "confidence": 1
     },
     {
-      "from": "PAN-6055",
-      "to": "PAN-6102",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-6056",
       "to": "PAN-3333",
       "type": "unblocks",
@@ -11756,34 +11696,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "to": "PAN-6088",
       "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6090",
-      "to": "PAN-4544",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6090",
-      "to": "PAN-6091",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6090",
-      "to": "PAN-6103",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6093",
-      "to": "PAN-6098",
-      "type": "informs",
-      "source": "github-ref",
       "confidence": 0.8
     },
     {
