@@ -164,6 +164,7 @@ export function mergeSpend(self: Answer, peer: Answer): Answer {
       model,
       project: mergeRows(self.breakdowns.project, peer.breakdowns.project, (row) => row.project, (into, from) => {
         into.weekCost += from.weekCost;
+        into.prefixes = [...new Set([...(into.prefixes ?? []), ...(from.prefixes ?? [])])].sort();
       }),
       issue: mergeRows(self.breakdowns.issue, peer.breakdowns.issue, (row) => row.key),
       bucket: mergeBuckets(self.breakdowns.bucket, peer.breakdowns.bucket, true),

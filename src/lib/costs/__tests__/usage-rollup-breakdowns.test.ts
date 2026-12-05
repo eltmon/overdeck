@@ -46,6 +46,7 @@ describe('byProject', () => {
       ['myn', 3, 3],
     ]);
     expect(projects[0]!.share).toBeCloseTo(0.7, 10);
+    expect(projects.map((project) => project.prefixes)).toEqual([['PAN'], ['MIN']]);
   });
 
   it('reports "this week" from the week rows, not the period rows', () => {

@@ -4,6 +4,7 @@ import { costBucketLabel } from '../lib/cost-bucket-labels';
 import { Modal } from './shared/Modal';
 import { Money } from './shared/Money';
 import formStyles from './shared/ModalForm.module.css';
+import { OpenInUsageLink } from './usage/OpenInUsageLink';
 
 interface CostBreakdownModalProps {
   issueId: string;
@@ -96,7 +97,11 @@ export function CostBreakdownModal({ issueId, isOpen, onClose }: CostBreakdownMo
   const totalCost = data?.totalCost || 0;
 
   return (
-    <Modal title={`Cost Breakdown: ${displayIssueId}`} onClose={onClose}>
+    <Modal
+      title={`Cost Breakdown: ${displayIssueId}`}
+      onClose={onClose}
+      headerActions={<OpenInUsageLink issueId={issueId} onNavigate={onClose} />}
+    >
       {/* Content */}
       <div className={`${formStyles.content} space-y-4`}>
         {isLoading && (

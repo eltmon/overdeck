@@ -44,10 +44,11 @@ export function Breakdown({ data, metric, hourly, breakdown, focus, onBreakdown,
   const focused = useRef<HTMLElement | null>(null);
   const isCost = metric === 'cost';
   const value = (cost: number, tokens: number) => (isCost ? formatCost(cost) : formatTokenCount(tokens));
-  const isFocus = (key: string) => focus !== null && key.toLowerCase() === focus.toLowerCase();
-  const rowClass = (key: string) => `${ROW} ${isFocus(key) ? 'bg-accent' : ''}`;
-  const focusRef = (key: string) => (element: HTMLElement | null) => {
-    if (isFocus(key)) focused.current = element;
+  const isFocus = (key: string, aliases: readonly string[] = []) =>
+    focus !== null && [key, ...aliases].some((candidate) => candidate.toLowerCase() === focus.toLowerCase());
+  const rowClass = (key: string, aliases?: readonly string[]) => `${ROW} ${isFocus(key, aliases) ? 'bg-accent' : ''}`;
+  const focusRef = (key: string, aliases?: readonly string[]) => (element: HTMLElement | null) => {
+    if (isFocus(key, aliases)) focused.current = element;
   };
 
   useEffect(() => {
@@ -107,8 +108,8 @@ export function Breakdown({ data, metric, hourly, breakdown, focus, onBreakdown,
             <span className="w-16 text-right">Share</span><span className="w-28 text-right">This week</span>
           </div>
           {data.breakdowns.project.map((row) => (
-            <div key={row.project} ref={focusRef(row.project)} data-focused={isFocus(row.project) || undefined}
-              data-testid={`breakdown-project-${row.project}`} className={rowClass(row.project)}>
+            <div key={row.project} ref={focusRef(row.project, row.prefixes)} data-focused={isFocus(row.project, row.prefixes) || undefined}
+              data-testid={`breakdown-project-${row.project}`} className={rowClass(row.project, row.prefixes)}>
               <span className="flex-1 font-mono-ui">{row.project}</span>
               <span className="w-32 text-right font-mono-ui">
                 {isCost ? <PlanCost planShare={row.planShare}>{formatCost(row.cost)}</PlanCost> : formatTokenCount(row.tokens)}

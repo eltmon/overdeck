@@ -34,7 +34,7 @@ export interface UsageModelRow {
   unpricedTokens: number; unpriced: boolean; inferred: boolean; planShare: number;
 }
 
-export interface UsageProjectRow { project: string; cost: number; tokens: number; share: number; weekCost: number; planShare: number }
+export interface UsageProjectRow { project: string; cost: number; tokens: number; share: number; weekCost: number; planShare: number; prefixes: string[] }
 
 export interface UsageIssueRow {
   key: string; label: string; kind: 'issue' | 'bucket'; project: string | null;

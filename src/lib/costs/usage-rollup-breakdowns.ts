@@ -130,6 +130,8 @@ export interface ProjectBreakdownRow {
   /** Cost since the week start: Project home's "Spend this week" for this project. */
   weekCost: number;
   planShare: number;
+  /** Upper-case issue prefixes that resolve to this project, so a link can focus it by prefix. */
+  prefixes: string[];
 }
 
 /** `weekRows` are the rows since the summary week start, whatever the period. */
@@ -149,6 +151,10 @@ export function byProject(rows: readonly PricedRow[], weekRows: readonly PricedR
     total += row.effectiveCost;
   }
   for (const row of weekRows) group(projectOf(row, resolver)).weekCost += row.effectiveCost;
+  const prefixesOf = (project: string) => {
+    const prefixes = [...resolver.prefixToProject.entries()].filter(([, key]) => key === project).map(([prefix]) => prefix);
+    return prefixes.length > 0 ? prefixes.sort() : project === UNATTRIBUTED_PROJECT ? [] : [project.toUpperCase()];
+  };
   return [...groups.entries()]
     .filter(([, sums]) => sums.cost > 0 || sums.tokens > 0)
     .sort(([, a], [, b]) => b.cost - a.cost || b.tokens - a.tokens)
@@ -159,6 +165,7 @@ export function byProject(rows: readonly PricedRow[], weekRows: readonly PricedR
       share: shareOf(sums.cost, total),
       weekCost: sums.weekCost,
       planShare: planShareOf(sums),
+      prefixes: prefixesOf(project),
     }));
 }
 

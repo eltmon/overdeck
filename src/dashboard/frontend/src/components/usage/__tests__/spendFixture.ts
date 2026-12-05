@@ -56,8 +56,8 @@ export function spendAnswer(over: Partial<UsageSpendAnswer> = {}): UsageSpendAns
         { rank: 2, model: 'future-model-x', provider: 'custom', cost: 30, tokens: 70_000, share: 30 / 525, unpricedTokens: 9_870, unpriced: true, inferred: true, planShare: 0 },
       ],
       project: [
-        { project: 'overdeck', cost: 400, tokens: 300_000, share: 400 / 525, weekCost: 120, planShare: 0.5 },
-        { project: 'myn', cost: 125, tokens: 170_000, share: 125 / 525, weekCost: 30, planShare: 0 },
+        { project: 'overdeck', cost: 400, tokens: 300_000, share: 400 / 525, weekCost: 120, planShare: 0.5, prefixes: ['PAN'] },
+        { project: 'myn', cost: 125, tokens: 170_000, share: 125 / 525, weekCost: 30, planShare: 0, prefixes: ['MIN'] },
       ],
       issue: [
         { key: 'PAN-123', label: 'PAN-123', kind: 'issue', project: 'overdeck', cost: 300, tokens: 200_000, share: 300 / 525, planShare: 1 },

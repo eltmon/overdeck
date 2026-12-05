@@ -580,6 +580,7 @@ src/components/skills/SkillPacksSection.test.tsx
 src/components/system-health-ui-no-loss.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
+src/components/usage/__tests__/deepLinks.test.tsx
 src/components/usage/__tests__/UsagePage.test.tsx
 src/components/usage/__tests__/useUsageUrlState.test.ts
 src/components/usage/limits/__tests__/LimitsView.test.tsx

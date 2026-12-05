@@ -37,9 +37,9 @@ describe('Breakdown', () => {
   it('shows PLAN, PLAN N% or no badge from the plan share', () => {
     const data = spendAnswer();
     data.breakdowns.project = [
-      { project: 'all-plan', cost: 3, tokens: 1, share: 0.5, weekCost: 1, planShare: 1 },
-      { project: 'part-plan', cost: 2, tokens: 1, share: 0.3, weekCost: 1, planShare: 0.4 },
-      { project: 'api-only', cost: 1, tokens: 1, share: 0.2, weekCost: 1, planShare: 0 },
+      { project: 'all-plan', cost: 3, tokens: 1, share: 0.5, weekCost: 1, planShare: 1, prefixes: [] },
+      { project: 'part-plan', cost: 2, tokens: 1, share: 0.3, weekCost: 1, planShare: 0.4, prefixes: [] },
+      { project: 'api-only', cost: 1, tokens: 1, share: 0.2, weekCost: 1, planShare: 0, prefixes: [] },
     ];
     show({ breakdown: 'project' }, data);
     const badge = (project: string) => within(screen.getByTestId(`breakdown-project-${project}`)).queryByTestId('plan-badge')?.textContent ?? null;
@@ -65,5 +65,11 @@ describe('Breakdown', () => {
     expect(row.textContent).toContain('*');
     fireEvent.click(row);
     expect(onModel).toHaveBeenCalledWith('future-model-x');
+  });
+
+  it('focuses a project row by one of its issue prefixes', () => {
+    show({ breakdown: 'project', focus: 'PAN' });
+    expect(screen.getByTestId('breakdown-project-overdeck').getAttribute('data-focused')).toBe('true');
+    expect(screen.getByTestId('breakdown-project-myn').getAttribute('data-focused')).toBeNull();
   });
 });
