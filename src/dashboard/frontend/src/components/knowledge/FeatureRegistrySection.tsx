@@ -43,7 +43,7 @@ export function FeatureRegistrySection() {
 
       <div className="mt-4">
         {registryQuery.isError ? (
-          <p className="rounded-lg border border-border p-4 text-sm text-state-stuck-foreground">
+          <p className="rounded-lg border border-border p-4 text-sm text-state-stuck">
             Feature registry could not be loaded. The rest of the page is still available.
           </p>
         ) : registryQuery.isLoading ? (

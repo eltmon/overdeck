@@ -56,7 +56,7 @@ export function SimpleReadySection({
           {d.prUrl && (
             <RowButton onClick={() => window.open(d.prUrl ?? undefined, '_blank', 'noopener')}>See the changes</RowButton>
           )}
-          <RowButton variant="primary" disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>
+          <RowButton disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>
             Merge to main
           </RowButton>
         </>
@@ -74,7 +74,7 @@ export function SimpleReadySection({
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       actions={(
-        <RowButton variant="primary" disabled={actions.startWork.isPending} onClick={() => actions.startWork.mutate({ issueId: d.issue.identifier })}>
+        <RowButton disabled={actions.startWork.isPending} onClick={() => actions.startWork.mutate({ issueId: d.issue.identifier })}>
           Start work
         </RowButton>
       )}
@@ -96,7 +96,7 @@ export function SimpleReadySection({
         title={d.issue.title}
         onOpen={() => onOpenIssue(d.issue.identifier)}
         actions={(
-          <RowButton variant="primary" disabled={actions.startPlanning.isPending} onClick={() => actions.startPlanning.mutate({ issueId: d.issue.identifier })}>
+          <RowButton disabled={actions.startPlanning.isPending} onClick={() => actions.startPlanning.mutate({ issueId: d.issue.identifier })}>
             Start planning
           </RowButton>
         )}

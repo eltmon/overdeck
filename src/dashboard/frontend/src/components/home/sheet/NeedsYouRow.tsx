@@ -58,7 +58,6 @@ export function NeedsYouRow({
   let tone: 'needs-you' | 'stuck' = 'needs-you';
   let body: string | undefined = item.ask;
   let primary: ReactNode = null;
-  let showOpen = true;
   let answer: ReactNode = null;
 
   if (card.card === 'question' && derivation) {
@@ -71,7 +70,6 @@ export function NeedsYouRow({
     };
     word = 'Question';
     body = subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
-    showOpen = false;
     answer = (
       <div className="mt-2.5 flex max-w-[560px] gap-2 max-sm:flex-col">
         <input
@@ -90,7 +88,7 @@ export function NeedsYouRow({
   } else if (allow) {
     word = 'Permission';
     primary = (
-      <RowButton variant="primary" disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
+      <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
         {S.allowOnce}
       </RowButton>
     );
@@ -98,7 +96,7 @@ export function NeedsYouRow({
     word = derivation.display.title;
     body = derivation.display.sentence;
     primary = (
-      <RowButton variant="primary" disabled={busy} onClick={() => actions.startWork.mutate({ issueId: derivation.issue.identifier })}>
+      <RowButton disabled={busy} onClick={() => actions.startWork.mutate({ issueId: derivation.issue.identifier })}>
         {derivation.display.primaryAction ?? 'Start work'}
       </RowButton>
     );
@@ -107,7 +105,7 @@ export function NeedsYouRow({
     tone = 'stuck';
     body = derivation.display.sentence;
     primary = (
-      <RowButton variant="primary" disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
+      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
         {variant === 'advanced' ? 'Recover' : 'Get it unstuck'}
       </RowButton>
     );
@@ -115,18 +113,18 @@ export function NeedsYouRow({
     word = 'Problems found';
     body = derivation.display.sentence;
     primary = (
-      <RowButton variant="primary" disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
+      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
         {S.fixThem}
       </RowButton>
     );
   }
 
-  const rowActions = (primary || showOpen) ? (
+  const rowActions = (
     <>
       {primary}
-      {showOpen && <RowButton variant="quiet" onClick={open}>Open</RowButton>}
+      <RowButton variant="quiet" onClick={open}>Open</RowButton>
     </>
-  ) : undefined;
+  );
 
   if (variant === 'advanced') {
     return (
@@ -139,7 +137,7 @@ export function NeedsYouRow({
         onOpen={open}
         sub={(
           <>
-            {word && <span className={tone === 'stuck' ? 'text-state-stuck-foreground' : 'text-state-needs-you-foreground'}>{word}: </span>}
+            {word && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{word}: </span>}
             {body}
           </>
         )}

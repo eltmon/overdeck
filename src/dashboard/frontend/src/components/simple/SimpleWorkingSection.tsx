@@ -50,7 +50,7 @@ export function SimpleWorkingSection({
           actions={<RowButton variant="quiet" onClick={() => onOpenIssue(d.issue.identifier)}>Watch</RowButton>}
         >
           <RowMeta>
-            <span className="text-state-live-foreground">{d.display.title}</span>
+            <span className="text-state-live">{d.display.title}</span>
             {d.taskProgress ? ` · task ${d.taskProgress.completed} of ${d.taskProgress.total}` : ''}
             {d.expectation ? ` · ${d.expectation}` : ''}
           </RowMeta>
@@ -78,7 +78,7 @@ export function SimpleWorkingSection({
             )}
           >
             <RowMeta>
-              <span className="text-state-stuck-foreground">{S.hitAProblem}</span>
+              <span className="text-state-stuck">{S.hitAProblem}</span>
               {d.display.sentence ? ` · ${d.display.sentence}` : ''}
             </RowMeta>
           </HomeRow>

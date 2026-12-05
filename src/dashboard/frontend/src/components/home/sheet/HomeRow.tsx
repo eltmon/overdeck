@@ -29,9 +29,9 @@ export function RowKind({ word, wordTone, id, extra }: { word?: ReactNode; wordT
       {word && (
         <span
           className={cn(
-            wordTone === 'needs-you' && 'font-medium text-state-needs-you-foreground',
-            wordTone === 'stuck' && 'font-medium text-state-stuck-foreground',
-            wordTone === 'live' && 'text-state-live-foreground',
+            wordTone === 'needs-you' && 'font-medium text-state-needs-you',
+            wordTone === 'stuck' && 'font-medium text-state-stuck',
+            wordTone === 'live' && 'text-state-live',
           )}
         >
           {word}
