@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:26:59.887Z",
+  "updated": "2026-12-05T12:27:01.818Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,6 +248,11 @@
     "collector-cursor.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T12:26:59.886Z"
+    },
+    "collector-minimax-deepseek": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:27:01.818Z"
     }
   }
 }
