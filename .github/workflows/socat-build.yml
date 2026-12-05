@@ -21,8 +21,12 @@ name: socat-build
 #
 # It runs only when a `socat-v<version>` tag is pushed, and the tag must name
 # SOCAT_VERSION. The release is a prerelease and never Latest. release.yml
-# fires only on `v*` tags, so nothing else runs. The CLI updater matches releases
-# by exact tag, and the desktop updater's stable channel skips prereleases.
+# fires only on `v*` tags. computer-use-windows.yml and windows-smoke.yml have
+# a push trigger with paths but no branch or tag filter, and GitHub ignores
+# path filters for tag pushes, so this tag also starts those two read-only
+# smoke workflows at the tagged commit; they publish nothing. Update checks
+# pick releases by tag shape (v<semver>, v<semver>-canary.N), so neither the
+# CLI nor the desktop updater can offer a socat release.
 # socat is GPLv2: the exact upstream source tarball is attached to the release.
 
 on:
@@ -36,6 +40,8 @@ permissions:
 env:
   SOCAT_VERSION: 1.8.1.3
   SOCAT_SHA256: 06602ffd591e98c75b3dc1d66f0f19136cc666b0b2d95caad987d6ab2cb28097
+  # Plain http: dest-unreach.org's https certificate is self-signed. The sha256
+  # check before extraction is the defence, not the transport.
   SOCAT_URL: http://www.dest-unreach.org/socat/download/socat-1.8.1.3.tar.gz
   # alpine:3.23, multi-arch index digest.
   ALPINE_IMAGE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
@@ -84,10 +90,14 @@ jobs:
             ./configure --disable-openssl --disable-readline --disable-libwrap LDFLAGS=-static
             make -j"$(nproc)" socat
             strip socat
-            if readelf -l socat | grep -q INTERP; then
-              echo "socat is dynamically linked" >&2
-              exit 1
-            fi
+            # Fail closed: readelf must exist and parse the binary, and the
+            # binary must have no ELF interpreter and no NEEDED library.
+            command -v readelf
+            headers=$(readelf -lW socat)
+            dynamic=$(readelf -dW socat)
+            case "$headers" in *"Program Headers"*) ;; *) echo "readelf -l printed no program headers" >&2; exit 1 ;; esac
+            case "$headers" in *INTERP*) echo "socat has an ELF interpreter" >&2; exit 1 ;; esac
+            case "$dynamic" in *NEEDED*) echo "socat needs a shared library" >&2; exit 1 ;; esac
             ./socat -V | grep -q "socat version ${SOCAT_VERSION} "
             # The sandbox bridge shape: a UNIX socket forwarded to a TCP port.
             ./socat TCP-LISTEN:18080,bind=127.0.0.1,reuseaddr,fork EXEC:cat & echo_srv=$!
