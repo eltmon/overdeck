@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, readFileSync as readFileSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
 import { dirname as dirname$1, isAbsolute, join as join$1, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
@@ -41398,6 +41398,93 @@ function ensureCostIssueRollup(db) {
 		return false;
 	}
 }
+function scanJsonlLinesSync(path, options = {}) {
+	const startOffset = Math.max(0, options.startOffset ?? 0);
+	const startLine = Math.max(0, options.startLine ?? 0);
+	if (!existsSync$1(path)) return {
+		lineCount: startLine,
+		byteOffset: startOffset,
+		lastLine: null
+	};
+	const chunkBytes = Math.max(1, options.chunkBytes ?? 65536);
+	const readBuffer = Buffer.allocUnsafe(chunkBytes);
+	const fd = openSync$1(path, "r");
+	let carry = Buffer.alloc(0);
+	let carryOffset = startOffset;
+	let position = startOffset;
+	let lineCount = startLine;
+	let byteOffset = startOffset;
+	let lastLine = null;
+	let stopped = false;
+	const visit = (lineBuffer, endOffset) => {
+		byteOffset = endOffset;
+		const line = lineBuffer.toString("utf8");
+		if (!line.trim()) return;
+		const lineNumber = lineCount;
+		lineCount += 1;
+		lastLine = line;
+		if (options.visitor?.(line, lineNumber, endOffset) === false) stopped = true;
+	};
+	try {
+		while (!stopped) {
+			const bytesRead = readSync$1(fd, readBuffer, 0, readBuffer.length, position);
+			if (bytesRead === 0) break;
+			position += bytesRead;
+			const chunk = readBuffer.subarray(0, bytesRead);
+			const data = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
+			let lineStart = 0;
+			for (let newline = data.indexOf(10, lineStart); newline !== -1; newline = data.indexOf(10, lineStart)) {
+				visit(data.subarray(lineStart, newline), carryOffset + newline + 1);
+				lineStart = newline + 1;
+				if (stopped) break;
+			}
+			if (stopped) break;
+			carry = Buffer.from(data.subarray(lineStart));
+			carryOffset += lineStart;
+		}
+		if (!stopped && options.includeTrailingLine && carry.length > 0) visit(carry, carryOffset + carry.length);
+	} finally {
+		closeSync$1(fd);
+	}
+	return {
+		lineCount,
+		byteOffset,
+		lastLine
+	};
+}
+//#endregion
+//#region ../../src/lib/overdeck/cost-archive-keys.ts
+/**
+* Cost archive dedup keys
+*
+* Pure key derivation for CostArchiveLive's in-memory dedup set, plus a
+* streaming loader that reads an existing archive without ever
+* materializing it as one string (PAN-6090).
+*/
+function archiveKey(event) {
+	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
+	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
+	return source ? `source:${source}` : null;
+}
+/**
+* Archive keys already in the cost log, read line by line (PAN-6090).
+* Never readFileSync: the log is past V8's 512 MiB string cap.
+* Holds keys only, never line text. Malformed lines are skipped silently,
+* as CostArchiveLive always did.
+*/
+function loadCostArchiveKeys(path) {
+	const keys = /* @__PURE__ */ new Set();
+	scanJsonlLinesSync(path, {
+		includeTrailingLine: true,
+		visitor: (line) => {
+			try {
+				const key = archiveKey(JSON.parse(line));
+				if (key) keys.add(key);
+			} catch {}
+		}
+	});
+	return keys;
+}
 //#endregion
 //#region ../../src/lib/overdeck/paths.ts
 const OVERDECK_MIGRATION_PATH = join$1(packageRoot, "drizzle", "overdeck", "0000_overdeck_init.sql");
@@ -41834,11 +41921,6 @@ var CostArchive = class extends Service()("overdeck/CostArchive") {};
 function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
-function archiveKey(event) {
-	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
-	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
-	return source ? `source:${source}` : null;
-}
 function toCostArchiveEvent(event) {
 	return {
 		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
@@ -41864,18 +41946,9 @@ succeed$1(CostArchive, CostArchive.of((() => {
 	let seen = null;
 	const loadSeen = () => {
 		if (seen) return seen;
-		seen = /* @__PURE__ */ new Set();
-		const path = costArchivePath();
-		if (!existsSync$1(path)) return seen;
-		const content = readFileSync$1(path, "utf8");
-		for (const line of content.split("\n")) {
-			if (!line.trim()) continue;
-			try {
-				const key = archiveKey(JSON.parse(line));
-				if (key) seen.add(key);
-			} catch {}
-		}
-		return seen;
+		const loaded = loadCostArchiveKeys(costArchivePath());
+		seen = loaded;
+		return loaded;
 	};
 	return { append: (event) => sync(() => {
 		const normalized = toCostArchiveEvent(event);
