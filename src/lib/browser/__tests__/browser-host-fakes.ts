@@ -93,7 +93,13 @@ export class FakePage extends EventEmitter {
   }
   setDefaultTimeout() {}
   setDefaultNavigationTimeout() {}
-  async setViewportSize() {}
+  viewport = { width: 1280, height: 800 };
+  viewportSize() {
+    return this.viewport;
+  }
+  async setViewportSize(size?: { width: number; height: number }) {
+    if (size) this.viewport = size;
+  }
   async goto(url: string) {
     this.gotos.push(url);
     return null;
@@ -300,6 +306,7 @@ export function hostHarness(
     host: { platform: 'linux', arch: 'x64' },
     resolveProfile: async () => 'default',
     profileExists: async () => true,
+    siteDisplay: async () => null,
     ...options.deps,
   };
   // One host per harness; built lazily so a test can adjust deps first.

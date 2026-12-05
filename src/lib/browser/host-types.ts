@@ -64,6 +64,16 @@ export interface ServerTab {
    * `requestfailed` can report the certificate error instead of a silent ERR_ABORTED.
    */
   readonly certificateCancels: Map<string, { readonly errorType: string; readonly at: number }>;
+  /** PAN-6044: the per-tab guards (tab-guards.ts); set once they are installed. */
+  guards?: TabGuards;
+}
+
+/** PAN-6044: the handle `installTabGuards` leaves on a tab. */
+export interface TabGuards {
+  /** Applies the identity and display of `url`'s site before the host navigates there (CP-A). */
+  readonly prepare: (url: string) => Promise<void>;
+  /** Applies the stored display of the page's site again (after a settings change). */
+  readonly refreshDisplay: () => Promise<void>;
 }
 
 /** What the page wiring and the recovery, popup and Memory Saver modules may do to the host. */

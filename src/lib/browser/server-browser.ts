@@ -22,7 +22,7 @@
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
-import { Context, Effect, Layer, Schema, Stream } from 'effect';
+import { Context, Effect, Layer, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
@@ -67,89 +67,32 @@ import {
   type BrowserTabFilter,
   type BrowserTabSiteStateInput,
 } from './tab-manager.js';
+import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
+import { installTabGuards } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 
 export { BrowserInvalidUrlError, BrowserTabNotFoundError };
 
-export class BrowserOwnerNotFoundError extends Schema.TaggedErrorClass<BrowserOwnerNotFoundError>()(
-  'BrowserOwnerNotFoundError',
-  { kind: Schema.String, ref: Schema.String, reason: Schema.Literals(['missing', 'invalid']) },
-) {
-  override get message() {
-    return this.reason === 'invalid'
-      ? `"${this.ref}" is not an issue id.`
-      : `No ${this.kind} named "${this.ref}" exists.`;
-  }
-}
+import {
+  BrowserNoHistoryError,
+  BrowserOperationError,
+  BrowserOwnerNotFoundError,
+  BrowserProfileNotFoundError,
+  BrowserTabLimitError,
+  toServerBrowserError,
+  type ServerBrowserError,
+} from './host-errors.js';
 
-export class BrowserTabLimitError extends Schema.TaggedErrorClass<BrowserTabLimitError>()('BrowserTabLimitError', {
-  maxTabs: Schema.Number,
-}) {
-  override get message() {
-    return `Too many browser tabs are open (browser.max_tabs is ${this.maxTabs}). Close one first.`;
-  }
-}
-
-export class BrowserUnavailableError extends Schema.TaggedErrorClass<BrowserUnavailableError>()(
-  'BrowserUnavailableError',
-  {
-    reason: Schema.String,
-    detail: Schema.String,
-    fixCommand: Schema.NullOr(Schema.String),
-    libraries: Schema.optional(Schema.Array(Schema.String)),
-  },
-) {
-  override get message() {
-    return this.detail;
-  }
-
-  static fromFailure(failure: BrowserEngineFailure): BrowserUnavailableError {
-    return new BrowserUnavailableError({
-      reason: failure.reason,
-      detail: failure.message,
-      fixCommand: failure.fixCommand,
-      ...(failure.libraries === undefined ? {} : { libraries: [...failure.libraries] }),
-    });
-  }
-}
-
-/** PAN-6044: an explicit profile id that does not exist (route → 404 `profile_not_found`). */
-export class BrowserProfileNotFoundError extends Schema.TaggedErrorClass<BrowserProfileNotFoundError>()(
-  'BrowserProfileNotFoundError',
-  { profileId: Schema.String },
-) {
-  override get message() {
-    return `No browser profile with id "${this.profileId}" exists.`;
-  }
-}
-
-export class BrowserNoHistoryError extends Schema.TaggedErrorClass<BrowserNoHistoryError>()('BrowserNoHistoryError', {
-  tabId: Schema.String,
-  delta: Schema.Number,
-}) {
-  override get message() {
-    return `The tab has no ${this.delta < 0 ? 'back' : 'forward'} history.`;
-  }
-}
-
-export class BrowserOperationError extends Schema.TaggedErrorClass<BrowserOperationError>()('BrowserOperationError', {
-  detail: Schema.String,
-}) {
-  override get message() {
-    return this.detail;
-  }
-}
-
-export type ServerBrowserError =
-  | BrowserTabNotFoundError
-  | BrowserInvalidUrlError
-  | BrowserOwnerNotFoundError
-  | BrowserTabLimitError
-  | BrowserUnavailableError
-  | BrowserNoHistoryError
-  | BrowserProfileNotFoundError
-  | BrowserOperationError;
+export {
+  BrowserNoHistoryError,
+  BrowserOperationError,
+  BrowserOwnerNotFoundError,
+  BrowserProfileNotFoundError,
+  BrowserTabLimitError,
+  BrowserUnavailableError,
+  type ServerBrowserError,
+} from './host-errors.js';
 
 export interface BrowserOpenTabInput {
   readonly owner: BrowserTabOwner;
@@ -235,6 +178,8 @@ export interface ServerBrowserDeps {
   readonly resolveProfile: (owner: BrowserTabOwner) => Promise<string>;
   /** PAN-6044: whether an explicit profile id exists. */
   readonly profileExists: (profileId: string) => Promise<boolean>;
+  /** PAN-6044: the stored display (zoom, appearance) of a site in a profile, for the navigation gate. */
+  readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
 }
 
 export async function defaultConversationExists(name: string): Promise<boolean> {
@@ -258,25 +203,10 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     host: { platform: process.platform, arch: process.arch },
     resolveProfile: (owner) => resolveProfileForOwner(owner),
     profileExists: (profileId) => profileExists(profileId),
+    siteDisplay: (profileId, site) => createSqliteSiteStore().getDisplay(profileId, site),
     ...overrides,
   };
 }
-
-const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
-  cause instanceof BrowserTabNotFoundError ||
-  cause instanceof BrowserInvalidUrlError ||
-  cause instanceof BrowserOwnerNotFoundError ||
-  cause instanceof BrowserTabLimitError ||
-  cause instanceof BrowserUnavailableError ||
-  cause instanceof BrowserNoHistoryError ||
-  cause instanceof BrowserProfileNotFoundError ||
-  cause instanceof BrowserOperationError;
-
-const toServerBrowserError = (cause: unknown): ServerBrowserError => {
-  if (isServerBrowserError(cause)) return cause;
-  if (cause instanceof BrowserEngineError) return BrowserUnavailableError.fromFailure(cause.failure);
-  return new BrowserOperationError({ detail: cause instanceof Error ? cause.message : String(cause) });
-};
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, ServerBrowserError> =>
@@ -293,6 +223,8 @@ const STOP_SAVE_BUDGET_MS = 2_000;
 const STOP_CLOSE_BUDGET_MS = 5_000;
 /** The shared browser behind incognito retires after this long without a context (PAN-6044). */
 const IDLE_BROWSER_MS = 60_000;
+/** The most a navigation waits for its site settings to apply (an in-flight one delays them). */
+const PREPARE_BUDGET_MS = 1_000;
 
 /** A dispose closure for the one live host; `stopServerBrowser` runs it (§5.11). */
 let disposeActiveHost: (() => Promise<void>) | null = null;
@@ -479,6 +411,13 @@ export const make = (deps: ServerBrowserDeps) =>
           zoomFactor: 1,
           certificateCancels: new Map(),
         };
+        // §5.8–§5.10: navigation gate (later: permission shim, certificate handler); never fails the tab.
+        await installTabGuards(tab, {
+          siteDisplay: deps.siteDisplay,
+          identityMode: () => deps.readConfig().identity,
+          host: deps.host,
+          warn: deps.warn,
+        });
         wirePage(internals, hooks, tab);
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
@@ -518,7 +457,17 @@ export const make = (deps: ServerBrowserDeps) =>
         .catch((error: unknown) => deps.warn('[browser] restore list insert failed:', error));
     };
 
-    const startNavigation = (tab: ServerTab, url: string) => {
+    /** CP-A: a site's identity and display reach a document's first script only when set before it navigates. */
+    const prepareNavigation = async (tab: ServerTab, url: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        tab.guards?.prepare(url),
+        new Promise((resolve) => (timer = setTimeout(resolve, PREPARE_BUDGET_MS))),
+      ]).finally(() => clearTimeout(timer));
+    };
+
+    const startNavigation = async (tab: ServerTab, url: string) => {
+      await prepareNavigation(tab, url);
       tab.loading = true;
       const initial = URL.parse(url);
       if (initial) initial.hash = '';
@@ -904,6 +853,7 @@ export const make = (deps: ServerBrowserDeps) =>
               tabId,
               async (tab) => {
                 tab.pendingInitialRequestUrl = null;
+                await prepareNavigation(tab, normalized);
                 await tab.page.goto(normalized, COMMIT).catch(() => undefined);
               },
               options.force === true,

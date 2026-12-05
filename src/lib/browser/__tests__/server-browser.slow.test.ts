@@ -73,6 +73,7 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
       host: { platform: process.platform, arch: process.arch },
       resolveProfile: async () => 'default',
       profileExists: async () => true,
+      siteDisplay: async () => null,
     };
   };
 

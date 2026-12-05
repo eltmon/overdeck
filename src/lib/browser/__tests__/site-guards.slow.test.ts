@@ -1,0 +1,174 @@
+/**
+ * The P8 site guards against real Chromium (PAN-6044, WI-10..WI-12, checkpoints CP-A..CP-C).
+ * Run after `pan browser setup`:
+ *
+ *   VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts
+ *
+ * It fails when the engine is missing. Profiles, the profile lock and overdeck.db live in a
+ * temporary OVERDECK_HOME; the engine is Playwright's bundled Chromium with the sandbox on.
+ * Two sites are served by one local server: 127.0.0.1:<port> and localhost:<port>.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { BrowserTabSnapshot } from '@overdeck/contracts';
+import { Effect, Layer } from 'effect';
+import type { BrowserContext } from 'playwright-core';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { defaultEngineDeps } from '../engine.js';
+import { defaultHostLockDeps } from '../host-lock.js';
+import { make, ServerBrowser, stopServerBrowser, type ServerBrowserDeps } from '../server-browser.js';
+import { ServerBrowserContexts } from '../server-browser-contexts.js';
+import type { SiteDisplayValue } from '../site-store.js';
+import { EMPTY_TAB_STORE } from '../stored-tabs.js';
+import { layer as tabManagerLayer } from '../tab-manager.js';
+
+/** A page whose title reports what its first script saw. */
+const REPORT = () =>
+  `<!doctype html><head><script>document.title = JSON.stringify({ dark: matchMedia('(prefers-color-scheme: dark)').matches, brands: (navigator.userAgentData?.brands ?? []).map((b) => b.brand) })</script></head><body>report</body>`;
+
+describe('P8 site guards against real Chromium (PAN-6044)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+  let server: Server;
+  let port: number;
+  let config: NormalizedBrowserConfig;
+  const display = new Map<string, SiteDisplayValue>();
+  const contexts: BrowserContext[] = [];
+  let built: Promise<ServerBrowser['Service']> | null = null;
+  const host = () => (built ??= buildHost());
+
+  const deps = (): ServerBrowserDeps => ({
+    readConfig: () => config,
+    engineDeps: (current) => defaultEngineDeps(current),
+    lockDeps: () => defaultHostLockDeps({ lockPath: join(home, 'browser', 'host.lock'), profilesDir: join(home, 'browser', 'profiles') }),
+    profilesDir: () => join(home, 'browser', 'profiles'),
+    // The real pool; the test keeps its contexts to read pages the host does not expose.
+    createContexts: (options) => {
+      const pool = new ServerBrowserContexts(options);
+      return {
+        contextFor: async (profileId, isolationKey) => {
+          const context = await pool.contextFor(profileId, isolationKey);
+          if (!contexts.includes(context)) contexts.push(context);
+          return context;
+        },
+        closeContext: (profileId) => pool.closeContext(profileId),
+        close: () => pool.close(),
+      };
+    },
+    store: EMPTY_TAB_STORE,
+    conversationExists: () => true,
+    sandboxBlocked: async () => false,
+    hasFonts: async () => true,
+    now: Date.now,
+    warn: () => undefined,
+    host: { platform: process.platform, arch: process.arch },
+    resolveProfile: async () => 'default',
+    profileExists: async () => true,
+    siteDisplay: async (_profileId, site) => display.get(site) ?? null,
+  });
+
+  const buildHost = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        return yield* ServerBrowser;
+      }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
+    );
+
+  const tabOf = async (host: ServerBrowser['Service'], tabId: string): Promise<BrowserTabSnapshot> =>
+    Effect.runPromise(host.getTab(tabId));
+  const reportOf = async (host: ServerBrowser['Service'], tabId: string) => {
+    const status = (await tabOf(host, tabId)).navStatus;
+    if (status._tag !== 'Success' || !status.title.startsWith('{')) return null;
+    return { url: status.url, ...(JSON.parse(status.title) as { dark: boolean; brands: string[] }) };
+  };
+  /** What the tab's page reports now (after its first scripts). */
+  const darkNow = async (tabId: string) => {
+    const tab = await tabOf(await host(), tabId);
+    const url = tab.navStatus._tag === 'Idle' ? '' : tab.navStatus.url;
+    const page = contexts.flatMap((context) => context.pages()).find((candidate) => candidate.url() === url);
+    return page?.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  };
+
+  beforeAll(async () => {
+    home = mkdtempSync(join(tmpdir(), 'pan-6044-site-guards-slow-'));
+    process.env.OVERDECK_HOME = home;
+    closeOverdeckDatabase();
+    config = { ...DEFAULT_NORMALIZED_BROWSER, sandbox: true };
+    server = createServer((request, response) => {
+      const url = request.url ?? '/';
+      if (url === '/redirect-1') return void response.writeHead(302, { location: '/redirect-2' }).end();
+      if (url === '/redirect-2') return void response.writeHead(302, { location: `http://localhost:${port}/report` }).end();
+      if (url === '/link') {
+        return void response
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end(`<!doctype html><title>link</title><a id="go" href="http://localhost:${port}/report">go</a><script>addEventListener('load', () => document.getElementById('go').click())</script>`);
+      }
+      if (url === '/report') return void response.writeHead(200, { 'content-type': 'text/html' }).end(REPORT());
+      response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Plain</title><p>plain</p>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await stopServerBrowser();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    closeOverdeckDatabase();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('gate keeps navigation working (CP-A)', async () => {
+    const browser = await host();
+    const owner = { kind: 'issue', issueId: 'PAN-6044' } as const;
+    display.set(`localhost:${port}`, { zoomPercent: null, appearance: 'dark' });
+    display.set(`127.0.0.1:${port}`, { zoomPercent: null, appearance: 'light' });
+
+    // (a) A Playwright goto through the gate resolves and the page loads; standard mode has no
+    //     Google Chrome brand, and the stored appearance of the site applies.
+    const plain = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/report`, force: true }));
+    await vi.waitFor(async () => {
+      const report = await reportOf(browser, plain.tabId);
+      expect(report).not.toBeNull();
+      expect(report!.brands).toContain('Chromium');
+      expect(report!.brands).not.toContain('Google Chrome');
+      expect(report!.dark).toBe(true);
+    }, { timeout: 20_000, interval: 100 });
+
+    // (b) A link click to another site: the site's appearance applies by commit. CP-A found that
+    //     Chromium delivers Emulation sent during a navigation around the new document's first
+    //     scripts, so a first-script read may still see the previous site's (light) value (it did
+    //     in most runs); the page itself, CSS and later reads, gets the site's own (dark) value.
+    const linked = await Effect.runPromise(browser.openTab({ owner, url: `http://127.0.0.1:${port}/link`, force: true }));
+    await vi.waitFor(async () => {
+      const report = await reportOf(browser, linked.tabId);
+      expect(report?.url).toBe(`http://localhost:${port}/report`);
+      expect(await darkNow(linked.tabId)).toBe(true);
+    }, { timeout: 20_000, interval: 100 });
+
+    // (c) A redirect chain across sites completes and ends in the destination site's display.
+    const redirected = await Effect.runPromise(browser.openTab({ owner, url: `http://127.0.0.1:${port}/redirect-1`, force: true }));
+    await vi.waitFor(async () => {
+      const report = await reportOf(browser, redirected.tabId);
+      expect(report?.url).toBe(`http://localhost:${port}/report`);
+      expect(await darkNow(redirected.tabId)).toBe(true);
+    }, { timeout: 20_000, interval: 100 });
+
+    // Chrome-compatible mode adds the Google Chrome brand to tabs opened afterwards.
+    config = { ...config, identity: 'chrome' };
+    const chrome = await Effect.runPromise(browser.openTab({ owner, url: `http://localhost:${port}/report`, force: true }));
+    await vi.waitFor(async () => {
+      expect((await reportOf(browser, chrome.tabId))?.brands).toContain('Google Chrome');
+    }, { timeout: 20_000, interval: 100 });
+    config = { ...config, identity: 'standard' };
+  }, 90_000);
+});
