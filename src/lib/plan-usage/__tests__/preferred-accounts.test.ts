@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
@@ -39,6 +39,14 @@ describe('savePreferredAccount', () => {
     await savePreferredAccount('codex', null);
     expect(readPlanUsageConfig().preferredAccounts.codex).toBeNull();
     expect(readPlanUsageConfig().claudePolling).toBe(false);
+  });
+
+  it('writes config.yaml atomically with mode 0600 and leaves no partial file (security review)', async () => {
+    writeFileSync(join(home, 'config.yaml'), 'api_keys:\n  openai: sk-test\n', { mode: 0o644 });
+    await savePreferredAccount('codex', 'codex:native');
+    expect(statSync(join(home, 'config.yaml')).mode & 0o777).toBe(0o600);
+    expect(readdirSync(home).filter((name) => name.endsWith('.partial'))).toEqual([]);
+    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain('sk-test');
   });
 
   it('creates config.yaml when it is missing', async () => {

@@ -6,7 +6,10 @@
  * (Settings → Usage, "Ask before using a Codex reset credit"), then redeems
  * one credit through `POST /api/plan-usage/reset-credits/redeem` with an
  * idempotency key minted once per confirmed click. A retry after "Codex did
- * not answer" reuses that key, so it never spends a second credit.
+ * not answer" reuses that key, so it never spends a second credit. The
+ * unanswered key is kept in sessionStorage per account, so closing the
+ * popover or going Back and clicking again reuses it too; only a success or a
+ * definite refusal clears it.
  * Claude: the count and expiry only; Overdeck never redeems Claude credits.
  */
 import type { PlanUsageAccount, PlanUsageProvider } from '@overdeck/contracts';
@@ -26,6 +29,26 @@ export interface ResetCreditsBlockProps {
   readOnly?: boolean;
 }
 
+const PENDING_REDEEM_PREFIX = 'overdeck.planUsage.pendingRedeem:';
+
+/** The idempotency key of an attempt not yet answered for certain, kept across remounts. */
+export function readPendingRedeemKey(accountKey: string): string | null {
+  try {
+    return window.sessionStorage.getItem(PENDING_REDEEM_PREFIX + accountKey);
+  } catch {
+    return null;
+  }
+}
+
+function writePendingRedeemKey(accountKey: string, key: string | null): void {
+  try {
+    if (key === null) window.sessionStorage.removeItem(PENDING_REDEEM_PREFIX + accountKey);
+    else window.sessionStorage.setItem(PENDING_REDEEM_PREFIX + accountKey, key);
+  } catch {
+    // Storage unavailable: the key lives in this component only.
+  }
+}
+
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
@@ -35,7 +58,11 @@ export function ResetCreditsBlock({ provider, account, nowMs, readOnly = false }
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dontAsk, setDontAsk] = useState(false);
   /** The key of the attempt not yet answered for certain; a retry or a later Reset now reuses it. */
-  const [attemptKey, setAttemptKey] = useState<string | null>(null);
+  const [attemptKey, setAttemptKeyState] = useState<string | null>(() => readPendingRedeemKey(account.key));
+  const setAttemptKey = (key: string | null) => {
+    setAttemptKeyState(key);
+    writePendingRedeemKey(account.key, key);
+  };
   const [pending, setPending] = useState(false);
   const [noAnswer, setNoAnswer] = useState(false);
 

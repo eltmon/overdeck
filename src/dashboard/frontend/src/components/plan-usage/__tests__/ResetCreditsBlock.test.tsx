@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanUsageResetCredits } from '@overdeck/contracts';
 
-import { ResetCreditsBlock } from '../ResetCreditsBlock';
+import { readPendingRedeemKey, ResetCreditsBlock } from '../ResetCreditsBlock';
 import { PLAN_USAGE_PREFS_KEY, writePlanUsagePrefs } from '../usePlanUsagePrefs';
 import { NOW, account, provider } from './fixtures';
 
@@ -28,6 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   window.localStorage.removeItem(PLAN_USAGE_PREFS_KEY);
+  window.sessionStorage.clear();
 });
 
 function credits(availableCount: number, redeemable: boolean): PlanUsageResetCredits {
@@ -100,6 +101,23 @@ describe('ResetCreditsBlock (PAN-6058)', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const [first, second] = sentKeys();
     expect(second).toBe(first);
+  });
+
+  it('reuses an unanswered attempt\'s key after the block unmounts and mounts again (security review)', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'Codex did not answer. Retry uses the same request, so a second credit is never used.', retryable: true }, { status: 504 }));
+    const first = renderCodex();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset now' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset now' }).at(-1)!);
+    await screen.findByRole('button', { name: 'Retry' });
+    first.unmount();
+    expect(readPendingRedeemKey('codex:native')).toBe(sentKeys()[0]);
+
+    renderCodex();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset now' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset now' }).at(-1)!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sentKeys()[1]).toBe(sentKeys()[0]);
+    await waitFor(() => expect(readPendingRedeemKey('codex:native')).toBeNull());
   });
 
   it('skips the dialog after Don\'t ask again, and asks again once the setting is back on', async () => {
