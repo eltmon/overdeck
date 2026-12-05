@@ -1,0 +1,276 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
+import type { MergeSet, MergeSetRepoState } from '../../../../lib/merge-set.js';
+import {
+  automaticMergeEligibility,
+  automaticMergeGate,
+  evaluateMergeSetGate,
+  mergeSetDoorGate,
+  mergeSetHead,
+  mergeSetPrOf,
+  type MergeSetGateDeps,
+  type MergeSetGateResult,
+} from '../merge-set-gate.js';
+
+const ISSUE = 'MIN-1200';
+const ANCHOR = 'api@' + 'a'.repeat(40) + ' fe@' + 'b'.repeat(40);
+const FE_URL = 'https://gitlab.com/org/fe/-/merge_requests/7';
+const API_URL = 'https://github.com/org/api/pull/3';
+
+function repo(repoKey: string, patch: Partial<MergeSetRepoState> = {}): MergeSetRepoState {
+  return {
+    repoKey,
+    repoPath: `/project/${repoKey}`,
+    forge: 'github',
+    sourceBranch: 'feature/min-1200',
+    targetBranch: 'main',
+    repoReview: 'passed',
+    repoTests: 'passed',
+    rebaseStatus: 'passed',
+    repoVerification: 'passed',
+    repoMerge: 'pending',
+    mergeOrder: 0,
+    required: true,
+    ...patch,
+  };
+}
+
+function mergeSet(repos: MergeSetRepoState[]): MergeSet {
+  return {
+    issueId: ISSUE,
+    projectKey: 'mind-your-now',
+    projectPath: '/project',
+    workspaceType: 'polyrepo',
+    status: 'ready',
+    createdAt: '2026-12-05T00:00:00Z',
+    updatedAt: '2026-12-05T00:00:00Z',
+    repos,
+  };
+}
+
+const FE = repo('fe', { forge: 'gitlab', mergeOrder: 1, artifactUrl: FE_URL });
+const API = repo('api', { forge: 'github', mergeOrder: 2, artifactUrl: API_URL });
+const HEADS: Record<string, string> = { fe: 'f'.repeat(40), api: 'c'.repeat(40) };
+
+function readyFacts(member: MergeSetRepoState, overrides: Partial<PrFacts> = {}): PrFacts {
+  return {
+    ...emptyPrFacts(ISSUE),
+    forge: member.forge,
+    exists: true,
+    open: true,
+    url: member.artifactUrl ?? null,
+    headSha: HEADS[member.repoKey] ?? null,
+    headBranch: 'feature/min-1200',
+    approved: true,
+    mergeable: true,
+    checks: 'green',
+    ...overrides,
+  };
+}
+
+function deps(overrides: Partial<MergeSetGateDeps> = {}): MergeSetGateDeps & { memberFacts: ReturnType<typeof vi.fn>; members: ReturnType<typeof vi.fn> } {
+  const set = mergeSet([API, FE]);
+  return {
+    reviewed: async () => ({ heads: HEADS, runId: 'review-x', anchor: ANCHOR }),
+    members: vi.fn(async () => ({ mergeSet: set, alreadyLanded: new Set<string>(), activeRepos: [FE, API], blockers: [] })),
+    workspacePath: async () => '/project/workspaces/feature-min-1200',
+    memberFacts: vi.fn(async (_issueId: string, member: MergeSetRepoState) => readyFacts(member)),
+    memberCiNone: () => new Set<string>(),
+    mergeStart: async (_dir, member) => ({ head: HEADS[member.repoKey]!, reviewedHead: HEADS[member.repoKey]!, workspace: HEADS[member.repoKey]! }),
+    guards: async () => ({ ok: true }),
+    ciTestsRequired: () => false,
+    ...overrides,
+  } as MergeSetGateDeps & { memberFacts: ReturnType<typeof vi.fn>; members: ReturnType<typeof vi.fn> };
+}
+
+describe('evaluateMergeSetGate (PAN-6070)', () => {
+  it('is ready for a GitHub + GitLab set with every read ready, pinned to the merge-set head', async () => {
+    const result = await evaluateMergeSetGate(ISSUE, deps());
+    expect(result.ready).toBe(true);
+    expect(result.facts).toEqual({ url: FE_URL, headSha: mergeSetHead(ANCHOR), headBranch: 'feature/min-1200', forge: 'gitlab' });
+    expect(result.members.map(m => [m.repoKey, m.ready])).toEqual([['fe', true], ['api', true]]);
+  });
+
+  it('holds the whole set when one member has red checks, naming the member', async () => {
+    const d = deps({ memberFacts: vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'api' ? { checks: 'red' } : {})) });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result.ready).toBe(false);
+    expect(result.reason).toMatch(/^api: CI checks failing/);
+  });
+
+  it('holds on an unapproved GitLab member', async () => {
+    const d = deps({ memberFacts: vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'fe' ? { approved: false } : {})) });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result).toEqual(expect.objectContaining({ ready: false, reason: 'fe: PR is not approved' }));
+  });
+
+  it('propagates a polyrepoMergeStart refusal with the member key', async () => {
+    const d = deps({
+      mergeStart: async (_dir, m) => (m.repoKey === 'api'
+        ? { refusal: "Cannot merge: api's pushed branch is at cccc, not its reviewed head dddd." }
+        : { head: HEADS[m.repoKey]!, reviewedHead: HEADS[m.repoKey]!, workspace: HEADS[m.repoKey]! }),
+    });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result.ready).toBe(false);
+    expect(result.reason).toBe("api: Cannot merge: api's pushed branch is at cccc, not its reviewed head dddd.");
+  });
+
+  it('holds when the forge head is not the pushed branch', async () => {
+    const d = deps({ memberFacts: vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'fe' ? { headSha: 'e'.repeat(40) } : {})) });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result.ready).toBe(false);
+    expect(result.reason).toMatch(/^fe: the PR\/MR head eeeeeeee is not the pushed branch ffffffff/);
+  });
+
+  it('holds when the workspace is ahead of the pushed branch (unpushed commits)', async () => {
+    const d = deps({
+      mergeStart: async (_dir, m) => (m.repoKey === 'fe'
+        ? { head: '9'.repeat(40), reviewedHead: HEADS.fe!, workspace: '9'.repeat(40), unpushed: true }
+        : { head: HEADS[m.repoKey]!, reviewedHead: HEADS[m.repoKey]!, workspace: HEADS[m.repoKey]! }),
+    });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result.ready).toBe(false);
+    expect(result.reason).toMatch(/^fe: the workspace HEAD 99999999 holds commits the pushed branch \(PR\/MR head ffffffff\) lacks/);
+  });
+
+  it('returns the reviewed-heads refusal before any preflight or member read', async () => {
+    const d = deps({ reviewed: async () => ({ refusal: 'no review approval is recorded for MIN-1200' }) });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result).toEqual(expect.objectContaining({ ready: false, reason: 'no review approval is recorded for MIN-1200' }));
+    expect(d.members).not.toHaveBeenCalled();
+    expect(d.memberFacts).not.toHaveBeenCalled();
+  });
+
+  it('passes a ci: none member whose checks are none', async () => {
+    const d = deps({
+      memberCiNone: () => new Set(['fe']),
+      memberFacts: vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'fe' ? { checks: 'none' } : {})),
+    });
+    await expect(evaluateMergeSetGate(ISSUE, d)).resolves.toEqual(expect.objectContaining({ ready: true }));
+  });
+
+  it('D9: never waives forge approval for a door-advanced head polyrepoMergeStart accepts', async () => {
+    const advanced = '7'.repeat(40);
+    const d = deps({
+      memberFacts: vi.fn(async (_id: string, m: MergeSetRepoState) => readyFacts(m, m.repoKey === 'api' ? { headSha: advanced, approved: false } : {})),
+      mergeStart: async (_dir, m) => (m.repoKey === 'api'
+        ? { head: advanced, reviewedHead: HEADS.api!, workspace: advanced }
+        : { head: HEADS[m.repoKey]!, reviewedHead: HEADS[m.repoKey]!, workspace: HEADS[m.repoKey]! }),
+    });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result.ready).toBe(false);
+    expect(result.reason).toContain('api: PR is not approved');
+  });
+
+  it('holds on preflight blockers, a missing merge set, no active members, and an unknown reviewed repo', async () => {
+    const set = mergeSet([API, FE]);
+    const blocked = await evaluateMergeSetGate(ISSUE, deps({ members: async () => ({ mergeSet: set, alreadyLanded: new Set(), activeRepos: [FE], blockers: ['api has no review artifact'] }) }));
+    expect(blocked.reason).toBe('api has no review artifact');
+    const missing = await evaluateMergeSetGate(ISSUE, deps({ members: async () => ({ missing: `No merge set found for ${ISSUE}` }) }));
+    expect(missing.reason).toBe(`No merge set found for ${ISSUE}`);
+    const landed = await evaluateMergeSetGate(ISSUE, deps({ members: async () => ({ mergeSet: set, alreadyLanded: new Set(['fe', 'api']), activeRepos: [], blockers: [] }) }));
+    expect(landed.reason).toBe(`no member repo is left to merge for ${ISSUE}`);
+    const unknown = await evaluateMergeSetGate(ISSUE, deps({ reviewed: async () => ({ heads: { ...HEADS, docs: 'd'.repeat(40) }, runId: 'r', anchor: ANCHOR }) }));
+    expect(unknown.reason).toBe(`the review approved docs, which the merge set for ${ISSUE} does not include`);
+  });
+
+  it('holds when the workspace is missing or a repo guard refuses, and never throws', async () => {
+    expect((await evaluateMergeSetGate(ISSUE, deps({ workspacePath: async () => null }))).reason).toBe(`the workspace for ${ISSUE} does not exist`);
+    const guarded = await evaluateMergeSetGate(ISSUE, deps({ guards: async () => ({ ok: false, reason: 'sageox refused', deftDrift: ['x.md'] }) }));
+    expect(guarded).toEqual(expect.objectContaining({ ready: false, reason: 'sageox refused', deftDrift: ['x.md'] }));
+    const thrown = await evaluateMergeSetGate(ISSUE, deps({ members: async () => { throw new Error('db locked'); } }));
+    expect(thrown).toEqual(expect.objectContaining({ ready: false, reason: 'db locked' }));
+  });
+});
+
+describe('automatic merge dispatchers (PAN-6070 FR-11)', () => {
+  const single = { ready: true, facts: emptyPrFacts(ISSUE) };
+
+  it('routes a single-repo issue to the single-PR gate with the original arguments', async () => {
+    const singlePrGate = vi.fn(async () => single);
+    const mergeSetGate = vi.fn();
+    await automaticMergeGate('PAN-1', undefined, { isPolyrepo: () => false, singlePrGate, mergeSetGate });
+    expect(singlePrGate).toHaveBeenCalledWith('PAN-1');
+    await automaticMergeGate('PAN-1', { preferBranch: 'feature/pan-1' }, { isPolyrepo: () => false, singlePrGate, mergeSetGate });
+    expect(singlePrGate).toHaveBeenLastCalledWith('PAN-1', {}, { preferBranch: 'feature/pan-1' });
+    expect(mergeSetGate).not.toHaveBeenCalled();
+  });
+
+  it('routes a polyrepo strike to the single-PR gate and eligibility', async () => {
+    const singlePrGate = vi.fn(async () => single);
+    const eligibility = vi.fn(async () => ({ eligible: true as const }));
+    const mergeSetGate = vi.fn();
+    const options = { preferBranch: 'strike/min-1200' };
+    await automaticMergeGate(ISSUE, options, { isPolyrepo: () => true, singlePrGate, mergeSetGate });
+    await automaticMergeEligibility(ISSUE, options, { isPolyrepo: () => true, eligibility, mergeSetGate });
+    expect(singlePrGate).toHaveBeenCalledWith(ISSUE, {}, options);
+    expect(eligibility).toHaveBeenCalledWith(ISSUE, {}, options);
+    expect(mergeSetGate).not.toHaveBeenCalled();
+  });
+
+  it('routes a single-repo issue to eligibility with the original arguments', async () => {
+    const eligibility = vi.fn(async () => ({ eligible: true as const }));
+    await automaticMergeEligibility('PAN-1', undefined, { isPolyrepo: () => false, eligibility });
+    expect(eligibility).toHaveBeenCalledWith('PAN-1');
+  });
+
+  it('routes a polyrepo feature to the merge-set gate, and to eligibility with that gate as readiness', async () => {
+    const gateResult: MergeSetGateResult = { ready: false, reason: 'fe: PR is a draft', facts: { url: null, headSha: null, headBranch: 'feature/min-1200', forge: null }, members: [] };
+    const mergeSetGate = vi.fn(async () => gateResult);
+    const singlePrGate = vi.fn();
+    await expect(automaticMergeGate(ISSUE, undefined, { isPolyrepo: () => true, mergeSetGate, singlePrGate })).resolves.toBe(gateResult);
+    expect(singlePrGate).not.toHaveBeenCalled();
+    const eligibility = vi.fn(async (_id: string, d?: { readiness?: (id: string) => Promise<{ ready: boolean }> }) => {
+      const readiness = await d!.readiness!(ISSUE);
+      return readiness.ready ? { eligible: true as const } : { eligible: false as const, reason: 'not ready' };
+    });
+    await automaticMergeEligibility(ISSUE, undefined, { isPolyrepo: () => true, mergeSetGate, eligibility });
+    expect(mergeSetGate).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('mergeSetDoorGate (PAN-6070 FR-5)', () => {
+  const head = mergeSetHead(ANCHOR);
+  const ready = (headSha: string | null): MergeSetGateResult => ({ ready: true, facts: { url: FE_URL, headSha, headBranch: 'feature/min-1200', forge: 'gitlab' }, members: [] });
+
+  it('refuses naming both heads when the merge-set head moved', async () => {
+    const other = 'e'.repeat(40);
+    const result = await mergeSetDoorGate(ISSUE, other, { mergeSetGate: async () => ready(head) });
+    expect(result.refusal).toEqual({
+      success: false,
+      statusCode: 409,
+      error: `Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head ${head.slice(0, 8)}, scheduled ${other.slice(0, 8)})`,
+    });
+  });
+
+  it('passes when the head matches and the gate is ready', async () => {
+    await expect(mergeSetDoorGate(ISSUE, head, { mergeSetGate: async () => ready(head) }))
+      .resolves.toEqual({ refusal: null, facts: ready(head).facts });
+  });
+
+  it('refuses with the gate reason when it is not ready, without doubling the prefix', async () => {
+    const result = await mergeSetDoorGate(ISSUE, head, {
+      mergeSetGate: async () => ({ ...ready(null), ready: false, reason: "api: Cannot merge: api's pushed branch moved" }),
+    });
+    expect(result.refusal?.error).toBe("Cannot merge: api: Cannot merge: api's pushed branch moved");
+    const plain = await mergeSetDoorGate(ISSUE, head, { mergeSetGate: async () => ({ ...ready(null), ready: false, reason: 'Cannot merge: no review' }) });
+    expect(plain.refusal?.error).toBe('Cannot merge: no review');
+  });
+});
+
+describe('mergeSetHead and mergeSetPrOf (PAN-6070)', () => {
+  it('mergeSetHead is 40 hex starting with the run-id digest of the anchor', () => {
+    expect(mergeSetHead(ANCHOR)).toMatch(/^[0-9a-f]{40}$/);
+    expect(mergeSetHead(ANCHOR).slice(0, 8)).toBe(createHash('sha1').update(ANCHOR).digest('hex').slice(0, 8));
+  });
+
+  it('mergeSetPrOf reads the first unlanded member artifact and the merge-set head', async () => {
+    const set = mergeSet([API, repo('docs', { mergeOrder: 0, artifactUrl: 'https://x/docs/1', repoMerge: 'merged' }), FE]);
+    await expect(mergeSetPrOf(ISSUE, { mergeSet: () => set, reviewed: async () => ({ heads: HEADS, runId: 'r', anchor: ANCHOR }) }))
+      .resolves.toEqual({ url: FE_URL, headSha: mergeSetHead(ANCHOR) });
+    await expect(mergeSetPrOf(ISSUE, { mergeSet: () => set, reviewed: async () => ({ refusal: 'none' }) }))
+      .resolves.toEqual({ url: FE_URL, headSha: null });
+    await expect(mergeSetPrOf(ISSUE, { mergeSet: () => null })).resolves.toBeNull();
+  });
+});

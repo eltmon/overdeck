@@ -62,8 +62,8 @@ export async function resolveMergeSetMembers(
       let discovered: { url?: string; id?: string } | null = null;
       try {
         discovered = await discoverArtifact(repo);
-      } catch (discoverErr: any) {
-        blockers.push(`${repo.repoKey} artifact discovery is unverifiable: ${discoverErr?.message ?? String(discoverErr)}`);
+      } catch (discoverErr) {
+        blockers.push(`${repo.repoKey} artifact discovery is unverifiable: ${(discoverErr as { message?: string } | null)?.message ?? String(discoverErr)}`);
         continue;
       }
       if (discovered?.url) {
