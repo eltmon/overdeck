@@ -85,4 +85,17 @@ describe('getAgentRunCosts', () => {
       lastEventAt: new Date(2000).toISOString(),
     });
   });
+
+  // An `(agent_id = ? AND ts >= ?) OR ...` chain hits SQLite's default
+  // expression-depth limit (1000) at exactly 1000 agents. The VALUES-joined
+  // window table does not.
+  it('handles a batch of 1000 distinct agents without hitting an expression-depth limit', () => {
+    const agents = Array.from({ length: 1000 }, (_, i) => `agent-pan-scale-${i}`);
+    insertRow(1000, agents[500]!, 7);
+
+    const result = getAgentRunCosts({ agents: agents.map((agentId) => ({ agentId, sinceMs: 0 })) });
+
+    expect(result.get(agents[500]!)).toEqual({ costUsd: 7, lastEventAt: new Date(1000).toISOString() });
+    expect(result.size).toBe(1);
+  });
 });

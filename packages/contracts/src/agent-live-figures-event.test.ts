@@ -70,6 +70,19 @@ describe("agent.live_figures_changed", () => {
     expect(next.agentsById["agent-pan-1"]!.lastActivity).toBe("old")
   })
 
+  it("never moves a newer stored lastActivity backward (a delayed emission raced agent.stopped)", () => {
+    const state = seedState("agent-pan-1", baseAgentSnapshot({ lastActivity: "2026-12-05T06:30:00.000Z" }))
+    const next = applyEvent(state, decodeDomainEvent({
+      type: "agent.live_figures_changed",
+      sequence: -1,
+      timestamp: "2026-12-05T06:00:00.000Z",
+      // Read before the stop, delivered after it — older than the stored value.
+      payload: { agentId: "agent-pan-1", lastActivity: "2026-12-05T06:00:00.000Z" },
+    }))
+
+    expect(next.agentsById["agent-pan-1"]!.lastActivity).toBe("2026-12-05T06:30:00.000Z")
+  })
+
   it("leaves agentsById unchanged for an agent not yet in the read model", () => {
     const next = applyEvent(INITIAL_READ_MODEL_STATE, decodeDomainEvent({
       type: "agent.live_figures_changed",

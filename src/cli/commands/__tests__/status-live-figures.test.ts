@@ -32,6 +32,13 @@ vi.mock('../../../lib/restart-gate-client.js', () => ({
 vi.mock('../../../lib/cloister/gate-starvation.js', () => ({
   gateStarvationStatusLine: vi.fn(async () => null),
 }))
+// Pin the display currency/locale so formatDisplayCost's output is
+// deterministic regardless of the environment's default Intl locale
+// (e.g. de-DE renders "2,50 $" instead of "$2.50").
+vi.mock('../../../lib/currency/display-config.js', () => ({
+  readDisplayConfig: vi.fn(() => ({ currency: 'USD', locale: 'en-US' })),
+  invalidateDisplayConfig: vi.fn(),
+}))
 
 // Keep the real applyAgentLiveFigures; stub only the figures lookup itself.
 const { readAgentLiveFiguresMock } = vi.hoisted(() => ({ readAgentLiveFiguresMock: vi.fn() }))
@@ -108,7 +115,7 @@ describe('pan status — live figures (PAN-832)', () => {
     await statusCommand({} as any)
 
     const out = logSpy.mock.calls.map((c) => String(c[0])).join('\n')
-    expect(out).toMatch(/Spend:\s+.*2\.50/)
+    expect(out).toMatch(/Spend:\s+\$2\.50/)
   })
 
   it('human view prints "Spend:    --" when no figure resolves', async () => {

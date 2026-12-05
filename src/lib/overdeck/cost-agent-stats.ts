@@ -58,13 +58,17 @@ export function getAgentRunCosts(input: {
   }
   if (bySinceMs.size === 0) return result;
   const agents = [...bySinceMs.entries()];
-  const clauses = agents.map(() => '(agent_id = ? AND ts >= ?)').join(' OR ');
+  // A VALUES-joined window table, not an OR chain: at ~1000 agents an
+  // `(agent_id = ? AND ts >= ?) OR ...` expression tree hits SQLite's
+  // default expression-depth limit (1000) and the statement throws.
+  const valuesPlaceholders = agents.map(() => '(?, ?)').join(', ');
   const params = agents.flatMap(([agentId, sinceMs]) => [agentId, sinceMs]);
   const rows = getOverdeckDatabase().prepare(`
-    SELECT agent_id AS agentId, SUM(COALESCE(cost, 0)) AS costUsd, MAX(ts) AS lastTs
-    FROM cost_events
-    WHERE ${clauses}
-    GROUP BY agent_id
+    WITH agent_window(agent_id, since_ms) AS (VALUES ${valuesPlaceholders})
+    SELECT w.agent_id AS agentId, SUM(COALESCE(c.cost, 0)) AS costUsd, MAX(c.ts) AS lastTs
+    FROM agent_window w
+    JOIN cost_events c ON c.agent_id = w.agent_id AND c.ts >= w.since_ms
+    GROUP BY w.agent_id
   `).all(...params) as Array<{ agentId: string; costUsd: number; lastTs: number }>;
   for (const row of rows) {
     result.set(row.agentId, { costUsd: row.costUsd, lastEventAt: new Date(row.lastTs).toISOString() });

@@ -443,10 +443,19 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         }
       }
       if ('lastActivity' in event.payload) {
-        if (event.payload.lastActivity === null || event.payload.lastActivity === undefined) {
+        const incomingActivity = event.payload.lastActivity
+        if (incomingActivity === null || incomingActivity === undefined) {
           delete nextAgent.lastActivity
         } else {
-          nextAgent.lastActivity = event.payload.lastActivity
+          // A delayed emission (the publisher's read raced a later
+          // agent.stopped) must not move a newer stored lastActivity
+          // backward — only accept it with no stored value, or one that
+          // doesn't parse, or one it doesn't precede.
+          const storedAt = nextAgent.lastActivity ? Date.parse(nextAgent.lastActivity) : NaN
+          const incomingAt = Date.parse(incomingActivity)
+          if (!Number.isFinite(storedAt) || !Number.isFinite(incomingAt) || incomingAt >= storedAt) {
+            nextAgent.lastActivity = incomingActivity
+          }
         }
       }
       return {
