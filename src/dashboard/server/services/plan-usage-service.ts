@@ -263,7 +263,9 @@ function planLong(provider: 'claude' | 'codex', plan: string | null): string | n
 
 function buildSnapshot(nowMs: number): PlanUsageSnapshot {
   const config = deps.readConfig();
-  const providers: PlanUsageProvider[] = PLAN_USAGE_PROVIDERS.map((info) => {
+  // Until the collector runtime (PAN-6055 WI-14), only the S1 providers have records.
+  const s1 = PLAN_USAGE_PROVIDERS.flatMap((info) => (info.id === 'claude' || info.id === 'codex' ? [{ ...info, id: info.id }] : []));
+  const providers: PlanUsageProvider[] = s1.map((info) => {
     const native = info.id === 'claude' ? claudeNative : codexNative;
     const pool = [...poolAccounts.values()]
       .filter((record) => record.provider === info.id)
