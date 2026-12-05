@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T15:33:34.002Z",
+  "updated": "2026-12-05T15:33:44.784Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -492,6 +492,11 @@
     "entry-points.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:33:34.001Z"
+    },
+    "model-prices-dialogs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:33:44.784Z"
     }
   }
 }
