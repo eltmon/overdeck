@@ -80,10 +80,14 @@ export function harnessHasUsageLimitReader(harness: HarnessArg): boolean {
   return usageLimitDetectionFor(harness) !== null;
 }
 
-/** Whether `conv` can have scheduled messages: a Claude Code transcript (D-4) and not a vault browse copy. */
+/**
+ * Whether `conv` can have scheduled messages (D-4): its usage limit is read by
+ * the Claude transcript reader, because `deliveryOutcomeFromTranscriptTail`
+ * reads Claude records only; and it is not a vault browse copy.
+ */
 export function conversationSupportsScheduledMessages(conv: Conversation): boolean {
   if (isVaultBrowseConversation(conv)) return false;
-  return getHarnessBehavior(conv.harness).transcriptKind === 'claude-jsonl';
+  return usageLimitDetectionFor(conv.harness) === 'claude';
 }
 
 export type TranscriptUsageLimit = ConversationUsageLimit & {
