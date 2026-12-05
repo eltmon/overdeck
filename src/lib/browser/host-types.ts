@@ -8,9 +8,10 @@
  * Ported subset of t3code's `ServerTab`: page, CDP session, crash, navigation generation,
  * loading and load error, last report, initial navigation, viewers and closing. Overdeck adds
  * the owner, hidden flag, page generation, crash times, protections, the main-frame POST mark
- * and restored history. Viewers are a count until P2 streams them.
+ * and restored history. P2 (PAN-6038) adds the attached stream viewers and their output.
  */
-import type { BrowserNavStatus, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
+import type { BrowserNavStatus, BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts';
+import type { Effect } from 'effect';
 import type { BrowserContext, CDPSession, Page } from 'playwright-core';
 
 import type { BrowserEngineFailure } from './engine.js';
@@ -23,6 +24,26 @@ export interface ServerTabLoadError {
   readonly url: string;
   readonly code: number;
   readonly description: string;
+}
+
+/**
+ * What a viewer's output queue carries: the contract's JSON messages unchanged, plus a frame
+ * (JPEG bytes and the effect that acks it to Chromium) and the two terminal signals the stream
+ * route turns into close codes (`gone` 4404, `reconnect` 1012).
+ */
+export type ViewerOutput =
+  | BrowserViewerOutput
+  | { readonly type: 'frame'; readonly data: Uint8Array; readonly ack: Effect.Effect<void> }
+  | { readonly type: 'gone' }
+  | { readonly type: 'reconnect' };
+
+/** One attached `/ws/browser` viewer, as the tab's modules see it. */
+export interface ViewerHandle {
+  readonly id: string;
+  /** False for a read-only viewer; it never controls the tab. */
+  readonly canOperate: boolean;
+  /** Queues an output; a full queue drops frames and compacts to the latest state. */
+  readonly push: (output: ViewerOutput) => void;
 }
 
 export interface ServerTab {
@@ -48,8 +69,10 @@ export interface ServerTab {
   pendingInitialRequestUrl: string | null;
   initialNavigation: Promise<unknown> | null;
   closing: boolean;
-  /** Attached viewers (P2 attaches them; P1 exposes the seam). */
+  /** Attached viewers; what Memory Saver reads. Carried over to a replacement page. */
   viewers: number;
+  /** The viewers streaming this page; a replacement page starts with none (they reconnect). */
+  readonly viewerSet: Set<ViewerHandle>;
   lastViewedAt: number;
   /** Discard protections from `protect(tabId, reason)`, keyed by their release handle. */
   readonly protections: Map<symbol, string>;

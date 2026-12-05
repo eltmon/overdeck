@@ -51,8 +51,12 @@ export class FakeCdp extends EventEmitter {
   /** What the Memory Saver protection probe reads from the page. */
   probe: { edited: boolean; audio: boolean; pdf: boolean } = { edited: false, audio: false, pdf: false };
   readonly sent: Array<{ method: string; params?: unknown }> = [];
+  detached = false;
+  /** Base64 JPEG `Page.captureScreenshot` returns; null makes it never answer. */
+  screenshot: string | null = Buffer.from('still').toString('base64');
   async send(method: string, params?: unknown): Promise<unknown> {
     this.sent.push({ method, params });
+    if (method === 'Page.captureScreenshot') return this.screenshot === null ? new Promise(() => {}) : { data: this.screenshot };
     if (method === 'Browser.getVersion') return { product: 'Chrome/153.0.8010.12', userAgent: 'HeadlessChrome/153.0.0.0' };
     if (method === 'Page.getNavigationHistory') return this.history;
     if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main-frame' } } };
@@ -61,6 +65,17 @@ export class FakeCdp extends EventEmitter {
       return { result: { value: this.probe } };
     }
     return {};
+  }
+  async detach() {
+    this.detached = true;
+  }
+  /** The CDP methods sent so far, in order. */
+  methods() {
+    return this.sent.map((entry) => entry.method);
+  }
+  /** Simulates one screencast frame from Chromium. */
+  frame(data: string, sessionId: number) {
+    this.emit('Page.screencastFrame', { data: Buffer.from(data).toString('base64'), sessionId, metadata: {} });
   }
 }
 
@@ -142,7 +157,10 @@ export class FakePage extends EventEmitter {
 
 export class FakeContext extends EventEmitter {
   readonly pagesOpened: FakePage[] = [];
+  /** Each page's first CDP session: the tab's own. */
   readonly cdps = new Map<FakePage, FakeCdp>();
+  /** Every later session per page: the stream viewers' (PAN-6038). */
+  readonly viewerCdps = new Map<FakePage, FakeCdp[]>();
   /** When set, newPage waits for it, so a test can overlap two operations on one tab. */
   gate: Promise<void> | null = null;
   async newPage() {
@@ -153,7 +171,9 @@ export class FakeContext extends EventEmitter {
   }
   async newCDPSession(page: Page) {
     const cdp = new FakeCdp();
-    this.cdps.set(page as unknown as FakePage, cdp);
+    const fake = page as unknown as FakePage;
+    if (this.cdps.has(fake)) this.viewerCdps.set(fake, [...(this.viewerCdps.get(fake) ?? []), cdp]);
+    else this.cdps.set(fake, cdp);
     return cdp;
   }
   pages() {

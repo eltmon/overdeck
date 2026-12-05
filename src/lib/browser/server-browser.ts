@@ -12,12 +12,13 @@
  * reload and history, and the crash bookkeeping. Overdeck adds owners (conversation, issue,
  * floating) with validation (D-11), the `browser.max_tabs` cap (D-12), lazy engine start with
  * the profile lock and pressure gate (D-10, D-13), the restore list (§5.9), lifecycle states,
- * `loadTab`, and the viewer and protection seams (D-14, D-15). Construction never launches
+ * `loadTab`, and the viewer and protection seams (D-14, D-15). P2 (PAN-6038) streams viewers
+ * (viewer.ts) behind `attachViewer`. Construction never launches
  * Chromium and never fails: the engine starts on the first operation that needs a page.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
-import { Context, Effect, Layer, Schema, Stream } from 'effect';
+import { Context, Effect, Layer, Schema, type Scope, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
@@ -61,6 +62,7 @@ import {
 } from './tab-manager.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
+import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
 
 export { BrowserInvalidUrlError, BrowserTabNotFoundError };
 
@@ -162,8 +164,8 @@ export class ServerBrowser extends Context.Service<
     /** Gives an Unloaded, Crashed or Unavailable tab a live page again. */
     readonly loadTab: (tabId: string, options?: { readonly force?: boolean }) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     readonly markViewed: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
-    /** P2 seam: while any viewer is attached the tab is never freed. Returns the release. */
-    readonly attachViewer: (tabId: string) => Effect.Effect<() => void, ServerBrowserError>;
+    /** Streams a tab to one viewer until the scope closes; while any is attached the tab is never freed. */
+    readonly attachViewer: (input: BrowserViewerInput) => Effect.Effect<BrowserViewer, ServerBrowserError, Scope.Scope>;
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
@@ -402,6 +404,7 @@ export const make = (deps: ServerBrowserDeps) =>
           initialNavigation: null,
           closing: false,
           viewers: previous?.viewers ?? 0,
+          viewerSet: new Set(),
           lastViewedAt: previous?.lastViewedAt ?? deps.now(),
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
@@ -483,6 +486,7 @@ export const make = (deps: ServerBrowserDeps) =>
         memorySaver.onTabLive(tab);
       },
       onTabGone: (tab, closedTab) => {
+        notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
       },
@@ -807,22 +811,24 @@ export const make = (deps: ServerBrowserDeps) =>
           return run(manager.get(tabId));
         }),
       markViewed: (tabId) => manager.get(tabId).pipe(Effect.tap(() => Effect.sync(() => markViewed(tabs.get(tabId)))), Effect.asVoid),
-      attachViewer: (tabId) =>
-        attempt(async () => {
-          const tab = await loadTab(tabId, false);
-          tab.viewers += 1;
-          markViewed(tab);
-          hooks.onViewersChanged(tab);
-          let released = false;
-          return () => {
-            if (released) return;
-            released = true;
-            const current = tabs.get(tabId) ?? tab;
-            current.viewers = Math.max(0, current.viewers - 1);
-            markViewed(current);
-            hooks.onViewersChanged(current);
-          };
-        }),
+      attachViewer: (input) =>
+        Effect.acquireRelease(
+          attempt(async () => {
+            const tab = await loadTab(input.tabId, false);
+            tab.viewers += 1;
+            markViewed(tab);
+            hooks.onViewersChanged(tab);
+            return tab;
+          }),
+          // A crash replacement carries the count over, so the release lowers the current page's.
+          (tab) =>
+            Effect.sync(() => {
+              const current = tabs.get(tab.tabId) ?? tab;
+              current.viewers = Math.max(0, current.viewers - 1);
+              markViewed(current);
+              hooks.onViewersChanged(current);
+            }),
+        ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { manager }).pipe(Effect.mapError(toServerBrowserError)))),
       protect: (tabId, reason) =>
         manager.get(tabId).pipe(
           Effect.map(() => {
