@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:54:38.148Z",
+  "updated": "2026-12-05T12:54:45.800Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -336,6 +336,11 @@
     "collector-runtime.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T12:54:38.147Z"
+    },
+    "statusline-access-off": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:54:45.800Z"
     }
   }
 }
