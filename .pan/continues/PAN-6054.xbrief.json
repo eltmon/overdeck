@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T04:29:14.369Z",
+  "updated": "2026-12-05T04:29:20.024Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "claude-reader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "codex-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:29:20.024Z"
     }
   }
 }
