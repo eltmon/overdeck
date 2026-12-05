@@ -4,17 +4,17 @@
     "created": "2026-12-05T10:56:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6038: Browser P2: /ws/browser stream protocol and stream-viewer BrowserPane with take/release control",
-    "updated": "2026-12-05T10:56:57.754Z"
+    "updated": "2026-12-05T10:59:11.722Z"
   },
   "plan": {
     "id": "pan-6038",
     "title": "Browser P2: /ws/browser stream protocol and stream-viewer BrowserPane with take/release control",
-    "status": "proposed",
+    "status": "running",
     "uid": "32a9c60c-071f-4a6e-96c8-f3897bf8f6bb",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T10:56:35Z",
-    "updated": "2026-12-05T10:56:57.754Z",
+    "updated": "2026-12-05T10:59:11.722Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6038",
@@ -1942,5 +1942,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
