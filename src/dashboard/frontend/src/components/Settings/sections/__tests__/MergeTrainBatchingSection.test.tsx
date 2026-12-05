@@ -33,13 +33,14 @@ describe('MergeTrainBatchingSection (PAN-4753)', () => {
     expect(screen.getByTestId('merge-train-batch-wait')).toHaveValue(30);
   });
 
-  it('names the GitLab, multi-repo and kill-switch exception (PAN-5965)', async () => {
+  it('names the single-repo GitLab and kill-switch exception, and the multi-repo batch wait (PAN-5965, PAN-6070)', async () => {
     setup();
     const { container } = renderWithQuery(<MergeTrainBatchingSection />);
     await waitFor(() => expect(screen.getByTestId('merge-train-batch-size')).toHaveValue(3));
     expect(container.querySelector('#merge-train-batching')?.textContent).toContain(
-      'GitLab projects, projects spanning several repos, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own',
+      'projects spanning several repos that do not set auto_merge_polyrepo: true',
     );
+    expect(container.querySelector('#merge-train-batching')?.textContent).toContain('A batch in a project spanning several repos always waits for you to merge it.');
   });
 
   it('saves a new batch size on blur', async () => {

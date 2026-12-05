@@ -27,7 +27,12 @@ const mocks = vi.hoisted(() => ({
   bringMembersUpToDate: vi.fn(),
   doorMergeChainRefusal: vi.fn(),
   reviewedHeadsForMerge: vi.fn(),
+  mergeSetDoorGate: vi.fn(),
+  vanishedReviewedChange: vi.fn(),
 }));
+
+// PAN-6070: an automatic polyrepo merge is gated on its whole merge set.
+vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: mocks.mergeSetDoorGate, vanishedReviewedChange: mocks.vanishedReviewedChange }));
 
 // PAN-5782, PAN-5786: the reviewed head of each repo, as the server recorded it for the newest approval.
 vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
@@ -198,6 +203,9 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { automaticMergeHead, forgeMergeGate } from '../merge-strike.js';
+import { mergeSetHead } from '../polyrepo-merge-members.js';
+import { findProjectByTeam } from '../../../../../lib/projects.js';
 import { DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
@@ -610,6 +618,247 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
       expect(mocks.cancelAutoMerge.mock.calls.map(([input]) => repoOf(input))).toEqual(['repo-a', 'repo-b']);
       expect((result as { error: string }).error).toContain('merged: none; not merged: repo-a, repo-b');
+    });
+  });
+  // PAN-6070: the auto-merge executor sends expectedHeadSha = the merge-set head (sha1 of the reviewed anchor).
+  describe('automatic polyrepo merges (PAN-6070)', () => {
+    const ANCHOR = 'repo-a@old-a repo-b@old-b';
+    const HEAD = mergeSetHead(ANCHOR);
+    const automatic = (expectedHeadSha = HEAD) => triggerMerge('PAN-5815', { kind: 'normal', expectedHeadSha });
+
+    beforeEach(() => {
+      vi.mocked(automaticMergeHead).mockImplementation((request) => request.expectedHeadSha || null);
+      mocks.reviewedHeadsForMerge.mockReturnValue({ heads: { 'repo-a': 'old-a', 'repo-b': 'old-b' }, runId: 'r', anchor: ANCHOR });
+      mocks.mergeSetDoorGate.mockResolvedValue({ refusal: null });
+      mocks.vanishedReviewedChange.mockResolvedValue(null);
+    });
+
+    afterEach(() => {
+      vi.mocked(automaticMergeHead).mockImplementation(() => null);
+    });
+
+    it('merges every member, pinned, through the merge-set gate instead of the one-PR gate', async () => {
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.mergeSetDoorGate).toHaveBeenCalledWith('PAN-5815', HEAD);
+      expect(forgeMergeGate).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(2);
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-b' }));
+      expect(JSON.stringify(result)).not.toContain('lands more than the one PR');
+      // A GitLab head pipeline that is manual or skipped must not count as passed for an automatic merge.
+      expect(mocks.readMergeReadiness).toHaveBeenCalledWith(expect.objectContaining({ requirePipelineRun: true }));
+    });
+
+    it('refuses, merging nothing, when the merge-set head is not the scheduled one', async () => {
+      const result = await automatic('e'.repeat(40));
+
+      expect(result).toEqual(expect.objectContaining({
+        success: false,
+        refused: true,
+        error: `Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head ${HEAD.slice(0, 8)}, scheduled eeeeeeee)`,
+      }));
+      expect(pushes()).toEqual([]);
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it("returns the merge-set gate's refusal as refused", async () => {
+      mocks.mergeSetDoorGate.mockResolvedValue({ refusal: { success: false, statusCode: 409, error: 'Cannot merge: repo-b: PR is not approved' } });
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, refused: true, error: 'Cannot merge: repo-b: PR is not approved' }));
+      expect(mocks.bringMembersUpToDate).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('refuses an automatic merge whose review approval recorded no reviewed heads', async () => {
+      mocks.reviewedHeadsForMerge.mockReturnValue({ refusal: 'Cannot merge: no review approval is recorded for PAN-5815' });
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, refused: true, error: 'Cannot merge: no review approval is recorded for PAN-5815' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('defers at once, without holding the executor tick, when a member pipeline is still running', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+
+      // No timer is advanced: an automatic merge reads readiness once and never waits out the 15-minute bound.
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({
+        success: false, deferred: true, outcome: 'queued',
+        error: expect.stringContaining('Cannot merge: after one readiness check, repo-b pipeline is running; no repo was merged'),
+      }));
+      expect(mocks.readMergeReadiness).toHaveBeenCalledTimes(2);
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'queued' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('lands a target merge it pushed in the same attempt, waiting for its pipeline (PAN-6070 review, D9)', async () => {
+      doorMerges({ 'repo-a': 'merged-a', 'repo-b': 'merged-b' });
+      mocks.doorMergeChainRefusal.mockResolvedValue(null);
+      // The pushed head's checks run for one poll, then pass.
+      let reads = 0;
+      mocks.readMergeReadiness.mockImplementation(async () => (++reads <= 2 ? { state: 'pending', reason: 'checks running' } : { state: 'ready' }));
+
+      const result = automatic();
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'merged-a' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'merged-b' }));
+    });
+
+    it('defers only after the bounded wait when its pushed target merge is still running; the gate then holds the GitHub member (D9)', async () => {
+      doorMerges({ 'repo-a': 'old-a', 'repo-b': 'merged-b' });
+      mocks.doorMergeChainRefusal.mockResolvedValue(null);
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'checks running' } : { state: 'ready' }
+      ));
+
+      const result = automatic();
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({
+        success: false, deferred: true, outcome: 'queued',
+        error: expect.stringContaining('Cannot merge: after 15 minutes, repo-b checks running'),
+      }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+
+      // The executor's retry: repo-b's head is now the door's merge commit, newer than its verdict marker,
+      // so the merge-set gate holds it as unapproved (D9) until a new review.
+      const { evaluateMergeSetGate } = await vi.importActual<typeof import('../../../services/merge-set-gate.js')>('../../../services/merge-set-gate.js');
+      const repoB = mocks.mergeSet.repos.find((entry: { repoKey: string }) => entry.repoKey === 'repo-b');
+      const gate = await evaluateMergeSetGate('PAN-5815', {
+        optedIn: () => true,
+        reviewed: async () => ({ heads: { 'repo-a': 'old-a', 'repo-b': 'old-b' }, runId: 'r', anchor: ANCHOR }),
+        members: async () => ({ mergeSet: mocks.mergeSet, alreadyLanded: new Set<string>(), activeRepos: [repoB], blockers: [] }),
+        workspacePath: async () => '/workspace',
+        memberFacts: async () => ({
+          issueId: 'PAN-5815', forge: 'github', url: repoB.artifactUrl, number: 1, exists: true, open: true, merged: false, closed: false,
+          draft: false, headSha: mocks.heads.get('repo-b')!, headBranch: 'feature/pan-5815', reviewDecision: null, approved: false,
+          approvedAtHead: false, changesRequested: false, mergeable: true, mergeableState: 'clean', checks: 'green', testChecks: 'none',
+          testJobSucceeded: false, uatVerdict: null,
+        }),
+        memberCiNone: () => new Set<string>(),
+        mergeStart: async () => ({ head: 'merged-b', reviewedHead: 'old-b', workspace: 'merged-b' }),
+        guards: async () => ({ ok: true }),
+        ciTestsRequired: () => false,
+      });
+      expect(gate).toEqual(expect.objectContaining({ ready: false, reason: 'repo-b: PR is not approved' }));
+    });
+
+    it('fails, never defers, when cleanup finds a member already landed (CodeRabbit 4812282291)', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+      // repo-a landed outside this attempt (an auto-merge armed earlier) while repo-b was pending.
+      mocks.cancelAutoMerge.mockImplementation(async (input: { cwd?: string }) => (input.cwd?.endsWith('repo-a') ? 'merged' : 'not-armed'));
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409 }));
+      expect(result.deferred).toBeUndefined();
+      expect(result.error).toContain('merged: repo-a; not merged: repo-b');
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'failed' }));
+    });
+
+    it('fails, never defers, when cleanup cannot read a member\'s merge state (CodeRabbit 4812740305)', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+      mocks.cancelAutoMerge.mockImplementation(async (input: { cwd?: string }) => {
+        if (input.cwd?.endsWith('repo-a')) throw new Error('gh: HTTP 502');
+        return 'not-armed';
+      });
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409 }));
+      expect(result.deferred).toBeUndefined();
+      expect(result.error).toContain('could not confirm merge state or cancel auto-merge on: repo-a (gh: HTTP 502)');
+    });
+
+    it('refuses when the final preflight skipped a member whose reviewed change its target lacks (CodeRabbit 4812740315)', async () => {
+      mocks.vanishedReviewedChange.mockResolvedValue("repo-b: the review approved old-b, which main does not contain, but feature/pan-5815 is gone from origin and no merged PR/MR was found, so the merge would leave that change out");
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, refused: true, error: expect.stringMatching(/^Cannot merge: repo-b: the review approved old-b/) }));
+      expect(mocks.bringMembersUpToDate).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.vanishedReviewedChange).toHaveBeenCalledWith(expect.objectContaining({ activeRepos: expect.any(Array) }), { 'repo-a': 'old-a', 'repo-b': 'old-b' });
+    });
+
+    it('asks for a pipeline that ran, in the wait and the merge, except on a ci: none member (CodeRabbit 4812282304, 4812282319)', async () => {
+      const original = vi.mocked(findProjectByTeam).getMockImplementation()!;
+      vi.mocked(findProjectByTeam).mockImplementation(() => ({
+        workspace: { type: 'polyrepo', repos: [{ name: 'repo-a', path: 'repo-a' }, { name: 'repo-b', path: 'repo-b', ci: 'none' }] },
+        quality_gates: {},
+      }) as never);
+      try {
+        const result = await automatic();
+
+        expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+        const strictOn = (calls: unknown[][], repoKey: string) => calls
+          .map(([input]) => input as { cwd?: string; requirePipelineRun?: boolean })
+          .filter(input => input.cwd?.endsWith(repoKey))
+          .map(input => input.requirePipelineRun === true);
+        expect(strictOn(mocks.readMergeReadiness.mock.calls, 'repo-a')).toEqual([true]);
+        expect(strictOn(mocks.readMergeReadiness.mock.calls, 'repo-b')).toEqual([false]);
+        expect(strictOn(mocks.mergeReviewArtifact.mock.calls, 'repo-a')).toEqual([true]);
+        expect(strictOn(mocks.mergeReviewArtifact.mock.calls, 'repo-b')).toEqual([false]);
+      } finally {
+        vi.mocked(findProjectByTeam).mockImplementation(original);
+      }
+    });
+
+    it('fails, not defers, when a member is blocked by its forge', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'blocked', reason: 'pipeline failed' } : { state: 'ready' }
+      ));
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409 }));
+      expect(result.deferred).toBeUndefined();
+      expect(result.refused).toBeUndefined();
+    });
+
+    it('fails, never refuses or defers, when one member lands and the next fails (PAN-6070 review)', async () => {
+      mocks.mergeReviewArtifact.mockImplementation(async (input: { cwd?: string }) => {
+        if (input.cwd?.endsWith('repo-b')) throw new Error('405 Method Not Allowed');
+      });
+      mocks.cancelAutoMerge.mockResolvedValue('not-armed');
+
+      const result = await automatic();
+
+      // The executor marks a result with no refused / deferred / retryable flag failed, never re-armed at this merge-set head.
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 500 }));
+      expect(result.refused).toBeUndefined();
+      expect(result.deferred).toBeUndefined();
+      expect(result.retryable).toBeUndefined();
+      expect(result.error).toContain('merged: repo-a; not merged: repo-b');
+      expect(mocks.mergeSet.status).toBe('failed');
+      expect(mocks.mergeSet.repos).toEqual([
+        expect.objectContaining({ repoKey: 'repo-a', repoMerge: 'merged' }),
+        expect.objectContaining({ repoKey: 'repo-b', repoMerge: 'failed' }),
+      ]);
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'failed' }));
+    });
+
+    it('keeps the one-PR gate for a manual polyrepo merge', async () => {
+      const result = await triggerMerge('PAN-5815');
+      expect(mocks.readMergeReadiness).not.toHaveBeenCalledWith(expect.objectContaining({ requirePipelineRun: true }));
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(forgeMergeGate).toHaveBeenCalledTimes(1);
+      expect(mocks.mergeSetDoorGate).not.toHaveBeenCalled();
     });
   });
 });

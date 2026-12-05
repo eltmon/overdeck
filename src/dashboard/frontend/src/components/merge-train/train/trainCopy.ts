@@ -35,7 +35,7 @@ export const MANUAL_MERGE_CHIP = 'Merges by hand';
 
 export const MANUAL_MERGE_REASON: Record<ManualMergeReason, string> = {
   disabled: 'Automatic merging is turned off on this server (OVERDECK_DISABLE_AUTO_MERGE=1).',
-  polyrepo: 'Overdeck does not merge a change that spans several repos automatically.',
+  polyrepo: 'Automatic merging is off for this multi-repo project until its projects.yaml entry sets auto_merge_polyrepo: true.',
   gitlab: 'Overdeck does not merge GitLab merge requests automatically.',
 };
 
@@ -54,9 +54,10 @@ export const TRAIN_SWITCH_TITLE_OFF = 'The merge train is off for this project. 
  * D4: with the train off nothing batches, and every ready PR still merges on
  * its own after the cooldown (only `OVERDECK_DISABLE_AUTO_MERGE=1` stops
  * automatic merges), so the banners say that rather than "nothing merges" —
- * except in a manual-merge project (`BoardProject.manualMerge`: GitLab,
- * polyrepo, or the kill switch, PAN-5965), where nothing merges on its own
- * either way, train on or off.
+ * except in a manual-merge project (`BoardProject.manualMerge`: single-repo
+ * GitLab, a polyrepo project that has not opted in with
+ * `auto_merge_polyrepo: true` (PAN-6070), or the kill switch, PAN-5965),
+ * where nothing merges on its own either way, train on or off.
  */
 const OFF_AUTO = 'No batches assemble; each ready PR merges on its own after the cooldown.';
 // A hold project batches every held feature (R1 rule 1), and batching stops
@@ -77,7 +78,7 @@ export function masterOffBanner(project: Pick<BoardProject, 'mode' | 'manualMerg
 export const RETRY_ASSEMBLY_LABEL = 'Retry batch assembly';
 
 /** The card's intro line, by mode and batch window (D4). */
-export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'window' | 'cooldownMinutes' | 'manualMerge'>): string {
+export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'window' | 'cooldownMinutes' | 'manualMerge' | 'enabled'>): string {
   if (project.mode === 'hold') {
     const base = 'Ready features are tested together in a batch on a live UAT stack. Nothing reaches main until you merge the batch.';
     const repos = project.polyrepo ?? [];
@@ -85,6 +86,10 @@ export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'win
   }
   if (project.manualMerge) {
     return `${MANUAL_MERGE_REASON[project.manualMerge]} With the train on, two or more ready features are tested together in a batch that you merge. A single ready feature waits for the Merge button on its issue page.`;
+  }
+  // PAN-6070 (D5): with the train on, a polyrepo batch is never auto-promoted, so it waits for the operator.
+  if (project.enabled && !project.window && project.polyrepo != null) {
+    return `With the train on, two or more ready features are tested together in a batch that you merge, and a single ready feature waits for the Merge button on its issue page. High-priority PRs merge on their own ${project.cooldownMinutes} minutes after they are ready. Turn the train off for this project to merge each ready feature on its own.`;
   }
   if (project.window) {
     return `Ready features merge together in batches of ${project.window.size}, or after ${project.window.waitMinutes} minutes. High-priority PRs merge on their own ${project.cooldownMinutes} minutes after they are ready. Cancel stops them.`;
