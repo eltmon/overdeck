@@ -273,7 +273,7 @@ function resetState(): void {
   awaitOnRefresh.clear();
   claudeMarkerOff = null;
   resetCollectorRuntime();
-  for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
+  for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0, authRejections: 0 });
   claudeNative = nativeRecord('claude', NATIVE_LABEL.claude);
   codexNative = nativeRecord('codex', NATIVE_LABEL.codex);
   poolAccounts = new Map();
@@ -607,7 +607,7 @@ function allUnitIds(): UnitId[] {
   const ids = [...UNITS, ...runtimeUnitIds(deps)];
   reconcileRuntimeUnits(ids);
   for (const id of [...units.keys()]) if (!ids.includes(id)) units.delete(id);
-  for (const id of ids) if (!units.has(id)) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
+  for (const id of ids) if (!units.has(id)) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0, authRejections: 0 });
   seedRuntimeRecords(deps);
   return ids;
 }
@@ -830,6 +830,8 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
       const state = units.get(id)!;
       if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < PLAN_USAGE_MANUAL_MIN_MS) continue;
       if (nowMs < state.retryNotBefore) continue;
+      // Collector, hub and HTTP-source units keep their failure backoff (many read unofficial endpoints).
+      if (id.includes(':') && state.failures > 0 && nowMs < state.nextDueAt) continue;
       state.nextDueAt = nowMs;
       for (const record of unitRecords(id)) {
         if (record.status !== 'not_configured') record.fetching = true;
@@ -857,6 +859,7 @@ export function markPlanUsageDue(target: { provider: string } | { sourceId: stri
   if (!state) return;
   state.nextDueAt = Math.max(deps.now(), state.retryNotBefore);
   state.lastAttemptAt = null;
+  state.authRejections = 0;
   awaitOnRefresh.add(id);
 }
 

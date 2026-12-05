@@ -124,28 +124,45 @@ export interface UnitState {
   lastAttemptAt: number | null;
   /** The provider's Retry-After deadline (ms); not even a manual refresh polls before it. */
   retryNotBefore: number;
+  /** Consecutive reads the provider refused (401/403). */
+  authRejections: number;
 }
 
-export type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null };
+/** `authRejected`: the provider refused the credential (401/403). */
+export type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null; authRejected?: boolean };
+
+/** After this many consecutive 401/403 answers a unit is parked (PAN-6055 security review). */
+export const PLAN_USAGE_AUTH_PARK_AFTER = 3;
+/**
+ * How long a parked unit waits. A credential, access or source change
+ * (`markPlanUsageDue`) reads it at once; a sign-in file another tool owns can
+ * change without Overdeck knowing, so parking is long but not forever.
+ */
+export const PLAN_USAGE_AUTH_PARK_MS = 6 * 60 * 60_000;
 
 /**
  * The schedule after one attempt: on success the next read is one refresh
  * interval away; on failure it backs off 30 s × 2ⁿ⁻¹ capped at 15 min, and
- * never sooner than the provider's `Retry-After`.
+ * never sooner than the provider's `Retry-After`. After
+ * PLAN_USAGE_AUTH_PARK_AFTER consecutive 401/403 answers the unit is parked
+ * for PLAN_USAGE_AUTH_PARK_MS, so a dead credential is not retried every
+ * 15 min.
  */
 export function nextAttempt(
-  state: Pick<UnitState, 'failures' | 'retryNotBefore'>,
+  state: Pick<UnitState, 'failures' | 'retryNotBefore'> & Partial<Pick<UnitState, 'authRejections'>>,
   outcome: UnitOutcome,
   nowMs: number,
   refreshMinutes: number,
-): Pick<UnitState, 'failures' | 'nextDueAt' | 'retryNotBefore'> {
+): Pick<UnitState, 'failures' | 'nextDueAt' | 'retryNotBefore' | 'authRejections'> {
   if (outcome.ok) {
-    return { failures: 0, nextDueAt: nowMs + refreshMinutes * 60_000, retryNotBefore: state.retryNotBefore };
+    return { failures: 0, nextDueAt: nowMs + refreshMinutes * 60_000, retryNotBefore: state.retryNotBefore, authRejections: 0 };
   }
   const failures = state.failures + 1;
+  const authRejections = outcome.authRejected ? (state.authRejections ?? 0) + 1 : 0;
   const backoff = Math.min(PLAN_USAGE_BACKOFF_BASE_MS * 2 ** (failures - 1), PLAN_USAGE_BACKOFF_MAX_MS);
   const retryAfterMs = (outcome.retryAfterSec ?? 0) * 1000;
-  return { failures, nextDueAt: nowMs + Math.max(backoff, retryAfterMs), retryNotBefore: nowMs + retryAfterMs };
+  const wait = authRejections >= PLAN_USAGE_AUTH_PARK_AFTER ? PLAN_USAGE_AUTH_PARK_MS : Math.max(backoff, retryAfterMs);
+  return { failures, nextDueAt: nowMs + wait, retryNotBefore: nowMs + retryAfterMs, authRejections };
 }
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────

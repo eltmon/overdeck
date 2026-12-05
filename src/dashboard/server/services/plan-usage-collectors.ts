@@ -278,12 +278,20 @@ function mergeAccounts(
   return next;
 }
 
+function isAuthStatus(status: number | undefined): boolean {
+  return status === 401 || status === 403;
+}
+
 function outcomeOf(accounts: readonly CollectedAccount[]): UnitOutcome {
   const failed = accounts.filter((account) => account.status === 'error');
   if (failed.length === 0) return { ok: true };
   const retries = failed.map((account) => account.retryAfterSec ?? 0);
   const retryAfterSec = Math.max(0, ...retries);
-  return { ok: false, retryAfterSec: retryAfterSec > 0 ? retryAfterSec : null };
+  return {
+    ok: false,
+    retryAfterSec: retryAfterSec > 0 ? retryAfterSec : null,
+    authRejected: failed.some((account) => isAuthStatus(account.httpStatus)),
+  };
 }
 
 function contextFor(rt: CollectorRuntimeDeps, signal: AbortSignal, config: PlanUsageConfig): CollectorContext {
@@ -300,7 +308,7 @@ function failUnit(unitId: string, error: string, httpStatus = 0, retryAfterSec: 
     record.fetching = false;
     failAccount(record, error, httpStatus);
   }
-  return { ok: false, retryAfterSec };
+  return { ok: false, retryAfterSec, authRejected: isAuthStatus(httpStatus) };
 }
 
 async function runCollector(rt: CollectorRuntimeDeps, unitId: string, collector: PlanUsageCollector): Promise<UnitOutcome> {

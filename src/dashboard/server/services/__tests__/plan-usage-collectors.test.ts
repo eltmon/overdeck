@@ -230,6 +230,36 @@ describe('collector backoff and keep-good', () => {
   });
 });
 
+describe('manual refresh and rejected credentials (security review)', () => {
+  const rejected = (): CollectedAccount[] => [{ ...okAccount('cursor:key'), status: 'error', error: 'Cursor key rejected', windows: [], httpStatus: 401 }];
+
+  it('keeps a failing collector on its backoff through a manual refresh', async () => {
+    const h = harness({}, { kimi: async () => [{ ...okAccount('kimi:key'), status: 'error', error: 'HTTP 500 from provider', windows: [], httpStatus: 500 }] });
+    await start(h);
+    const kimi = h.collectors.get('kimi')!;
+    expect(kimi.collect).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await refreshPlanUsage({ manual: true });
+    expect(kimi.collect).toHaveBeenCalledTimes(1);
+  });
+
+  it('parks a unit after three 401s, ignores manual refresh, and reads again when its key changes', async () => {
+    const h = harness({}, { cursor: async () => rejected() });
+    h.config.access = { cursor: 'allowed' };
+    await start(h);
+    const cursor = h.collectors.get('cursor')!;
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(cursor.collect).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(HOUR);
+    await refreshPlanUsage({ manual: true });
+    expect(cursor.collect).toHaveBeenCalledTimes(3);
+    markPlanUsageDue({ provider: 'cursor' });
+    await refreshPlanUsage({ manual: false });
+    expect(cursor.collect).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('HTTP sources', () => {
   it('names an unlabelled source with unknown-provider accounts "HTTP source 1" and never shows its URL', async () => {
     const poller = vi.fn(async (): Promise<SourceAccount[]> => [{ ...okAccount('http:0a1b2c3d:team'), label: 'Team', provider: null }]);
