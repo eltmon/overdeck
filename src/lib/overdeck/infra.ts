@@ -26,6 +26,7 @@ import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
+import { archiveKey } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
 export const overdeckEvents = sqliteTable('events', {
@@ -887,16 +888,6 @@ export class CostArchive extends Context.Service<CostArchive, CostArchiveService
 
 function costArchivePath(): string {
   return join(getOverdeckHome(), 'costs', 'events.jsonl');
-}
-
-function archiveKey(event: { requestId?: unknown; sourceFile?: unknown; source?: unknown }): string | null {
-  if (typeof event.requestId === 'string' && event.requestId.length > 0) return `request:${event.requestId}`;
-  const source = typeof event.sourceFile === 'string'
-    ? event.sourceFile
-    : typeof event.source === 'string'
-      ? event.source
-      : null;
-  return source ? `source:${source}` : null;
 }
 
 export function toCostArchiveEvent(event: Record<string, unknown>): Record<string, unknown> {
