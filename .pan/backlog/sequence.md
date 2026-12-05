@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T04:31:28Z · model: claude-opus-5-5 · open: 729_
+_Last sequenced: 2026-12-05T05:01:18Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
-| 1 | PAN-6033 | L | medium | ok |  |  | In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge. |
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6037 | L | medium | ok |  |  | In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on. |
 | 1 | PAN-6054 | L | medium | ok |  |  | In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it. |
@@ -741,10 +740,6 @@ _Last sequenced: 2026-12-05T04:31:28Z · model: claude-opus-5-5 · open: 729_
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
 
-### PAN-6033 (rank 1)
-
-New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 1 per the in-pipeline rule. It mounts the PAN-6032 composer but can run in parallel.
-
 ### PAN-6034 (rank 1)
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
@@ -1057,6 +1052,10 @@ New this pass. computeWorkspaceRepoRoots builds its fallback candidate by joinin
 
 New substrate bug placed in a freed critical-tier slot. One transient fetch failure leaves a merged issue in_review with a live agent and needs manual kill plus pan close --force, the same failure class as PAN-4675.
 
+### PAN-3085 (rank 50)
+
+New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1064,10 +1063,10 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T04:31:28Z",
+  "generatedAt": "2026-12-05T05:01:18Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 729,
+  "openCount": 728,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1079,19 +1078,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
       "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6033",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge.",
-      "rationale": "New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 1 per the in-pipeline rule. It mounts the PAN-6032 composer but can run in parallel.",
       "gate": "auto",
       "planning": "auto"
     },

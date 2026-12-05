@@ -7,10 +7,19 @@
  * path is the wrapper directory, which is not a git repository. The caller
  * passes how to read a member's status (local, or over fly ssh), so this
  * module does not import ../workspaces.js, which imports review-pipeline.ts.
+ *
+ * PAN-5925: requests Overdeck makes itself (the resumed dispatch, and
+ * deacon-lite's re-request when it carries the internal token) do not count
+ * an uncommitted change to the issue's own continue file
+ * (`overdeckContinueFilePath`) as dirt: Overdeck writes it, and no reviewer
+ * reads it (see that function for the test agent's harmless read). Every other path still blocks, other `.pan/` files
+ * included, because review inputs such as the spec are read from the working
+ * tree. An agent's own request stays strict.
  */
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { hasChangesBeyondContinueFile } from '../../../../lib/cloister/bookkeeping-paths.js';
 import { resolveWorkspaceRepoRoots } from '../../../../lib/project-repos.js';
 
 const execAsync = promisify(exec);
@@ -40,12 +49,15 @@ function firstErrorLine(err: unknown): string {
 /**
  * `failClosed` (PAN-4622): an unreadable tree, or repo roots that cannot be
  * resolved, block review; without it they are skipped as clean.
+ * `ignoreContinueFile` (PAN-5925): an uncommitted change to the issue's own
+ * continue file does not count as dirt; any other change still does.
  */
 async function findTreeBlocker(
   issueId: string,
   workspacePath: string,
   readStatus: TreeStatusReader,
   failClosed: boolean,
+  ignoreContinueFile = false,
 ): Promise<TreeBlocker | null> {
   let roots: ReturnType<typeof resolveWorkspaceRepoRoots>;
   try {
@@ -57,7 +69,9 @@ async function findTreeBlocker(
   }
   for (const root of roots) {
     try {
-      if ((await readStatus(root.dir)).trim()) return { dir: root.dir, state: 'dirty' };
+      const status = await readStatus(root.dir);
+      const dirty = ignoreContinueFile ? hasChangesBeyondContinueFile(status, issueId) : Boolean(status.trim());
+      if (dirty) return { dir: root.dir, state: 'dirty' };
     } catch (err) {
       if (failClosed) return { dir: root.dir, state: 'unreadable', detail: firstErrorLine(err) };
     }
@@ -72,6 +86,9 @@ export function getDirtyWorkspaceErrorForReviewRequestStatus(
   // PAN-3917: there is no state plane in the workspace any more — `.pan/` is
   // tracked repo content the agent commits itself (FR-2). So any dirt is the
   // agent's uncommitted work, and reviewers only ever see committed HEAD.
+  // PAN-5925: this strict reading is the agent's door. Requests Overdeck makes
+  // itself (the resumed dispatch, deacon-lite's re-request) skip only the
+  // issue's own continue file, through `hasChangesBeyondContinueFile`.
   if (!status.trim()) {
     return null;
   }
@@ -83,14 +100,19 @@ function dirtyHint(dir: string): string {
   return `Workspace has uncommitted changes. Commit the changes, explicitly discard them, or surface them to the operator before requesting review:\ncd ${dir}\ngit status`;
 }
 
-/** The door's refusal text: names the blocking member, with the fix for dirt. */
+/**
+ * The door's refusal text: names the blocking member, with the fix for dirt.
+ * `ignoreContinueFile` (PAN-5925) is for requests Overdeck makes itself
+ * (deacon-lite's re-request with the internal token); an agent's own request
+ * stays strict.
+ */
 export async function getDirtyWorkspaceErrorForReviewRequest(
   issueId: string,
   workspacePath: string,
   readStatus: TreeStatusReader,
-  failClosed = false,
+  options: { failClosed?: boolean; ignoreContinueFile?: boolean } = {},
 ): Promise<string | null> {
-  const blocker = await findTreeBlocker(issueId, workspacePath, readStatus, failClosed);
+  const blocker = await findTreeBlocker(issueId, workspacePath, readStatus, options.failClosed ?? false, options.ignoreContinueFile ?? false);
   if (!blocker) return null;
   return blocker.state === 'dirty'
     ? dirtyHint(blocker.dir)
@@ -100,13 +122,16 @@ export async function getDirtyWorkspaceErrorForReviewRequest(
 /**
  * The resumed dispatch's fail-closed check (PAN-4622), as the one-line reason
  * `confirmResumedDispatch` journals: the member path and its state.
+ * PAN-5925: an uncommitted change to the issue's own continue file is not
+ * dirt here. Overdeck writes it itself (a resume appends to
+ * `.pan/continues/<issue>.xbrief.json`), and no reviewer reads it.
  */
 export async function getResumeDispatchTreeReason(
   issueId: string,
   workspacePath: string,
   readStatus: TreeStatusReader,
 ): Promise<string | null> {
-  const blocker = await findTreeBlocker(issueId, workspacePath, readStatus, true);
+  const blocker = await findTreeBlocker(issueId, workspacePath, readStatus, true, true);
   if (!blocker) return null;
   return blocker.state === 'dirty'
     ? `uncommitted changes in ${blocker.dir}`

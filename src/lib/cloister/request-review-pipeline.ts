@@ -74,8 +74,11 @@ export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpau
  * `resume` (PAN-4622, boot adoption only): the request was accepted before a
  * restart, so the door skips its dirty-tree refusal and checks head and tree
  * at dispatch time instead (`verification-resume-dispatch.ts`).
+ * `overdeckInitiated` (PAN-5925): Overdeck itself made the request (deacon-lite's
+ * re-request, proven by the internal token, never by the body's `source`), so
+ * the door does not count the issue's own uncommitted continue file as dirt.
  */
-export type RequestReviewStartOptions = { note?: string; source?: RequestReviewSource; onReviewSpawned?: () => void; resume?: boolean };
+export type RequestReviewStartOptions = { note?: string; source?: RequestReviewSource; onReviewSpawned?: () => void; resume?: boolean; overdeckInitiated?: boolean };
 
 export type RequestReviewStarter = (
   issueId: string,

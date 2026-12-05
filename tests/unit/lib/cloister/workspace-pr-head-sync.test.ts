@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -126,6 +126,90 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
       .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
     expect(git(ws, 'rev-parse', 'HEAD')).toBe(stale);
     expect(readFileSync(join(ws, 'base.txt'), 'utf-8')).toBe('uncommitted\n');
+  });
+
+  // PAN-5925: resumeAgent leaves the issue's own continue file modified and
+  // uncommitted. A fast-forward keeps it, so only that file does not refuse
+  // one; a reset would discard it, and any other change still refuses.
+  describe("the issue's own uncommitted continue file (PAN-5925)", () => {
+    const CONTINUE = '.pan/continues/PAN-1.xbrief.json';
+    const SPEC = '.pan/specs/PAN-1.xbrief.json';
+
+    beforeEach(() => {
+      mkdirSync(join(ws, '.pan', 'continues'), { recursive: true });
+      mkdirSync(join(ws, '.pan', 'specs'), { recursive: true });
+      writeFileSync(join(ws, SPEC), '{"items":[]}\n');
+      git(ws, 'add', SPEC);
+      commit(ws, CONTINUE, '{"sessionHistory":[]}\n');
+      git(ws, 'push', '-q', 'origin', BRANCH);
+      git(other, 'pull', '-q', 'origin', BRANCH);
+    });
+
+    const dirtyContinue = () => writeFileSync(join(ws, CONTINUE), '{"sessionHistory":[{"reason":"resume"}]}\n');
+
+    it('fast-forwards past it and keeps the uncommitted entry', async () => {
+      const before = git(ws, 'rev-parse', 'HEAD');
+      const prHead = pushFromElsewhere();
+      dirtyContinue();
+
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toEqual({ kind: 'moved', mode: 'fast-forward', from: before, to: prHead });
+      expect(readFileSync(join(ws, CONTINUE), 'utf-8')).toContain('resume');
+    });
+
+    it('still refuses without the issue id, with another dirty path, or with a dirty spec', async () => {
+      pushFromElsewhere();
+      dirtyContinue();
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
+
+      writeFileSync(join(ws, 'base.txt'), 'uncommitted\n');
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
+
+      git(ws, 'checkout', '-q', '--', 'base.txt', CONTINUE);
+      writeFileSync(join(ws, SPEC), '{"items":["dropped"]}\n');
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
+    });
+
+    it('still refuses a staged change whose worktree copy was restored (status MM)', async () => {
+      const before = git(ws, 'rev-parse', 'HEAD');
+      pushFromElsewhere();
+      dirtyContinue();
+      writeFileSync(join(ws, 'base.txt'), 'staged\n');
+      git(ws, 'add', 'base.txt');
+      writeFileSync(join(ws, 'base.txt'), 'base\n');
+      expect(git(ws, 'status', '--porcelain', '--untracked-files=no')).toContain('MM base.txt');
+
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
+      expect(git(ws, 'rev-parse', 'HEAD')).toBe(before);
+    });
+
+    it('still refuses a reset, which would discard the entry', async () => {
+      machineMergeOfMain();
+      const stale = git(ws, 'rev-parse', 'HEAD');
+      pushFromElsewhere();
+      dirtyContinue();
+
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
+      expect(git(ws, 'rev-parse', 'HEAD')).toBe(stale);
+      expect(readFileSync(join(ws, CONTINUE), 'utf-8')).toContain('resume');
+    });
+
+    it('does not move, and keeps the entry, when the incoming commits touch the continue file', async () => {
+      const before = git(ws, 'rev-parse', 'HEAD');
+      commit(other, CONTINUE, '{"sessionHistory":[{"reason":"handoff"}]}\n');
+      git(other, 'push', '-q', 'origin', BRANCH);
+      dirtyContinue();
+
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'git-failed' });
+      expect(git(ws, 'rev-parse', 'HEAD')).toBe(before);
+      expect(readFileSync(join(ws, CONTINUE), 'utf-8')).toContain('resume');
+    });
   });
 
   it('leaves a workspace ahead of the PR head alone', async () => {
