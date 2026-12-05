@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T11:45:28Z · model: claude-opus-5-5 · open: 735_
+_Last sequenced: 2026-12-05T12:02:24Z · model: claude-opus-5-5 · open: 736_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -24,6 +24,7 @@ _Last sequenced: 2026-12-05T11:45:28Z · model: claude-opus-5-5 · open: 735_
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6068 | M | critical | ok |  |  | A launch whose harness never starts stays 'starting' forever, unsurfaced; mark failed after a bound, surface it, relaunch. |
+| 11 | PAN-6079 | M | critical | ok |  | PAN-5879 | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -819,6 +820,10 @@ New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the ea
 
 New substrate bug with direct evidence: PAN-5986's work agent sat in 'starting' for 34 hours and pan resume refused, so the pipeline silently stalled until the operator asked. A bounded launch timeout plus recovery closes a whole class of silent stalls.
 
+### PAN-6079 (rank 11)
+
+New substrate follow-up from the review of PR #6078 (PAN-5879/PAN-5104). Once lint:hook-bundles lands, 101 of 30 days of main commits touch the bundle inputs, so a stale committed bundle would turn main red and stop the merge gate and deploys until a rebuild PR lands. Building the bundle automatically removes that pipeline-wide stall risk; the effort-column and bare-require items ride along.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1059,10 +1064,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 
 New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
 
-### PAN-3554 (rank 45)
-
-New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1070,10 +1071,10 @@ New this pass. Main stayed red for about five hours because nothing owns the sta
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T11:45:28Z",
+  "generatedAt": "2026-12-05T12:02:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 735,
+  "openCount": 736,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1319,6 +1320,21 @@ New this pass. Main stayed red for about five hours because nothing owns the sta
       "dependsOn": [],
       "why": "A launch whose harness never starts stays 'starting' forever, unsurfaced; mark failed after a bound, surface it, relaunch.",
       "rationale": "New substrate bug with direct evidence: PAN-5986's work agent sat in 'starting' for 34 hours and pan resume refused, so the pipeline silently stalled until the operator asked. A bounded launch timeout plus recovery closes a whole class of silent stalls.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6079",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5879"
+      ],
+      "why": "Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically.",
+      "rationale": "New substrate follow-up from the review of PR #6078 (PAN-5879/PAN-5104). Once lint:hook-bundles lands, 101 of 30 days of main commits touch the bundle inputs, so a stale committed bundle would turn main red and stop the merge gate and deploys until a rebuild PR lands. Building the bundle automatically removes that pipeline-wide stall risk; the effort-column and bare-require items ride along.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11311,6 +11327,13 @@ New this pass. Main stayed red for about five hours because nothing owns the sta
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-5879",
+      "to": "PAN-6079",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5897",
