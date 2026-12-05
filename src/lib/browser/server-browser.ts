@@ -61,6 +61,7 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
+import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
@@ -432,6 +433,8 @@ export const make = (deps: ServerBrowserDeps) =>
         wirePage(internals, hooks, tab);
         installSelectMenuWithdrawal(tab);
         installPageDialogs(tab);
+        // HTTP auth challenges (WI-9); without it a 401 page simply shows its body.
+        await installDocumentFetch(tab).catch((error: unknown) => deps.warn('[browser] HTTP auth interception failed:', error));
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
           throw new BrowserTabNotFoundError({ tabId: tab.tabId });
@@ -473,7 +476,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const initial = URL.parse(url);
       if (initial) initial.hash = '';
       tab.pendingInitialRequestUrl = initial?.href ?? null;
-      tab.initialNavigation = tab.page.goto(url, COMMIT).catch(() => undefined);
+      tab.initialNavigation = settleOnAuth(tab, () => tab.page.goto(url, COMMIT)).catch(() => undefined);
       return tab.initialNavigation;
     };
 
@@ -654,9 +657,10 @@ export const make = (deps: ServerBrowserDeps) =>
     /** Reloads the page, or the crashed URL after a crash. Callers hold the tab's lane. */
     const reloadPage = async (tab: ServerTab, options: { readonly ignoreCache: boolean }): Promise<void> => {
       tab.pendingInitialRequestUrl = null;
-      if (tab.crash) await tab.page.goto(tab.crashedUrl ?? tab.crash.url, COMMIT).catch(() => undefined);
+      const crash = tab.crash;
+      if (crash) await settleOnAuth(tab, () => tab.page.goto(tab.crashedUrl ?? crash.url, COMMIT)).catch(() => undefined);
       else if (options.ignoreCache) await tab.cdp.send('Page.reload', { ignoreCache: true }).catch(() => undefined);
-      else await tab.page.reload(COMMIT).catch(() => undefined);
+      else await settleOnAuth(tab, () => tab.page.reload(COMMIT)).catch(() => undefined);
     };
 
     const stepTabHistory = async (tab: ServerTab, delta: -1 | 1) => {
@@ -668,10 +672,10 @@ export const make = (deps: ServerBrowserDeps) =>
         case 'none':
           throw new BrowserNoHistoryError({ tabId, delta });
         case 'real-back':
-          await tab.page.goBack(COMMIT).catch(() => undefined);
+          await settleOnAuth(tab, () => tab.page.goBack(COMMIT)).catch(() => undefined);
           break;
         case 'real-forward':
-          await tab.page.goForward(COMMIT).catch(() => undefined);
+          await settleOnAuth(tab, () => tab.page.goForward(COMMIT)).catch(() => undefined);
           break;
         case 'replace':
           tab.restoredHistory = step.restored;
@@ -825,7 +829,8 @@ export const make = (deps: ServerBrowserDeps) =>
               tabId,
               async (tab) => {
                 tab.pendingInitialRequestUrl = null;
-                await tab.page.goto(normalized, COMMIT).catch(() => undefined);
+                // A sign-in prompt ends the wait instead of the 15 s navigation timeout.
+                await settleOnAuth(tab, () => tab.page.goto(normalized, COMMIT)).catch(() => undefined);
               },
               options.force === true,
             ),

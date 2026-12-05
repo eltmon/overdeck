@@ -24,6 +24,7 @@ import {
 } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
+import { settleOnAuth } from './document-fetch.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
 import { resolveDialog } from './page-dialogs.js';
 import { normalizePreviewUrl } from './preview-url.js';
@@ -206,7 +207,7 @@ export const dispatchViewerInput = async (
         return;
       }
       tab.pendingInitialRequestUrl = null;
-      tab.control.trackUntilHandoff(tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS).catch(noop));
+      tab.control.trackUntilHandoff(settleOnAuth(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)).catch(noop));
       return;
     }
     case 'history':
