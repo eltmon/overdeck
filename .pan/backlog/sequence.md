@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T20:26:35Z · model: claude-opus-5-5 · open: 758_
+_Last sequenced: 2026-12-05T20:52:46Z · model: claude-opus-5-5 · open: 757_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -322,11 +322,10 @@ _Last sequenced: 2026-12-05T20:26:35Z · model: claude-opus-5-5 · open: 758_
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6039 | L | medium | ok |  | PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
-| 300 | PAN-6040 | L | medium | ok |  | PAN-6038 | Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); P0 merged, needs P2. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
-| 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
+| 303 | PAN-6041 | M | medium | ok |  |  | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
 | 304 | PAN-6044 | L | medium | ok |  |  | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
@@ -1093,10 +1092,10 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T20:26:35Z",
+  "generatedAt": "2026-12-05T20:52:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 758,
+  "openCount": 757,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -5176,21 +5175,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "planning": "auto"
     },
     {
-      "issue": "PAN-6040",
-      "rank": 300,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
-      "why": "Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); P0 merged, needs P2.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2266",
       "rank": 301,
       "size": "M",
@@ -5236,11 +5220,9 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6040"
-      ],
+      "dependsOn": [],
       "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
+      "rationale": "Rank unchanged; dropped PAN-6040 from dependsOn because it left the backlog into planned work; P4 still gates delivery.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11727,13 +11709,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6040",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6041",
       "type": "contains",
       "source": "github-ref",
@@ -11832,13 +11807,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     },
     {
       "from": "PAN-6038",
-      "to": "PAN-6040",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
       "to": "PAN-6042",
       "type": "unblocks",
       "source": "github-ref",
@@ -11892,13 +11860,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6040",
-      "to": "PAN-6041",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6042",
