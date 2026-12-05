@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6066",
   "created": "2026-12-05T10:51:44.423Z",
-  "updated": "2026-12-05T12:55:10.530Z",
+  "updated": "2026-12-05T12:55:16.705Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "routine-timing.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T12:55:10.529Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6066",
+      "claimedAt": "2026-12-05T12:55:16.705Z"
     }
   }
 }
