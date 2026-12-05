@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T21:40:27.600Z",
+  "updated": "2026-12-05T21:40:31.983Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -20,6 +20,9 @@
       "claimedAt": "2026-12-05T21:00:14.809Z"
     },
     "costwriter-record-all": {
+      "status": "blocked"
+    },
+    "reconcile-loops-batched": {
       "status": "blocked"
     }
   }
