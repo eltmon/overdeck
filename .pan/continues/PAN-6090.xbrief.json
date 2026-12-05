@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6090",
   "created": "2026-12-05T14:40:20.430Z",
-  "updated": "2026-12-05T15:31:01.260Z",
+  "updated": "2026-12-05T15:32:08.973Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,18 @@
       "doneAt": "2026-12-05T15:30:53.649Z"
     },
     "pan1570-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6090",
-      "claimedAt": "2026-12-05T15:31:01.260Z"
+      "claimedAt": "2026-12-05T15:31:01.260Z",
+      "doneAt": "2026-12-05T15:32:08.973Z"
+    },
+    "pan1570-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:32:08.973Z"
+    },
+    "pan1570-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:32:08.973Z"
     }
   }
 }
