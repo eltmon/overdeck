@@ -12,6 +12,7 @@ import { Launcher } from '../Stage/HomePane/Launcher';
 import { dispatchLauncherIntent } from '../Stage/HomePane/launcherActions';
 import { buildHomeIntents, seedDiscussPrompt } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
+import { useHomeComposerSeed } from './homeComposerSeed';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
 import { writePendingTerminal } from './pendingTerminal';
 import { ModelPicker, MODEL_EFFORT_SUPPORT, type Harness } from '../chat/ModelPicker';
@@ -54,6 +55,19 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [autoFocus] = useState(() => !isOtherInputFocused());
   useTypeToFocus(inputRef);
+
+  // PAN-6033 (C-1): a "Things to try" chip puts its text in the input. The
+  // Launcher owns its text, so set the value through the native setter and
+  // fire an input event, which React treats as typing.
+  const seed = useHomeComposerSeed((s) => s.seed);
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!seed || !input) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, seed.text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+    useHomeComposerSeed.getState().clear();
+  }, [seed]);
 
   const [model, setModel] = useState(getDefaultConversationModel);
   const [harness, setHarness] = useState<Harness>();
