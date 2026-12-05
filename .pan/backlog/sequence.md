@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T12:02:24Z · model: claude-opus-5-5 · open: 736_
+_Last sequenced: 2026-12-05T12:34:47Z · model: claude-opus-5-5 · open: 737_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6066 | M | critical | ok |  |  | In pipeline: deacon-lite patrol takes ~45 min; closed-issue reaper starves deferred-start retries and other recovery routines |
 | 1 | PAN-6067 | S | high | ok |  |  | In pipeline: Pipeline badges come from phase alone, so WORK RUNNING/PLANNING show with no live agent; derive from liveness. |
@@ -49,7 +48,7 @@ _Last sequenced: 2026-12-05T12:02:24Z · model: claude-opus-5-5 · open: 736_
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
-| 16 | PAN-6077 | S | high | ok |  | PAN-5986 | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
+| 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -86,12 +85,14 @@ _Last sequenced: 2026-12-05T12:02:24Z · model: claude-opus-5-5 · open: 736_
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 45 | PAN-6022 | M | high | ok |  |  | Per-conversation change attribution broken: turn card missing and Changes 'This conversation' scope empty; blocks tutorial beats. |
+| 45 | PAN-6022 | L | high | ok |  |  | Change attribution misses Bash-made edits (edit records only), so no turn card and lines get credited to a sibling conversation. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
 | 48 | PAN-5167 | S | critical | ok |  |  | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 49 | PAN-6083 | M | high | ok |  |  | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
 | 50 | PAN-3085 | XS | critical | needs-refinement |  |  | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
 | 51 | PAN-3653 | M | critical | ok |  |  | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 52 | PAN-6082 | M | high | ok |  |  | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
 | 53 | PAN-3805 | S | critical | needs-refinement |  |  | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
 | 54 | PAN-5139 | M | critical | ok |  |  | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
 | 55 | PAN-3560 | M | critical | ok |  |  | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
@@ -744,10 +745,6 @@ _Last sequenced: 2026-12-05T12:02:24Z · model: claude-opus-5-5 · open: 736_
 
 ## Rationale detail
 
-### PAN-5986 (rank 1)
-
-New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
-
 ### PAN-6034 (rank 1)
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
@@ -922,7 +919,7 @@ New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered a
 
 ### PAN-6077 (rank 16)
 
-New substrate-improvement issue from the PAN-5986 review: any agent token can read every agent's pending request prompts and labels, and a tampered conversation row could redirect a delivered file. Small, well-scoped, with named tests; it edits code PAN-5986 lands, so it follows that PR.
+Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
 
 ### PAN-5833 (rank 17)
 
@@ -1064,6 +1061,10 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 
 New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
 
+### PAN-3554 (rank 45)
+
+New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1071,24 +1072,11 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T12:02:24Z",
+  "generatedAt": "2026-12-05T12:34:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 736,
+  "openCount": 737,
   "nodes": [
-    {
-      "issue": "PAN-5986",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
-      "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6034",
       "rank": 1,
@@ -1657,11 +1645,9 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5986"
-      ],
+      "dependsOn": [],
       "why": "Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id.",
-      "rationale": "New substrate-improvement issue from the PAN-5986 review: any agent token can read every agent's pending request prompts and labels, and a tampered conversation row could redirect a delivered file. Small, well-scoped, with named tests; it edits code PAN-5986 lands, so it follows that PR.",
+      "rationale": "Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2138,13 +2124,13 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
     {
       "issue": "PAN-6022",
       "rank": 45,
-      "size": "M",
+      "size": "L",
       "importance": "high",
       "score": 70,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Per-conversation change attribution broken: turn card missing and Changes 'This conversation' scope empty; blocks tutorial beats.",
-      "rationale": "Rank raised from 96: a new comment shows the same turnId mismatch also empties the Changes panel's 'This conversation' scope and the sidebar row, so the whole per-conversation attribution surface fails, not one card.",
+      "why": "Change attribution misses Bash-made edits (edit records only), so no turn card and lines get credited to a sibling conversation.",
+      "rationale": "Rank kept at 45; size raised to L. A new comment finds the root cause: the Changes panel and turn card read only Edit/Write records, so Bash edits are invisible and can be credited to another conversation. The fix needs turn-start/turn-end working-tree diffs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2188,6 +2174,19 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "planning": "auto"
     },
     {
+      "issue": "PAN-6083",
+      "rank": 49,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo.",
+      "rationale": "New substrate issue. Every MYN close-out on 2026-12-05 left prunable worktree entries in four member repos, keeping branches marked checked out. The cause and fix are named in teardown-workspace.ts with tests, so it sits beside the polyrepo reaper bugs PAN-4240 and PAN-4241.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3085",
       "rank": 50,
       "size": "XS",
@@ -2210,6 +2209,19 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "dependsOn": [],
       "why": "A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it.",
       "rationale": "New this pass, labelled blocks-main. A strike that correctly stops because its gate is blocked by red main has no owner that wakes it when main goes green: the session stays alive, so liveness calls it healthy and pan recover refuses with 'already has a live harness runtime'. The urgent path exists precisely to unblock the pipeline fast, so a strike that silently idles through the clearing of its own blocker defeats the mechanism.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6082",
+      "rank": 52,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue.",
+      "rationale": "New substrate issue. Close-out on GitLab projects (all of MYN) cannot verify main containment or deploy, so the evidence goes into Linear by hand. The fix is scoped to dod-gate.ts with tests, and it sits beside PAN-2954, the other GitLab post-merge gap.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10671,6 +10683,13 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "confidence": 1
     },
     {
+      "from": "PAN-2954",
+      "to": "PAN-6082",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-2976",
       "to": "PAN-2977",
       "type": "unblocks",
@@ -10895,8 +10914,22 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "confidence": 1
     },
     {
+      "from": "PAN-4240",
+      "to": "PAN-6083",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-4241",
       "to": "PAN-4240",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-4241",
+      "to": "PAN-6083",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
@@ -11418,13 +11451,6 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-5986",
-      "to": "PAN-6077",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-5988",
