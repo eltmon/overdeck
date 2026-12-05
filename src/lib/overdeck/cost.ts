@@ -69,6 +69,7 @@ const costEventsTable = sqliteTable('cost_events', {
   requestId:   text('request_id'),
   sourceFile:  text('source_file'),
   effort:      text('effort'),
+  accountKey:  text('account_key'),
 });
 
 // ── Entities ─────────────────────────────────────────────────────────────────
@@ -97,6 +98,7 @@ export const CostEvent = Schema.Struct({
   requestId:   Schema.NullOr(Schema.String),
   sourceFile:  Schema.NullOr(Schema.String),
   effort:      Schema.optional(Schema.NullOr(EffortLevelSchema)),
+  accountKey:  Schema.optional(Schema.NullOr(Schema.String)),
   warnings:    Schema.optional(Schema.Array(Schema.Struct({
     type:     Schema.String,
     provider: Schema.NullOr(Schema.String),
@@ -483,6 +485,7 @@ export const CostResolverLive = Layer.effect(
           requestId:   r.requestId   ?? null,
           sourceFile:  r.sourceFile  ?? null,
           effort:      isEffortLevel(r.effort) ? r.effort : null,
+          accountKey:  r.accountKey ?? null,
         })) as ReadonlyArray<CostEvent>;
       });
 
@@ -594,6 +597,7 @@ export const CostWriterLive = Layer.effect(
               requestId:   event.requestId,
               sourceFile:  event.sourceFile,
               effort:      event.effort ?? null,
+              accountKey:  event.accountKey ?? null,
             })
             .onConflictDoNothing(),
         );

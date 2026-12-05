@@ -48,6 +48,9 @@ export interface CostEvent {
 
   /** Effort the request ran at (PAN-4259); absent on legacy rows. */
   effort?: EffortLevel;
+
+  /** Which account served the request (PAN-6056, `costs/account-key.ts`); absent on legacy rows. */
+  accountKey?: string;
 }
 
 export interface EventMetadata {

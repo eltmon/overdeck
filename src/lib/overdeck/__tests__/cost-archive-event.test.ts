@@ -66,3 +66,12 @@ describe('toCostArchiveEvent', () => {
     expect(Number.isNaN(Date.parse(out.ts as string))).toBe(false);
   });
 });
+
+describe('toCostArchiveEvent accountKey (PAN-6056)', () => {
+  it('keeps accountKey when the event has one and omits it otherwise', () => {
+    expect(toCostArchiveEvent({ ts: '2026-12-05T00:00:00Z', accountKey: 'claude:pool' })).toMatchObject({
+      accountKey: 'claude:pool',
+    });
+    expect(toCostArchiveEvent({ ts: '2026-12-05T00:00:00Z' })).not.toHaveProperty('accountKey');
+  });
+});

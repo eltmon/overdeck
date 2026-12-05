@@ -28,5 +28,6 @@ export function toCostArchiveEvent(event: Record<string, unknown>): Record<strin
     ...(typeof event.sourceFile === 'string' ? { source: event.sourceFile } : {}),
     ...(Array.isArray(event.warnings) ? { warnings: event.warnings } : {}),
     ...(typeof event.effort === 'string' ? { effort: event.effort } : {}),
+    ...(typeof event.accountKey === 'string' ? { accountKey: event.accountKey } : {}),
   };
 }

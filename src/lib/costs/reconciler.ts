@@ -630,6 +630,7 @@ export function toOverdeckCostEvent(event: CostEvent, sourceFile: string): Overd
     requestId: event.requestId ?? null,
     sourceFile,
     effort: event.effort ?? null,
+    accountKey: event.accountKey ?? null,
   };
 }
 
