@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:56:40.117Z",
+  "updated": "2026-12-05T12:56:41.950Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -350,6 +350,11 @@
     "statusline-access-off.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T12:56:40.116Z"
+    },
+    "hub-sources": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:56:41.949Z"
     }
   }
 }
