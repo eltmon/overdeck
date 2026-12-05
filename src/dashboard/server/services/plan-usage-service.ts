@@ -84,6 +84,7 @@ import {
 } from './plan-usage-files.js';
 import { maskEmails, redactSnapshotEmails } from './plan-usage-redact.js';
 import { current, httpError, iso, planLong, requestError, withTimeout } from './plan-usage-helpers.js';
+import { getCodexResetCreditsOverlay } from './plan-usage-reset-credits-state.js';
 
 export {
   CLAUDE_NATIVE_CACHE_FILE,
@@ -321,7 +322,7 @@ function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
     credits: kept ? kept.credits : null,
     breakdown: kept ? [...kept.breakdown] : [],
     routingRank: record.routingRank,
-    resetCredits: kept ? kept.resetCredits : null,
+    resetCredits: record.key === 'codex:native' ? getCodexResetCreditsOverlay() ?? (kept ? kept.resetCredits : null) : (kept ? kept.resetCredits : null),
     needsSignIn: record.needsSignIn,
   };
 }
@@ -869,6 +870,11 @@ export function getPlanUsageAccountEmails(): Record<string, string | null> {
 }
 
 /** The latest published snapshot (no emails); null before the service first publishes. */
+/** PAN-6058: fixture mode is on; every S5 action answers from the fixture. */
+export function isPlanUsageFixtureMode(): boolean {
+  return fixtureMode;
+}
+
 export function getPlanUsageSnapshot(): PlanUsageSnapshot | null {
   return published;
 }

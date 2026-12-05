@@ -32,6 +32,8 @@ export interface CodexAccountRpcDeps {
 
 export interface CodexAccountReading {
   rateLimits: CodexUsageReading | null;
+  /** The unparsed rate-limit snapshot, in the shape a Codex live drop carries; null when absent. */
+  rawRateLimits: unknown;
   resetCredits: PlanUsageResetCredits | null;
 }
 
@@ -111,10 +113,12 @@ async function withManager<T>(deps: Partial<CodexAccountRpcDeps> | undefined, fn
 export async function readCodexAccountRateLimits(deps?: Partial<CodexAccountRpcDeps>): Promise<CodexAccountReading> {
   return withManager(deps, async (manager) => {
     const result = await manager.request('account/rateLimits/read', undefined, CODEX_ACCOUNT_RPC_TIMEOUT_MS);
-    if (!isRecord(result)) return { rateLimits: null, resetCredits: null };
+    if (!isRecord(result)) return { rateLimits: null, rawRateLimits: null, resetCredits: null };
     const byId = isRecord(result.rateLimitsByLimitId) ? result.rateLimitsByLimitId.codex : undefined;
+    const raw = isRecord(byId) ? byId : isRecord(result.rateLimits) ? result.rateLimits : null;
     return {
-      rateLimits: parseCodexRateLimitSnapshot(byId ?? result.rateLimits),
+      rateLimits: parseCodexRateLimitSnapshot(raw),
+      rawRateLimits: raw,
       resetCredits: parseCodexResetCredits(result.rateLimitResetCredits, Date.now()),
     };
   });

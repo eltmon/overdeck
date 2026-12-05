@@ -9,6 +9,8 @@
  *   has published (a peer dashboard) it answers 200 with no providers.
  * - `POST /api/plan-usage/refresh` (`operate`): refresh now (each source at
  *   most once per 60 s) and answer with the snapshot, waiting at most 20 s.
+ *   It also starts a Codex reset-credits read (PAN-6058, at most once per
+ *   5 minutes) without waiting for it.
  * - `GET /api/plan-usage/emails` (`admin`: deliberately not in ROUTE_SCOPES,
  *   so the unlisted-route default applies): `{ emails }`, each account's email
  *   by its redacted key, for the drill-in's reveal-on-click. Nothing else
@@ -29,6 +31,7 @@ import {
   redactSnapshotEmails,
   refreshPlanUsage,
 } from '../services/plan-usage-service.js';
+import { CODEX_RESET_CREDITS_MAX_AGE_MS, refreshCodexResetCredits } from '../services/plan-usage-reset-credits.js';
 import { httpHandler } from './http-handler.js';
 import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -75,6 +78,8 @@ const refreshPlanUsageRoute = HttpRouter.add(
       if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     notePlanUsageInterest();
+    // PAN-6058: keep Codex reset credits at most 5 minutes old; the response does not wait for them.
+    void refreshCodexResetCredits({ maxAgeMs: CODEX_RESET_CREDITS_MAX_AGE_MS });
     const snapshot = yield* Effect.promise(() => refreshBounded());
     return jsonResponse(served(snapshot));
   })),

@@ -17,6 +17,12 @@ const service = vi.hoisted(() => ({
   }),
 }));
 vi.mock('../services/plan-usage-service.js', () => service);
+// PAN-6058: the refresh route starts a Codex reset-credits read and does not wait for it.
+const resetCredits = vi.hoisted(() => ({
+  CODEX_RESET_CREDITS_MAX_AGE_MS: 300_000,
+  refreshCodexResetCredits: vi.fn<(opts: { maxAgeMs: number }) => Promise<void>>(async () => undefined),
+}));
+vi.mock('../services/plan-usage-reset-credits.js', () => resetCredits);
 const validateOrigin = vi.hoisted(() => vi.fn(() => ({ ok: true }) as { ok: boolean; error?: string }));
 const hasInternalToken = vi.hoisted(() => vi.fn(() => false));
 vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
@@ -86,11 +92,20 @@ describe('plan-usage routes (PAN-6054)', () => {
     expect(body.providers[0]!.accounts[0]!.email).toBeNull();
   });
 
+  it('POST refresh starts a reset-credits read and answers while it is still pending (PAN-6058)', async () => {
+    resetCredits.refreshCodexResetCredits.mockImplementation(() => new Promise<void>(() => {}));
+    service.refreshPlanUsage.mockResolvedValue(SNAPSHOT);
+    const { status } = await call('POST', '/api/plan-usage/refresh');
+    expect(status).toBe(200);
+    expect(resetCredits.refreshCodexResetCredits).toHaveBeenCalledWith({ maxAgeMs: 300_000 });
+  });
+
   it('POST refresh from an untrusted origin is refused without refreshing', async () => {
     validateOrigin.mockImplementation(() => ({ ok: false, error: 'Origin not allowed' }));
     const { status } = await call('POST', '/api/plan-usage/refresh');
     expect(status).toBe(403);
     expect(service.refreshPlanUsage).not.toHaveBeenCalled();
+    expect(resetCredits.refreshCodexResetCredits).not.toHaveBeenCalled();
   });
 
   it('POST refresh from the CLI (internal token, no Origin) is accepted', async () => {
