@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6098",
+  "created": "2026-12-05T15:42:52.412Z",
+  "updated": "2026-12-05T15:42:52.412Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "rolling-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T15:42:52.412Z"
+    }
+  }
+}
