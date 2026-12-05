@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T21:28:36.541Z",
+  "updated": "2026-12-05T21:28:43.966Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "send-mode-prop.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T21:28:36.541Z"
+    },
+    "skill-scope-chrome": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:28:43.965Z"
     }
   }
 }
