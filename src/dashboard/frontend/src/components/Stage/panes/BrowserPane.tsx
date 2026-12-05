@@ -18,6 +18,7 @@ import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
 import styles from './browser/BrowserPane.module.css'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
+import { BrowserPagePrompt, type BrowserExternalAppOffer, type BrowserFileChooserOffer } from './browser/BrowserPagePrompt'
 import { BrowserStreamView, type BrowserStreamHandle } from './browser/BrowserStreamView'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { browserPaneOwner, useBrowserTab } from './browser/useBrowserTab'
@@ -37,6 +38,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const latestSnapshotRef = useRef<BrowserTabSnapshot | null>(null)
   const [control, setControl] = useState<BrowserStreamControl | null>(null)
   const [latencyMs, setLatencyMs] = useState<number | null>(null)
+  const [fileChooser, setFileChooser] = useState<BrowserFileChooserOffer | null>(null)
+  const [externalApp, setExternalApp] = useState<BrowserExternalAppOffer | null>(null)
+  const [promptError, setPromptError] = useState<string | null>(null)
   const [popup, setPopup] = useState<{ readonly tabId: string; readonly openerTitle: string } | null>(null)
   const [closed, setClosed] = useState(false)
   const shownTabId = popup?.tabId ?? binding.tabId
@@ -47,6 +51,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     setSnapshot(null)
     setControl(null)
     setLatencyMs(null)
+    setFileChooser(null)
+    setExternalApp(null)
     setPopup(next)
   }
 
@@ -56,6 +62,10 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
       setSnapshot(output.snapshot)
     } else if (output.type === 'popup') showTab({ tabId: output.tabId, openerTitle: titleOf(latestSnapshotRef.current) })
     else if (output.type === 'stats') setLatencyMs(output.latencyMs)
+    else if (output.type === 'fileChooser') setFileChooser({ id: output.id, multiple: output.multiple, accept: output.accept })
+    else if (output.type === 'fileChooserClosed') setFileChooser((open) => (open?.id === output.id ? null : open))
+    else if (output.type === 'externalApp') setExternalApp({ id: output.id, url: output.url, scheme: output.scheme, origin: output.origin })
+    else if (output.type === 'externalAppClosed') setExternalApp((open) => (open?.id === output.id ? null : open))
   }
 
   return (
@@ -93,6 +103,24 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
             tabId={shownTabId}
             onOutput={onOutput}
             onControl={setControl}
+            onConnectedChange={(connected) => {
+              // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
+              if (connected) return
+              setFileChooser(null)
+              setExternalApp(null)
+            }}
+            overlay={
+              <BrowserPagePrompt
+                tabId={shownTabId}
+                control={control}
+                fileChooser={fileChooser}
+                externalApp={externalApp}
+                send={send}
+                onFileChooserDone={() => setFileChooser(null)}
+                onExternalAppDone={() => setExternalApp(null)}
+                onError={setPromptError}
+              />
+            }
             onGone={() => {
               // A popup that closes itself returns the pane to its opener.
               if (popup) showTab(null)
@@ -111,6 +139,14 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           </div>
         )}
       </div>
+      {promptError ? (
+        <div className={styles.promptError} role="alert">
+          {promptError}
+          <button type="button" className={styles.textButton} onClick={() => setPromptError(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <BrowserControlStrip
         control={control}
         latencyMs={latencyMs}

@@ -24,7 +24,7 @@ import {
 } from '@overdeck/contracts'
 import { Option, Schema } from 'effect'
 
-import { ensureDashboardSession } from './wsTransport'
+import { dashboardMutationJsonHeaders, ensureDashboardSession } from './wsTransport'
 
 export type BrowserStreamControl = Extract<BrowserViewerOutput, { readonly type: 'control' }>
 export type BrowserStreamUnavailable = Extract<BrowserViewerOutput, { readonly type: 'unavailable' }>
@@ -85,7 +85,10 @@ export async function uploadBrowserFiles(
 ): Promise<void> {
   const body = new FormData()
   for (const file of files) body.append('file', file, file.name ?? 'file')
-  const response = await fetch(browserFileChooserUploadUrl(tabId, chooserId), { method: 'POST', body, credentials: 'include' })
+  // The route is a dashboard mutation: it needs the CSRF header; the browser sets the multipart type.
+  const headers: Record<string, string> = { ...(await dashboardMutationJsonHeaders()) }
+  delete headers['Content-Type']
+  const response = await fetch(browserFileChooserUploadUrl(tabId, chooserId), { method: 'POST', body, credentials: 'include', headers })
   if (!response.ok) throw new Error((await response.text()) || 'The upload was refused.')
 }
 
