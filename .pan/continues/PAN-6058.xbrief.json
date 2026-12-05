@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T18:56:30.654Z",
+  "updated": "2026-12-05T20:00:46.312Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,16 @@
       "reason": "resume",
       "agentModel": "claude-opus-5-5",
       "timestamp": "2026-12-05T18:56:30.654Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T19:40:43.350Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T20:00:46.310Z"
     }
   ],
   "items": {
