@@ -56,16 +56,23 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
   (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed.
-- **Launch.** `prepareAgentIsolation` (`agent-isolation/launch.ts`) builds the policy, then, for a Linux Claude
-  Code launch, finds the sandbox binaries (D-12, `agent-isolation/prerequisites.ts`): Overdeck's socat once
-  `resolveManagedSocat()` verifies it (`ensureSocatInstalled()` runs first when it does not, PAN-6073), and the
-  first `bwrap` on `PATH` whose real file is outside every `allowWrite` root and not writable by other users (a
-  socat on `PATH` under the same rule only where the managed copy is unavailable). Without them it refuses,
-  pointing at `pan install`; then it mints the token and writes the settings. The launcher
-  (`agent-isolation/launcher-lines.ts`) then creates the masked socket dirs, exports `OVERDECK_AGENT_TOKEN_FILE`,
-  `OVERDECK_DASHBOARD_SOCKET`, `OVERDECK_ISOLATED=1` and `NODE_USE_ENV_PROXY=1`, prepends to `PATH` the
-  owner's `sandbox-bin` (links to the binaries taken from `PATH`) and `~/.overdeck/bin/isolation`, never
-  appending, so a copy the agent writes earlier on `PATH` never wins; unsets `OVERDECK_INTERNAL_TOKEN`,
+- **Launch.** `checkIsolatedLaunch` (`agent-isolation/launch.ts`) runs every step that can refuse a launch, and
+  `prepareAgentLaunchAccess` runs it before the MCP token is minted: the shared git dir, the policy, then, for a
+  Linux Claude Code launch, the sandbox binaries (D-12, `agent-isolation/prerequisites.ts`). Overdeck's socat is
+  used once `resolveManagedSocat()` verifies it (`ensureSocatInstalled()` runs first when it does not, PAN-6073);
+  `bwrap` (and a `PATH` socat, only where the managed copy is unavailable) is the first one on `PATH` that passes
+  `untrustedReason`: its real path is outside every `allowWrite` root, and it and each directory above it are
+  owned by root or this user and not writable by others (a group-writable directory of this user's primary
+  group, and a root-owned sticky directory above it, are allowed). Both prepended directories, Overdeck's socat
+  directory and the owner's `sandbox-bin` (which keeps only its links), must pass the same check, or the launch
+  is refused, pointing at `pan install`. `finishIsolatedLaunch` then mints the token and writes the settings.
+  `readAgentIsolationConfig` drops an `allow_write` entry that covers the Overdeck home or lies in its `bin` or
+  `isolation` directory. The launcher (`agent-isolation/launcher-lines.ts`, and `launcher-generator.ts` right
+  after the shebang) first drops from `PATH` every empty, relative, unresolvable or agent-writable entry
+  (`pathFilterLines`, shell builtins only). It then creates the masked socket dirs, exports
+  `OVERDECK_AGENT_TOKEN_FILE`, `OVERDECK_DASHBOARD_SOCKET`, `OVERDECK_ISOLATED=1` and `NODE_USE_ENV_PROXY=1`,
+  prepends to `PATH` the owner's `sandbox-bin` (links to the binaries taken from `PATH`) and
+  `~/.overdeck/bin/isolation`, never appending; unsets `OVERDECK_INTERNAL_TOKEN`,
   registers the root, and passes `--settings "$PAN_ISO_SETTINGS"`. Skill-override settings are merged into a
   per-launch copy (Claude Code keeps one `--settings` value). Every launch site calls `prepareAgentLaunchAccess`
   (`mcp/agent-injection.ts`); runtimes that build their own launch call `runtimeLaunchIsolation`
