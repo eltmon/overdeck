@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T15:45:21.279Z",
+  "updated": "2026-12-05T15:45:32.228Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -536,6 +536,11 @@
     "sessions-stats-share.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:45:21.278Z"
+    },
+    "deep-links": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T15:45:32.228Z"
     }
   }
 }
