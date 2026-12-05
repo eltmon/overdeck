@@ -20,7 +20,7 @@ import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import type { TrackerType } from '../tracker/interface.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { getProjectAutoMergeDefault, projectAutoMergeDefault, shouldHoldForUat } from './auto-merge-policy.js';
-import { evaluateMergeReadiness, getPrFacts, withForgeApprovalAtHead, type PrFacts, type ReadGitHubReviews } from './pr-facts.js';
+import { evaluateMergeReadiness, getPrFacts, withForgeApprovalAtHead, type MergeReadiness, type PrFacts, type ReadGitHubReviews } from './pr-facts.js';
 import { issueRunsTestsOnCi } from './verification-tests-mode.js';
 import { BATCH_ROUTE_REASON, isHighPriorityMerge, issueDroppedFromBatch, issueTrainOn, mergeRouteFor } from './merge-route.js';
 
@@ -53,6 +53,8 @@ export interface AutoMergeEligibilityDeps {
   isTrainOn?: (issueId: string) => boolean;
   /** PAN-4753: dropped from a batch for a failed combined CI; `issueDroppedFromBatch` by default. */
   droppedFromBatch?: (issueId: string) => boolean;
+  /** PAN-6070: replaces the single-PR facts read and readiness rule (a polyrepo merge set). */
+  readiness?: (issueId: string) => Promise<MergeReadiness>;
 }
 
 /** The per-issue auto-merge decision as the tracker's labels express it. */
@@ -173,6 +175,26 @@ export async function issueWaitsForBatch(
   return !(deps.droppedFromBatch ?? issueDroppedFromBatch)(issueId);
 }
 
+/** The one PR's readiness: approved at its head, checks green, mergeable. */
+async function singlePrReadiness(
+  issueId: string,
+  deps: AutoMergeEligibilityDeps,
+  options: { preferBranch?: string },
+): Promise<MergeReadiness> {
+  const branch = options.preferBranch ? { preferBranch: options.preferBranch } : null;
+  const read = deps.getFacts
+    ? (branch ? deps.getFacts(issueId, branch) : deps.getFacts(issueId))
+    : (branch ? getPrFacts(issueId, {}, branch) : getPrFacts(issueId));
+  const facts = await withForgeApprovalAtHead(await read, deps.readReviews, deps.overdeckLogins);
+  // isAutoMergeEligible applies the UAT policy as the hold itself: an issue that requires
+  // UAT is never auto-merged, so a failed UAT verdict (#4036) cannot reach here.
+  return evaluateMergeReadiness(facts, {
+    ciTestsRequired: facts.forge === 'github' && (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId),
+    // #3983: auto-merge needs an approval bound to the head.
+    requireApprovalAtHead: true,
+  });
+}
+
 /**
  * `preferBranch` (PAN-4753 WI-6): the PR branch the row merges. A strike row
  * passes `strike/<id>`, which reads the strike PR and makes the issue high
@@ -183,18 +205,7 @@ export async function isAutoMergeEligible(
   deps: AutoMergeEligibilityDeps = {},
   options: { preferBranch?: string } = {},
 ): Promise<AutoMergeEligibility> {
-  const branch = options.preferBranch ? { preferBranch: options.preferBranch } : null;
-  const read = deps.getFacts
-    ? (branch ? deps.getFacts(issueId, branch) : deps.getFacts(issueId))
-    : (branch ? getPrFacts(issueId, {}, branch) : getPrFacts(issueId));
-  const facts = await withForgeApprovalAtHead(await read, deps.readReviews, deps.overdeckLogins);
-  // The UAT policy is applied below as the hold itself: an issue that requires
-  // UAT is never auto-merged, so a failed UAT verdict (#4036) cannot reach here.
-  const readiness = evaluateMergeReadiness(facts, {
-    ciTestsRequired: facts.forge === 'github' && (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId),
-    // #3983: auto-merge needs an approval bound to the head.
-    requireApprovalAtHead: true,
-  });
+  const readiness = deps.readiness ? await deps.readiness(issueId) : await singlePrReadiness(issueId, deps, options);
   if (!readiness.ready) {
     return { eligible: false, reason: readiness.reason ?? 'PR is not ready to merge' };
   }

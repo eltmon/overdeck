@@ -178,6 +178,34 @@ describe('auto-merge eligibility', () => {
   });
 });
 
+describe('auto-merge eligibility with an injected readiness (PAN-6070: a polyrepo merge set)', () => {
+  it('uses the readiness reason and never reads single-PR facts', async () => {
+    const d = { ...deps(readyFacts()), readiness: vi.fn(async () => ({ ready: false, reason: 'x' })) };
+    await expect(isAutoMergeEligible('MIN-1200', d)).resolves.toEqual({ eligible: false, reason: 'x' });
+    expect(d.getFacts).not.toHaveBeenCalled();
+    expect(d.readReviews).not.toHaveBeenCalled();
+    expect(d.getIssueLabels).not.toHaveBeenCalled();
+  });
+
+  it('still refuses a ready merge set whose issue carries a blocker label', async () => {
+    const d = { ...deps(readyFacts(), ['do-not-merge']), readiness: vi.fn(async () => ({ ready: true })) };
+    await expect(isAutoMergeEligible('MIN-1200', d))
+      .resolves.toEqual({ eligible: false, reason: 'issue carries blocker label: do-not-merge' });
+    expect(d.getFacts).not.toHaveBeenCalled();
+  });
+
+  it('still holds a ready merge set for UAT', async () => {
+    const d = { ...deps(readyFacts(), [HOLD_FOR_UAT_LABEL]), readiness: async () => ({ ready: true }) };
+    await expect(isAutoMergeEligible('MIN-1200', d))
+      .resolves.toEqual({ eligible: false, reason: 'held for UAT (auto-merge toggled off)' });
+  });
+
+  it('is eligible when the merge set is ready and no policy holds it', async () => {
+    const d = { ...deps(readyFacts()), readiness: async () => ({ ready: true }) };
+    await expect(isAutoMergeEligible('MIN-1200', d)).resolves.toEqual({ eligible: true });
+  });
+});
+
 describe('issueHoldsForUat (review of #3993: the per-issue tier the merge train must honor)', () => {
   it('a hold-for-uat label holds an issue in an auto project', async () => {
     await expect(issueHoldsForUat('PAN-1', { auto_merge_default: 'auto' }, false, {
