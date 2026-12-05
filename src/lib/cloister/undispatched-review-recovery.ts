@@ -11,7 +11,10 @@
  * `merge-verify` pass belongs to a different door and is left alone.
  * PAN-4622: a `review.resume-declined` tail (boot adoption took the pass but
  * the head moved or the tree was dirty at dispatch) is the same undispatched
- * review and is recovered the same way. See docs/PIPELINE-GATES.md.
+ * review and is recovered the same way. PAN-5925: the re-request carries the
+ * internal token, so the door lets it past the issue's own uncommitted
+ * continue file (and nothing else), and a refusal is announced once per tail.
+ * See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
 
@@ -30,11 +33,18 @@ export const UNDISPATCHED_REVIEW_ATTEMPT_CAP = 3; // matches SYNTHESIS_REDISPATC
 const lastUndispatchedRecoveryAt = new Map<string, number>();
 /** Issues already warned that they hit the attempt cap — warn once, not every tick. */
 const loggedAttemptCapReached = new Set<string>();
+/**
+ * PAN-5925: issue → the journal tail (`at`) whose refused re-request was
+ * already announced. A refusal journals nothing, so the attempt cap never
+ * counts it; announcing once per tail keeps it from repeating silently.
+ */
+const announcedRefusalTail = new Map<string, string>();
 
 /** Test seam: clear the per-issue cooldown and cap-warning state between test cases. */
 export function __resetUndispatchedReviewStateForTests(): void {
   lastUndispatchedRecoveryAt.clear();
   loggedAttemptCapReached.clear();
+  announcedRefusalTail.clear();
 }
 
 /**
@@ -142,6 +152,16 @@ export async function recoverUndispatchedReviews(now = Date.now()): Promise<stri
       console.log(`[deacon-lite] ${issueId}: undispatched review not re-requested — ${outcome.reason}`);
     } else {
       console.warn(`[deacon-lite] ${issueId}: could not re-request the undispatched review — ${outcome.reason}`);
+      // PAN-5925: a refusal (a dirty tree, say) journals nothing, so the
+      // attempt cap never counts it and the sweep would retry hourly with
+      // only a console line. Announce it once per tail. An unreachable
+      // dashboard is transient and stays a console line.
+      if (!outcome.unreachable && announcedRefusalTail.get(issueId) !== last.at) {
+        announcedRefusalTail.set(issueId, last.at);
+        const message = `${issueId}: the review route refused deacon-lite's re-request of the undispatched review — ${outcome.reason}`;
+        emitActivityEntry({ source: 'review', level: 'warn', message, issueId });
+        actions.push(`recoverUndispatchedReviews: ${message}`);
+      }
     }
   }
 
