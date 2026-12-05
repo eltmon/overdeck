@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const { projectPathRef } = vi.hoisted(() => ({ projectPathRef: { current: '' } }));
 vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
@@ -43,6 +43,7 @@ import { createSelfJobs, type SelfJobRunInput, type SelfJobRunResult } from '../
 import { handleSelfMemoryAdd, handleSelfMemorySearch } from '../../../src/dashboard/server/routes/self-memory.js';
 import { createMemoryCommand } from '../../../src/cli/commands/memory.js';
 import { memoryFactListCommand } from '../../../src/cli/commands/memory-facts.js';
+import { _setAgentIsolationEnabledForTests } from '../../../src/lib/agent-isolation/config.js';
 
 describe('self-memory routes through the real pan memory program (PAN-4940 WI-4, issue AC-11)', () => {
   let tmpRoot: string;
@@ -152,6 +153,10 @@ describe('self-memory routes through the real pan memory program (PAN-4940 WI-4,
   });
 
   it('a type user fact lands in the operator store', async () => {
+    // An isolated agent writes project memory only (PAN-5754, self-memory.test.ts); with isolation
+    // off, the agent may still write the operator store.
+    _setAgentIsolationEnabledForTests(false);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
     const jobs = makeJobs();
     const addResult = await handleSelfMemoryAdd(
       credential,

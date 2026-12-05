@@ -45,7 +45,7 @@ import {
 } from '../../../lib/workspace/workspace-wake-host.js';
 import { jsonResponse } from '../http-helpers.js';
 import { ensureManagedTraefikIdentity } from '../managed-traefik-identity.js';
-import { isTrustedLocalNodeRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { isTrustedLocalNodeRequestAsync, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 export type WakeState = 'idle' | 'starting' | 'started' | 'failed' | 'no-stack';
@@ -92,7 +92,7 @@ function defaultDeps(): WorkspaceWakeDeps {
     isTrusted: async (request) => {
       // PAN-5697: this runs before the gate middleware, so refresh the Traefik identity here.
       await ensureManagedTraefikIdentity(request.socket.remoteAddress);
-      return isTrustedLocalNodeRequest(request);
+      return isTrustedLocalNodeRequestAsync(request); // PAN-5754: the peer rule applies to the wake host too
     },
     now: () => Date.now(),
   };

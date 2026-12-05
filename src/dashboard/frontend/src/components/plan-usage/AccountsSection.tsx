@@ -30,10 +30,18 @@ export interface AccountsSectionProps {
 }
 
 function detailLine(account: PlanUsageAccount, pinned: boolean): string {
-  const base = account.isNative
-    ? `${account.label} · this machine`
-    : `CLIProxy pool · ${account.label}.json${account.routingRank === null ? '' : ` · routing rank ${account.routingRank}`}`;
+  let base: string;
+  if (account.isNative) base = `${account.label} · this machine`;
+  // PAN-6055: from the key, since a hub or HTTP-source account with no reading has no source.
+  else if (account.key.includes(':hub:')) base = 'CLIProxy hub · read only';
+  else if (account.key.startsWith('http:')) base = 'HTTP quota source';
+  else base = `CLIProxy pool · ${account.label}.json${account.routingRank === null || pinned ? '' : ` · routing rank ${account.routingRank}`}`;
   return pinned ? `${base} · pinned, routes first` : base;
+}
+
+/** Only the native sign-in and this machine's CLIProxy pool accounts can be pinned. */
+function switchable(account: PlanUsageAccount): boolean {
+  return account.isNative || account.key.includes(':pool:');
 }
 
 function Gauge({ account, unit }: { account: PlanUsageAccount; unit: UsageUnit }) {
@@ -123,7 +131,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
         trailing={switching === account.key ? <span className="shrink-0 text-[11.5px] text-muted-foreground">Switching…</span> : undefined}
       />
     );
-    if (readOnly) {
+    if (readOnly || !switchable(account)) {
       return <div key={account.key} className={ROW} data-testid={`plan-usage-account-${account.key}`}>{body}</div>;
     }
     return (
@@ -187,7 +195,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
         <span className="text-[11.5px] text-muted-foreground">{unit === 'left' ? 'Left' : 'Used'}</span>
       </div>
       {groups.main.map(mainRow)}
-      {provider.preferredAccountKey !== null && !readOnly && (
+      {provider.preferredAccountKey != null && !readOnly && (
         <button
           type="button"
           className="ml-2 mt-0.5 text-[11.5px] text-primary hover:underline disabled:opacity-50"

@@ -7,7 +7,7 @@
  * Herdr socket.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -78,6 +78,7 @@ vi.mock('../../agents.js', async (importOriginal) => {
 import { spawnPlanningSession } from '../spawn-planning-session.js';
 import { registerTerminalBackend } from '../../terminal-backends/registry.js';
 import { getAgentState } from '../../agents.js';
+import { isAgentStartInFlight, startClaimPath } from '../../agents/start-claim.js';
 
 let herdr: FakeTerminalBackend;
 let tmux: FakeTerminalBackend;
@@ -175,7 +176,10 @@ describe('spawnPlanningSession launches through the host backend (PAN-3960)', ()
     // PAN-4932: the planner gets the overdeck MCP server with its own token file.
     expect(launcher).toContain(`--mcp-config='${join(tempHome, '.overdeck', 'agents', sessionName, 'overdeck-mcp.json')}'`);
     expect(launcher).not.toContain('odk_');
-    expect(statSync(join(tempHome, '.overdeck', 'agents', sessionName, 'mcp-token')).mode & 0o777).toBe(0o600);
+    expect(statSync(join(tempHome, '.overdeck', 'agent-tokens', 'agent', sessionName, 'mcp-token')).mode & 0o777).toBe(0o600);
+    // PAN-5754 WI-8: the planner is an isolated role.
+    expect(launcher).toContain(`export OVERDECK_AGENT_TOKEN_FILE='${join(tempHome, '.overdeck', 'agent-tokens', 'agent', sessionName, 'mcp-token')}'`);
+    expect(launcher).toContain('--settings "$PAN_ISO_SETTINGS"');
   });
 
   it('keeps the tmux-only server hygiene on tmux and skips it on Herdr', async () => {
@@ -206,5 +210,23 @@ describe('spawnPlanningSession pre-trusts the workspace (PAN-3905)', () => {
     expect(herdr.starts).toHaveLength(1);
     const data = JSON.parse(readFileSync(claudeJsonPath, 'utf-8'));
     expect(data.projects[workspace]).toMatchObject({ hasTrustDialogAccepted: true });
+  });
+});
+
+describe('spawnPlanningSession holds a start claim for the whole launch (PAN-6068)', () => {
+  it('is in flight to the stuck-launch settle while it launches, and releases the claim after', async () => {
+    mocks.host = 'herdr';
+    const sessionName = 'planning-pan-6068-claim';
+    let inFlightDuringLaunch: boolean | undefined;
+    mocks.resolveHarness.mockImplementationOnce(async () => {
+      inFlightDuringLaunch = await isAgentStartInFlight(sessionName);
+      return 'claude-code';
+    });
+
+    const result = await spawnPlanner(sessionName);
+
+    expect(result).toEqual({ success: true });
+    expect(inFlightDuringLaunch).toBe(true);
+    expect(existsSync(startClaimPath(sessionName))).toBe(false);
   });
 });

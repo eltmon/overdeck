@@ -12,6 +12,7 @@ import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } fro
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { setupTerminalWebSocket } from '../ws-terminal.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/config.js';
 
 const TRUSTED_ORIGIN = 'http://localhost:3011';
 
@@ -145,5 +146,18 @@ describe('/ws/terminal upgrade scopes (PAN-2351)', () => {
     const readOnly = new WsClient(`ws://127.0.0.1:${port}/ws/terminal?session=x`, { headers: await bearer(['read:events']) });
     expect(await upgradeStatus(readOnly)).toBe(403);
     readOnly.terminate();
+  });
+
+  it('refuses an isolated agent token with 403 even with the operate scope (PAN-5754)', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    try {
+      const port = await listen(server);
+      const { token } = await createAccessToken({ name: 'agent:work:agent-pan-1', scopes: ['operate'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+      const agent = new WsClient(`ws://127.0.0.1:${port}/ws/terminal?session=conv-flywheel`, { headers: { authorization: `Bearer ${token}` } });
+      expect(await upgradeStatus(agent)).toBe(403);
+      agent.terminate();
+    } finally {
+      _setAgentIsolationEnabledForTests(null);
+    }
   });
 });

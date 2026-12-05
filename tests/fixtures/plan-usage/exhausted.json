@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T12:51:13.719Z",
+  "generatedAt": "2026-12-05T17:00:19.196Z",
   "refreshMinutes": 5,
   "claudePolling": true,
   "providers": [
@@ -23,8 +23,8 @@
           "error": "HTTP 500 from provider",
           "stale": true,
           "source": "oauth",
-          "checkedAt": "2026-12-05T12:39:13.719Z",
-          "lastGoodAt": "2026-12-05T12:39:13.719Z",
+          "checkedAt": "2026-12-05T16:48:19.196Z",
+          "lastGoodAt": "2026-12-05T16:48:19.196Z",
           "windows": [
             {
               "id": "session",
@@ -32,7 +32,7 @@
               "label": "5-hour",
               "shortLabel": "5h",
               "usedPercent": 38,
-              "resetsAt": "2026-12-05T16:11:13.719Z",
+              "resetsAt": "2026-12-05T20:20:19.196Z",
               "windowMinutes": 300,
               "modelScope": null,
               "limitReached": false
@@ -43,7 +43,7 @@
               "label": "Weekly",
               "shortLabel": "Wk",
               "usedPercent": 21,
-              "resetsAt": "2026-12-08T12:51:13.719Z",
+              "resetsAt": "2026-12-08T17:00:19.196Z",
               "windowMinutes": 10080,
               "modelScope": null,
               "limitReached": false
@@ -107,8 +107,8 @@
           "error": null,
           "stale": false,
           "source": "oauth",
-          "checkedAt": "2026-12-05T12:49:13.719Z",
-          "lastGoodAt": "2026-12-05T12:49:13.719Z",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
           "windows": [
             {
               "id": "session",
@@ -116,7 +116,7 @@
               "label": "5-hour",
               "shortLabel": "5h",
               "usedPercent": 100,
-              "resetsAt": "2026-12-05T14:26:13.719Z",
+              "resetsAt": "2026-12-05T18:35:19.196Z",
               "windowMinutes": 300,
               "modelScope": null,
               "limitReached": true
@@ -127,7 +127,7 @@
               "label": "Weekly",
               "shortLabel": "Wk",
               "usedPercent": 61,
-              "resetsAt": "2026-12-09T12:51:13.719Z",
+              "resetsAt": "2026-12-09T17:00:19.196Z",
               "windowMinutes": 10080,
               "modelScope": null,
               "limitReached": false

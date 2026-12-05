@@ -72,15 +72,7 @@ fi
 # Fire-and-forget: the dashboard may be down or busy; the stop-hook must still
 # exit 0 and chain to downstream hooks.
 if [ "$API_ERROR_DETECTED" != "true" ]; then
-  INTERNAL_TOKEN=""
-  TOKEN_PATH="${OVERDECK_HOME:-$HOME/.overdeck}/internal-token"
-  if [ -f "$TOKEN_PATH" ]; then
-    INTERNAL_TOKEN=$(cat "$TOKEN_PATH" 2>/dev/null || true)
-  fi
-  if [ -z "$INTERNAL_TOKEN" ]; then
-    INTERNAL_TOKEN="${OVERDECK_INTERNAL_TOKEN:-}"
-  fi
-
+  # PAN_AUTH_HEADER comes from pan-hook-lib.sh (the agent token when isolated, PAN-5754).
   if command -v jq >/dev/null 2>&1; then
     SESSION_ID=$(printf '%s' "$INPUT" | jq -r '(.session_id // "")' 2>/dev/null)
     if [ -z "$SESSION_ID" ]; then
@@ -89,7 +81,7 @@ if [ "$API_ERROR_DETECTED" != "true" ]; then
     if [ -n "$SESSION_ID" ]; then
       TURN_COMPLETE_BODY=$(jq -n --arg session_id "$SESSION_ID" '{session_id: $session_id}' 2>/dev/null)
       if [ -n "$TURN_COMPLETE_BODY" ]; then
-        curl -s -m 1 -X POST -H 'Content-Type: application/json' -H "x-overdeck-internal-token: $INTERNAL_TOKEN" --data "$TURN_COMPLETE_BODY" "$PAN_DASHBOARD_URL/api/hooks/turn-complete" >/dev/null 2>&1 || true
+        curl -s -m 1 -X POST -H 'Content-Type: application/json' -H "$PAN_AUTH_HEADER" --data "$TURN_COMPLETE_BODY" "$PAN_DASHBOARD_URL/api/hooks/turn-complete" >/dev/null 2>&1 || true
       fi
     fi
   fi
@@ -129,8 +121,9 @@ fi
 if [[ "$AGENT_ID" == planning-* ]]; then
   ISSUE_ID=$(echo "$AGENT_ID" | sed 's/^planning-//' | tr '[:lower:]' '[:upper:]')
   if [ -n "$ISSUE_ID" ]; then
+    # PAN-5754: credentialed, so an isolated planner's hook passes without loopback trust.
     curl -s -m 1.0 -X POST "$PAN_DASHBOARD_URL/api/issues/$ISSUE_ID/complete-planning" \
-      -H "Content-Type: application/json" \
+      -H "Content-Type: application/json" -H "$PAN_AUTH_HEADER" \
       -d '{"skipKill":true}' > /dev/null 2>&1 &
   fi
 fi

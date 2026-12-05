@@ -149,7 +149,7 @@ describe('refreshCodexResetCredits', () => {
     startPlanUsageService({
       now: () => Date.now(),
       emit: (snapshot) => { emitted.push(snapshot); },
-      readConfig: () => ({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude: null, codex: null } }),
+      readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], preferredAccounts: { claude: null, codex: null } }),
       readClaudeToken: async () => null,
       readClaudeEmail: async () => null,
       fetchClaude: vi.fn(),
@@ -165,6 +165,18 @@ describe('refreshCodexResetCredits', () => {
       writeClaudeCache: async () => {},
       fixturePath: () => undefined,
       readFile: async () => '',
+      // PAN-6055: no collector, source or marker write here.
+      collectors: [],
+      collectorIo: {
+        fetch: async () => { throw new Error('no network in tests'); },
+        readCredential: async () => null,
+        execFile: async () => { throw new Error('no processes in tests'); },
+        resolveBinary: async () => null,
+        home: '/nonexistent-home',
+      },
+      sourcePollers: {},
+      routedProviders: () => [],
+      setClaudeAccessMarker: async () => {},
     });
     await vi.advanceTimersByTimeAsync(0);
 

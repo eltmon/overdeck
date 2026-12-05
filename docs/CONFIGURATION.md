@@ -680,15 +680,31 @@ live in `config.yaml`:
 usage:
   claude_polling: true   # false: no server poll of Anthropic for the native Claude login
   refresh_minutes: 5     # 5 | 15: how often the plan-usage service reads every account (5 is the minimum)
+  zai_site: z.ai         # z.ai | bigmodel: the host the z.ai GLM Coding Plan reader uses (PAN-6055)
+  access:                # per-agent usage access, allowed | denied; absent = the default (PAN-6055)
+    copilot: allowed
+    kimi: denied
+  sources:               # CLIProxy hubs and HTTP quota sources (PAN-6055)
+    - id: 3f9c2a1b       # 8 hex chars, assigned when the source is added
+      kind: hub          # hub | http
+      url: https://hub.example.ts.net:8318
+      label: Home hub    # optional
   preferred_accounts:    # PAN-6058: the pinned account per provider, written by the usage drill-in
     codex: codex:pool:work.json   # or codex:native; remove the line for automatic order
     claude: null
 ```
 
+`zai_site` is a settings field. `access` and `sources` are written only by the
+plan-usage admin routes (`src/lib/plan-usage/config-write.ts`, inside the
+settings write queue); a settings PUT that carries them is refused. Keys and
+source secrets never go in `config.yaml`: they live in the usage credential
+store, one 0600 file per credential under `~/.overdeck/secrets/plan-usage/`.
+The z.ai and MiniMax readers also use `api_keys.zai` and `api_keys.minimax`
+read-only. See `features/usage.mdx` for the widget, the data sources and the
+backoff rules.
+
 `preferred_accounts` is not part of `GET /api/settings` (it names CLIProxy auth
 files); a Settings save keeps it.
-
-See `features/usage.mdx` for the widget, the data sources and the backoff rules.
 
 Your `routing:` and `management:` values in `config.extra.yaml` are deep-merged
 over the generated ones, so they win on conflicts. If the panel says "CLIProxy

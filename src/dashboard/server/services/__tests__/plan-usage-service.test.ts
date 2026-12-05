@@ -75,7 +75,7 @@ function harness(overrides: Partial<PlanUsageServiceDeps> = {}): Harness {
   const deps: PlanUsageServiceDeps = {
     now: () => Date.now(),
     emit: (snapshot) => { emitted.push(snapshot); },
-    readConfig: () => ({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude: null, codex: null } }),
+    readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], preferredAccounts: { claude: null, codex: null } }),
     readClaudeToken: async () => ({
       accessToken: 'test-token', subscriptionType: 'max', rateLimitTier: 'default_claude_max_20x', expiresAt: null,
     }),
@@ -93,6 +93,18 @@ function harness(overrides: Partial<PlanUsageServiceDeps> = {}): Harness {
     writeClaudeCache: vi.fn(async () => {}),
     fixturePath: () => undefined,
     readFile: async () => '',
+    // PAN-6055: no S2 collector, source or real marker write in the S1 tests.
+    collectors: [],
+    collectorIo: {
+      fetch: async () => { throw new Error('no network in tests'); },
+      readCredential: async () => null,
+      execFile: async () => { throw new Error('no processes in tests'); },
+      resolveBinary: async () => null,
+      home: '/nonexistent-home',
+    },
+    sourcePollers: {},
+    routedProviders: () => [],
+    setClaudeAccessMarker: async () => {},
     ...overrides,
   };
   return { deps, emitted, fetchClaude, fetchCodex, readPool };
@@ -141,7 +153,7 @@ describe('start and first tick', () => {
     expect(getPlanUsageAccountEmails()).toMatchObject({ 'claude:native': 'someone@example.com', 'codex:native': 'codex@example.com' });
     expect(account(snapshot, 'claude:native').windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 40], ['weekly', 20]]);
     expect(account(snapshot, 'codex:native')).toMatchObject({ status: 'ok', plan: 'Pro 200' });
-    expect(snapshot!.providers.map((p) => [p.id, p.plan, p.planLong, p.activeAccountKey])).toEqual([
+    expect(snapshot!.providers.slice(0, 2).map((p) => [p.id, p.plan, p.planLong, p.activeAccountKey])).toEqual([
       ['claude', 'Max 20x', 'Claude Max 20x', 'claude:native'],
       ['codex', 'Pro 200', 'ChatGPT Pro 200', 'codex:native'],
     ]);
@@ -578,7 +590,7 @@ describe('sources', () => {
   });
 
   it('with Claude polling off, makes no Anthropic request and fills the account from the statusline drop', async () => {
-    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5, preferredAccounts: { claude: null, codex: null } }) });
+    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], preferredAccounts: { claude: null, codex: null } }) });
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.fetchClaude).not.toHaveBeenCalled();
@@ -747,7 +759,7 @@ describe('pinned accounts and switch plumbing (PAN-6058)', () => {
   function pinned(claude: string | null, codex: string | null): Partial<PlanUsageServiceDeps> {
     return {
       readPool: vi.fn(async () => POOL),
-      readConfig: () => ({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude, codex } }),
+      readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], preferredAccounts: { claude, codex } }),
     };
   }
   const provider = (id: string) => getPlanUsageSnapshot()!.providers.find((p) => p.id === id)!;

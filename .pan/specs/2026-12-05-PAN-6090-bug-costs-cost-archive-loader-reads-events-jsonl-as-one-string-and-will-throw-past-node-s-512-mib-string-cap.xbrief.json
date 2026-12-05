@@ -1,0 +1,781 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T14:32:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6090: bug(costs): cost archive loader reads events.jsonl as one string and will throw past Node's 512 MiB string cap",
+    "updated": "2026-12-05T14:39:43.802Z"
+  },
+  "plan": {
+    "id": "pan-6090",
+    "title": "bug(costs): cost archive loader reads events.jsonl as one string and will throw past Node's 512 MiB string cap",
+    "status": "running",
+    "uid": "ad6d8988-b584-43c0-af2c-ade99266902e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T14:32:16Z",
+    "updated": "2026-12-05T14:39:43.802Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6090",
+        "label": "PAN-6090",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6090.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "costs",
+      "bug",
+      "streaming",
+      "cost-archive",
+      "memory"
+    ],
+    "narratives": {
+      "Problem": "~/.overdeck/costs/events.jsonl was 504,980,259 bytes on 2026-12-05; the PAN-6086 backfill takes it to about 770 MB. Node cannot build a string over 536,870,888 characters. CostArchiveLive.loadSeen (src/lib/overdeck/infra.ts line 940), deduplicateEvents (src/lib/costs/events.ts line 487, which also writes through a one-string replaceEventsFile), scripts/backfill-costs-pan1570.mts line 48 and the token-spend-report dev skill all read the whole log as one string, so they throw 'Cannot create a string longer than 0x1fffffe8 characters'. That breaks pan cost backfill --write and every dashboard cost service on CostDoorLive after the next restart. loadSeen also caches an empty seen set if the read throws.",
+      "Proposal": "Move the bounded chunked line scanner into a leaf module src/lib/costs/jsonl-line-scan.ts (scanJsonlLinesSync(path, options), node:fs only). Add src/lib/overdeck/cost-archive-keys.ts with archiveKey (moved from infra.ts) and loadCostArchiveKeys(path). CostArchiveLive caches the set only after the load succeeds. deduplicateEvents streams kept events to a temp file with buffered writeSync and renames or deletes it. The PAN-1570 script and the token-spend-report skill stream too. Fast regression tests make readFileSync throw on the cost log; an end-to-end pan cost backfill --write test; one slow test on a generated log larger than the string cap. Rebuild the committed cost hook bundle. Full detail, before/after code and decisions are in .pan/drafts/PAN-6090.md.",
+      "NonGoals": "- Segmenting or rotating the cost log by month (dedup must span all months; byte-offset readers, the hook appender, retention and the report would all change)\n- Moving the archive duplicate check into SQLite (CostWriter.record relies on the archive deduplicating independently so DB-only rows repair the JSONL)\n- Making CostArchive.append or deduplicateEvents asynchronous, or removing the one-time synchronous scan from the dashboard event loop\n- Shrinking the seen set below keys-only\n- Unifying the HOME-based (events.ts) and OVERDECK_HOME-based (infra.ts) cost log path resolvers\n- Changing replaceEventsFile, pruneOldEvents or needsPruning (no callers outside the costs/index.ts barrel)\n- Fixing the existing race where an append landing between the end of the deduplicateEvents scan and the rename is lost\n- Per-issue WAL files read by sync-wal.ts\n- Running pan sync or the PAN-6086 backfill itself\n- Raising any scripts/file-size-allowlist.txt row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Stream the JSONL log to build the archive seen set; do not move the duplicate check into SQLite.",
+        "rationale": "CostWriter.record (src/lib/overdeck/cost.ts lines 571-574) appends to the archive before the SQLite duplicate check so DB-only rows can repair the JSONL; a SQLite-backed seen set would remove that repair."
+      },
+      {
+        "summary": "Do not segment or rotate the cost log by month in this issue.",
+        "rationale": "Streaming removes the size limit; measured cost is 2.7 s and 84 MB heap at 505 MB (about 4 s and 130 MB at 770 MB) once per process. Dedup must still span every month because backfill re-imports old events, and rotation would change byte-offset readers, the bundled hook appender, retention and the report all at once."
+      },
+      {
+        "summary": "Put the scanner in a new leaf module instead of exporting it from events.ts.",
+        "rationale": "events.ts imports cost-sync.ts, which imports infra.ts; an infra.ts -> events.ts import would create a cycle that fails npm run lint:circular."
+      },
+      {
+        "summary": "Move archiveKey and the loader out of infra.ts into src/lib/overdeck/cost-archive-keys.ts.",
+        "rationale": "infra.ts is 999 lines against a 1000-line ceiling with no allowlist row; the move shrinks it and makes the loader testable as a pure function."
+      },
+      {
+        "summary": "Keep the archive scan and deduplicateEvents synchronous.",
+        "rationale": "Both are synchronous today (Effect.sync / Effect.try); an async rewrite is a separate change and the measured one-time cost is a few seconds."
+      },
+      {
+        "summary": "Put the larger-than-cap regression test in a *.slow.test.ts file.",
+        "rationale": "It writes about 1.2 GB to disk and takes about 10 s; the repo rule puts real-time tests in *.slow.test.ts, excluded unless VITEST_INCLUDE_SLOW=1. Fast mocked-readFileSync tests guard the default suite."
+      },
+      {
+        "summary": "Include the PAN-1570 script and the token-spend-report dev skill in scope.",
+        "rationale": "The Flywheel asked that every reader of the cost log stream; both still read it whole, and the skill is the PAN-6086 report path."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "10 small items across costs, overdeck infra, one script, one dev skill, hook bundle and docs; all serve one failure (whole-file reads of the cost log) and the bundle rebuild must follow the source change in the same PR.",
+      "canonicalFilename": "2026-12-05-PAN-6090-bug-costs-cost-archive-loader-reads-events-jsonl-as-one-string-and-will-throw-past-node-s-512-mib-string-cap.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "jsonl-scan",
+        "title": "Extract the bounded JSONL line scanner into leaf module src/lib/costs/jsonl-line-scan.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6090",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "archive-keys",
+            "dedup-stream",
+            "pan1570-script",
+            "over-cap-test"
+          ],
+          "files_scope": [
+            "src/lib/costs/jsonl-line-scan.ts",
+            "src/lib/costs/events.ts",
+            "src/lib/costs/__tests__/jsonl-line-scan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/jsonl-line-scan.test.ts src/lib/costs/__tests__/events.test.ts tests/unit/lib/costs/read-events-since.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:circular exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W1. Create src/lib/costs/jsonl-line-scan.ts (imports only node:fs) exporting JSONL_SCAN_CHUNK_BYTES, JsonlLineVisitor, JsonlScanResult, JsonlScanOptions (startOffset, startLine, includeTrailingLine, visitor, chunkBytes) and scanJsonlLinesSync(path, options), moved from events.ts lines 82-161 with getEventsFile() replaced by path, chunk size Math.max(1, options.chunkBytes ?? 64 KiB), and the per-byte loop replaced by Buffer.indexOf(0x0a, lineStart). In events.ts keep a private scanEventLinesSync(options) that returns scanJsonlLinesSync(getEventsFile(), options); point readEventsSince at JSONL_SCAN_CHUNK_BYTES. Add the six scanner tests listed in W1."
+        },
+        "items": [
+          {
+            "id": "jsonl-scan.ac1",
+            "title": "Given a three-line file read with chunkBytes 7, scanJsonlLinesSync returns each line intact and in order, lineCount 3, and byteOffset equal to the file's byte length",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jsonl-scan.ac2",
+            "title": "Given a line with multi-byte UTF-8 characters split across a 3-byte chunk boundary, the visitor receives the correctly decoded line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jsonl-scan.ac3",
+            "title": "An unterminated last line is visited only when includeTrailingLine is true, and a missing path returns { lineCount: 0, byteOffset: 0, lastLine: null } without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jsonl-scan.ac4",
+            "title": "src/lib/costs/jsonl-line-scan.ts imports only from node:fs, and npm run lint:circular exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jsonl-scan.ac5",
+            "title": "After events.ts delegates to scanJsonlLinesSync, npx vitest run on src/lib/costs/__tests__/events.test.ts and tests/unit/lib/costs/read-events-since.test.ts exits 0 with no test edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archive-keys",
+        "title": "Add loadCostArchiveKeys(path) in src/lib/overdeck/cost-archive-keys.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-archive-keys.test.ts passes",
+            "lint:circular exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W2. Create src/lib/overdeck/cost-archive-keys.ts importing only scanJsonlLinesSync from ../costs/jsonl-line-scan.js. Move archiveKey verbatim from infra.ts (lines 891-900) and export it; infra.ts imports it from the new module. Add loadCostArchiveKeys(path): Set<string> that scans with includeTrailingLine: true, adds archiveKey(JSON.parse(line)) when non-null, and silently skips malformed lines (no console output, no forEachCostEvent). Add the four pure-function tests listed in W2."
+        },
+        "items": [
+          {
+            "id": "archive-keys.ac1",
+            "title": "loadCostArchiveKeys returns request:<id> for requestId lines, source:<path> for source-only lines, and no key for lines with neither",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-keys.ac2",
+            "title": "An unterminated last line's key is included, and a missing file returns an empty set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-keys.ac3",
+            "title": "Given a malformed line between two valid lines, loadCostArchiveKeys returns both valid keys and the console.warn and console.error spies record zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-keys.ac4",
+            "title": "git grep -n 'function archiveKey' src/ prints exactly one match, in cost-archive-keys.ts, and that module imports neither infra.js nor costs/events.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archive-live",
+        "title": "Build the CostArchiveLive seen set with loadCostArchiveKeys and cache it only after success",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/__tests__/cost-archive-live.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-live.test.ts src/lib/overdeck/__tests__/cost-reconcile-harnesses.integration.test.ts",
+            "wc -l < src/lib/overdeck/infra.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "infra.ts line count is 999 or fewer",
+            "lint-file-size exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W3. Replace loadSeen in infra.ts (lines 935-952) so it returns the cached set when present, otherwise calls loadCostArchiveKeys(costArchivePath()) into a local and assigns seen only after it returns. Leave append unchanged. Add src/lib/overdeck/__tests__/cost-archive-live.test.ts: partial vi.mock of node:fs and fs whose readFileSync throws for paths ending in costs/events.jsonl; first assert the mock is live (implementation checkpoint, fallback in PRD); fresh module per test via vi.resetModules() and dynamic import with OVERDECK_HOME in a temp dir; assert dedup against a log with req-1 and an unterminated req-2 line, and that req-3 appends one line. Define the mock helper with vi.hoisted (vi.mock is hoisted above imports) and read the log in assertions via vi.importActual('node:fs'), exactly as the PRD W3 snippet shows."
+        },
+        "items": [
+          {
+            "id": "archive-live.ac1",
+            "title": "Given a log holding req-1 and an unterminated req-2 line and readFileSync throwing on the cost log, CostArchive.append of req-1 and req-2 leaves the file byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-live.ac2",
+            "title": "Given the same log, CostArchive.append of req-3 creates exactly one new line whose requestId is req-3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-live.ac3",
+            "title": "The test's first assertion shows the mocked readFileSync throws on <OVERDECK_HOME>/costs/events.jsonl, proving the mock intercepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-live.ac4",
+            "title": "loadSeen contains no readFileSync and assigns seen only after loadCostArchiveKeys returns; wc -l < src/lib/overdeck/infra.ts prints 999 or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dedup-stream",
+        "title": "Stream deduplicateEvents through the scanner and a buffered temp-file writer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/events.ts",
+            "src/lib/costs/__tests__/events-dedup-streaming.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/events-dedup-streaming.test.ts src/lib/costs/__tests__/events.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W4. Rewrite deduplicateEvents (events.ts lines 482-538) to scan with scanEventLinesSync({ includeTrailingLine: true }), keep today's requestId-set and 60-second-window rules exactly, write each kept event as JSON.stringify(event)+newline to events.jsonl.tmp through writeSync in batches flushed at 1 MiB, count total non-blank lines and kept events, then renameSync the temp file over the log when removed > 0 or rmSync it when removed is 0; on a thrown scan close the fd, delete the temp file and rethrow. Never call readFileSync or replaceEventsFile there. Add the tests listed in W4 with the W3 fs mock. Reuse the PRD W3 vi.hoisted mock and vi.importActual read pattern."
+        },
+        "items": [
+          {
+            "id": "dedup-stream.ac1",
+            "title": "Given readFileSync throws on the cost log and the log holds two requestId duplicates and two heuristic duplicates, deduplicateEvents returns 2 and readEvents returns 2 events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dedup-stream.ac2",
+            "title": "With no duplicates, deduplicateEvents returns 0, the log is byte-identical, and events.jsonl.tmp does not exist afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dedup-stream.ac3",
+            "title": "Given a malformed line plus valid lines, deduplicateEvents returns 1 and the rewritten log contains only the valid lines; an unterminated last line repeating an earlier requestId is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dedup-stream.ac4",
+            "title": "Given 3,000 unique events plus 10 duplicates, deduplicateEvents returns 10 and preserves the input order of the kept events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backfill-test",
+        "title": "End-to-end test: pan cost backfill --write against a cost log readFileSync cannot load",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/__tests__/cost-backfill-streaming.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/cost-backfill-streaming.test.ts src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "expected_outputs": [
+            "both backfill test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W5. New test file reusing the makeFixtureHome/loadBackfill pattern from src/cli/commands/__tests__/cost-backfill.test.ts lines 10-60, with the W3 fs/node:fs readFileSync mock and live-mock check. Read the log in assertions with scanJsonlLinesSync. Case A: log holds one unrelated line; runCostBackfill({ write: true }) resolves with claude eventsImported 1 and errors 0, and the log ends with exactly 2 lines, the second with requestId req-pan-2389-backfill-1. Case B: log already holds that requestId; the log stays at 1 line and cost_events holds one row with that request_id. Reuse the PRD W3 vi.hoisted mock and vi.importActual read pattern."
+        },
+        "items": [
+          {
+            "id": "backfill-test.ac1",
+            "title": "Given readFileSync throws on the cost log and the log lacks the transcript's request id, runCostBackfill({ write: true }) resolves with claude eventsImported 1 and errors 0 and the log gains exactly one line for req-pan-2389-backfill-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-test.ac2",
+            "title": "Given the log already holds req-pan-2389-backfill-1, runCostBackfill({ write: true }) leaves the log at 1 line and cost_events holds exactly one row with that request_id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-test.ac3",
+            "title": "The existing src/cli/commands/__tests__/cost-backfill.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "over-cap-test",
+        "title": "Slow regression test on a generated cost log larger than MAX_STRING_LENGTH",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/cost-log-past-string-cap.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/overdeck/__tests__/cost-log-past-string-cap.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "the slow test file passes with all three tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W6. In beforeAll (300 s timeout) point HOME and OVERDECK_HOME into a temp dir and stream-generate costs/events.jsonl of buffer.constants.MAX_STRING_LENGTH + 16 MiB bytes: ASCII lines with unique requestId req-<i> and a 64 KiB pad field, written with writeSync in batches of about 16 lines, then 3 duplicate lines repeating req-0..req-2. Assert file size > MAX_STRING_LENGTH. Tests: loadCostArchiveKeys size equals N; CostArchiveLive (fresh module via vi.resetModules + dynamic import) skips req-0 and appends req-new by exactly one line; deduplicateEvents returns 3, shrinks the file by the 3 duplicate lines and leaves no .tmp. afterAll removes the dir. No skipIf; if os.tmpdir() has under 2 GB free, run with TMPDIR under ~/.overdeck/tmp."
+        },
+        "items": [
+          {
+            "id": "over-cap-test.ac1",
+            "title": "Before any loader runs, the test asserts statSync(path).size of the streamed fixture exceeds buffer.constants.MAX_STRING_LENGTH and the assertion passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "over-cap-test.ac2",
+            "title": "On the over-cap log, loadCostArchiveKeys returns exactly N keys and CostArchiveLive.append skips req-0 and appends req-new as one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "over-cap-test.ac3",
+            "title": "On the over-cap log, deduplicateEvents returns 3 and the file shrinks by exactly the 3 duplicate lines' bytes with no events.jsonl.tmp left behind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "over-cap-test.ac4",
+            "title": "VITEST_INCLUDE_SLOW=1 npx vitest run on the file exits 0 and the file name ends in .slow.test.ts with no skipIf",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pan1570-script",
+        "title": "Stream the cost log in scripts/backfill-costs-pan1570.mts",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/backfill-costs-pan1570.mts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "T=$(mktemp -d -p ~/.overdeck/tmp) && mkdir -p \"$T/.claude/projects\" \"$T/.overdeck/costs\" && printf '{\"requestId\":\"r1\"}\\n{\"requestId\":\"r2\"}\\n' > \"$T/.overdeck/costs/events.jsonl\" && HOME=\"$T\" npx tsx scripts/backfill-costs-pan1570.mts"
+          ],
+          "expected_outputs": [
+            "exits 0 in dry-run mode and prints 'preexisting requestIds in events.jsonl: 2'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W7. Replace the readFileSync(EVENTS).split loop (lines 46-51) with scanJsonlLinesSync(EVENTS, { includeTrailingLine: true, visitor }) imported from ../src/lib/costs/jsonl-line-scan.js; drop the existsSync guard; keep readFileSync for transcripts (line 64). Verify with the dry run against a temp HOME."
+        },
+        "items": [
+          {
+            "id": "pan1570-script.ac1",
+            "title": "The dry run against a temp HOME with a two-requestId log exits 0 and prints 'preexisting requestIds in events.jsonl: 2'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan1570-script.ac2",
+            "title": "scripts/backfill-costs-pan1570.mts no longer passes EVENTS to readFileSync and builds its seen set via scanJsonlLinesSync",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-skill",
+        "title": "Stream the cost log in the token-spend-report dev skill extraction snippet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/dev-skills/token-spend-report/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "T=$(mktemp -d -p ~/.overdeck/tmp) && mkdir -p \"$T/.overdeck/costs\" && printf '{\"cost\":1}\\n{\"cost\":2}\\n{\"cost\":3}\\n' > \"$T/.overdeck/costs/events.jsonl\" && awk '/^node <<.NODE.$/{f=1;next} /^NODE$/{exit} f' sync-sources/dev-skills/token-spend-report/SKILL.md | HOME=\"$T\" node"
+          ],
+          "expected_outputs": [
+            "prints { cost: 6, calls: 3, tokens: 0 }"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W8. Replace the node heredoc at lines 74-92 of sync-sources/dev-skills/token-spend-report/SKILL.md with the readline.createInterface(fs.createReadStream(path)) version in the PRD that prints the same total object, and add one sentence telling the reader to aggregate models, providers, stages and monthly inside the same loop and never readFileSync the log or collect all events in an array, because the log is past Node's 512 MiB string limit."
+        },
+        "items": [
+          {
+            "id": "report-skill.ac1",
+            "title": "SKILL.md's extraction snippet uses readline.createInterface over fs.createReadStream and contains no readFileSync of the cost log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-skill.ac2",
+            "title": "Run through the PRD W8 verify command against a three-line events.jsonl, the snippet prints { cost: 6, calls: 3, tokens: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-skill.ac3",
+            "title": "SKILL.md contains a sentence stating that models, providers, stages and monthly are aggregated inside the same streaming loop because the log exceeds Node's 512 MiB string limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle",
+        "title": "Rebuild and commit the record-cost-event hook bundle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build:scripts",
+            "npm run lint:hook-bundles"
+          ],
+          "expected_outputs": [
+            "build:scripts completes",
+            "lint:hook-bundles exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W9. After jsonl-scan, archive-keys, archive-live and dedup-stream are committed, run npm run build:scripts and commit every changed file under sync-sources/hooks/. Never hand-edit bundle output. Rebuild again if any later commit touches src/lib/costs/ or src/lib/overdeck/infra.ts."
+        },
+        "items": [
+          {
+            "id": "hook-bundle.ac1",
+            "title": "npm run lint:hook-bundles exits 0 on the final branch head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle.ac2",
+            "title": "In the committed sync-sources/hooks/record-cost-event.js, loadSeen calls loadCostArchiveKeys and the archive key loader contains no readFileSync",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Add changelog.d/pan-6090.md and a codebase-map concern about the cost log size",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T14:32:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6090.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item W10. Create changelog.d/pan-6090.md with the exact '#### Fixed' bullet from the PRD. Add the PRD's bullet to .overdeck/context/codebase/concerns.md after the 'Cost and session-index writers copy fields by explicit list' bullet, naming scanJsonlLinesSync and loadCostArchiveKeys and recording that month rotation was rejected. Leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "changelog.d/pan-6090.md contains a '#### Fixed' heading and one bullet that names pan cost backfill --write and links #6090",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": ".overdeck/context/codebase/concerns.md contains a bullet telling readers never to readFileSync events.jsonl and naming scanJsonlLinesSync and loadCostArchiveKeys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "jsonl-scan",
+        "to": "archive-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "jsonl-scan",
+        "to": "dedup-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "jsonl-scan",
+        "to": "pan1570-script",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-keys",
+        "to": "archive-live",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-live",
+        "to": "backfill-test",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-live",
+        "to": "over-cap-test",
+        "type": "blocks"
+      },
+      {
+        "from": "dedup-stream",
+        "to": "over-cap-test",
+        "type": "blocks"
+      },
+      {
+        "from": "jsonl-scan",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-keys",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-live",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "dedup-stream",
+        "to": "hook-bundle",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

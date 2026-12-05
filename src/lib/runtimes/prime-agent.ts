@@ -9,6 +9,7 @@
  * cost come from the host's last `get_session_stats` snapshot.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -180,6 +181,7 @@ export class PrimeAgentRuntimeSync implements AgentRuntimeSync {
     await mkdir(dir, { recursive: true });
     const launcher = join(dir, 'launcher.sh');
     await writeLauncherScriptAtomic(launcher, generateLauncherScript({
+      ...(await runtimeLaunchIsolation(config, 'prime-agent')), // PAN-5754 WI-29
       role: 'work',
       workingDir: config.workspace,
       overdeckEnv: { agentId: config.agentId },

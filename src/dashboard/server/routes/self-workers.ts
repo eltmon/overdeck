@@ -48,6 +48,7 @@ import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { type FleetCaller, fleetCaller, handleFleetWorker, readFleetBody } from './fleet-work.js';
 import { httpHandler } from './http-handler.js';
+import { isolatedLaunchRefusal } from '../isolated-agent-fence.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
@@ -112,6 +113,9 @@ export async function handleSelfWorkerStart(
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { status: 400, body: { error: 'body must be an object' } };
   const input = raw as Record<string, unknown>;
   if (caller.issueId === null) return { status: 409, body: NO_ISSUE };
+  // PAN-5754: what an isolated agent starts stays isolated.
+  const launchRefusal = isolatedLaunchRefusal(credential, input);
+  if (launchRefusal) return { status: 403, body: launchRefusal };
   const task = input['task'];
   if (typeof task !== 'string' || !task.trim()) return { status: 400, body: { error: 'task is required' } };
   const body: Record<string, unknown> = { issueId: caller.issueId, prompt: task, parentId: workerParentOf(caller) };

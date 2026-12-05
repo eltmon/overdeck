@@ -47,6 +47,23 @@ describe('validateUsageSettings', () => {
     expect(errors).toEqual([]);
   });
 
+  // PAN-6055 D-3: access and sources are written only by the plan-usage routes.
+  it('refuses usage.access and usage.sources', () => {
+    const errors: string[] = [];
+    validateUsageSettings({ access: { copilot: 'allowed' }, sources: [] }, errors);
+    expect(errors).toContain('usage.access is not a settings field');
+    expect(errors).toContain('usage.sources is not a settings field');
+  });
+
+  it('accepts zai_site z.ai or bigmodel only', () => {
+    const ok: string[] = [];
+    validateUsageSettings({ zai_site: 'bigmodel' }, ok);
+    expect(ok).toEqual([]);
+    const bad: string[] = [];
+    validateUsageSettings({ zai_site: 'z.ai.cn' }, bad);
+    expect(bad).toEqual(['usage.zai_site must be z.ai or bigmodel']);
+  });
+
   it('is wired into validateSettingsApi', () => {
     const errors = validateSettingsApi({ usage: { refresh_minutes: 2 } } as Partial<ApiSettingsConfig> as ApiSettingsConfig).errors;
     expect(errors.some((e) => e.includes('usage.refresh_minutes'))).toBe(true);
@@ -56,7 +73,7 @@ describe('validateUsageSettings', () => {
 describe('usageSettingsFromConfig', () => {
   it('defaults to polling on and 5 minutes when there is no usage block', () => {
     invalidatePlanUsageConfig();
-    expect(usageSettingsFromConfig()).toEqual({ claude_polling: true, refresh_minutes: 5 });
+    expect(usageSettingsFromConfig()).toEqual({ claude_polling: true, refresh_minutes: 5, zai_site: 'z.ai' });
   });
 });
 
@@ -70,17 +87,17 @@ describe('saveSettingsApi — usage round trip', () => {
     expect(yaml).toContain('unrelated_key: keep-me');
     expect(yaml).toMatch(/usage:\s*\n\s*claude_polling: false\s*\n\s*refresh_minutes: 15/);
 
-    expect(readPlanUsageConfig()).toEqual({ claudePolling: false, refreshMinutes: 15, preferredAccounts: { claude: null, codex: null } });
-    expect(loadSettingsApi().usage).toEqual({ claude_polling: false, refresh_minutes: 15 });
+    expect(readPlanUsageConfig()).toMatchObject({ claudePolling: false, refreshMinutes: 15 });
+    expect(loadSettingsApi().usage).toEqual({ claude_polling: false, refresh_minutes: 15, zai_site: 'z.ai' });
   });
 
   it('keeps a pinned account through a Settings save and never exposes it (PAN-6058)', async () => {
     await savePreferredAccount('codex', 'codex:pool:work.json');
     const current = loadSettingsApi();
-    expect(current.usage).toEqual({ claude_polling: false, refresh_minutes: 15 });
+    expect(current.usage).toMatchObject({ claude_polling: false, refresh_minutes: 15 });
     await saveSettingsApi({ ...current, usage: { claude_polling: true, refresh_minutes: 5 } });
 
-    expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude: null, codex: 'codex:pool:work.json' } });
+    expect(readPlanUsageConfig()).toMatchObject({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude: null, codex: 'codex:pool:work.json' } });
     expect(JSON.stringify(loadSettingsApi())).not.toContain('work.json');
   });
 });

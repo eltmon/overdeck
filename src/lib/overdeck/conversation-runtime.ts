@@ -39,7 +39,9 @@ import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../term
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
-import { conversationTokenRole, prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
+import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { validateCwdContainment } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
@@ -720,14 +722,10 @@ export async function spawnConversationSession(
     } else if (behavior.usesCodexHome) {
       const codexHome = join(getOverdeckHome(), 'agents', tmuxSession, 'codex-home-v2');
       const codexConfig = loadConfigSync().config.codex;
-      const codexPermMode = codexConfig?.permissionMode ?? 'workspace';
       codexTransport = codexConfig?.transport ?? 'app-server';
-      const codexApprovalPolicy = codexPermMode === 'full-access' ? 'never' : 'on-request';
-      const codexSandboxMode =
-        codexPermMode === 'full-access' ? 'danger-full-access'
-        : codexPermMode === 'read-only' ? 'read-only'
-        : 'workspace-write';
-      const codexApprovalsReviewer = codexPermMode === 'auto-review' ? 'auto_review' : undefined;
+      // PAN-5754 D-13: a lane conversation (token role worker) is isolated and never gets danger-full-access.
+      const codexIsolated = !!tokenRow && isAgentIsolationActive(conversationTokenRole(tokenRow, role, tmuxSession));
+      const { approvalPolicy: codexApprovalPolicy, sandboxMode: codexSandboxMode, approvalsReviewer: codexApprovalsReviewer } = codexLaunchPermissions(codexConfig?.permissionMode, codexIsolated);
       const { initCodexHome } = await import('../runtimes/codex.js');
       initCodexHome(codexHome, {
         trustedDir: cwd,
@@ -804,8 +802,9 @@ export async function spawnConversationSession(
     writeBridgeToken(tmuxSession);
     await writeChannelsBridgeMcpConfig(channelsBridgeMcpConfig, tmuxSession);
   }
+  // PAN-5754: a lane conversation (token role worker) also gets the isolation fields; a plain one does not.
   const overdeckMcp = tokenRow
-    ? await prepareClaudeOverdeckMcp({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
+    ? await prepareAgentLaunchAccess({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
     : {};
   // PAN-1837 review fix: the tmux-create + session-capture sequence below is
   // wrapped per-bucket (withKimiSessionCaptureLock) for kimi-code conversations

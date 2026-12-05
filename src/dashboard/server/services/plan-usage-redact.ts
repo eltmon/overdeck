@@ -25,24 +25,32 @@ export function maskEmails(text: string): string {
     .join('');
 }
 
+/** Every string in `value`, at any depth, through maskEmails; other values unchanged. */
+function maskDeep<T>(value: T): T {
+  if (typeof value === 'string') return maskEmails(value) as T;
+  if (Array.isArray(value)) return value.map((entry) => maskDeep(entry)) as T;
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, maskDeep(entry)])) as T;
+  }
+  return value;
+}
+
 /**
  * A copy for HTTP and MCP with no account email in it (D-16): `email` is
- * null, and email-shaped text in pool-account keys and labels (taken from
- * CLIProxy auth file names) is masked, `activeAccountKey` with the same rule.
+ * null, and email-shaped text anywhere else is masked (PAN-6055: fail closed).
+ * Every string field — keys, labels, plans, window ids, labels and groups,
+ * provider names, errors — goes through the same rule, because hub file
+ * names, HTTP quota sources and provider plan text are upstream free text
+ * that may carry a login. Keys and `activeAccountKey` mask the same way, so
+ * they still match.
  */
 export function redactSnapshotEmails(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
+  const masked = maskDeep(snapshot);
   return {
-    ...snapshot,
-    providers: snapshot.providers.map((provider) => ({
+    ...masked,
+    providers: masked.providers.map((provider) => ({
       ...provider,
-      activeAccountKey: provider.activeAccountKey === null ? null : maskEmails(provider.activeAccountKey),
-      preferredAccountKey: provider.preferredAccountKey === null ? null : maskEmails(provider.preferredAccountKey),
-      accounts: provider.accounts.map((account) => ({
-        ...account,
-        key: maskEmails(account.key),
-        label: maskEmails(account.label),
-        email: null,
-      })),
+      accounts: provider.accounts.map((account) => ({ ...account, email: null })),
     })),
   };
 }

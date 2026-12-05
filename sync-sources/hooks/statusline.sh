@@ -79,6 +79,9 @@ PU_DIR="${OVERDECK_HOME:-$HOME/.overdeck}/cache/plan-usage"
 SERVER_CACHE="$PU_DIR/claude-native.json"
 FALLBACK_CACHE="$PU_DIR/statusline-fetch.json"
 LIVE_DROP="$PU_DIR/live/claude-statusline.json"
+# PAN-6055 D-4: the dashboard writes this marker while Claude's usage access is
+# "Don't allow"; then this script reads, fetches and drops no plan usage.
+ACCESS_OFF="$PU_DIR/claude-access-off"
 # How long the dashboard's copy counts as fresh: the dashboard writes its refresh
 # interval plus a margin to claude-native.ttl; 360 s when it has not.
 SERVER_TTL=$(num_or "$(cat "$PU_DIR/claude-native.ttl" 2>/dev/null)" 360)
@@ -97,7 +100,7 @@ file_age() {
 # Live drop: Claude Code's own rate_limits for the dashboard, at most every
 # 15 s. Only for a direct Claude login: a session routed through CLIProxy or
 # another gateway (ANTHROPIC_BASE_URL set) may report another account.
-if [ -z "${ANTHROPIC_BASE_URL:-}" ] && [ -n "$rate_limits_json" ] && [ "$rate_limits_json" != "null" ]; then
+if [ ! -f "$ACCESS_OFF" ] && [ -z "${ANTHROPIC_BASE_URL:-}" ] && [ -n "$rate_limits_json" ] && [ "$rate_limits_json" != "null" ]; then
   if [ ! -f "$LIVE_DROP" ] || (( $(file_age "$LIVE_DROP") >= LIVE_DROP_MIN_AGE )); then
     if mkdir -p "$PU_DIR/live" 2>/dev/null; then
       printf '%s' "$rate_limits_json" > "$LIVE_DROP.$$" 2>/dev/null && mv -f "$LIVE_DROP.$$" "$LIVE_DROP" 2>/dev/null
@@ -127,7 +130,9 @@ fetch_usage() {
 }
 
 USAGE_FILE=""
-if [ -f "$SERVER_CACHE" ] && (( $(file_age "$SERVER_CACHE") <= SERVER_TTL )); then
+if [ -f "$ACCESS_OFF" ]; then
+  : # Usage access is off: no request and no plan usage on the status line.
+elif [ -f "$SERVER_CACHE" ] && (( $(file_age "$SERVER_CACHE") <= SERVER_TTL )); then
   USAGE_FILE="$SERVER_CACHE"
 else
   if [ -f "$FALLBACK_CACHE" ]; then

@@ -109,6 +109,9 @@ describe('messageAgent fresh-launch fallback re-applies the persisted effort (PA
     expect(readLauncher(agentId)).toContain('--effort max');
     // PAN-4932 FR-7: the fallback relaunch keeps the overdeck MCP server.
     expect(readLauncher(agentId)).toContain(`--mcp-config='${join(getAgentDir(agentId), 'overdeck-mcp.json')}'`);
+    // PAN-5754 WI-7: the fallback relaunch of an isolated work agent keeps its isolation.
+    expect(readLauncher(agentId)).toContain(`export OVERDECK_AGENT_TOKEN_FILE='${join(tempHome, 'agent-tokens', 'agent', agentId, 'mcp-token')}'`);
+    expect(readLauncher(agentId)).toContain('--settings "$PAN_ISO_SETTINGS"');
   });
 
   it('resolves legacy state (no persisted effort) to the role default', async () => {

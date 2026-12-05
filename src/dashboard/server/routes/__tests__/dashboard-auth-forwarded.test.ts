@@ -16,7 +16,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../../lib/remote-access/config.js';
 import { _setManagedTraefikIdentityForTests, type ManagedTraefikIdentity } from '../../managed-traefik-identity.js';
-import { _resetDashboardSessionTokenForTests, rejectUnauthorizedDashboardSessionMintRequest } from '../dashboard-auth.js';
+import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
+import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader, isLoopbackPeer, rejectUnauthorizedDashboardSessionMintRequest } from '../dashboard-auth.js';
+import { _setAgentIsolationEnabledForTests } from '../../../../lib/agent-isolation/config.js';
 import { remoteRequestGateLayer } from '../../remote-request-gate.js';
 
 /** overdeck-traefik's address on the bridge it reaches the host from. */
@@ -55,10 +57,13 @@ beforeEach(async () => {
   _resetDashboardSessionTokenForTests();
   invalidateRemoteAccessConfig();
   _setManagedTraefikIdentityForTests(TRAEFIK);
+  // These cases cover Traefik trust as it stands with agent isolation off; PAN-5754 below covers it on.
+  _setAgentIsolationEnabledForTests(false);
 });
 
 afterEach(async () => {
   _setManagedTraefikIdentityForTests(undefined);
+  _setAgentIsolationEnabledForTests(null);
   invalidateRemoteAccessConfig();
   delete process.env.OVERDECK_INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
@@ -175,5 +180,49 @@ describe('require_token_mint never locks out a local browser — PAN-5344', () =
     expect(await gateStatus('/api/issues', { peer: BRIDGE_PEER, headers: { 'x-forwarded-for': '172.18.0.1' } })).toBe(200);
     expect(await gateStatus('/api/issues', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.9' } })).toBe(401);
     expect(await gateStatus('/api/issues', { peer: BRIDGE_PEER, headers: { 'x-forwarded-for': '192.168.1.50' } })).toBe(401);
+  });
+});
+
+describe('agent isolation withholds uncredentialed Traefik trust — PAN-5754 D-11', () => {
+  const local = { 'x-forwarded-for': '172.18.0.1' };
+
+  it('401s an uncredentialed Traefik-forwarded mint with code isolation-sign-in while isolation is on', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    const rejected = mint(BRIDGE_PEER, local) as unknown as { status: number; body: { body?: Uint8Array } } | null;
+    expect(rejected?.status).toBe(401);
+    const body = JSON.parse(new TextDecoder().decode(rejected!.body.body)) as { code?: string; error?: string };
+    expect(body.code).toBe('isolation-sign-in');
+    expect(body.error).toContain('#overdeck_token=');
+    expect(await gateStatus('/api/agents', { peer: BRIDGE_PEER, headers: local })).toBe(401);
+  });
+
+  it('mints as before with isolation off', () => {
+    _setAgentIsolationEnabledForTests(false);
+    expect(mint(BRIDGE_PEER, local)).toBeNull();
+  });
+
+  it('still authorizes a browser that holds the overdeck_session cookie through Traefik', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    const cookie = dashboardSessionCookieHeader().split(';')[0]!;
+    expect(await gateStatus('/api/agents', { peer: BRIDGE_PEER, headers: { ...local, cookie } })).toBe(200);
+  });
+
+  it('leaves a literal loopback browser unaffected', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    expect(mint('127.0.0.1')).toBeNull();
+  });
+});
+
+describe('a request carrying an agent token is judged by that token — PAN-5754', () => {
+  afterEach(async () => {
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+  });
+
+  it('is never a trusted local caller, even from loopback', async () => {
+    _resetAccessTokensForTests();
+    const { token } = await createAccessToken({ name: 'agent:work:agent-pan-1', scopes: ['tell'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+    expect(isLoopbackPeer(makeRequest('GET', '/api/agents', { peer: '127.0.0.1' }))).toBe(true);
+    expect(isLoopbackPeer(makeRequest('GET', '/api/agents', { peer: '127.0.0.1', headers: { authorization: `Bearer ${token}` } }))).toBe(false);
   });
 });

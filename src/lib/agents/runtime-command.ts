@@ -36,6 +36,8 @@ import { CLI_PROXY_MODEL_ALIASES } from './provider-env.js';
 import { getClaudeCodeLaunchModel } from '../kimi-claude-routing.js';
 import { codexSessionsRoot } from '../runtimes/storage/codex.js';
 import { OVERDECK_MCP_SERVER_NAME } from '../mcp/overdeck-mcp-args.js';
+import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 
 const execAsync = promisify(exec);
 const missingRoleDefinitionWarnings = new Set<string>();
@@ -186,13 +188,8 @@ export function getCodexLauncherFields(agentId: string, model: string, workspace
   const codexHome = join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2');
   const codexConfig = loadYamlConfig().config.codex;
   // Match conversation permissions and pre-trust the workspace to avoid onboarding prompts.
-  const codexPermMode = codexConfig?.permissionMode ?? 'workspace';
-  const approvalPolicy = codexPermMode === 'full-access' ? 'never' : 'on-request';
-  const sandboxMode =
-    codexPermMode === 'full-access' ? 'danger-full-access'
-    : codexPermMode === 'read-only' ? 'read-only'
-    : 'workspace-write';
-  const approvalsReviewer = codexPermMode === 'auto-review' ? 'auto_review' : undefined;
+  // PAN-5754 D-13: an isolated role never gets danger-full-access.
+  const { approvalPolicy, sandboxMode, approvalsReviewer } = codexLaunchPermissions(codexConfig?.permissionMode, role !== undefined && isAgentIsolationActive(role));
   const codexEffort = resolveEffort({ explicit: effort, role, model, harness: 'codex' }).effort;
   initCodexHome(codexHome, {
     trustedDir: workspacePath,

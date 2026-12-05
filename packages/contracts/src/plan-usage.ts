@@ -3,8 +3,10 @@ import { Schema } from "effect"
 // ─── Plan usage (PAN-6054) ───────────────────────────────────────────────────
 //
 // The server's merged view of subscription plan usage: one entry per provider
-// (Claude, Codex), each with its accounts (the native login plus CLIProxy pool
-// logins) and every allowance window the provider reports. The plan-usage
+// (twelve providers: Claude, Codex, Kimi Code, Grok, z.ai, OpenCode Go, Cursor,
+// Copilot, MiniMax, DeepSeek, Antigravity, Muse), each with its accounts (the
+// native login, CLIProxy pool logins, external hubs and HTTP quota sources) and
+// every allowance window the provider reports. The plan-usage
 // service (`src/lib/plan-usage/`) builds it and pushes it as the emit-only
 // `plan_usage.changed` read-model event; `GET /api/plan-usage`, `pan usage`
 // and the `get_plan_usage` MCP tool return the same object with emails nulled.
@@ -29,6 +31,10 @@ export const PlanUsageWindow = Schema.Struct({
   windowMinutes: Schema.NullOr(Schema.Number),
   modelScope: Schema.NullOr(Schema.String),
   limitReached: Schema.Boolean,
+  /** Pool group name the window belongs to, e.g. "Gemini" (PAN-6055). */
+  group: Schema.optional(Schema.String),
+  /** True when the provider marks this window as the one it routes to first. */
+  preferred: Schema.optional(Schema.Boolean),
 })
 export type PlanUsageWindow = typeof PlanUsageWindow.Type
 
@@ -54,10 +60,37 @@ export const PlanUsageBreakdownRow = Schema.Struct({
 })
 export type PlanUsageBreakdownRow = typeof PlanUsageBreakdownRow.Type
 
-export const PlanUsageAccountStatus = Schema.Literals(["ok", "fetching", "error", "unavailable", "not_configured"])
+/** A prepaid balance (DeepSeek, Kimi API). Amounts are in major units. */
+export const PlanUsageBalance = Schema.Struct({
+  currency: Schema.String,
+  total: Schema.Number,
+  granted: Schema.NullOr(Schema.Number),
+  toppedUp: Schema.NullOr(Schema.Number),
+})
+export type PlanUsageBalance = typeof PlanUsageBalance.Type
+
+export const PlanUsageAccountStatus = Schema.Literals([
+  "ok",
+  "fetching",
+  "error",
+  "unavailable",
+  "not_configured",
+  "needs_consent",
+])
 export type PlanUsageAccountStatus = typeof PlanUsageAccountStatus.Type
 
-export const PlanUsageSource = Schema.Literals(["oauth", "app-server", "rollout", "statusline", "pool", "fixture"])
+export const PlanUsageSource = Schema.Literals([
+  "oauth",
+  "app-server",
+  "rollout",
+  "statusline",
+  "pool",
+  "fixture",
+  "api",
+  "cli",
+  "hub",
+  "http",
+])
 export type PlanUsageSource = typeof PlanUsageSource.Type
 
 /** One kind of banked reset (PAN-6058): "Full reset", "5-hour reset", … */
@@ -113,6 +146,8 @@ export const PlanUsageAccount = Schema.Struct({
   resetCredits: Schema.NullOr(PlanUsageResetCredits),
   /** The last read failed with 401/403, or the native login is missing. */
   needsSignIn: Schema.Boolean,
+  /** Prepaid balances, when the provider reports them. */
+  balances: Schema.optional(Schema.Array(PlanUsageBalance)),
 })
 export type PlanUsageAccount = typeof PlanUsageAccount.Type
 
@@ -138,3 +173,87 @@ export const PlanUsageSnapshot = Schema.Struct({
   providers: Schema.Array(PlanUsageProvider),
 })
 export type PlanUsageSnapshot = typeof PlanUsageSnapshot.Type
+
+// ─── HTTP quota sources (PAN-6055) ───────────────────────────────────────────
+//
+// The body an operator-run quota service returns to `GET <url>` (optional
+// bearer token). Version 1 is the only accepted version.
+
+export const HttpQuotaWindow = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["session", "weekly", "monthly", "other"]),
+  label: Schema.String,
+  /** 0..100. */
+  usedPercent: Schema.Number,
+  /** ISO timestamp. */
+  resetsAt: Schema.optional(Schema.NullOr(Schema.String)),
+  windowDurationMins: Schema.optional(Schema.NullOr(Schema.Number)),
+  group: Schema.optional(Schema.String),
+})
+export type HttpQuotaWindow = typeof HttpQuotaWindow.Type
+
+export const HttpQuotaAccount = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  provider: Schema.optional(Schema.String),
+  plan: Schema.optional(Schema.NullOr(Schema.String)),
+  windows: Schema.Array(HttpQuotaWindow),
+})
+export type HttpQuotaAccount = typeof HttpQuotaAccount.Type
+
+export const HttpQuotaResponse = Schema.Struct({
+  version: Schema.Literal(1),
+  accounts: Schema.Array(HttpQuotaAccount),
+})
+export type HttpQuotaResponse = typeof HttpQuotaResponse.Type
+
+// ─── Settings → Usage setup (PAN-6055) ───────────────────────────────────────
+//
+// `GET /api/plan-usage/setup` (admin): each provider's usage access and
+// whether its key is saved, and each hub/HTTP source with its own status.
+// It never carries a credential value.
+
+export const PlanUsageAccessSetting = Schema.Literals(["allowed", "denied", "ask"])
+export type PlanUsageAccessSetting = typeof PlanUsageAccessSetting.Type
+
+export const PlanUsageSetupCredential = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["api-key", "session-token"]),
+  label: Schema.String,
+  help: Schema.String,
+  /** A value is saved; the value itself is never sent. */
+  set: Schema.Boolean,
+})
+export type PlanUsageSetupCredential = typeof PlanUsageSetupCredential.Type
+
+export const PlanUsageSetupProvider = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  launchedByOverdeck: Schema.Boolean,
+  defaultAccess: Schema.Literals(["allowed", "ask"]),
+  access: PlanUsageAccessSetting,
+  localRead: Schema.Boolean,
+  /** The Settings "Usage access" description; null hides the access row. */
+  reads: Schema.NullOr(Schema.String),
+  credential: Schema.NullOr(PlanUsageSetupCredential),
+})
+export type PlanUsageSetupProvider = typeof PlanUsageSetupProvider.Type
+
+export const PlanUsageSetupSource = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["hub", "http"]),
+  url: Schema.String,
+  label: Schema.NullOr(Schema.String),
+  secretSet: Schema.Boolean,
+  status: Schema.Literals(["ok", "error", "pending"]),
+  error: Schema.NullOr(Schema.String),
+  accounts: Schema.Number,
+})
+export type PlanUsageSetupSource = typeof PlanUsageSetupSource.Type
+
+export const PlanUsageSetup = Schema.Struct({
+  providers: Schema.Array(PlanUsageSetupProvider),
+  sources: Schema.Array(PlanUsageSetupSource),
+  zaiSite: Schema.Literals(["z.ai", "bigmodel"]),
+})
+export type PlanUsageSetup = typeof PlanUsageSetup.Type

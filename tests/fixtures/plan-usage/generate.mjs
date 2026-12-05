@@ -4,6 +4,9 @@
  * with reset times relative to now, so a fixture-mode dashboard
  * (OVERDECK_PLAN_USAGE_FIXTURE) shows live-looking countdowns.
  *
+ * PAN-6055 adds all-providers.json (every provider in each S2 state, plus a
+ * grouped-window HTTP source) and empty.json (every provider not set up).
+ *
  *   node tests/fixtures/plan-usage/generate.mjs [outDir]
  *
  * outDir defaults to this directory. The committed copies are one run of it.
@@ -123,6 +126,100 @@ const exhausted = snapshot(
   })],
 );
 
+// ─── PAN-6055: every provider ────────────────────────────────────────────────
+
+const S2_ROWS = [
+  ['kimi', 'Kimi Code', null],
+  ['grok', 'Grok', null],
+  ['zai', 'z.ai', 'https://z.ai/manage-apikey/subscription'],
+  ['opencode-go', 'OpenCode Go', null],
+  ['cursor', 'Cursor', 'https://cursor.com/dashboard?tab=usage'],
+  ['copilot', 'Copilot', 'https://github.com/settings/copilot'],
+  ['minimax', 'MiniMax', 'https://platform.minimax.io/user-center/payment/coding-plan'],
+  ['deepseek', 'DeepSeek', 'https://platform.deepseek.com/usage'],
+  ['antigravity', 'Antigravity', null],
+  ['muse', 'Muse', null],
+];
+
+/** An S2 account: no email, source api unless given. */
+function s2Acct(key, label, over) {
+  return acct(key, { provider: key.split(':')[0], label, source: 'api', ...over });
+}
+
+/** A not-ok S2 account (not set up, waiting for access, no usage API). */
+function quiet(id, label, status, error) {
+  return s2Acct(`${id}:native`, label, { status, error, source: null, checkedAt: null, lastGoodAt: null });
+}
+
+function pool(id, label, shortLabel, usedPercent, resetInMin, extra = {}) {
+  return { ...win('monthly', usedPercent, resetInMin), id, kind: 'pool', label, shortLabel, windowMinutes: null, ...extra };
+}
+
+function s2Provider(id, name, manageUsageUrl, accounts) {
+  const active = accounts.find((account) => account.status === 'ok') ?? accounts[0];
+  return { id, name, plan: active.plan, planLong: active.plan, manageUsageUrl, activeAccountKey: active.key, preferredAccountKey: null, accounts };
+}
+
+const S2_ACCOUNTS = {
+  kimi: [s2Acct('kimi:native', 'Kimi Code sign-in', { plan: 'Allegretto', windows: [win('session', 12, 140), win('weekly', 47, 3 * 1440)] })],
+  grok: [s2Acct('grok:native', 'Grok sign-in', { plan: 'SuperGrok', windows: [{ ...win('weekly', 30, 2 * 1440), label: 'Weekly credits' }] })],
+  zai: [{ ...quiet('zai', 'GLM Coding Plan key', 'unavailable', 'No GLM Coding Plan on this key'), key: 'zai:key' }],
+  'opencode-go': [quiet('opencode-go', 'OpenCode Go', 'not_configured', null)],
+  cursor: [s2Acct('cursor:key', 'Cursor session', {
+    plan: 'Pro',
+    windows: [
+      { ...win('monthly', 72, 20 * 1440), label: 'Plan', shortLabel: 'Plan', windowMinutes: 43200 },
+      pool('pool:cursor-models', 'Cursor Models', 'Cursor', 64, 20 * 1440, { preferred: true }),
+      pool('pool:other-models', 'Other Models', 'Other', 18, 20 * 1440),
+    ],
+  })],
+  copilot: [quiet('copilot', 'Copilot', 'needs_consent', "Allow usage access to show this agent's limits.")],
+  minimax: [quiet('minimax', 'MiniMax', 'not_configured', null)],
+  deepseek: [s2Acct('deepseek:key', 'DeepSeek API key', {
+    plan: 'Prepaid',
+    balances: [
+      { currency: 'CNY', total: 110, granted: 10, toppedUp: 100 },
+      { currency: 'USD', total: 4.2, granted: 0, toppedUp: 4.2 },
+    ],
+  })],
+  antigravity: [quiet('antigravity', 'Antigravity', 'unavailable', 'Overdeck runs Antigravity with a Gemini API key, which has no plan limits')],
+  muse: [quiet('muse', 'Muse sign-in', 'unavailable', 'This account has no subscription limits.')],
+};
+
+const teamQuota = {
+  id: 'http:0a1b2c3d', name: 'Team quota', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'http:0a1b2c3d:team', preferredAccountKey: null,
+  accounts: [s2Acct('http:0a1b2c3d:team', 'Team', {
+    provider: 'http:0a1b2c3d', isNative: false, source: 'http',
+    windows: [
+      { ...win('session', 42, 160), group: 'Gemini' },
+      pool('pool:flash', 'Flash', 'Flash', 10, 160, { group: 'Gemini' }),
+      pool('pool:sonnet', 'Sonnet', 'Sonnet', 30, 2 * 1440, { group: 'Claude' }),
+    ],
+  })],
+};
+
+const allProviders = {
+  ...mixed,
+  providers: [
+    ...mixed.providers,
+    ...S2_ROWS.map(([id, name, url]) => s2Provider(id, name, url, S2_ACCOUNTS[id])),
+    teamQuota,
+  ],
+};
+
+const empty = {
+  ...mixed,
+  providers: [
+    ...mixed.providers.map((entry) => ({
+      ...entry, plan: null, planLong: null,
+      accounts: [{ ...entry.accounts[0], email: null, plan: null, status: 'not_configured', windows: [], credits: null, breakdown: [], source: null, checkedAt: null, lastGoodAt: null, routingRank: null, resetCredits: null, needsSignIn: true }],
+    })),
+    ...S2_ROWS.map(([id, name, url]) => s2Provider(id, name, url, [quiet(id, name, 'not_configured', null)])),
+  ],
+};
+
 writeFileSync(join(outDir, 'mixed.json'), `${JSON.stringify(mixed, null, 2)}\n`);
 writeFileSync(join(outDir, 'exhausted.json'), `${JSON.stringify(exhausted, null, 2)}\n`);
-console.log(`wrote ${join(outDir, 'mixed.json')} and exhausted.json`);
+writeFileSync(join(outDir, 'all-providers.json'), `${JSON.stringify(allProviders, null, 2)}\n`);
+writeFileSync(join(outDir, 'empty.json'), `${JSON.stringify(empty, null, 2)}\n`);
+console.log(`wrote ${join(outDir, 'mixed.json')}, exhausted.json, all-providers.json and empty.json`);

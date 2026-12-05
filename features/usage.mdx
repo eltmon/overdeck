@@ -1,16 +1,19 @@
 ---
-title: "Plan usage: Claude and Codex limits at a glance"
+title: "Plan usage: every agent's limits at a glance"
 sidebarTitle: "Plan usage"
-description: "See how much of your Claude and Codex 5-hour, weekly and model limits your agents have used, when each resets, and whether you are on pace, from the sidebar, pan usage or the MCP server."
+description: "See how much of your Claude, Codex, Kimi Code, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek and Muse limits your agents have used, when each resets, and whether you are on pace, from the sidebar, pan usage or the MCP server."
 ---
 
 # Plan usage
 
-Agents run on your Claude and ChatGPT subscriptions, and each subscription has limits: a
-5-hour session window, a weekly window, and for some plans a weekly limit per model. When a
-window runs out, every agent on that account stops until it resets. Overdeck reads those limits
-from the providers and shows them in the lower-left corner of the dashboard, so you can see a
-limit coming before the fleet hits it.
+Agents run on your subscriptions (Claude, ChatGPT, Kimi Code, Grok, the GLM Coding Plan and
+others), and each subscription has limits: a 5-hour session window, a weekly window, and for
+some plans a weekly limit per model or a monthly pool. When a window runs out, every agent on
+that account stops until it resets. Overdeck reads those limits from the providers and shows
+them in the lower-left corner of the dashboard, so you can see a limit coming before the fleet
+hits it. It reads twelve providers: Claude, Codex, Kimi Code, Grok, z.ai, OpenCode Go, Cursor,
+GitHub Copilot, MiniMax, DeepSeek, Antigravity and Muse, plus any CLIProxy hub or HTTP quota
+source you add.
 
 Plan usage is what the provider reports about your subscription. It is not the same as
 [Costs and spend](/features/costs), which estimates what the same tokens would cost at API
@@ -21,9 +24,13 @@ prices.
 The **Plan usage** widget sits directly above the footer of the left column.
 
 - **Compact** (the default) shows one chip per provider: its logo and the percentage of its
-  tightest window. A model-scoped window adds the model name ("3% Fable").
+  tightest window. A model-scoped window adds the model name ("3% Fable"). When a provider
+  marks one window as the one it routes to first (Cursor's models pool, Copilot's premium
+  requests), the chip shows that window instead, name first ("Cursor 64%"). A prepaid account
+  with no plan windows shows its balance (`¥110.00 · $4.20`).
 - **Detailed** shows a bar per provider and every window on a second line, each with its reset
-  countdown.
+  countdown. Windows that belong to named pools (a hub or HTTP source can report them) are
+  grouped by pool name, with a thin divider between groups: `Gemini 42% 5h · 10% Flash │ Claude 30% Sonnet`.
 - **Used** or **Left**: the word in the widget's header row says which one the percentages show.
   Left is 100 minus the rounded used figure.
 
@@ -36,7 +43,8 @@ A chip changes when a window needs attention:
 | Stale | A small warning triangle: the last refresh failed, and the chip shows the last good reading. |
 | Loading | `···` while the first reading is on its way. |
 | Error | A triangle beside the logo; hover it for the reason, such as "Sign-in expired — open Codex to refresh it". |
-| Not set up | The provider is hidden. |
+| Prepaid | The balance in each currency, for example `¥110.00 · $4.20`. |
+| Not set up, needs access, no usage API | The provider is hidden from the widget. The Usage popover lists it with its message ("Not set up", "Allow usage access to show this agent's limits.", or the provider's reason, such as "No GLM Coding Plan on this key"). |
 
 When the chips do not fit, countdowns go first, then calm chips (under 80 %) collapse into a
 `+N` tag, lowest first. A chip near its limit is never hidden while a calm one is visible.
@@ -47,6 +55,16 @@ and the widget shows inside it.
 
 The refresh button asks the dashboard to read every account again; a source read in the last
 60 seconds is not read again.
+
+When no provider has usage to show (nothing is set up yet, or every provider waits for usage
+access), the widget shows **Configure usage tracking** instead. Hover or click it for a short
+card with **Connect an account**, which opens Settings → Usage, and **Hide**, which removes the
+row from this browser.
+
+Two notices can appear once each, 1.8 seconds after the widget first shows data: **Show more
+agents' limits?** when a provider waits for usage access (**Allow…** opens Settings → Usage), and
+**More agents report usage** when a provider other than Claude and Codex starts reporting. Only
+one shows per page load. Escape or **Got it** dismisses a notice for good in this browser.
 
 ## The Usage popover
 
@@ -59,9 +77,18 @@ window gets a small bar with an even-pace tick and a pace icon:
 - **On pace**: within 5 points either way.
 - **Under pace**: headroom left for the rest of the window.
 
-A provider that is not set up shows **Set up**, and one with an error shows **Sign in help**;
-both open Settings → Providers. The footer links to **Manage accounts** (Settings → Providers)
-and **Usage settings** (Settings → Usage).
+Every provider is listed, including the ones the widget hides:
+
+- **Not set up** shows **Set up**: Settings → Providers for Claude and Codex, Settings → Usage for
+  the providers that need a key.
+- **Needs usage access** shows "Allow usage access to show this agent's limits." and an
+  **Allow** button. Allow saves the choice and reads the provider at once.
+- **Usage access is off** and providers with no usage API show their message and **Usage
+  settings**.
+- An error shows **Sign in help** (Settings → Providers).
+
+A prepaid provider's row shows its balance. The footer links to **Manage accounts** (Settings →
+Providers) and **Usage settings** (Settings → Usage).
 
 ## Provider details
 
@@ -72,14 +99,19 @@ Click a provider row to open its details:
   tick, and a line such as "Ahead of pace · Even pace: 77% left by now".
 - **The account**. Its email is not part of the usage data; click the account to fetch it from
   an admin-only route.
-- **Credits**, when the plan has them, and a **Manage usage** link to the provider's own page.
+- **Credits**, when the plan has them, and a **Manage usage** link to the provider's own page
+  when Overdeck knows one.
+- **Prepaid balance** for DeepSeek: the total, granted and topped-up amounts per currency.
+- **ChatGPT shared usage** for Codex: Codex uses your ChatGPT plan, so ChatGPT and Codex draw on
+  the same limits; **Manage usage** opens ChatGPT's usage page.
 - **This week by surface** for Claude: how much of the weekly limit Claude Code, chats and other
   surfaces used.
 - **Reset credits**, when the active account has banked rate-limit resets (see
   [Reset credits](#reset-credits)).
-- **Accounts**: the native sign-in and every CLIProxy pool account for that provider, with each
-  account's routing rank and a gauge of its fullest window. Click an account to switch to it (see
-  [Accounts and switching](#accounts-and-switching)).
+- **Accounts**: the native sign-in, every CLIProxy pool account for that provider (with its
+  routing rank), and accounts from hubs and HTTP sources, each with a gauge of its fullest window.
+  Click the native sign-in or a pool account to switch to it (see
+  [Accounts and switching](#accounts-and-switching)); hub and HTTP-source accounts are read-only.
 
 ## Accounts and switching
 
@@ -158,11 +190,23 @@ credits. The widget in the sidebar always shows this machine.
 The dashboard keeps one snapshot for every account and pushes it to the browser as it changes.
 Polling never makes a model call, so it uses no model quota.
 
-| Account | Source |
-| --- | --- |
-| Claude Code sign-in (`~/.claude/.credentials.json` or the macOS keychain) | Anthropic's usage endpoint, every refresh interval (5 minutes by default), plus the live `rate_limits` that Claude Code sessions report through the status line. |
-| Codex sign-in (`~/.codex/auth.json`) | The ChatGPT usage endpoint, plus the rate limits in the files of running Codex sessions and the Codex app-server's rate-limit updates. An API-key login has no plan usage. |
-| CLIProxy pool accounts | Read through CLIProxy with each account's own token. The same reading drives [reset-first routing](/configuration/harnesses). |
+| Account | Source | Usage access default |
+| --- | --- | --- |
+| Claude Code sign-in (`~/.claude/.credentials.json` or the macOS keychain) | Anthropic's usage endpoint, every refresh interval (5 minutes by default), plus the live `rate_limits` that Claude Code sessions report through the status line. | Allowed |
+| Codex sign-in (`~/.codex/auth.json`) | The ChatGPT usage endpoint, plus the rate limits in the files of running Codex sessions and the Codex app-server's rate-limit updates. An API-key login has no plan usage. | Allowed |
+| CLIProxy pool accounts | Read through CLIProxy with each account's own token. The same reading drives [reset-first routing](/configuration/harnesses). | Not gated (no local sign-in is read) |
+| Kimi Code | Kimi's `/usages` endpoint, with the Kimi Code sign-in (`~/.kimi/credentials/kimi-code.json`) while it is valid, else `api_keys.kimi`. With the sign-in, an https base URL in `~/.kimi/config.toml` is used; `api_keys.kimi` always goes to Kimi's own URL. | Allowed |
+| Grok | Grok's credits billing endpoint, with the key in `~/.grok/auth.json` (or `$GROK_HOME/auth.json`). | Allowed |
+| z.ai (GLM Coding Plan) | z.ai's quota endpoint on `api.z.ai`, or `open.bigmodel.cn` when you pick bigmodel, with your saved key or `api_keys.zai`. | Allowed |
+| OpenCode Go | OpenCode's Go usage endpoint, with your saved key or the key OpenCode saved with `/connect` (`~/.local/share/opencode/auth.json`). | Allowed |
+| Cursor | Cursor's usage summary, with the session token you save in Settings → Usage. | Ask (a saved token counts as allowing it) |
+| GitHub Copilot | Runs `gh api /copilot_internal/user` with your own gh sign-in (a token the dashboard inherited is not used). | Ask |
+| MiniMax | MiniMax's Coding Plan endpoint, with your saved key or `api_keys.minimax`. | Allowed |
+| DeepSeek | DeepSeek's balance endpoint, with the API key you save in Settings → Usage. | Ask (a saved key counts as allowing it) |
+| Antigravity | Nothing: see [Antigravity](#antigravity). | Not gated |
+| Muse | Runs `muse usage --json`, which makes no model turn. | Allowed |
+| CLIProxy hubs | Another machine's CLIProxy, read with its management key. | Not gated (you add it yourself) |
+| HTTP quota sources | Any URL that answers with the [HTTP quota format](#http-quota-format). | Not gated (you add it yourself) |
 
 Background reads pause while nobody is looking: with no client interest for 30 minutes, no
 running agent and no active conversation, the dashboard makes no upstream request. Opening the
@@ -170,15 +214,130 @@ widget or pressing refresh counts as interest; leaving a tab open does not. Even
 run, pool accounts are read only when someone is looking or a provider has two or more enabled
 accounts to route between, and a pool account that is your native sign-in again is never read
 twice. A failed read
-backs off from 30 seconds up to 15 minutes and respects `Retry-After`. The last good reading
+backs off from 30 seconds up to 15 minutes and respects `Retry-After`. The refresh button does
+not cut short the backoff of the Kimi Code, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax,
+DeepSeek, Muse, hub and HTTP-source readers. When one of them is refused three times in a row
+(a rejected key or an expired sign-in), Overdeck stops asking for 6 hours; saving a new key or
+changing usage access reads it again at once. The last good reading
 stays on screen, marked stale, for 30 minutes (24 hours after a rate limit). Overdeck never
-refreshes a sign-in token and never writes a credential file: an expired sign-in shows as an
-error until you open Claude Code or Codex again.
+refreshes a sign-in token and never writes another app's credential file: an expired sign-in
+shows as an error until you open that app again.
 
 Claude Code's status line reads the dashboard's copy of the Claude reading
 (`~/.overdeck/cache/plan-usage/claude-native.json`) instead of polling Anthropic itself, and
 falls back to its own fetch only when that copy is older than the refresh interval plus a minute
 (the dashboard writes that limit next to the copy).
+
+### How each reader was checked
+
+The Claude, Codex and Copilot (Free plan) readers were checked against live answers, and so was
+every "no plan" or "expired" answer: z.ai and MiniMax keys without a Coding Plan, an OpenCode
+key without Go, an expired Kimi Code sign-in, and a Muse account with no allowance. The
+success formats for Kimi Code, Grok, z.ai, OpenCode Go, Cursor, MiniMax and Muse come from
+published or observed samples, because no account with those plans was at hand. If a reading
+looks wrong for one of them, please report it.
+
+## Usage access
+
+Some readers look at another app's sign-in on this machine, or run another app. Usage access
+decides whether Overdeck may do that, per agent:
+
+- Agents Overdeck already launches (Claude, Codex, Kimi Code, Grok, z.ai, OpenCode Go, MiniMax,
+  Muse) are **allowed** by default.
+- Agents Overdeck does not launch (GitHub Copilot, Cursor, DeepSeek) **ask** first. Copilot
+  shows "Allow usage access to show this agent's limits." until you allow it. Cursor and
+  DeepSeek read only a key you type, so saving the key allows them.
+- **Don't allow** stops every read for that agent, including a key you saved. For Claude it also
+  stops the Claude Code status line's own usage check and its live reading.
+
+Change it in Settings → Usage → **Usage access per agent**, or with **Allow** in the Usage
+popover. The choice is saved as `usage.access` in `config.yaml`.
+
+## Provider keys
+
+z.ai, MiniMax, OpenCode Go, Cursor and DeepSeek need a key or token that no other app on this
+machine holds, or one you want to keep apart. Save it in Settings → Usage → **Provider keys**.
+Overdeck stores each one in its own file under `~/.overdeck/secrets/plan-usage/` (the folder
+mode 0700, each file mode 0600), never in `config.yaml`, and never shows it again: the settings
+page only says whether one is saved. z.ai and MiniMax also use `api_keys.zai` and
+`api_keys.minimax` from `config.yaml` when no key is saved there, and Overdeck never writes
+`api_keys`.
+
+## Hubs and HTTP sources
+
+Add them in Settings → Usage → **Usage-limit sources**:
+
+- A **CLIProxy hub** is CLIProxy on another machine. Overdeck reads the quota of every Codex,
+  Claude and Grok account it pools, with the hub's management key. It never changes the hub's
+  routing or priorities. Accounts of other providers are listed with "Usage is not read for
+  this account type".
+- An **HTTP quota source** is any URL that answers `GET` with the format below, with an optional
+  bearer token.
+
+The URL must use `https`. Plain `http` is accepted only for `localhost`, `127.x.x.x`, `::1` and
+Tailscale names (`*.ts.net`), whose traffic Tailscale encrypts. A URL may not contain a user name
+or password, redirects are refused, and you can add at most 10 sources. The local CLIProxy is
+already read, so it cannot be added as a hub. A source's key or token is stored like a provider
+key. The widget never shows a source's URL; an unlabelled source is named "Hub 1" or "HTTP
+source 1".
+
+## HTTP quota format
+
+An HTTP quota source answers with JSON in the `HttpQuotaResponse` version 1 format (defined in `packages/contracts/src/plan-usage.ts`), like this:
+
+```json
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "team-claude",
+      "label": "Team Claude",
+      "provider": "claude",
+      "plan": "Max 20x",
+      "windows": [
+        { "id": "5h", "kind": "session", "label": "5-hour", "usedPercent": 42, "resetsAt": "2026-12-05T15:00:00Z", "windowDurationMins": 300 },
+        { "id": "flash", "kind": "other", "label": "Flash", "usedPercent": 10, "group": "Gemini" }
+      ]
+    }
+  ]
+}
+```
+
+- `version` must be `1`. `kind` is `session`, `weekly`, `monthly` or `other`; `usedPercent` is
+  required.
+- `provider` is optional. When it names a provider Overdeck knows (`claude`, `codex`, `kimi`,
+  `grok` and so on), the account is listed under that provider; otherwise the source shows as a
+  provider of its own.
+- Limits: at most 256 KiB, 50 accounts and 20 windows per account. Labels are cut to 80
+  characters and `usedPercent` is clamped to 0–100. A body that is too large or does not match
+  the format shows as "unreadable quota response".
+
+## Chip text template
+
+In Settings → Usage → **Chip text** you can write your own chip text. Leave it empty for the
+built-in chip. Placeholders:
+
+| Placeholder | Value |
+| --- | --- |
+| `{provider}`, `{plan}` | The provider name and plan |
+| `{5h}`, `{7d}`, `{30d}` | The session, weekly and monthly percentage |
+| `{fable}` (any model, lower case) | A model-scoped window's percentage |
+| `{buckets}` | Pool windows, such as `Chat 0% · Completions 12%` |
+| `{balance}` | Credits at the limit, else the prepaid balance |
+| `{5h.reset}`, `{5h.resetAt}` | Time to the reset (`3h 54m`) and its clock time (`15:54`); also for `7d`, `30d` and model keys |
+
+Percentages follow the Used/Remaining choice. Text inside `[ ]` is left out when a value in it
+is missing, and an unknown placeholder is empty. For example,
+`{provider}[ | 5h: {5h} ({5h.reset})][ | 7d: {7d}][ | Fable: {fable}][ | 30d: {30d}]` shows
+`Claude | 5h: 42% (3h 54m) | 7d: 18% | Fable: 7%` for a plan with no monthly window.
+
+## Antigravity
+
+Antigravity's plan pools can be read only through its Google sign-in, and Overdeck does not use
+that sign-in (see [Harnesses](/configuration/harnesses)). Overdeck runs Antigravity with a
+Gemini API key or Agent Platform credentials, which have no plan limits. So when Antigravity is
+installed, the popover shows "Overdeck runs Antigravity with a Gemini API key, which has no plan
+limits", and Overdeck never runs `agy` to read usage.
 
 ## Settings
 
@@ -186,20 +345,33 @@ Settings → **Usage** has:
 
 - **Show percentages as**: Used or Remaining.
 - **Widget style**: Compact or Detailed.
-- **Show in the sidebar**: one checkbox per provider. Hidden providers stay in the popover.
+- **Chip text**: your own chip template (see [Chip text template](#chip-text-template)).
+- **Providers in the widget**: one checkbox per provider. Hidden providers stay in the popover.
 - **Ask before using a Codex reset credit**: on by default. Off means **Reset now** uses a
   credit at once.
 - **Check Claude usage from the server**: on by default. Off means no request to Anthropic; the
   Claude account then shows only the live readings from Claude Code sessions.
 - **Refresh every**: 5 or 15 minutes.
+- **Usage access per agent**: Allow or Don't allow for each agent (see [Usage access](#usage-access)).
+- **Provider keys**: save or remove a key, and pick the z.ai host (z.ai or bigmodel.cn).
+- **Usage-limit sources**: add or remove hubs and HTTP sources.
 
-The first four are per browser. The last two are saved in `~/.overdeck/config.yaml`, next to the
-pinned accounts that switching writes:
+The first five are per browser. The rest are saved in `~/.overdeck/config.yaml` (with the pinned
+accounts that switching writes), except keys, which go to the usage credential store:
 
 ```yaml
 usage:
   claude_polling: true   # false: no server poll of Anthropic; status-line readings only
   refresh_minutes: 5     # 5 | 15 (5 is the minimum)
+  zai_site: z.ai         # z.ai | bigmodel
+  access:                # written by Settings → Usage and the popover's Allow
+    copilot: allowed
+    kimi: denied
+  sources:               # written by Settings → Usage
+    - id: 3f9c2a1b
+      kind: hub          # hub | http
+      url: https://hub.example.ts.net:8318
+      label: Home hub
   preferred_accounts:    # written by the accounts list; remove a line to unpin
     codex: codex:pool:work.json
 ```
@@ -213,6 +385,17 @@ pan usage            # one block per provider
 pan usage --json     # the raw snapshot
 pan usage --refresh  # refresh first
 ```
+
+A provider with nothing to show prints one line, for example:
+
+```text
+Copilot · needs usage access (allow it in Settings → Usage)
+Kimi Code · usage access is off
+Grok · not set up
+z.ai · No GLM Coding Plan on this key
+```
+
+A prepaid account prints a `balance` line with each currency, such as `¥110.00 · $4.20`.
 
 Agents and MCP clients read it with the `get_plan_usage` tool (scope `read:state`), and HTTP
 clients with `GET /api/plan-usage`. None of these, and nothing on the dashboard's live

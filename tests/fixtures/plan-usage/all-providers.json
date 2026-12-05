@@ -1,0 +1,683 @@
+{
+  "generatedAt": "2026-12-05T17:00:19.196Z",
+  "refreshMinutes": 5,
+  "claudePolling": true,
+  "providers": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "plan": "Max 20x",
+      "planLong": "Claude Max 20x",
+      "manageUsageUrl": "https://claude.ai/settings/usage",
+      "activeAccountKey": "claude:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "claude:native",
+          "provider": "claude",
+          "label": "Claude Code sign-in",
+          "email": "dana@example.com",
+          "isNative": true,
+          "plan": "Max 20x",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "oauth",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 42,
+              "resetsAt": "2026-12-05T20:54:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly",
+              "shortLabel": "Wk",
+              "usedPercent": 18,
+              "resetsAt": "2026-12-08T20:20:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "scoped:fable",
+              "kind": "scoped",
+              "label": "Weekly · Fable",
+              "shortLabel": "Fable",
+              "usedPercent": 3,
+              "resetsAt": "2026-12-08T20:20:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": "Fable",
+              "limitReached": false
+            }
+          ],
+          "credits": {
+            "title": "Usage credits",
+            "enabled": false,
+            "currency": "USD",
+            "used": 0,
+            "limit": null,
+            "balance": null,
+            "unlimited": false,
+            "percent": 0
+          },
+          "breakdown": [
+            {
+              "key": "claude_code",
+              "label": "Claude Code",
+              "percentOfLimit": 16
+            },
+            {
+              "key": "chat",
+              "label": "Chats",
+              "percentOfLimit": 2
+            },
+            {
+              "key": "cowork",
+              "label": "Cowork",
+              "percentOfLimit": 0
+            },
+            {
+              "key": "other",
+              "label": "Other",
+              "percentOfLimit": 0
+            }
+          ],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "plan": "Pro 200",
+      "planLong": "ChatGPT Pro 200",
+      "manageUsageUrl": "https://chatgpt.com/#settings/Usage",
+      "activeAccountKey": "codex:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "codex:native",
+          "provider": "codex",
+          "label": "Codex sign-in",
+          "email": "dana@example.com",
+          "isNative": true,
+          "plan": "Pro 200",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "oauth",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 85,
+              "resetsAt": "2026-12-05T19:05:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly",
+              "shortLabel": "Wk",
+              "usedPercent": 34,
+              "resetsAt": "2026-12-09T18:00:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": {
+            "title": "Credits",
+            "enabled": true,
+            "currency": null,
+            "used": null,
+            "limit": null,
+            "balance": 1200,
+            "unlimited": false,
+            "percent": null
+          },
+          "breakdown": [],
+          "routingRank": 1,
+          "resetCredits": {
+            "availableCount": 2,
+            "nextExpiresAt": "2026-12-07T20:00:19.196Z",
+            "redeemable": true,
+            "checkedAt": "2026-12-05T17:00:19.196Z",
+            "options": [
+              {
+                "kind": "full",
+                "label": "Full reset",
+                "availableCount": 2,
+                "expiresAt": "2026-12-07T20:00:19.196Z"
+              }
+            ]
+          },
+          "needsSignIn": false
+        },
+        {
+          "key": "codex:pool:work",
+          "provider": "codex",
+          "label": "work",
+          "email": "work@example.com",
+          "isNative": false,
+          "plan": "Plus",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "pool",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 12,
+              "resetsAt": "2026-12-05T20:00:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly",
+              "shortLabel": "Wk",
+              "usedPercent": 40,
+              "resetsAt": "2026-12-07T17:00:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": 2,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi Code",
+      "plan": "Allegretto",
+      "planLong": "Allegretto",
+      "manageUsageUrl": null,
+      "activeAccountKey": "kimi:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "kimi:native",
+          "provider": "kimi",
+          "label": "Kimi Code sign-in",
+          "email": null,
+          "isNative": true,
+          "plan": "Allegretto",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "api",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 12,
+              "resetsAt": "2026-12-05T19:20:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly",
+              "shortLabel": "Wk",
+              "usedPercent": 47,
+              "resetsAt": "2026-12-08T17:00:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "plan": "SuperGrok",
+      "planLong": "SuperGrok",
+      "manageUsageUrl": null,
+      "activeAccountKey": "grok:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "grok:native",
+          "provider": "grok",
+          "label": "Grok sign-in",
+          "email": null,
+          "isNative": true,
+          "plan": "SuperGrok",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "api",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly credits",
+              "shortLabel": "Wk",
+              "usedPercent": 30,
+              "resetsAt": "2026-12-07T17:00:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "zai",
+      "name": "z.ai",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://z.ai/manage-apikey/subscription",
+      "activeAccountKey": "zai:key",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "zai:key",
+          "provider": "zai",
+          "label": "GLM Coding Plan key",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "unavailable",
+          "error": "No GLM Coding Plan on this key",
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "opencode-go",
+      "name": "OpenCode Go",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "opencode-go:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "opencode-go:native",
+          "provider": "opencode-go",
+          "label": "OpenCode Go",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "plan": "Pro",
+      "planLong": "Pro",
+      "manageUsageUrl": "https://cursor.com/dashboard?tab=usage",
+      "activeAccountKey": "cursor:key",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "cursor:key",
+          "provider": "cursor",
+          "label": "Cursor session",
+          "email": null,
+          "isNative": true,
+          "plan": "Pro",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "api",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "monthly",
+              "kind": "monthly",
+              "label": "Plan",
+              "shortLabel": "Plan",
+              "usedPercent": 72,
+              "resetsAt": "2026-12-25T17:00:19.196Z",
+              "windowMinutes": 43200,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "pool:cursor-models",
+              "kind": "pool",
+              "label": "Cursor Models",
+              "shortLabel": "Cursor",
+              "usedPercent": 64,
+              "resetsAt": "2026-12-25T17:00:19.196Z",
+              "windowMinutes": null,
+              "modelScope": null,
+              "limitReached": false,
+              "preferred": true
+            },
+            {
+              "id": "pool:other-models",
+              "kind": "pool",
+              "label": "Other Models",
+              "shortLabel": "Other",
+              "usedPercent": 18,
+              "resetsAt": "2026-12-25T17:00:19.196Z",
+              "windowMinutes": null,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "Copilot",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://github.com/settings/copilot",
+      "activeAccountKey": "copilot:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "copilot:native",
+          "provider": "copilot",
+          "label": "Copilot",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "needs_consent",
+          "error": "Allow usage access to show this agent's limits.",
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "minimax",
+      "name": "MiniMax",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://platform.minimax.io/user-center/payment/coding-plan",
+      "activeAccountKey": "minimax:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "minimax:native",
+          "provider": "minimax",
+          "label": "MiniMax",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "plan": "Prepaid",
+      "planLong": "Prepaid",
+      "manageUsageUrl": "https://platform.deepseek.com/usage",
+      "activeAccountKey": "deepseek:key",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "deepseek:key",
+          "provider": "deepseek",
+          "label": "DeepSeek API key",
+          "email": null,
+          "isNative": true,
+          "plan": "Prepaid",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "api",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false,
+          "balances": [
+            {
+              "currency": "CNY",
+              "total": 110,
+              "granted": 10,
+              "toppedUp": 100
+            },
+            {
+              "currency": "USD",
+              "total": 4.2,
+              "granted": 0,
+              "toppedUp": 4.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "antigravity:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "antigravity:native",
+          "provider": "antigravity",
+          "label": "Antigravity",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "unavailable",
+          "error": "Overdeck runs Antigravity with a Gemini API key, which has no plan limits",
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "muse",
+      "name": "Muse",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "muse:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "muse:native",
+          "provider": "muse",
+          "label": "Muse sign-in",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "unavailable",
+          "error": "This account has no subscription limits.",
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "http:0a1b2c3d",
+      "name": "Team quota",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "http:0a1b2c3d:team",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "http:0a1b2c3d:team",
+          "provider": "http:0a1b2c3d",
+          "label": "Team",
+          "email": null,
+          "isNative": false,
+          "plan": null,
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "http",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 42,
+              "resetsAt": "2026-12-05T19:40:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": false,
+              "group": "Gemini"
+            },
+            {
+              "id": "pool:flash",
+              "kind": "pool",
+              "label": "Flash",
+              "shortLabel": "Flash",
+              "usedPercent": 10,
+              "resetsAt": "2026-12-05T19:40:19.196Z",
+              "windowMinutes": null,
+              "modelScope": null,
+              "limitReached": false,
+              "group": "Gemini"
+            },
+            {
+              "id": "pool:sonnet",
+              "kind": "pool",
+              "label": "Sonnet",
+              "shortLabel": "Sonnet",
+              "usedPercent": 30,
+              "resetsAt": "2026-12-07T17:00:19.196Z",
+              "windowMinutes": null,
+              "modelScope": null,
+              "limitReached": false,
+              "group": "Claude"
+            }
+          ],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    }
+  ]
+}

@@ -157,6 +157,22 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     expect(getHarnessBehavior("grok").capabilities.planAccountRoute).toBeNull()
   })
 
+  it.each([
+    ["claude-code", "os-sandbox"],
+    ["codex", "write-sandbox"],
+    ["muse", "harness-default"],
+    ["pi", "none"],
+    ["ohmypi", "none"],
+    ["acp", "none"],
+    ["kimi-code", "none"],
+    ["opencode", "none"],
+    ["grok", "none"],
+    ["antigravity", "none"],
+    ["prime-agent", "none"],
+  ] as const)("%s declares agentIsolation=%s (PAN-5754 D-14)", (runtime, tier) => {
+    expect(getHarnessBehavior(runtime).capabilities.agentIsolation).toBe(tier)
+  })
+
   it("declares startupMenuStallSignal only for Claude Code (PAN-4242)", () => {
     for (const runtime of RUNTIMES) {
       expect(getHarnessBehavior(runtime).capabilities.startupMenuStallSignal).toBe(runtime === "claude-code")

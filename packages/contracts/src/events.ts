@@ -388,6 +388,23 @@ export const AgentEnrichmentChangedEvent = Schema.Struct({
 })
 export type AgentEnrichmentChangedEvent = typeof AgentEnrichmentChangedEvent.Type
 
+/**
+ * PAN-832 — derived per-agent spend/activity, pushed by the dashboard
+ * enrichment poller through `emitOnly` (never persisted, never replayed).
+ * null clears the field; undefined (payload key absent) leaves it alone.
+ */
+export const AgentLiveFiguresChangedEvent = Schema.Struct({
+  type: Schema.Literal("agent.live_figures_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    agentId: AgentId,
+    costSoFar: Schema.optional(Schema.NullOr(Schema.Number)),
+    lastActivity: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+})
+export type AgentLiveFiguresChangedEvent = typeof AgentLiveFiguresChangedEvent.Type
+
 /** New — agent created in database */
 export const AgentCreatedEvent = Schema.Struct({
   type: Schema.Literal("agent.created"),
@@ -1608,6 +1625,7 @@ export const DomainEvent = Schema.Union([
   ConversationSearchActivityChangedEvent,
   AgentCreatedEvent,
   AgentEnrichmentChangedEvent,
+  AgentLiveFiguresChangedEvent,
   AgentStartedEvent,
   AgentStoppedEvent,
   AgentHeartbeatDeadEvent,

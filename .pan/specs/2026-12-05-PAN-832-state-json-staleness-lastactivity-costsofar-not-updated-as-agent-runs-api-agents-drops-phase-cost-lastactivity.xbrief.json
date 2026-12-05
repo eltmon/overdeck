@@ -1,0 +1,787 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T10:55:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-832: per-agent spend and last activity from the cost ledger",
+    "updated": "2026-12-05T11:09:12.801Z"
+  },
+  "plan": {
+    "id": "pan-832",
+    "title": "state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity",
+    "status": "running",
+    "uid": "d58b042e-3025-4914-85c6-5f843a3cf2b9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T10:55:33Z",
+    "updated": "2026-12-05T11:09:12.801Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/832",
+        "label": "PAN-832",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5879",
+        "label": "#5879 (prerequisite for Claude Code rows)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5104",
+        "label": "#5104 (stale bundle: Opus 5 pricing)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "costs",
+      "agents",
+      "dashboard",
+      "cli",
+      "read-model"
+    ],
+    "metadata": {
+      "sizeJustification": "The code spans four code subsystems (src/lib, src/dashboard, src/cli, packages/contracts) because the one resolver must feed every surface that shows per-agent spend: GET /api/agents, pan status, the live issue cost and the dashboard read model. The remaining subsystem count is the four required doc files (features/, cli/, docs/, changelog.d/), each counted as its own subsystem by the lint. Total files: 25 (including one two-line frontend fix so an absent figure renders as a dash). The independently shippable recorder fix (hook bundle rebuild) was split out to the existing #5879/#5104.",
+      "canonicalFilename": "2026-12-05-PAN-832-state-json-staleness-lastactivity-costsofar-not-updated-as-agent-runs-api-agents-drops-phase-cost-lastactivity.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Per-agent spend and last activity are wrong everywhere. Every non-Codex fresh spawn writes a placeholder costSoFar 0 into state.json and nothing updates it; lastActivity stays at spawn time. GET /api/agents omits costSoFar, lastActivity and phase entirely; pan status --json prints the placeholder; the live issue cost and the dashboard read model (ZoneB rate, active-agent spend, drawer) read the same stale stored field.",
+      "Proposal": "Derive per-agent figures at read time from the cost ledger (cost_events, the table the issue header reads). A new ledger reader getAgentRunCosts (src/lib/overdeck/cost-agent-stats.ts) sums each agent's rows since its run start in one indexed statement. A new resolver src/lib/agents/agent-live-figures.ts applies the rules (run scope, Codex host value as a floor, absent never zero, lastActivity = latest of stored, runtime-mirror and ledger). GET /api/agents, pan status, the live issue cost and a new emitOnly read-model event agent.live_figures_changed all use the resolver. Spawn and handoff stop writing placeholder costs. Claude Code figures become non-zero once #5879/#5104 rebuild the hook bundle (root cause posted on #5879); Codex figures are real immediately.",
+      "NonGoals": "- Rebuilding sync-sources/hooks/record-cost-event.js, fixing the hook-side cost_events insert (#5879) or Opus 5 pricing (#5104), or backfilling lost ledger rows\n- Changing scripts/guard-hook-bundle-freshness.sh\n- Writing costSoFar or lastActivity into state.json from any hook, poller or route\n- Changing idle or liveness decisions in src/lib/agents/liveness.ts (isIdle, idleAgeMs, displayIdleAgeMs)\n- Reviving a phase writer or inventing a phase value\n- Unifying the JSONL aggregate (getCostsForIssue) used by command-deck.ts and workspace-data.ts with the ledger aggregate used by issues.ts\n- Changing the stored-status LIVE_AGENT_STATUSES filter in getLiveIssueCostForIssue\n- Changing the Codex app-server host's recordAgentActivity writer\n- Changing src/lib/cloister/handoff-context.ts or handoff-logger.ts\n- Editing frontend components (ZoneB.tsx, ActiveAgentPanel.tsx, DrawerAgentSession.tsx, lib/simple/derive.ts); they already read AgentSnapshot.costSoFar and lastActivity\n- Adding an HTTP route, a persisted event type or a state.json field"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Read per-agent spend from the cost_events ledger, not the events.jsonl cost log.",
+        "rationale": "The rescope asks for agreement with the issue header; the header (GET /api/issues/:id/costs -> getCostForIssueAggregate) reads cost_events. The 2026-09-26 comment also names cost_events. The log would need a new per-agent cache and a 500 MB synchronous rebuild."
+      },
+      {
+        "summary": "Leave the hook bundle rebuild to #5879/#5104 instead of folding it into PAN-832.",
+        "rationale": "It is independently shippable, already tracked by two issues, and changes recorder behavior with its own blast radius. Planning traced and posted the root cause (stale 'agents' migration sentinel) on #5879, so that fix is now a one-command rebuild."
+      },
+      {
+        "summary": "costSoFar is run-scoped: ledger rows with ts >= startedAt.",
+        "rationale": "Fresh spawns reset startedAt (and used to reset the placeholder), resumes keep it, and ZoneB divides costSoFar by time since startedAt."
+      },
+      {
+        "summary": "Codex keeps its host-written costSoFar as a floor (max with the ledger); other harnesses ignore stored costSoFar.",
+        "rationale": "The Codex app-server host value is fresher than the ledger sweep (up to 5 minutes lag); for other harnesses the stored value is only the placeholder 0."
+      },
+      {
+        "summary": "The read model gets live figures through a new emitOnly derived event agent.live_figures_changed.",
+        "rationale": "agent.enrichment_changed overwrites all pending-input fields wholesale and agent.status_changed carries lifecycle side effects; emitOnly avoids persisting a high-frequency event, matching backend_pane.changed."
+      },
+      {
+        "summary": "phase is passed through from state.json when present and never invented.",
+        "rationale": "git grep finds no writer of AgentState.phase after work-type routing was retired."
+      }
+    ],
+    "items": [
+      {
+        "id": "ledger-run-cost-reader",
+        "title": "Add getAgentRunCosts ledger reader to cost-agent-stats.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-agent-stats.ts",
+            "src/lib/overdeck/__tests__/cost-agent-run-costs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-agent-run-costs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-agent-run-costs.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-832.md WI-1. In src/lib/overdeck/cost-agent-stats.ts add `export interface AgentRunCost { costUsd: number; lastEventAt: string }` and `export function getAgentRunCosts(input: { agents: ReadonlyArray<{ agentId: string; sinceMs: number }> }): Map<string, AgentRunCost>`: dedupe agents by agentId (keep the smallest sinceMs); empty input returns an empty Map without touching the database; otherwise run ONE statement `SELECT agent_id AS agentId, SUM(COALESCE(cost, 0)) AS costUsd, MAX(ts) AS lastTs FROM cost_events WHERE (agent_id = ? AND ts >= ?) OR ... GROUP BY agent_id` through getOverdeckDatabase(), mapping lastTs (epoch ms) to ISO via new Date(lastTs).toISOString(). No rounding. Errors propagate (WI-2 handles fail-soft). Write the behavioral test file with rows inserted into the temp OVERDECK_HOME database (vitest setup isolates it)."
+        },
+        "items": [
+          {
+            "id": "ledger-run-cost-reader.ac1",
+            "title": "Given ledger rows for agent-pan-1 at ts 1000 ($1), 2000 ($2) and 3000 ($4), when getAgentRunCosts is called with sinceMs 2000, then it returns costUsd 6 and lastEventAt equal to new Date(3000).toISOString()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-run-cost-reader.ac2",
+            "title": "Given an agent whose only rows are older than its sinceMs, when getAgentRunCosts runs, then the returned Map has no entry for that agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-run-cost-reader.ac3",
+            "title": "Given two agents requested in one call, when getAgentRunCosts runs, then each entry carries only its own agent's sum and an agent id with no rows is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-run-cost-reader.ac4",
+            "title": "Given an empty agents list, when getAgentRunCosts runs, then it returns an empty Map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-figures-resolver",
+        "title": "Create agent-live-figures.ts resolver for per-agent cost and last activity",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-832",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/agent-live-figures.ts",
+            "src/lib/agents/__tests__/agent-live-figures.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/agent-live-figures.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "agent-live-figures.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "api-agents-live-fields",
+            "pan-status-live-fields",
+            "headline-live-cost-from-ledger",
+            "publish-live-figures"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. New module src/lib/agents/agent-live-figures.ts exporting AgentLiveFigures, resolveAgentLiveFigures (pure), readAgentRunCosts (sinceMs = Date.parse(startedAt) or 0; try/catch around getAgentRunCosts; on error one console.warn per process '[agent-live-figures] cost ledger read failed:' and an empty Map), readAgentLiveFigures(states, options?: { includeRuntime?: (state) => boolean }) (one readAgentRunCosts call + Effect.runPromise(getAgentRuntimeState(id)) only for agents where includeRuntime holds (default all), failures mapped to null, + resolver; never rejects), and applyAgentLiveFigures (strip stored costSoFar/lastActivity, spread figures). Cost rule: candidates are runCost.costUsd plus state.costSoFar ONLY when state.harness === 'codex'; keep finite values > 0; costSoFar = max, key omitted when none. Activity rule: max parseable of state.lastActivity, runtimeLastActivity, runCost.lastEventAt as ISO; key omitted when none. Import AgentState types from ./agent-state-read.js (leaf), getAgentRuntimeState from ./runtime-state.js, getAgentRunCosts from ../overdeck/cost-agent-stats.js."
+        },
+        "items": [
+          {
+            "id": "live-figures-resolver.ac1",
+            "title": "Given a claude-code state with stored costSoFar 0 and a run cost of $1.25, when resolveAgentLiveFigures runs, then it returns costSoFar 1.25; and given a stored costSoFar 3 with no run cost, then the result has no costSoFar key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-resolver.ac2",
+            "title": "Given a codex state with stored costSoFar 2 and a run cost of $1.5, when resolved, then costSoFar is 2; and with stored 1 and run cost $1.5, then costSoFar is 1.5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-resolver.ac3",
+            "title": "Given stored lastActivity 2026-12-05T04:17:37.704Z, runtime 2026-12-05T06:00:00.000Z and ledger 2026-12-05T06:30:00.000Z, when resolved, then lastActivity is 2026-12-05T06:30:00.000Z; and when all three are missing or unparseable, then the key is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-resolver.ac4",
+            "title": "Given getAgentRunCosts throws, when readAgentRunCosts is called twice, then each call returns an empty Map and console.warn is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-resolver.ac5",
+            "title": "Given a record { id: 'a', costSoFar: 0, lastActivity: 'x' } and empty figures, when applyAgentLiveFigures runs, then it returns exactly { id: 'a' }; and given readAgentLiveFigures([a, b], { includeRuntime: s => s.id === 'a' }), then the runtime reader receives a call for a only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-spawn-zero-cost-writes",
+        "title": "Remove the spawn-time costSoFar 0 writes and the handoff cost copy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/spawn.ts",
+            "src/lib/cloister/handoff.ts",
+            "src/lib/__tests__/agents-spawn-supervisor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/agents-spawn-supervisor.test.ts src/lib/cloister/__tests__/relaunch-effort.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "file-size guard passes with spawn.ts at or below 1089 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Delete both `...(resolvedHarness === 'codex' ? {} : { costSoFar: 0 }),` lines in src/lib/agents/spawn.ts (spawnRun ~line 243 and spawnAgent ~line 726). In src/lib/cloister/handoff.ts delete the comment line '// Preserve accumulated cost without reintroducing legacy phase/complexity routing fields.' and `newState.costSoFar = state.costSoFar || 0;` (keep saveAgentStateSync(newState)). In agents-spawn-supervisor.test.ts change `expect(kimiState.costSoFar).toBe(0);` to `expect(kimiState.costSoFar).toBeUndefined();`. Do not touch handoff-context.ts."
+        },
+        "items": [
+          {
+            "id": "drop-spawn-zero-cost-writes.ac1",
+            "title": "Given the change, when `git grep -n \"costSoFar: 0\" src/lib/agents/spawn.ts src/lib/cloister/handoff.ts` runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-spawn-zero-cost-writes.ac2",
+            "title": "Given a fresh ohmypi (Kimi) work-agent spawn in agents-spawn-supervisor.test.ts, when spawnAgent returns, then the persisted state's costSoFar is undefined and the codex spawn's costSoFar stays undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-spawn-zero-cost-writes.ac3",
+            "title": "Given a kill-spawn handoff in src/lib/cloister/handoff.ts, when the new state is saved, then no costSoFar value is copied from the old state, and relaunch-effort.test.ts still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "api-agents-live-fields",
+        "title": "Expose costSoFar and lastActivity on GET /api/agents rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/listing.ts",
+            "src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-listing-live-figures.test.ts src/dashboard/server/routes/__tests__/agents-listing-live-pane.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both listing test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In getAgentsRoute's per-agent callback, after runtimeData is read and after the stopped-agent `return null` filter, compute `const figures = resolveAgentLiveFigures(state, { runCost: readAgentRunCosts([state]).get(name), runtimeLastActivity: runtimeData?.lastActivity })` and spread `...figures` into BOTH returned objects (stopped and live). Do not add phase (cleanAgentState strips it; D-8). Import from '../../../../lib/agents/agent-live-figures.js'. New test copies the agents-listing-live-pane.test.ts harness and partially mocks agent-live-figures.js (real resolveAgentLiveFigures, stubbed readAgentRunCosts)."
+        },
+        "items": [
+          {
+            "id": "api-agents-live-fields.ac1",
+            "title": "Given a live claude-code agent with stored costSoFar 0 and lastActivity 2026-12-05T04:17:37.704Z and a run cost { costUsd: 4.2, lastEventAt: 2026-12-05T06:00:00.000Z }, when GET /api/agents runs, then its row returns costSoFar 4.2 and lastActivity 2026-12-05T06:00:00.000Z",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-agents-live-fields.ac2",
+            "title": "Given the same agent with no run cost, when GET /api/agents runs, then its row has no costSoFar key and returns lastActivity 2026-12-05T04:17:37.704Z",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-agents-live-fields.ac3",
+            "title": "Given a recently stopped agent with no live pane and a run cost of $1, when GET /api/agents runs, then its row returns costSoFar 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pan-status-live-fields",
+        "title": "Print resolved spend and last activity in pan status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/status.ts",
+            "src/cli/commands/__tests__/status-live-figures.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/status-live-figures.test.ts src/cli/commands/__tests__/status-harness.test.ts src/cli/commands/__tests__/status-reclaimed-stacks.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three status test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In statusCommand, after `const agents = await withLiveness(...)`, add `const liveFigures = await readAgentLiveFigures(agents, { includeRuntime: (agent) => agent.alive === true });`. JSON branch: replace `...agent,` with `...applyAgentLiveFigures(agent, liveFigures.get(agent.id) ?? {}),`. Human branch: after the Duration line print `  Spend:    <formatDisplayCost(costSoFar) or -->` and `  Last activity: <ISO or -->`, importing formatDisplayCost from '../../lib/currency/display.js'. New test copies status-harness.test.ts mocks plus vi.mock of '../../../lib/agents/agent-live-figures.js' stubbing readAgentLiveFigures (keep applyAgentLiveFigures real)."
+        },
+        "items": [
+          {
+            "id": "pan-status-live-fields.ac1",
+            "title": "Given a stored agent with costSoFar 0 and stubbed figures { costSoFar: 2.5, lastActivity: 2026-12-05T06:00:00.000Z }, when `pan status --json` runs, then the printed row returns costSoFar 2.5 and that lastActivity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan-status-live-fields.ac2",
+            "title": "Given stubbed figures {}, when `pan status --json` runs, then the printed row has neither a costSoFar nor a lastActivity key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan-status-live-fields.ac3",
+            "title": "Given stubbed figures with costSoFar 2.5, when `pan status` runs without --json, then it prints a line containing 'Spend:' with the formatted figure, and prints 'Spend:    --' when the figure is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "headline-live-cost-from-ledger",
+        "title": "Compute live issue cost from ledger run costs in issue-cost-resolver.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-cost-resolver.ts",
+            "src/dashboard/server/services/__tests__/issue-cost-resolver.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-cost-resolver.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "issue-cost-resolver.test.ts passes",
+            "typecheck completes without errors (call sites in command-deck.ts, issues.ts, workspace-data.ts unchanged)",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Widen the agent row type to Pick<AgentSnapshot,'issueId'|'costSoFar'|'status'> & { id: string; startedAt?: string; harness?: AgentState['harness'] }. getLiveIssueCostForIssue(issueId, agents, runCosts?): filter to the issue and LIVE_AGENT_STATUSES first, then `runCosts ??= readAgentRunCosts(filtered)`, candidate = resolveAgentLiveFigures(agent, { runCost: runCosts.get(agent.id) }).costSoFar; keep the max. resolveIssueHeadlineCost accepts optional runCosts and passes it through. Do not edit the three route call sites."
+        },
+        "items": [
+          {
+            "id": "headline-live-cost-from-ledger.ac1",
+            "title": "Given a running claude-code agent of the issue with stored costSoFar 0 and runCosts { costUsd: 3 }, when resolveIssueHeadlineCost runs with aggregateCost 2, then it returns liveCost 3 and resolvedTotalCost 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headline-live-cost-from-ledger.ac2",
+            "title": "Given agents of another issue or with stored status 'stopped', when the live cost is computed, then they are ignored and the injected reader receives only the live agents of the requested issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headline-live-cost-from-ledger.ac3",
+            "title": "Given no run cost for any live agent, when resolveIssueHeadlineCost runs with aggregateCost 2, then it returns liveCost null and resolvedTotalCost 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-figures-event-contract",
+        "title": "Add agent.live_figures_changed event schema and reducer case",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-832",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/agent-live-figures-event.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/agent-live-figures-event.test.ts packages/contracts/src/events.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both contracts test files pass",
+            "typecheck completes without errors including frontend and contracts lanes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "publish-live-figures"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In packages/contracts/src/events.ts add AgentLiveFiguresChangedEvent (type 'agent.live_figures_changed', payload { agentId: AgentId, costSoFar?: number|null, lastActivity?: string|null }) right after AgentEnrichmentChangedEvent and add it to the DomainEvent union after AgentEnrichmentChangedEvent (index.ts already re-exports ./events). In event-reducers.ts add case 'agent.live_figures_changed' after the agent.enrichment_changed case: unknown agent -> only bump sequence; for costSoFar and lastActivity present in payload, null/undefined deletes the field, any other value sets it."
+        },
+        "items": [
+          {
+            "id": "live-figures-event-contract.ac1",
+            "title": "Given an agent snapshot { id: 'agent-pan-1', costSoFar: 0, lastActivity: 'old' }, when applyEvent applies agent.live_figures_changed with costSoFar 2.5 and lastActivity 2026-12-05T06:00:00.000Z, then the snapshot returns both new values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-event-contract.ac2",
+            "title": "Given the same snapshot, when the payload carries costSoFar null and no lastActivity, then the snapshot has no costSoFar key and preserves lastActivity 'old'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-event-contract.ac3",
+            "title": "Given a payload for an agent not in agentsById, when applyEvent runs, then agentsById is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-figures-event-contract.ac4",
+            "title": "Given an event with type 'agent.live_figures_changed' and sequence -1, when Schema.decodeUnknownSync(DomainEvent) runs, then it accepts the event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "publish-live-figures",
+        "title": "Publish live figures from the enrichment poller via emitOnly",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/agent-live-figures-publisher.ts",
+            "src/dashboard/server/services/agent-enrichment-service.ts",
+            "src/dashboard/server/services/__tests__/agent-live-figures-publisher.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-live-figures-publisher.test.ts src/dashboard/server/services/__tests__/agent-enrichment-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. New module agent-live-figures-publisher.ts with createLiveFiguresPublisherState() and publishAgentLiveFigures(state, eventStore: Pick<EventStore,'emitOnly'>, agents, deps?: { readFigures?, now? }): one readFigures(agents) call; per agent compare costCents (Math.round(cost*100) or null) and lastActivityMs against the last emission; emit agent.live_figures_changed with absolute values (absent -> null) via emitOnly when there is no previous entry, cents differ, field presence differs, lastActivity advanced >= 30 s, or >= 60 s since the last emission; forget agents no longer present; never reject. In agent-enrichment-service.ts add liveFigures state, call `await publishAgentLiveFigures(state.liveFigures, eventStore, activeAgents)` after the withConcurrencyLimit block in pollOnce, and change the agent.created payload line `costSoFar: agent.costSoFar,` to `costSoFar: agent.harness === 'codex' ? agent.costSoFar : undefined,`. Tests inject now; no real timers."
+        },
+        "items": [
+          {
+            "id": "publish-live-figures.ac1",
+            "title": "Given two live agents on the first publish call, when publishAgentLiveFigures runs, then emitOnly receives one agent.live_figures_changed event per agent with absolute values, and when those events are applied with applyEvent from @overdeck/contracts to a ReadModelState holding the agents (stored costSoFar 0), then agentsById returns the published costSoFar, and a figures {} event removes the costSoFar key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-live-figures.ac2",
+            "title": "Given a previous emission, when the next call has cost +$0.004 or lastActivity +10 s at now +10 s, then nothing is emitted; and when cost moves +$0.02 or lastActivity +31 s, then one event is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-live-figures.ac3",
+            "title": "Given unchanged figures, when the call runs at now +61 s after the last emission, then one event is emitted again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-live-figures.ac4",
+            "title": "Given readFigures rejects, when publishAgentLiveFigures runs, then it resolves without throwing and emits nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-live-figures.ac5",
+            "title": "Given a live claude-code agent whose stored costSoFar is 0, when the enrichment poller emits agent.created, then the payload carries no costSoFar value, and a codex agent's stored costSoFar is still carried",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-per-agent-figures",
+        "title": "Document per-agent spend in costs.mdx, agent-commands.mdx, DASHBOARD-ARCHITECTURE.md and changelog.d",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "cli/agent-commands.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-832.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. features/costs.mdx '## Where to see spend': add a per-agent spend paragraph (sum of cost_events rows with the agent id since the current run started; a fresh start resets, a resume keeps counting; shown in the active-agent panel 'spend', `pan status` 'Spend:', `pan status --json` and GET /api/agents as costSoFar; absent when no rows, shown as a dash, never $0; Codex may show the host's fresher figure; Claude Code rows missing until the hook bundle rebuild, linking #5879). cli/agent-commands.mdx '## pan status': add 'Spend for the current run and the time of the agent's last activity' to Shows and a sentence that --json carries costSoFar and lastActivity, omitted when unknown. docs/DASHBOARD-ARCHITECTURE.md: a bullet after the agentRuntimeById paragraph describing agent.live_figures_changed (emitOnly, never persisted) and the shared resolver src/lib/agents/agent-live-figures.ts. changelog.d/pan-832.md: the '#### Fixed' entry from the PRD (use &#36; for dollar signs)."
+        },
+        "items": [
+          {
+            "id": "docs-per-agent-figures.ac1",
+            "title": "Given features/costs.mdx, when a reader opens '## Where to see spend', then it states that per-agent spend sums cost_events rows since the agent's current run started and that the field is absent, never $0, when no row exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-per-agent-figures.ac2",
+            "title": "Given cli/agent-commands.mdx, when a reader opens '## pan status', then it lists the Spend and last-activity output and names the costSoFar and lastActivity JSON fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-per-agent-figures.ac3",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a reader searches for agent.live_figures_changed, then it finds a bullet saying the event is emitOnly, never persisted, and names src/lib/agents/agent-live-figures.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-per-agent-figures.ac4",
+            "title": "Given changelog.d/pan-832.md with a '#### Fixed' bullet linking #832, when `npm run lint:docs` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "active-agent-spend-dash",
+        "title": "Show a dash instead of 'loading' for unknown spend in ActiveAgentPanel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:55:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-832",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/ActiveAgentPanel.tsx",
+            "src/dashboard/frontend/src/components/issue-view/ActiveAgentPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/ActiveAgentPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ActiveAgentPanel.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ],
+          "acJustification": "One-line display change; two criteria cover the undefined and zero cases."
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In ActiveAgentPanel.tsx formatSpend, change `if (cost === undefined) return 'loading';` to `if (cost === undefined) return '—';`. In ActiveAgentPanel.test.tsx rename the 'shows loading for an undefined spend (ac3)' test to 'shows a dash for an undefined spend (PAN-832)' asserting /spend —/; keep the $0.00 test unchanged."
+        },
+        "items": [
+          {
+            "id": "active-agent-spend-dash.ac1",
+            "title": "Given an agent snapshot with no costSoFar, when ActiveAgentPanel renders, then it shows 'spend —' and never 'spend loading'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-agent-spend-dash.ac2",
+            "title": "Given an agent snapshot with costSoFar 0, when ActiveAgentPanel renders, then it still shows 'spend $0.00'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ledger-run-cost-reader",
+        "to": "live-figures-resolver",
+        "type": "blocks"
+      },
+      {
+        "from": "live-figures-resolver",
+        "to": "api-agents-live-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "live-figures-resolver",
+        "to": "pan-status-live-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "live-figures-resolver",
+        "to": "headline-live-cost-from-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "live-figures-resolver",
+        "to": "publish-live-figures",
+        "type": "blocks"
+      },
+      {
+        "from": "live-figures-event-contract",
+        "to": "publish-live-figures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

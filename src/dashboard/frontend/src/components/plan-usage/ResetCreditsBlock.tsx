@@ -40,7 +40,7 @@ export function ResetCreditsBlock({ provider, account, nowMs, readOnly = false }
   const [noAnswer, setNoAnswer] = useState(false);
 
   const credits = account.resetCredits;
-  if (credits === null) return null;
+  if (credits == null) return null; // An older dashboard (no resetCredits field) shows nothing.
   const count = credits.availableCount;
   const expiresIn = minutesToReset(credits.nextExpiresAt, nowMs);
 

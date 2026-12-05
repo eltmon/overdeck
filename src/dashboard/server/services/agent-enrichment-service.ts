@@ -25,6 +25,7 @@ import { withConcurrencyLimit } from '../../../lib/concurrency.js'
 import { getRuntimeCensus, type RuntimeCensus } from '../../../lib/runtime-census.js'
 import { getEventStore, type EventStore } from '../event-store.js'
 import { saveAgentStateAndEmitEvent } from './agent-projection.js'
+import { createLiveFiguresPublisherState, publishAgentLiveFigures, type LiveFiguresPublisherState } from './agent-live-figures-publisher.js'
 import { emitActivityEntry, emitActivityTts } from '../../../lib/activity-logger.js'
 import { indexPanesByAgentKey, type AgentEnrichmentChangedEvent, type AgentCreatedEvent, type TerminalBackendName } from '@overdeck/contracts'
 import { toAgentStatus, toRole, toAgentResolution } from '../read-model.js'
@@ -53,6 +54,8 @@ interface EnrichmentServiceState {
   peer: boolean
   /** PAN-2354: a poll is running; the interval and pollEnrichmentNow() never overlap. */
   inFlight: boolean
+  /** PAN-832: last-emitted costSoFar/lastActivity per agent, for the live-figures publisher's debounce. */
+  liveFigures: LiveFiguresPublisherState
 }
 
 /** Append an enrichment event, or in a peer dashboard fan it out in memory only. */
@@ -248,7 +251,7 @@ async function pollOnce(state: EnrichmentServiceState): Promise<void> {
                 startedAt: agent.startedAt || undefined,
                 lastActivity: agent.lastActivity || undefined,
                 branch: agent.branch || undefined,
-                costSoFar: agent.costSoFar,
+                costSoFar: agent.harness === 'codex' ? agent.costSoFar : undefined,
                 sessionId: agent.sessionId || undefined,
                 role: toRole(agent.role) ?? 'work',
                 hasLivePane: true,
@@ -360,6 +363,12 @@ async function pollOnce(state: EnrichmentServiceState): Promise<void> {
     4,
   )
 
+  try {
+    await publishAgentLiveFigures(state.liveFigures, eventStore, activeAgents)
+  } catch {
+    // Non-fatal — derived figures are best-effort
+  }
+
   // Clean up stale entries for agents that have stopped
   const activeIds = new Set(activeAgents.map(a => a.id))
   for (const [id, previousEnrichment] of state.lastEnrichment) {
@@ -405,6 +414,7 @@ const serviceState: EnrichmentServiceState = {
   seenAgentIds: new Set(),
   peer: false,
   inFlight: false,
+  liveFigures: createLiveFiguresPublisherState(),
 }
 
 /** Run one poll unless one is already in flight. Errors are swallowed: the poller must not crash the server. */
@@ -442,4 +452,5 @@ export function stopAgentEnrichmentService(): void {
   }
   serviceState.lastEnrichment.clear()
   serviceState.lastScan.clear()
+  serviceState.liveFigures.clear()
 }

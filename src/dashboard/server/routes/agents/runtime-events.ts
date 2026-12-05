@@ -114,11 +114,11 @@ export const postAgentHeartbeatRoute = HttpRouter.add(
   '/api/agents/:id/heartbeat',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
-    if (!auth.ok) return auth.response;
-
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
+    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request, id)); // PAN-5754: or the agent's own token
+    if (!auth.ok) return auth.response;
+
     if (!id.trim()) {
       return jsonResponse({ success: false, error: 'missing agent id' }, { status: 400 });
     }
@@ -135,11 +135,11 @@ export const postAgentWorkCompleteRoute = HttpRouter.add(
   '/api/agents/:id/work-complete',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
-    if (!auth.ok) return auth.response;
-
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
+    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request, id)); // PAN-5754: or the agent's own token
+    if (!auth.ok) return auth.response;
+
     if (!id.trim()) return jsonResponse({ success: false, error: 'missing agent id' }, { status: 400 });
     const result = yield* emitAgentRuntimeEvent(id, { kind: 'resolution_set', resolution: 'done', resolutionCount: 1 }, new Date().toISOString());
     if (!result.ok) return result.response;
@@ -152,11 +152,11 @@ export const postAgentStuckRoute = HttpRouter.add(
   '/api/agents/:id/stuck',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
-    if (!auth.ok) return auth.response;
-
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
+    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request, id)); // PAN-5754: or the agent's own token
+    if (!auth.ok) return auth.response;
+
     if (!id.trim()) return jsonResponse({ success: false, error: 'missing agent id' }, { status: 400 });
     const result = yield* emitAgentRuntimeEvent(id, { kind: 'resolution_set', resolution: 'stuck', resolutionCount: 1 }, new Date().toISOString());
     if (!result.ok) return result.response;
@@ -188,11 +188,11 @@ export const postAgentPlanChecklistRoute = HttpRouter.add(
   '/api/agents/:id/plan-checklist',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
-    if (!auth.ok) return auth.response;
-
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
+    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request, id)); // PAN-5754: or the agent's own token
+    if (!auth.ok) return auth.response;
+
     const { getAgentState } = yield* Effect.promise(() => import('../../../../lib/agents.js'));
     const state = getAgentState(id);
     if (!state?.workspace || !state.issueId) {

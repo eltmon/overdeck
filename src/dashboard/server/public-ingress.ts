@@ -52,7 +52,7 @@ export function hasFunnelHeader(headers: HeaderMap): boolean {
 }
 
 /** The Node socket behind an Effect request, read as `channelOfRequest` does; undefined for `fromWeb` requests. */
-function socketOfRequest(request: HttpServerRequest.HttpServerRequest): unknown {
+export function socketOfRequest(request: HttpServerRequest.HttpServerRequest): unknown {
   const source = (request as { source?: unknown }).source;
   if (typeof source !== 'object' || source === null || !('socket' in source)) return undefined;
   return (source as Pick<IncomingMessage, 'socket'>).socket;

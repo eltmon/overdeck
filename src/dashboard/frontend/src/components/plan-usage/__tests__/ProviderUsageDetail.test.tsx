@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { NOW, account, provider, snapshot, win, withQueryClient } from './fixtures';
+import { NOW, account, deepseekProvider, provider, snapshot, win, withQueryClient } from './fixtures';
 
 // PAN-6054 WI-16: the provider drill-in.
 
@@ -95,5 +95,31 @@ describe('ProviderUsageDetail (PAN-6054)', () => {
     fireEvent.click(within(detail).getByRole('button', { name: 'Back to all providers' }));
     expect(screen.queryByTestId('plan-usage-detail-claude')).toBeNull();
     expect(screen.getByTestId('plan-usage-pop-row-claude')).toBeInTheDocument();
+  });
+});
+
+describe('ProviderUsageDetail S2 (PAN-6055)', () => {
+  function drill(planUsage: ReturnType<typeof snapshot>, id: string) {
+    useDashboardStore.setState({ planUsage });
+    render(withQueryClient(<PlanUsageWidget collapsed={false} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Usage' }));
+    fireEvent.click(screen.getByTestId(`plan-usage-pop-row-${id}`));
+    return screen.getByTestId(`plan-usage-detail-${id}`);
+  }
+
+  it('shows the ChatGPT shared usage row with a Manage usage link for Codex', () => {
+    const codex = provider('codex', [account({ key: 'codex:native', plan: 'Pro 200', windows: [win({ id: 'session', usedPercent: 20 })] })]);
+    const detail = drill(snapshot([codex]), 'codex');
+    const shared = within(detail).getByTestId('plan-usage-chatgpt-shared');
+    expect(shared.textContent).toContain('ChatGPT shared usage');
+    expect(within(shared).getByRole('link', { name: /Manage usage/ }).getAttribute('href')).toBe('https://chatgpt.com/#settings/Usage');
+  });
+
+  it('lists prepaid balances per currency', () => {
+    const detail = drill(snapshot([deepseekProvider()]), 'deepseek');
+    expect(within(detail).getByTestId('plan-usage-balance-CNY').textContent).toContain('¥110.00');
+    expect(within(detail).getByTestId('plan-usage-balance-CNY').textContent).toContain('topped up ¥100.00');
+    expect(within(detail).getByTestId('plan-usage-balance-USD').textContent).toContain('$4.20');
+    expect(within(detail).queryByTestId('plan-usage-chatgpt-shared')).toBeNull();
   });
 });
