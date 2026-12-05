@@ -8,6 +8,7 @@ import { type SettingsConfig } from '../types';
 import { UsageAccessList } from './UsageAccessList';
 import { UsageCredentialsList } from './UsageCredentialsList';
 import { loadUsageSetup } from './usageSetupApi';
+import { UsageSourcesList } from './UsageSourcesList';
 import { UsageTemplateEditor } from './UsageTemplateEditor';
 
 interface UsageSectionProps {
@@ -155,6 +156,7 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
           <>
             <UsageAccessList setup={setup} onSetup={setSetup} />
             <UsageCredentialsList setup={setup} onSetup={setSetup} zaiSite={zaiSite} onZaiSite={(site) => setUsage({ zai_site: site })} />
+            <UsageSourcesList setup={setup} onSetup={setSetup} />
           </>
         )}
       </div>

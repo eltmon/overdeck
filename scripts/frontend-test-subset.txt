@@ -209,6 +209,7 @@ src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx
 src/components/Settings/sections/__tests__/UsageAccessList.test.tsx
 src/components/Settings/sections/__tests__/UsageCredentialsList.test.tsx
 src/components/Settings/sections/__tests__/UsageSection.test.tsx
+src/components/Settings/sections/__tests__/UsageSourcesList.test.tsx
 src/components/Settings/sections/__tests__/UsageTemplateEditor.test.tsx
 src/components/Settings/sections/__tests__/tiered-crews.test.ts
 src/components/ShutdownBanner.test.tsx
