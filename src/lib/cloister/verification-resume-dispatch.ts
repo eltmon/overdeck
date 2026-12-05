@@ -8,8 +8,8 @@
  * files modified for a moment, and refusing there made the gates run again
  * from scratch. The check moves here, to the moment before the push. The head
  * must still be the head the pass was taken on (`dispatchOwed.head`) and the
- * tree must be clean; uncommitted review-free bookkeeping (a `.pan/continues`
- * entry a resume wrote) does not count (PAN-5925). A pass with no marker (no verified head was readable
+ * tree must be clean; only the issue's own continue file, which a resume
+ * appends to without committing, does not count (PAN-5925). A pass with no marker (no verified head was readable
  * when it was taken) has no head to compare, so only the tree is checked, as the door did
  * before. If a check fails, nothing is pushed or dispatched, the reason is
  * journalled as `review.resume-declined`, and deacon-lite's

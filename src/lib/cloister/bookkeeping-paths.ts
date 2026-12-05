@@ -24,6 +24,19 @@ export function isBookkeepingPath(path: string): boolean {
   return BOOKKEEPING_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
+/**
+ * PAN-5925: the one tracked file Overdeck itself leaves uncommitted in a
+ * workspace — the issue's continue file, which `resumeAgent` appends a
+ * `resume` entry to — as a repo-relative path. Requests Overdeck makes itself
+ * (the resumed review dispatch, deacon-lite's re-request) do not count it as
+ * dirt. No review input reads it from the working tree: the review manifest,
+ * reviewer prompts and plan lookups read `.pan/specs`, never `.pan/continues`.
+ * Must match `continueStatePath` in `xbrief/continue-state.ts`.
+ */
+export function overdeckContinueFilePath(issueId: string): string {
+  return `.pan/continues/${issueId.toUpperCase()}.xbrief.json`;
+}
+
 /** Split `git log --name-only --format=` / `git diff --name-only` output into paths. */
 export function parseGitPathList(stdout: string): string[] {
   return stdout.split('\n').map((line) => line.trim()).filter(Boolean);

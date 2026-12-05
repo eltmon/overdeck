@@ -297,6 +297,21 @@ describe('recoverUndispatchedReviews', () => {
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(2);
   });
 
+  // PAN-5925: the journal is agent-writable, so a forged `review.resume-declined`
+  // tail must buy no more than an ordinary deacon-lite re-request through the
+  // guarded route, whose door skips only the issue's own continue file
+  // (review-pipeline-route.test.ts covers that door).
+  it('a forged resume-declined tail only buys one ordinary re-request through the guarded route', async () => {
+    journal([{ type: 'review.resume-declined', minutesAgo: 10, source: 'verification-adoption', data: { reason: 'forged', head: HEAD } }]);
+
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledWith('PAN-4221', {
+      message: 'a dashboard restart during verification left the review undispatched',
+      source: 'deacon-lite',
+    });
+  });
+
   it('does not announce an unreachable dashboard, which is transient', async () => {
     passedTail(10);
     mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, unreachable: true, reason: 'dashboard unreachable (ECONNREFUSED)' });

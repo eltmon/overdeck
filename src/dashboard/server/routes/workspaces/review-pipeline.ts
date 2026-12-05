@@ -71,6 +71,7 @@ import { isDeftPipelineIssue } from '../../../../lib/deft/issue-pipeline.js';
 import { refreshIssuePullRequestStateNow } from '../../services/issue-pr-refresh.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
+import { hasInternalToken, type HeaderMap } from '../origin-validation.js';
 import { httpHandler } from '../http-handler.js';
 import { postReviewVerdictRecordRoute } from './review-verdict-record.js';
 import {
@@ -218,11 +219,8 @@ export async function startRequestReviewPipeline(
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
-  // PAN-5925: deacon-lite's re-request is Overdeck's own, so Overdeck's own
-  // uncommitted bookkeeping does not refuse it; every other source stays strict.
-  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo), {
-    ignoreBookkeeping: options.source === 'deacon-lite',
-  });
+  // PAN-5925: Overdeck's own request skips only the issue's continue file.
+  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo), { ignoreContinueFile: options.overdeckInitiated === true });
   if (dirtyWorkspaceError) return { started: false, reason: 'dirty-workspace', error: dirtyWorkspaceError };
 
   if (requestReviewPipeline.isInFlight(canonicalIssueId)) {
@@ -611,6 +609,8 @@ export async function requestReviewGuarded(
     source: RequestReviewSource;
     derived?: DerivedIssueState;
     approvalStandsAtHead?: (issueId: string) => Promise<boolean | undefined>;
+    /** PAN-5925: see `RequestReviewStartOptions.overdeckInitiated`. */
+    overdeckInitiated?: boolean;
   },
 ): Promise<GuardedReviewRequestOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
@@ -702,6 +702,7 @@ export async function requestReviewGuarded(
     note: requestNote,
     source: options.source,
     onReviewSpawned: () => autoRequeueCounts.set(canonicalIssueId, newCount),
+    ...(options.overdeckInitiated ? { overdeckInitiated: true } : {}),
   });
 
   if (!outcome.started) {
@@ -892,10 +893,13 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
       }
     }
 
+    // PAN-5925: only a deacon-lite request with the internal token is Overdeck's own.
+    const overdeckInitiated = requestSource === 'deacon-lite' && hasInternalToken(request.headers as HeaderMap);
     const guarded = yield* Effect.promise(() => requestReviewGuarded(issueId, {
       source: requestSource,
       derived,
       ...(message ? { message } : {}),
+      ...(overdeckInitiated ? { overdeckInitiated: true } : {}),
     }));
 
     switch (guarded.kind) {

@@ -11,9 +11,10 @@
  * `merge-verify` pass belongs to a different door and is left alone.
  * PAN-4622: a `review.resume-declined` tail (boot adoption took the pass but
  * the head moved or the tree was dirty at dispatch) is the same undispatched
- * review and is recovered the same way. PAN-5925: the re-request uses source
- * `deacon-lite`, which the door lets past uncommitted review-free bookkeeping,
- * and a refusal is announced once per tail. See docs/PIPELINE-GATES.md.
+ * review and is recovered the same way. PAN-5925: the re-request carries the
+ * internal token, so the door lets it past the issue's own uncommitted
+ * continue file (and nothing else), and a refusal is announced once per tail.
+ * See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
 

@@ -37,7 +37,7 @@ import {
   getDirtyWorkspaceErrorForReviewRequest,
   getDirtyWorkspaceErrorForReviewRequestStatus,
   getResumeDispatchTreeReason,
-  hasNonBookkeepingChanges,
+  hasChangesBeyondContinueFile,
   porcelainLinePaths,
   readLocalTreeStatus,
 } from '../review-dirty-check.js';
@@ -253,63 +253,74 @@ describe('getDirtyWorkspaceErrorForReviewRequest polyrepo member check (PAN-5881
 });
 
 // PAN-5925: requests Overdeck makes itself judge each `git status --porcelain`
-// path, and skip review-free bookkeeping (`isReviewFreeBookkeepingPath`).
-describe('hasNonBookkeepingChanges (PAN-5925)', () => {
-  it('passes the exact PAN-6033 status: an unstaged .pan/continues entry with its leading status space', () => {
-    expect(hasNonBookkeepingChanges(' M .pan/continues/PAN-6033.xbrief.json\n')).toBe(false);
-    expect(hasNonBookkeepingChanges(' M .pan/continues/PAN-6033.xbrief.json')).toBe(false);
-    expect(hasNonBookkeepingChanges('M  .pan/continues/PAN-6033.xbrief.json\r\n')).toBe(false);
-    expect(hasNonBookkeepingChanges('')).toBe(false);
+// path and skip only the issue's own continue file, the one tracked file
+// Overdeck leaves uncommitted.
+describe('hasChangesBeyondContinueFile (PAN-5925)', () => {
+  const has = (status: string) => hasChangesBeyondContinueFile(status, 'PAN-6033');
+
+  it('passes the exact PAN-6033 status: an unstaged continue-file entry with its leading status space', () => {
+    expect(has(' M .pan/continues/PAN-6033.xbrief.json\n')).toBe(false);
+    expect(has(' M .pan/continues/PAN-6033.xbrief.json')).toBe(false);
+    expect(has('M  .pan/continues/PAN-6033.xbrief.json\r\n')).toBe(false);
+    expect(hasChangesBeyondContinueFile(' M .pan/continues/PAN-6033.xbrief.json', 'pan-6033')).toBe(false);
+    expect(has('')).toBe(false);
   });
 
-  it('blocks a code change, alone or mixed with bookkeeping', () => {
-    expect(hasNonBookkeepingChanges(' M src/foo.ts')).toBe(true);
-    expect(hasNonBookkeepingChanges(' M .pan/continues/PAN-1.xbrief.json\n M src/foo.ts\n')).toBe(true);
+  it('blocks a code change, alone or mixed with the continue file', () => {
+    expect(has(' M src/foo.ts')).toBe(true);
+    expect(has(' M .pan/continues/PAN-6033.xbrief.json\n M src/foo.ts\n')).toBe(true);
   });
 
-  it('blocks bookkeeping that agents read as instructions', () => {
-    expect(hasNonBookkeepingChanges(' M .pan/skills/x/SKILL.md')).toBe(true);
-    expect(hasNonBookkeepingChanges(' M .pan/context/project.md')).toBe(true);
-    expect(hasNonBookkeepingChanges(' M .overdeck/memory/fact.md')).toBe(true);
+  it('blocks every other .pan/ path: specs, drafts, skills, context, another issue\'s continue file', () => {
+    expect(has(' M .pan/specs/2026-12-05-PAN-6033-x.xbrief.json')).toBe(true);
+    expect(has(' M .pan/drafts/pan-6033.md')).toBe(true);
+    expect(has(' M .pan/skills/x/SKILL.md')).toBe(true);
+    expect(has(' M .pan/context/project.md')).toBe(true);
+    expect(has(' M .overdeck/memory/fact.md')).toBe(true);
+    expect(has(' M .pan/continues/PAN-1.xbrief.json')).toBe(true);
   });
 
   it('judges both sides of a rename', () => {
-    expect(hasNonBookkeepingChanges('R  .pan/drafts/a.md -> .pan/drafts/b.md')).toBe(false);
-    expect(hasNonBookkeepingChanges('R  src/a.ts -> .pan/drafts/a.ts')).toBe(true);
-    expect(hasNonBookkeepingChanges('R  .pan/drafts/a.ts -> src/a.ts')).toBe(true);
+    expect(has('R  .pan/continues/PAN-6033.xbrief.json -> .pan/continues/PAN-6033.xbrief.json')).toBe(false);
+    expect(has('R  .pan/continues/PAN-6033.xbrief.json -> src/a.ts')).toBe(true);
+    expect(has('R  src/a.ts -> .pan/continues/PAN-6033.xbrief.json')).toBe(true);
   });
 
   it('unquotes git-quoted paths', () => {
-    expect(hasNonBookkeepingChanges(' M ".pan/continues/caf\\303\\251.json"')).toBe(false);
-    expect(hasNonBookkeepingChanges(' M "src/caf\\303\\251.ts"')).toBe(true);
-    expect(hasNonBookkeepingChanges('R  ".pan/drafts/a \\"x\\".md" -> ".pan/drafts/b.md"')).toBe(false);
-    expect(hasNonBookkeepingChanges('R  ".pan/drafts/a \\"x\\".md" -> "src/b.ts"')).toBe(true);
+    expect(has(' M ".pan/continues/PAN-6033.xbrief.json"')).toBe(false);
+    expect(has(' M "src/caf\\303\\251.ts"')).toBe(true);
   });
 
   it('blocks conflicts and anything it cannot parse', () => {
-    expect(hasNonBookkeepingChanges('UU .pan/continues/PAN-1.xbrief.json')).toBe(true);
-    expect(hasNonBookkeepingChanges('AA .pan/drafts/x.md')).toBe(true);
-    expect(hasNonBookkeepingChanges('garbage')).toBe(true);
-    expect(hasNonBookkeepingChanges('R  .pan/drafts/no-arrow.md')).toBe(true);
-    expect(hasNonBookkeepingChanges(' M ".pan/continues/bad\\q.json"')).toBe(true);
-    expect(hasNonBookkeepingChanges(' M ".pan/continues/unterminated')).toBe(true);
+    expect(has('UU .pan/continues/PAN-6033.xbrief.json')).toBe(true);
+    expect(has('AA .pan/continues/PAN-6033.xbrief.json')).toBe(true);
+    expect(has('garbage')).toBe(true);
+    expect(has('R  .pan/continues/PAN-6033.xbrief.json')).toBe(true);
+    expect(has(' M ".pan/continues/bad\\q.json"')).toBe(true);
+    expect(has(' M ".pan/continues/unterminated')).toBe(true);
   });
 
   it('porcelainLinePaths returns each path a line names', () => {
     expect(porcelainLinePaths(' M .pan/continues/PAN-1.xbrief.json')).toEqual(['.pan/continues/PAN-1.xbrief.json']);
     expect(porcelainLinePaths('R  old.ts -> new.ts')).toEqual(['old.ts', 'new.ts']);
     expect(porcelainLinePaths('C  ".pan/a b.md" -> .pan/c.md')).toEqual(['.pan/a b.md', '.pan/c.md']);
+    expect(porcelainLinePaths(' M ".pan/caf\\303\\251 \\"x\\".md"')).toEqual(['.pan/café "x".md']);
     expect(porcelainLinePaths('x')).toBeNull();
   });
 });
 
-describe('Overdeck-initiated tree checks skip bookkeeping dirt; the agent door does not (PAN-5925)', () => {
+describe('Overdeck-initiated tree checks skip only the continue file; the agent door does not (PAN-5925)', () => {
   const workspacePath = '/tmp/workspaces/feature-pan-6033';
   const incident = ' M .pan/continues/PAN-6033.xbrief.json\n';
   const reader = (status: string) => async () => status;
 
   it('the resumed dispatch passes the PAN-6033 status', async () => {
     await expect(getResumeDispatchTreeReason('PAN-6033', workspacePath, reader(incident))).resolves.toBeNull();
+  });
+
+  it('the resumed dispatch still declines a spec edit', async () => {
+    await expect(getResumeDispatchTreeReason('PAN-6033', workspacePath, reader(`${incident} M .pan/specs/2026-12-05-PAN-6033-x.xbrief.json\n`)))
+      .resolves.toBe(`uncommitted changes in ${workspacePath}`);
   });
 
   it('the resumed dispatch still declines code dirt, alone or mixed', async () => {
@@ -325,25 +336,28 @@ describe('Overdeck-initiated tree checks skip bookkeeping dirt; the agent door d
       .resolves.toBe(`could not read the working tree at ${workspacePath}: fatal: not a git repository`);
   });
 
-  it("the door is strict by default and skips bookkeeping only when asked", async () => {
+  it("the door is strict by default and skips only the continue file when asked", async () => {
     await expect(getDirtyWorkspaceErrorForReviewRequest('PAN-6033', workspacePath, reader(incident)))
       .resolves.toContain('uncommitted changes');
-    await expect(getDirtyWorkspaceErrorForReviewRequest('PAN-6033', workspacePath, reader(incident), { ignoreBookkeeping: true }))
+    await expect(getDirtyWorkspaceErrorForReviewRequest('PAN-6033', workspacePath, reader(incident), { ignoreContinueFile: true }))
       .resolves.toBeNull();
-    await expect(getDirtyWorkspaceErrorForReviewRequest('PAN-6033', workspacePath, reader(`${incident} M src/a.ts\n`), { ignoreBookkeeping: true }))
+    await expect(getDirtyWorkspaceErrorForReviewRequest('PAN-6033', workspacePath, reader(`${incident} M src/a.ts\n`), { ignoreContinueFile: true }))
+      .resolves.toContain('uncommitted changes');
+    await expect(getDirtyWorkspaceErrorForReviewRequest('PAN-6033', workspacePath, reader(' M .pan/specs/s.xbrief.json\n'), { ignoreContinueFile: true }))
       .resolves.toContain('uncommitted changes');
   });
 
-  it('names the code-dirty member of a polyrepo whose other member has only bookkeeping dirt', async () => {
+  it('names the code-dirty member of a polyrepo whose other member has only continue-file dirt', async () => {
     const members = [
       { repoKey: 'api', dir: '/w/api', sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
       { repoKey: 'fe', dir: '/w/fe', sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
     ];
     vi.mocked(resolveWorkspaceRepoRoots).mockReturnValueOnce(members).mockReturnValueOnce(members);
-    const byDir = async (dir: string) => (dir === '/w/api' ? incident : ' M src/app.tsx\n');
+    const continueDirt = ' M .pan/continues/MIN-POLY-5.xbrief.json\n';
+    const byDir = async (dir: string) => (dir === '/w/api' ? continueDirt : ' M src/app.tsx\n');
 
     await expect(getResumeDispatchTreeReason('MIN-POLY-5', '/w', byDir)).resolves.toBe('uncommitted changes in /w/fe');
-    await expect(getResumeDispatchTreeReason('MIN-POLY-5', '/w', async () => incident)).resolves.toBeNull();
+    await expect(getResumeDispatchTreeReason('MIN-POLY-5', '/w', async () => continueDirt)).resolves.toBeNull();
   });
 
   it('reads a real repo: a modified, tracked continue file is not dirt; a modified source file is', async () => {

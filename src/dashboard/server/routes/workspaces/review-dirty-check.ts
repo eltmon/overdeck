@@ -8,15 +8,18 @@
  * passes how to read a member's status (local, or over fly ssh), so this
  * module does not import ../workspaces.js, which imports review-pipeline.ts.
  *
- * PAN-5925: requests Overdeck makes itself (the resumed dispatch and
- * deacon-lite's re-request) do not count uncommitted review-free bookkeeping
- * (`isReviewFreeBookkeepingPath`) as dirt: Overdeck writes it, and it cannot
- * change committed HEAD. An agent's own request stays strict.
+ * PAN-5925: requests Overdeck makes itself (the resumed dispatch, and
+ * deacon-lite's re-request when it carries the internal token) do not count
+ * an uncommitted change to the issue's own continue file
+ * (`overdeckContinueFilePath`) as dirt: Overdeck writes it, and no review
+ * input reads it. Every other path still blocks, other `.pan/` files
+ * included, because review inputs such as the spec are read from the working
+ * tree. An agent's own request stays strict.
  */
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { isReviewFreeBookkeepingPath } from '../../../../lib/cloister/bookkeeping-paths.js';
+import { overdeckContinueFilePath } from '../../../../lib/cloister/bookkeeping-paths.js';
 import { resolveWorkspaceRepoRoots } from '../../../../lib/project-repos.js';
 
 const execAsync = promisify(exec);
@@ -112,20 +115,21 @@ function splitRename(rest: string): string[] | null {
 const UNMERGED_STATUS = /^(DD|AU|UD|UA|DU|AA|UU)$/;
 
 /**
- * PAN-5925: whether `git status --porcelain` output names any change that is
- * not review-free bookkeeping (`isReviewFreeBookkeepingPath`). Each line is
- * judged on its own; a line that cannot be parsed, a conflict entry, or a
- * rename with a non-bookkeeping side blocks. Lines are split before any
+ * PAN-5925: whether `git status --porcelain` output names any change other
+ * than the issue's own continue file (`overdeckContinueFilePath`). Each line
+ * is judged on its own; a line that cannot be parsed, a conflict entry, or a
+ * rename with another path on either side blocks. Lines are split before any
  * trimming, because the status column of an unstaged change is a leading
- * space (` M .pan/continues/x.json`).
+ * space (` M .pan/continues/PAN-1.xbrief.json`).
  */
-export function hasNonBookkeepingChanges(status: string): boolean {
+export function hasChangesBeyondContinueFile(status: string, issueId: string): boolean {
+  const continueFile = overdeckContinueFilePath(issueId);
   for (const line of status.split('\n')) {
     const entry = line.replace(/\r$/, '');
     if (!entry.trim()) continue;
     if (UNMERGED_STATUS.test(entry.slice(0, 2))) return true;
     const paths = porcelainLinePaths(entry);
-    if (!paths || !paths.every(isReviewFreeBookkeepingPath)) return true;
+    if (!paths || !paths.every((path) => path === continueFile)) return true;
   }
   return false;
 }
@@ -133,15 +137,15 @@ export function hasNonBookkeepingChanges(status: string): boolean {
 /**
  * `failClosed` (PAN-4622): an unreadable tree, or repo roots that cannot be
  * resolved, block review; without it they are skipped as clean.
- * `ignoreBookkeeping` (PAN-5925): uncommitted review-free bookkeeping does not
- * count as dirt; any other change still does.
+ * `ignoreContinueFile` (PAN-5925): an uncommitted change to the issue's own
+ * continue file does not count as dirt; any other change still does.
  */
 async function findTreeBlocker(
   issueId: string,
   workspacePath: string,
   readStatus: TreeStatusReader,
   failClosed: boolean,
-  ignoreBookkeeping = false,
+  ignoreContinueFile = false,
 ): Promise<TreeBlocker | null> {
   let roots: ReturnType<typeof resolveWorkspaceRepoRoots>;
   try {
@@ -154,7 +158,7 @@ async function findTreeBlocker(
   for (const root of roots) {
     try {
       const status = await readStatus(root.dir);
-      const dirty = ignoreBookkeeping ? hasNonBookkeepingChanges(status) : Boolean(status.trim());
+      const dirty = ignoreContinueFile ? hasChangesBeyondContinueFile(status, issueId) : Boolean(status.trim());
       if (dirty) return { dir: root.dir, state: 'dirty' };
     } catch (err) {
       if (failClosed) return { dir: root.dir, state: 'unreadable', detail: firstErrorLine(err) };
@@ -171,8 +175,8 @@ export function getDirtyWorkspaceErrorForReviewRequestStatus(
   // tracked repo content the agent commits itself (FR-2). So any dirt is the
   // agent's uncommitted work, and reviewers only ever see committed HEAD.
   // PAN-5925: this strict reading is the agent's door. Requests Overdeck makes
-  // itself (the resumed dispatch, deacon-lite's re-request) skip review-free
-  // bookkeeping through `hasNonBookkeepingChanges`.
+  // itself (the resumed dispatch, deacon-lite's re-request) skip only the
+  // issue's own continue file, through `hasChangesBeyondContinueFile`.
   if (!status.trim()) {
     return null;
   }
@@ -186,16 +190,17 @@ function dirtyHint(dir: string): string {
 
 /**
  * The door's refusal text: names the blocking member, with the fix for dirt.
- * `ignoreBookkeeping` (PAN-5925) is for requests Overdeck makes itself
- * (deacon-lite's re-request); an agent's own request stays strict.
+ * `ignoreContinueFile` (PAN-5925) is for requests Overdeck makes itself
+ * (deacon-lite's re-request with the internal token); an agent's own request
+ * stays strict.
  */
 export async function getDirtyWorkspaceErrorForReviewRequest(
   issueId: string,
   workspacePath: string,
   readStatus: TreeStatusReader,
-  options: { failClosed?: boolean; ignoreBookkeeping?: boolean } = {},
+  options: { failClosed?: boolean; ignoreContinueFile?: boolean } = {},
 ): Promise<string | null> {
-  const blocker = await findTreeBlocker(issueId, workspacePath, readStatus, options.failClosed ?? false, options.ignoreBookkeeping ?? false);
+  const blocker = await findTreeBlocker(issueId, workspacePath, readStatus, options.failClosed ?? false, options.ignoreContinueFile ?? false);
   if (!blocker) return null;
   return blocker.state === 'dirty'
     ? dirtyHint(blocker.dir)
@@ -205,9 +210,9 @@ export async function getDirtyWorkspaceErrorForReviewRequest(
 /**
  * The resumed dispatch's fail-closed check (PAN-4622), as the one-line reason
  * `confirmResumedDispatch` journals: the member path and its state.
- * PAN-5925: uncommitted review-free bookkeeping is not dirt here. Overdeck
- * writes it itself (a resume appends to `.pan/continues/<issue>.xbrief.json`),
- * and the reviewer reads committed HEAD, so it cannot change what is reviewed.
+ * PAN-5925: an uncommitted change to the issue's own continue file is not
+ * dirt here. Overdeck writes it itself (a resume appends to
+ * `.pan/continues/<issue>.xbrief.json`), and no review input reads it.
  */
 export async function getResumeDispatchTreeReason(
   issueId: string,

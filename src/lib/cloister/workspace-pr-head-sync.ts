@@ -16,6 +16,8 @@
  *   - Its only local-only commits are machine merges (no non-merge commit
  *     outside `origin/<source>` and `origin/<target>`): reset to the PR head.
  *     A dirty tracked tree refuses instead, because a reset would destroy it.
+ *     A fast-forward refuses a dirty tree too, except when the only change is
+ *     the issue's own continue file, which Overdeck writes (PAN-5925).
  *   - Both sides have real commits: refuse. The refusal becomes a failed
  *     `sync-target-branch` check routed to the agent; nothing verifies silently.
  *
@@ -30,6 +32,7 @@ import { basename } from 'path';
 import { promisify } from 'util';
 
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { overdeckContinueFilePath } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
 const execAsync = promisify(exec);
@@ -97,12 +100,31 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Bring one repo root to its PR head (`origin/<source>`), or say why not. Never throws. */
+/**
+ * PAN-5925: whether the only uncommitted tracked change is the issue's own
+ * continue file, which Overdeck writes itself (`overdeckContinueFilePath`).
+ * `-z --no-renames` lists both sides of a rename, unquoted, and the trimmed
+ * output cannot lose a leading status space because it has none.
+ */
+async function onlyContinueFileDirty(dir: string, issueId: string, git: PrHeadGit): Promise<boolean> {
+  const paths = (await git(dir, ['diff', '--name-only', '-z', '--no-renames', 'HEAD'])).split('\0').filter(Boolean);
+  const continueFile = overdeckContinueFilePath(issueId);
+  return paths.length > 0 && paths.every((path) => path === continueFile);
+}
+
+/**
+ * Bring one repo root to its PR head (`origin/<source>`), or say why not. Never throws.
+ * `issueId` (PAN-5925) lets a fast-forward proceed past the issue's own
+ * uncommitted continue file: `merge --ff-only` keeps it, and refuses by
+ * itself if the incoming commits touch it. A reset would discard it, so a
+ * reset still refuses any dirt.
+ */
 export async function syncWorkspaceToPrHead(
   dir: string,
   source: string,
   target: string,
   git: PrHeadGit = defaultGit,
+  issueId?: string,
 ): Promise<PrHeadSync> {
   try {
     const current = await git(dir, ['branch', '--show-current']);
@@ -136,7 +158,8 @@ export async function syncWorkspaceToPrHead(
         };
       }
     }
-    if (await git(dir, ['status', '--porcelain', '--untracked-files=no'])) {
+    const dirty = Boolean(await git(dir, ['status', '--porcelain', '--untracked-files=no']));
+    if (dirty && !(behind && issueId && await onlyContinueFileDirty(dir, issueId, git))) {
       return {
         kind: 'refused',
         reason: 'dirty-workspace',
@@ -172,7 +195,7 @@ export async function syncWorkspaceRootsToPrHead(
   const journal = deps.journal ?? appendPipelineEntry;
   const failures: SyncResult[] = [];
   for (const root of roots) {
-    const outcome = await syncWorkspaceToPrHead(root.dir, root.sourceBranch, root.targetBranch, deps.git);
+    const outcome = await syncWorkspaceToPrHead(root.dir, root.sourceBranch, root.targetBranch, deps.git, issueId);
     const repoName = root.isPolyrepo ? root.repoKey : basename(root.dir);
     if (outcome.kind === 'moved') {
       console.log(`[${logPrefix}] ${repoName}: moved ${outcome.from.slice(0, 12)} → PR head ${outcome.to.slice(0, 12)} (${outcome.mode})`);
