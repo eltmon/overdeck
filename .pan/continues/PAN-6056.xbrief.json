@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T11:41:54.796Z",
+  "updated": "2026-12-05T11:50:07.364Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,22 @@
       "doneAt": "2026-12-05T11:28:13.487Z"
     },
     "account-key-hook": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6056",
-      "claimedAt": "2026-12-05T11:41:54.795Z"
+      "claimedAt": "2026-12-05T11:41:54.795Z",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:50:07.363Z"
+    },
+    "account-key-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:50:07.363Z"
     }
   }
 }
