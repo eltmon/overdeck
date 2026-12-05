@@ -15810,6 +15810,21 @@ const AgentEnrichmentChangedEvent = Struct({
 		deftExternalEscalations: optional(Number$1)
 	})
 });
+/**
+* PAN-832 — derived per-agent spend/activity, pushed by the dashboard
+* enrichment poller through `emitOnly` (never persisted, never replayed).
+* null clears the field; undefined (payload key absent) leaves it alone.
+*/
+const AgentLiveFiguresChangedEvent = Struct({
+	type: Literal("agent.live_figures_changed"),
+	sequence: SequenceNumber,
+	timestamp: String$1,
+	payload: Struct({
+		agentId: AgentId,
+		costSoFar: optional(NullOr(Number$1)),
+		lastActivity: optional(NullOr(String$1))
+	})
+});
 /** New — agent created in database */
 const AgentCreatedEvent = Struct({
 	type: Literal("agent.created"),
@@ -16691,6 +16706,7 @@ const DomainEvent = Union([
 	ConversationSearchActivityChangedEvent,
 	AgentCreatedEvent,
 	AgentEnrichmentChangedEvent,
+	AgentLiveFiguresChangedEvent,
 	AgentStartedEvent,
 	AgentStoppedEvent,
 	AgentHeartbeatDeadEvent,

@@ -156,6 +156,26 @@ function agentEnrichmentClearedEvent(sequence: number, agentId: string): DomainE
   }) as DomainEvent
 }
 
+/** PAN-832: a live agent.created event, dispatched through the WS path (unlike the fixture above). */
+function agentCreatedEvent(sequence: number, agentId: string): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.created',
+    sequence,
+    timestamp: '2026-05-16T12:00:00.000Z',
+    payload: { agentId, issueId: 'PAN-5099', agent: { id: agentId, issueId: 'PAN-5099', status: 'running' } },
+  }) as DomainEvent
+}
+
+/** PAN-832: an emitOnly (sequence -1) live-figures update. */
+function agentLiveFiguresChangedEvent(agentId: string, costSoFar: number): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.live_figures_changed',
+    sequence: -1,
+    timestamp: '2026-05-16T12:00:01.000Z',
+    payload: { agentId, costSoFar },
+  }) as DomainEvent
+}
+
 /** PAN-5604: mounted next to <EventRouter /> to watch agent pending input through the gate. */
 function PendingInputProbe(props: { askLengths: number[] }) {
   const inputs = useLivePendingAgentInputs()
@@ -222,6 +242,28 @@ describe('EventRouter memory updates', () => {
     })
 
     expect(useDashboardStore.getState().observationsByIssueId['PAN-1052']?.[0]?.id).toBe('obs-live')
+  })
+
+  it('applies a same-batch agent.live_figures_changed after agent.created, never dropping it (PAN-832)', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(wsTransport.subscribed).not.toBeNull()
+
+    // Both land in the same debounced drain batch. Sorting by raw sequence
+    // would put the -1 figures event first (before its agent exists); the
+    // reducer would then silently discard it.
+    act(() => {
+      wsTransport.subscribed!(agentLiveFiguresChangedEvent('agent-pan-5099', 2.5))
+      wsTransport.subscribed!(agentCreatedEvent(1, 'agent-pan-5099'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16)
+    })
+
+    expect(useDashboardStore.getState().agentsById['agent-pan-5099']?.costSoFar).toBe(2.5)
   })
 
   it('does not show the fallback-expired overlay after bootstrap succeeds', async () => {

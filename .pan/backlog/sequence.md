@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T15:22:39Z · model: claude-opus-5-5 · open: 740_
+_Last sequenced: 2026-12-05T15:52:22Z · model: claude-opus-5-5 · open: 742_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
+| 1 | PAN-6098 | S | high | ok |  |  | In pipeline: Pipeline '24h spend' tile sums only events streamed since page load; compute a server-side 24h sum. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -47,6 +48,7 @@ _Last sequenced: 2026-12-05T15:22:39Z · model: claude-opus-5-5 · open: 740_
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
 | 16 | PAN-6087 | S | high | ok |  |  | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
+| 16 | PAN-6099 | S | high | ok |  |  | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -756,6 +758,10 @@ New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 b
 
 New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.
 
+### PAN-6098 (rank 1)
+
+New in-pipeline issue pinned at rank 1; small substrate bug with a clear fix and test, informed by the PAN-6093 cost-scope question.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -916,6 +922,10 @@ Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked;
 
 New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.
 
+### PAN-6099 (rank 16)
+
+New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1060,14 +1070,6 @@ New bug: cross-process reconcile appends duplicate rows to the JSONL archive whi
 
 New issue: every fresh install shows a false red tracker error from a one-line default; small fix with large first-run impact, sibling of PAN-4629.
 
-### PAN-4240 (rank 43)
-
-A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
-
-### PAN-3565 (rank 44)
-
-New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1075,10 +1077,10 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T15:22:39Z",
+  "generatedAt": "2026-12-05T15:52:22Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 740,
+  "openCount": 742,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1103,6 +1105,19 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "dependsOn": [],
       "why": "In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head.",
       "rationale": "New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6098",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: Pipeline '24h spend' tile sums only events streamed since page load; compute a server-side 24h sum.",
+      "rationale": "New in-pipeline issue pinned at rank 1; small substrate bug with a clear fix and test, informed by the PAN-6093 cost-scope question.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1623,6 +1638,19 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "dependsOn": [],
       "why": "pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session.",
       "rationale": "New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6099",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home",
+      "rationale": "New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11780,11 +11808,25 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
       "confidence": 0.7
     },
     {
+      "from": "PAN-6093",
+      "to": "PAN-6098",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6094",
       "to": "PAN-6091",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6099",
+      "to": "PAN-5754",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
