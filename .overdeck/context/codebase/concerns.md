@@ -816,10 +816,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   must ask the same function, or batches churn (30 generations invalidated in a day was
   the original symptom, caused by the per-PR scheduler and the batch reconciler both
   claiming the same unheld, gate-approved PR).
-- **GitLab and polyrepo projects never auto-merge** (PAN-5965 planning) — the per-PR
-  scheduler skips GitLab projects (`auto-merge-scheduler.ts`), `merge-ops.ts` refuses
-  automatic polyrepo merges, and `batchWindowAppliesToProject` excludes both from
-  auto-promote; `OVERDECK_DISABLE_AUTO_MERGE=1` stops all of it server-wide.
+- **Single-repo GitLab projects never auto-merge** (PAN-5965 planning; split to PAN-6075) — the
+  per-PR scheduler skips them (`auto-merge-scheduler.ts`) because a GitLab approval is not bound
+  to a head. Polyrepo projects auto-merge through `merge-set-gate.ts` (PAN-6070) only when their
+  config sets `auto_merge_polyrepo: true`, keyed by the merge-set head `sha1(reviewed anchor)`; `batchWindowAppliesToProject` still excludes GitLab and
+  polyrepo from auto-promote, so their batches wait for the operator; `OVERDECK_DISABLE_AUTO_MERGE=1`
+  stops all of it server-wide.
   `perPrTrainActiveForProject` (`merge-path-owner.ts`) is the project-level answer; any
   UI copy that promises automatic merges must ask it, not the project's `mode`.
 - **Claude Code variadic flags swallow a positional prompt** (PAN-4932 planning, Claude Code 2.1.293) —

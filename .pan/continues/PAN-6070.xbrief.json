@@ -1,0 +1,250 @@
+{
+  "version": "1",
+  "issueId": "PAN-6070",
+  "created": "2026-12-05T12:42:29.380Z",
+  "updated": "2026-12-05T18:43:07.623Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T17:12:58.766Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:21Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-05T17:21:08.027Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:28Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-05T17:28:54.393Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T18:43Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-05T18:43:07.622Z"
+    }
+  ],
+  "items": {
+    "members-preflight": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T12:42:29.380Z",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "members-preflight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:04:11.312Z"
+    },
+    "eligibility-readiness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T13:04:42.975Z",
+      "doneAt": "2026-12-05T13:14:23.505Z"
+    },
+    "eligibility-readiness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:14:23.505Z"
+    },
+    "eligibility-readiness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:14:23.505Z"
+    },
+    "eligibility-readiness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:14:23.505Z"
+    },
+    "merge-set-gate": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "merge-set-gate.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:31:24.308Z"
+    },
+    "scheduler-merge-sets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T13:31:33.088Z",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "scheduler-merge-sets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:41:37.812Z"
+    },
+    "door-executor-defaults": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T13:41:47.147Z",
+      "doneAt": "2026-12-05T13:51:25.752Z"
+    },
+    "door-executor-defaults.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:51:25.752Z"
+    },
+    "door-executor-defaults.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:51:25.752Z"
+    },
+    "door-executor-defaults.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:51:25.752Z"
+    },
+    "door-automatic-polyrepo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T13:51:35.449Z",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "door-automatic-polyrepo.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "manual-merge-reason": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T14:27:50.443Z",
+      "doneAt": "2026-12-05T14:39:49.986Z"
+    },
+    "manual-merge-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:39:49.986Z"
+    },
+    "manual-merge-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:39:49.986Z"
+    },
+    "manual-merge-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:39:49.986Z"
+    },
+    "board-copy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T14:39:57.093Z",
+      "doneAt": "2026-12-05T14:51:20.415Z"
+    },
+    "board-copy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:51:20.415Z"
+    },
+    "board-copy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:51:20.415Z"
+    },
+    "board-copy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:51:20.415Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T14:51:28.280Z",
+      "doneAt": "2026-12-05T14:53:27.835Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:53:27.835Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:53:27.835Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:53:27.835Z"
+    },
+    "docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:53:27.835Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-05T17:21:08Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6070\n\n# Review — PAN-6070\n## Verdict: CHANGES REQUESTED — an automatic attempt on a GitHub member that is behind its target pushes a target merge, defers at once, and leaves the issue needing a human re-review (fc0cd53 zero-wait + D9)\n\n## Context\n- Run ID: agent-pan-6070-review-77993ea1\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6070/.pan/review/agent-pan-6070-review-77993ea1/context.json\n- Branch / workspace: feature/pan-6070 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6070\n- PR: https://github.com/eltmon/overdeck/pull/6097\n- HEAD reviewed: 77993ea131f1a0a52dd8bb05d376258bf290c509\n- Prior cycle: run agent-pan-6070-review-5098c2f1 approved 5098c2f1 (APPROVED with advisories)\n- This cycle reviews the six feature commits since 5098c2f1: be6801e (half-landed identity), 5de79b2 (GitLab pipeline must have run), e413914 (`auto_merge_polyrepo` opt-in), 2dea373 (label read fails closed), fc0cd53 (no executor stall; shell-less gate git), c580414 (projects.ts size). The two main merges (77993ea, and the ones before it) touch no feature file: `git diff c580414..77993ea` on every feature source file is empty.\n\n## Blocking Findings\n\n### [correctness] Zero-wait readiness turns the door's own target merge into a stuck, unapproved GitHub member — `src/dashboard/server/routes/workspaces/merge-ops.ts:586`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect introduced this cycle (fc0cd53); in_pr_scope. It breaks the assumption D9 relies on.\n- Why the earlier review did not see it: the 15-minute wait was still in place at 5098c2f1, so the door merged in the same attempt, as D9 says (\"Within one attempt this does not matter\").\n- Trigger and changed-code connection: the project sets `auto_merge_polyrepo: true` and has a GitHub member. That member's branch is behind its target branch, which is normal, because nothing merges main into a branch between review and merge.\n  1. The scheduler schedules the issue and the executor calls `triggerMerge` with `expectedHeadSha`. The merge-set gate passes, because being behind is still mergeable.\n  2. `bringMembersUpToDate` (merge-ops.ts:486) merges the target into every member the target is not an ancestor of (`planMemberUpdate`, polyrepo-member-update.ts:239-247), then pushes that merge commit.\n  3. Since fc0cd53, an automatic merge calls `awaitPolyrepoMergeReady(..., { timeoutMs: 0 })` (merge-ops.ts:586). That is one read, made right after the push. The GitHub adapter (`forge.ts:576-590`) reads `pending` while the merge state is not computed yet or checks are running, which is always true seconds after a push. So the door returns `deferred: true`.\n  4. The new head is the door's merge commit. The member's verdict marker is older than it, and `readGitHubMemberReadyFacts` folds in a standing review only at the head (`github-member-pr-facts.ts:42-45`). So on the executor's retry 60 s later, the merge-set gate answers `<repo>: PR is not approved` (D9, which forbids waiving it) and the row blocks.\n  5. Nothing re-reviews a polyrepo member whose head moved. The stale-approval re-review is skipped for polyrepo (D8), and no other code path requests one. The manual Merge button needs approval at the head too (`requiresHeadApproval` → `evaluateIssueMergeGate`, `requireApprovalAtHead` defaults true). So the issue stays stuck until a human requests a review. If the target moves again before the next attempt, the cycle repeats.\n- Expected / observed / impact:\n  - Expected (FR-1 and FR-5): a ready, approved polyrepo issue merges automatically, with every member pinned to its reviewed head.\n  - Observed: for a GitHub member that is behind its target, the automatic attempt adds an unreviewed merge commit to the PR, defers, and the issue is no longer mergeable by either path until someone re-reviews it. The automatic path never finishes the merge, and it takes away a merge the operator could have made by hand.\n  - Affected live projects once they opt in: botland (all members on GitHub) and Mind Your Now's GitHub members (myn-skills, openclaw-plugin, hermes-plugin).\n- GitLab members: the same push and defer happens. GitLab keeps the approval unless the project resets approvals on push, so the row re-arms after the pipeline and a new cooldown. That costs one extra cycle each time the target moved (advisory, not blocking).\n- Evidence: static trace through the files and lines above. Each half has its own test: the gate's D9 case (`merge-set-gate.test.ts` \"D9: never waives forge approval…\") and the door's defer case (`merge-ops-polyrepo-door.test.ts` \"defers … when a member pipeline is still running\"). No test runs the two in sequence. Not reproduced against a live forge.\n- Fix: make one automatic attempt land what it pushes. Pick one:\n  - **(a) Bounded wait after a push.** Keep `timeoutMs: 0` only when `update.merged` is empty. When the door has just pushed a target merge, use the bounded wait. This brings back the executor-tick hazard the PRD accepted, but only for attempts that pushed.\n  - **(b) Run the merge outside the executor tick.** Move the automatic polyrepo merge so the full wait does not hold the tick.\n  - **(c) No push from an automatic attempt.** An automatic attempt refuses (`refused`) instead of pushing a target merge, and the merge is left for a manual merge or a re-review.\n\n  Whichever you pick, update D9 in `.pan/drafts/pan-6070.md` and in docs/MERGE-TRAIN.md and docs/MERGE-WORKFLOW.md, and add a test where the door pushes, defers, and then the gate is evaluated.\n\n## Non-blocking Findings\n\n### [requirements] Spec drift this cycle; the PRD was not amended\n- Severity: ~ SHOULD\n- `.pan/drafts/pan-6070.md` is unchanged since 5098c2f1. The code now departs from it in three ways:\n  - **Opt-in.** FR-8 (\"`manualMergeReason` never returns `'polyrepo'`\"), AC 7 and AC 8 now hold only for a project with `auto_merge_polyrepo: true`. Without it the reason is `'polyrepo'` again and the board shows \"Merges by hand\".\n  - **Non-goal 5.** It said not to change `awaitPolyrepoMergeReady`. It now takes `timeoutMs` and `requirePipelineRun`; manual calls are unchanged.\n  - **D9.** Its \"within one attempt\" reasoning no longer holds (see the blocker).\n- The opt-in itself is a sound rollout choice: Mind Your Now already sets `auto_merge_default: auto` and would otherwise have started auto-merging. Amend the PRD (FR-8, AC 7, AC 8, non-goal 5, D9) so the spec matches the code.\n\n### [requirements] Label read now fails closed for non-GitHub trackers with no `[trackers]` entry — `src/lib/cloister/auto-merge-eligibility.ts:117-119, 220-226`\n- Severity: ? MAY\n- What changed: this is a fail-closed fix. It also changes single-repo behavior: a project whose tracker is not GitHub and has no `[trackers]` entry is now held on every pass, where before it was eligible. `issueHoldsForUat` also logs a warning on every call for such a project.\n- Effect on this machine: lexerra uses Linear, and `[trackers.linear]` is configured, so no live project changes.\n- Other callers: `issueWaitsForBatch` and `issueHoldsForUat` already catch the throw, and the plan critic goes through `defaultGetIssueLabels`. I took the commit message's claim that the plan critic counts a failed read as unflagged on trust and did not trace it.\n\n### [correctness] Resolved prior advisory: a half-landed set no longer re-arms (be6801e)\n- `mergeSetPrimaryArtifact` keys the row's `pr_url` on the first member by `mergeOrder` that has an artifact, landed or not. The gate's facts and `mergeSetPrOf` both use it, so a set that failed halfway stays failed until a new review. Tests cover it.\n\n### [performance] Repeated gate evaluation per ready issue\n- Unchanged from the prior cycle and accepted as a hazard in the PRD. The opt-in now skips projects that have not opted in before any read.\n\n## Coverage\n\n### Changed-file ledger (this cycle's feature commits)\n| File | Status |\n| --- | --- |\n| src/dashboard/server/services/merge-set-gate.ts | reviewed: opt-in refusal first, `automaticPipelineRefusal`, `mergeSetPrimaryArtifact`. `memberGit` uses execFile with a whitespace split; every git string the gate path passes (`readRepoHeads`, `readWorkspaceHead`, `doorMergeChainRefusal`, `merge-base`, `rev-parse …^{tree}`) has no quote or backslash, so the split is faithful. |\n| src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts | reviewed (`mergeSetPrimaryArtifact`) |\n| src/dashboard/server/routes/workspaces/merge-ops.ts | reviewed: `requirePipelineRun` and `timeoutMs: 0` for automatic merges (blocker) |\n| src/dashboard/server/routes/workspaces/polyrepo-merge-readiness.ts | reviewed: `timeoutMs`; the pending message still starts with `Cannot merge: after `, so the door's defer classification holds |\n| src/lib/forge.ts, src/lib/forge-gitlab-merge.ts | reviewed: `requirePipelineRun` makes `manual` and `skipped` read as pending; `MERGE_REF_PIPELINE` exported |\n| src/lib/cloister/pr-facts.ts, gitlab-mr-types.ts | reviewed (`headPipeline` added to the facts) |\n| src/lib/cloister/auto-merge-policy.ts, manual-merge-reason.ts, src/lib/projects.ts | reviewed: the opt-in flag. projects.ts reads YAML with no field whitelist, and the existing mutators spread the project, so the key persists the same way `merge_train` does. |\n| src/dashboard/server/services/auto-merge-scheduler.ts, merge-path-owner.ts, merge-train-board.ts | reviewed (opt-in skip and reason) |\n| src/lib/cloister/auto-merge-eligibility.ts | reviewed (fail-closed label read) |\n| Frontend: trainCopy.ts, boardTypes.ts, MergeTrainBatchingSection.tsx, FlywheelPage.tsx | reviewed (the polyrepo reason is restored with the setting's name; copy) |\n| Docs: configuration/{auto-merge,polyrepo,projects}.mdx, features/{merge-batches,specialists}.mdx, docs/MERGE-TRAIN.md, docs/MERGE-WORKFLOW.md, changelog.d/pan-6070.md, concerns.md | reviewed (they name `auto_merge_polyrepo: true`; D9 text now understates the blocker) |\n| Test files (this cycle) | reviewed for the new cases; run (see Verification) |\n| Files from the main merges (PAN-5754, PAN-6055, PAN-6090, PAN-6098, PAN-832) | not applicable: already merged on main, no feature-file overlap |\n\n### Dimensions\n- **Correctness:** Prior fixes verified. The new GitLab pipeline rule is sound: a stale-SHA pipeline is refused unless it runs on a merge ref, and `manual` or `skipped` count only for `ci: none` members. The blocker is above.\n- **Security:** No new trust boundary. The gate's git now runs without a shell and refuses a quoted argument rather than mis-splitting it. Fail-closed label reads and the explicit opt-in both reduce the risk of an unintended merge.\n- **Performance:** fc0cd53 removes the 15-minute executor stall the PRD had accepted. That trade is what creates the blocker.\n- **Requirements / UX:** The board shows \"Merges by hand\" for a project that has not opted in, and the reason names the exact setting. No stub UI.\n\n### Acceptance criteria (PRD §Acceptance criteria)\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | met | unchanged since prior cycle; tests pass |\n| 2 | met | merge-set-gate.test.ts passes (adds opt-in, pipeline, half-landed cases) |\n| 3 | met | eligibility tests pass |\n| 4 | met | scheduler tests pass (adds an opt-in skip) |\n| 5 | met locally; CI unverified | focused tests pass; CI on 77993ea pending |\n| 6 | met as written (unit) / **unmet on the real path for GitHub members behind target** | the blocker |\n| 7 | met only with `auto_merge_polyrepo: true` (PRD not amended) | manual-merge-reason and path-owner tests |\n| 8 | met only with opt-in; a project without it shows \"Merges by hand\" with the setting named | frontend tests pass |\n| 9 | met | docs and changelog updated; they name the opt-in |\n\nFR-1 / FR-5: the scheduling half is met. The merging half fails for GitHub members behind their target (blocker). FR-6: the half-landed case is fixed (be6801e).\n\n## Verification\n- Focused backend tests: `npx vitest run` on 14 files (merge-set-gate, merge-set-gate-git, polyrepo-merge-members, merge-ops-polyrepo-door, merge-ops-polyrepo-completeness, polyrepo-merge-readiness, auto-merge-scheduler, auto-merge-executor, merge-path-owner, merge-train-board, auto-merge-eligibility, auto-merge-labels-tracker, forge-gitlab-merge-readiness, merge-train-config-auto-merge). 13 files passed (331 tests). `merge-set-gate-git.test.ts` failed only on the test guard's real-home check, because this sandbox's TMPDIR is under `~/.overdeck/tmp`. Rerun with `TMPDIR=/tmp`: 4/4 passed.\n- Frontend: trainCopy, ProjectTrainCard, MergeTrainBatchingSection and FlywheelPage tests: 4 files, 65 tests passed.\n- CI on 77993ea (`gh pr checks 6097`): build, lint groups, test shards and e2e were all **pending** at review time, so they are unverified and not counted as green. CodeRabbit was still in progress.\n- Not run: a live forge reproduction of the blocker trace.\n\n## Scope Note\n- The PRD has not been amended for this cycle's spec changes: the opt-in (FR-8, AC 7, AC 8), the change to `awaitPolyrepoMergeReady` (non-goal 5), and D9. The \"Flywheel review\" points these commits answer are not on the PR, so I could not confirm that every point was addressed. The commit messages cover half-landed identity, GitLab pipelines, the opt-in, label reads and the executor stall.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6070/.pan/review/agent-pan-6070-review-77993ea1/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6070 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T17:28:54Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6070 (PR #6097)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4812282257 · docs/MERGE-TRAIN.md:182 [Minor]: Limit the `ci: none` exception to pipeline status.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282257\n- Thread 4812282272 · features/specialists.mdx:16 [Minor]: Describe readiness for every active member.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282272\n- Thread 4812282279 · src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts:91 [Minor]: Use polyrepo identity instead of repository count.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282279\n- Thread 4812282291 · src/dashboard/server/routes/workspaces/merge-ops.ts:593 [Major]: Fail the automatic merge when cleanup detects a landed member.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282291\n- Thread 4812282294 · src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts:79 [Major]: A required member can be skipped while its change is unmerged.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282294\n- Thread 4812282304 · src/dashboard/server/services/merge-set-gate.ts:171 [Major]: Automatic merge never completes for `ci: none` GitLab members with a `manual` or `skipped` head pipeline.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282304\n- Thread 4812282313 · src/dashboard/server/services/merge-set-gate.ts:196 [Major]: Failed browser UAT does not block polyrepo automatic merges.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282313\n- Thread 4812282319 · src/lib/forge-gitlab-merge.ts:85 [Major]: GitLab automatic merges can land a head pipeline that did not run.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282319\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6097/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6070 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6097 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T18:43:07Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6070 (PR #6097)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4812740277 · .pan/drafts/pan-6070.md:228 [Minor]: The WI-7 example drops the polyrepo opt-in.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740277\n- Thread 4812740289 · docs/MERGE-TRAIN.md:200 [Minor]: Recovery from a failed automatic merge needs changed commits, not just a new review.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740289\n- Thread 4812740305 · src/dashboard/server/routes/workspaces/merge-ops.ts:594 [Major]: Confirm GitHub merge state before allowing deferral.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740305\n- Thread 4812740315 · src/dashboard/server/services/merge-set-gate.ts:291 [Major]: Apply the containment check to the door's final preflight.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740315\n- Thread 4812740322 · src/lib/forge-gitlab-merge.ts:198 [Major]: Keep a missing pipeline pending in strict mode.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740322\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6097/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6070 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6097 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}
