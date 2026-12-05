@@ -5,11 +5,14 @@
  * start time (field 22 of /proc/<pid>/stat) before it starts the harness; the launcher line is
  * `rootRegistrationLauncherLine` in `launcher-lines.ts`. `roots/` lies outside every isolated
  * agent's writable paths. An entry whose pid is gone, or whose start time differs (the pid was
- * reused), is stale: `readLiveRoots` ignores and deletes it. Async file I/O only (NFR-1).
+ * reused), is stale: `readLiveRoots` ignores and deletes it. Async file I/O only (NFR-1), and
+ * the fd reads of one scan are bounded to `PROC_SCAN_CONCURRENCY` in flight (PAN-6136 D-8), so a
+ * scan of large process trees leaves libuv pool threads free for the rest of the server.
  */
 import { readdir, readFile, readlink, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { withConcurrencyLimit } from '../concurrency.js';
 import { isolationRootsDir } from './paths.js';
 
 /** The file system calls the peer rule makes; injected so tests use a fake /proc. */
@@ -108,15 +111,29 @@ export async function descendantPids(rootPids: readonly number[], fs: ProcFs = r
   return seen;
 }
 
-/** True when some pid in `pids` holds a file descriptor linked to `socket:[inode]`. */
-export async function pidsHoldSocket(pids: Iterable<number>, inode: string, fs: ProcFs = realProcFs): Promise<boolean> {
-  const target = `socket:[${inode}]`;
-  // Every pid's fd links are read at once; a process that exits meanwhile simply holds nothing.
-  const holds = await Promise.all([...pids].map(async (pid) => {
+/** PAN-6136 D-8: the most /proc fd reads one scan has in flight, so the 4-thread libuv pool keeps free threads. */
+export const PROC_SCAN_CONCURRENCY = 2;
+
+const SOCKET_LINK = /^socket:\[(\d+)\]$/;
+
+/** The socket inodes (`N` of `socket:[N]`) that any pid in `pids` holds an fd for; a pid that exits meanwhile holds nothing. */
+export async function socketInodesHeldBy(pids: Iterable<number>, fs: ProcFs = realProcFs, limit = PROC_SCAN_CONCURRENCY): Promise<Set<string>> {
+  // Every task catches its own error: withConcurrencyLimit rejects the whole batch on the first rejection.
+  const fdPaths = (await withConcurrencyLimit([...pids].map((pid) => async () => {
     const fdDir = join(fs.procRoot, String(pid), 'fd');
     const fds = await fs.readdir(fdDir).catch(() => [] as string[]);
-    const links = await Promise.all(fds.map((fd) => fs.readlink(join(fdDir, fd)).catch(() => '')));
-    return links.includes(target);
-  }));
-  return holds.includes(true);
+    return fds.map((fd) => join(fdDir, fd));
+  }), limit)).flat();
+  const links = await withConcurrencyLimit(fdPaths.map((path) => () => fs.readlink(path).catch(() => '')), limit);
+  const inodes = new Set<string>();
+  for (const link of links) {
+    const match = SOCKET_LINK.exec(link);
+    if (match) inodes.add(match[1]!);
+  }
+  return inodes;
+}
+
+/** True when some pid in `pids` holds `socket:[inode]`. Removed by WI-4 with its only caller. */
+export async function pidsHoldSocket(pids: Iterable<number>, inode: string, fs: ProcFs = realProcFs): Promise<boolean> {
+  return (await socketInodesHeldBy(pids, fs)).has(inode);
 }
