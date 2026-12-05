@@ -62,6 +62,8 @@ export class FakePage extends EventEmitter {
   currentUrl = 'about:blank';
   currentTitle = '';
   closed = false;
+  /** A crashed renderer: reload and evaluate reject, as Playwright's do. */
+  crashed = false;
   readonly gotos: string[] = [];
   readonly evaluated: unknown[] = [];
   constructor(readonly owningContext: FakeContext) {
@@ -90,6 +92,7 @@ export class FakePage extends EventEmitter {
     return null;
   }
   async reload() {
+    if (this.crashed) throw new Error('page.reload: Page crashed');
     return null;
   }
   async goBack() {
@@ -99,8 +102,14 @@ export class FakePage extends EventEmitter {
     return null;
   }
   async evaluate(script: unknown, arg?: unknown) {
+    if (this.crashed) throw new Error('page.evaluate: Target crashed');
     this.evaluated.push(arg ?? script);
-    return undefined;
+    return script === '1' ? 1 : undefined;
+  }
+  /** Simulates a renderer crash. */
+  crash() {
+    this.crashed = true;
+    this.emit('crash');
   }
   async close() {
     if (this.closed) return;

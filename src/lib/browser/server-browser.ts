@@ -37,6 +37,7 @@ import { acquireHostLock, browserProfilesDir, defaultHostLockDeps, releaseHostLo
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { browserSetupCommand, NO_SANDBOX_SIGNATURE, sandboxBlocked } from './preview-browser-host.js';
 import { createPopupAdopter } from './popups.js';
+import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
@@ -182,8 +183,8 @@ export interface ServerBrowserDeps {
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
   readonly host: { readonly platform: NodeJS.Platform; readonly arch: string };
-  /** Hook overrides for the modules that refine the core (popups, recovery, Memory Saver). */
-  readonly hooks?: (internals: BrowserHostInternals, core: BrowserHostHooks) => Partial<BrowserHostHooks>;
+  /** Recovery sources (tests inject the resume registry and the clock read). */
+  readonly recovery?: Omit<RecoveryOptions, 'isStopping'>;
 }
 
 export async function defaultConversationExists(name: string): Promise<boolean> {
@@ -303,7 +304,7 @@ export const make = (deps: ServerBrowserDeps) =>
             const output = /sandboxing failed/i.test(text) ? `${NO_SANDBOX_SIGNATURE}\n${text}` : text;
             return new BrowserEngineError(await classifyLaunchFailure(new Error(output), executable, engineDeps));
           },
-          onContextClose: (context) => hooks.onContextClosed(context),
+          onContextClose: (context) => onContextClosed(context),
         });
         try {
           await contexts.contextFor(DEFAULT_PROFILE_ID);
@@ -314,6 +315,7 @@ export const make = (deps: ServerBrowserDeps) =>
         engine = resolved;
         pool = contexts;
         lastFailure = null;
+        hooks.onEngineStarted();
         return contexts;
       })()
         .catch((error: unknown) => {
@@ -321,6 +323,7 @@ export const make = (deps: ServerBrowserDeps) =>
             error instanceof BrowserEngineError
               ? error.failure
               : { ok: false, reason: 'launch_failed', message: `Chromium failed to start: ${String(error)}`, fixCommand: null };
+          hooks.onEngineStartFailed(lastFailure);
           throw error;
         })
         .finally(() => {
@@ -422,38 +425,28 @@ export const make = (deps: ServerBrowserDeps) =>
       warn: deps.warn,
     };
 
-    const coreHooks: BrowserHostHooks & { onContextClosed: (context: BrowserContext) => void } = {
+    const adoptPopup = createPopupAdopter(internals);
+    const recovery = createRecovery(internals, { ...deps.recovery, isStopping: () => stopping });
+    const hooks: BrowserHostHooks = {
       onPopup: (opener, popup) => adoptPopup(opener, popup),
-      onCrash: (tab) => {
-        dropTab(tab, { closeTab: false });
-        const url = tab.page.url();
-        ignore(
-          manager.setLifecycle({
-            tabId: tab.tabId,
-            lifecycle: { _tag: 'Crashed', url: url === '' ? 'about:blank' : url, crashCount: 1 },
-          }),
-        );
-      },
-      onPageClosed: (tab) => dropTab(tab, { closeTab: !stopping }),
-      onTabLive: () => undefined,
-      onTabGone: () => undefined,
-      onNavigated: () => undefined,
+      onCrash: recovery.onCrash,
+      onPageClosed: recovery.onPageClosed,
+      onTabLive: (tab) => recovery.onTabLive(tab),
+      onTabGone: (tab) => recovery.onTabGone(tab),
+      onNavigated: (tab) => recovery.onNavigated(tab),
       onViewed: () => undefined,
       onViewersChanged: () => undefined,
-      // The engine went away (crash, kill): its tabs stay listed and reload on next use.
-      onContextClosed: (context) => {
-        if (stopping) return;
-        pool = null;
-        engine = null;
-        for (const tab of [...tabs.values()]) {
-          if (tab.page.context() !== context) continue;
-          dropTab(tab, { closeTab: false });
-          ignore(manager.setLifecycle({ tabId: tab.tabId, lifecycle: { _tag: 'Unloaded', reason: 'restored' } }));
-        }
-      },
+      onEngineLost: recovery.onEngineLost,
+      onEngineStartFailed: recovery.onEngineStartFailed,
+      onEngineStarted: recovery.onEngineStarted,
     };
-    const adoptPopup = createPopupAdopter(internals);
-    const hooks = { ...coreHooks, ...deps.hooks?.(internals, coreHooks) };
+    /** The engine went away (crash, kill): the next operation relaunches it. */
+    const onContextClosed = (context: BrowserContext) => {
+      if (stopping) return;
+      pool = null;
+      engine = null;
+      hooks.onEngineLost(context);
+    };
 
     const normalizeOwner = async (owner: BrowserTabOwner): Promise<BrowserTabOwner> => {
       if (owner.kind === 'floating') return owner;
@@ -584,6 +577,7 @@ export const make = (deps: ServerBrowserDeps) =>
 
     disposeActiveHost = async () => {
       stopping = true;
+      recovery.dispose();
       const contexts = pool ?? (await starting?.catch(() => null)) ?? null;
       pool = null;
       engine = null;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { AWAKE_CLOCK_HEARTBEAT_MS, createAwakeClock } from '../awake-clock.js';
+import { AWAKE_CLOCK_HEARTBEAT_MS, AWAKE_CLOCK_IDLE_MS, createAwakeClock } from '../awake-clock.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -71,5 +71,24 @@ describe('awake clock (PAN-6037)', () => {
     expect(clock.now() - start).toBe(3 * AWAKE_CLOCK_HEARTBEAT_MS);
     await Promise.resolve();
     expect(onWake).not.toHaveBeenCalled();
+  });
+
+  it('notices a wall-clock sleep after its heartbeat stopped for idleness (Linux CLOCK_MONOTONIC)', async () => {
+    const { state, sources, runBeat, onWake } = manualSources();
+    const clock = createAwakeClock(sources);
+    const start = clock.now();
+    // No reads for the idle period: the heartbeat runs until it sees it is idle, then stops.
+    let ran = 0;
+    for (let elapsed = 0; elapsed <= AWAKE_CLOCK_IDLE_MS; elapsed += AWAKE_CLOCK_HEARTBEAT_MS) {
+      state.wall += AWAKE_CLOCK_HEARTBEAT_MS;
+      state.monotonic += AWAKE_CLOCK_HEARTBEAT_MS;
+      ran += AWAKE_CLOCK_HEARTBEAT_MS;
+      runBeat();
+    }
+    // The machine sleeps 3 h while nothing reads the clock; the monotonic clock does not count it.
+    state.wall += 3 * HOUR;
+    expect(clock.now() - start).toBe(ran);
+    await Promise.resolve();
+    expect(onWake).toHaveBeenCalledTimes(1);
   });
 });

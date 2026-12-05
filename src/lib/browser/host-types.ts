@@ -11,7 +11,9 @@
  * and restored history. Viewers are a count until P2 streams them.
  */
 import type { BrowserNavStatus, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
-import type { CDPSession, Page } from 'playwright-core';
+import type { BrowserContext, CDPSession, Page } from 'playwright-core';
+
+import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
 import type { BrowserTabManager, BrowserTabStatusInput } from './tab-manager.js';
@@ -93,4 +95,8 @@ export interface BrowserHostHooks {
   readonly onViewed: (tab: ServerTab) => void;
   /** The tab's attached viewer count changed. */
   readonly onViewersChanged: (tab: ServerTab) => void;
+  /** The engine's context closed without a stop request (the engine died or was killed). */
+  readonly onEngineLost: (context: BrowserContext) => void;
+  readonly onEngineStartFailed: (failure: BrowserEngineFailure) => void;
+  readonly onEngineStarted: () => void;
 }
