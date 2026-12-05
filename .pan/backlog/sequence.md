@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T11:15:51Z · model: claude-opus-5-5 · open: 734_
+_Last sequenced: 2026-12-05T11:45:28Z · model: claude-opus-5-5 · open: 735_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -48,6 +48,7 @@ _Last sequenced: 2026-12-05T11:15:51Z · model: claude-opus-5-5 · open: 734_
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
+| 16 | PAN-6077 | S | high | ok |  | PAN-5986 | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -84,6 +85,7 @@ _Last sequenced: 2026-12-05T11:15:51Z · model: claude-opus-5-5 · open: 734_
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 45 | PAN-6022 | M | high | ok |  |  | Per-conversation change attribution broken: turn card missing and Changes 'This conversation' scope empty; blocks tutorial beats. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
 | 48 | PAN-5167 | S | critical | ok |  |  | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
@@ -134,7 +136,6 @@ _Last sequenced: 2026-12-05T11:15:51Z · model: claude-opus-5-5 · open: 734_
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
-| 96 | PAN-6022 | M | medium | ok |  |  | Turn card ('N files changed') never renders: change turnIds don't match assistant ids; handoff card lists 1 of 4 files. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -914,6 +915,10 @@ New substrate-improvement bug with a concrete incident: two handoff reports neve
 
 New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
 
+### PAN-6077 (rank 16)
+
+New substrate-improvement issue from the PAN-5986 review: any agent token can read every agent's pending request prompts and labels, and a tampered conversation row could redirect a delivered file. Small, well-scoped, with named tests; it edits code PAN-5986 lands, so it follows that PR.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1058,10 +1063,6 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 
 New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
 
-### PAN-3532 (rank 46)
-
-New this pass. The CI test job runs root npm test, whose frontend leg is a hand-picked list of files, so two frontend test files were red on main for hours while every main CI run reported success. Green CI that does not mean green is worse than no CI, because every downstream gate and every close-out trusts it.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1069,10 +1070,10 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T11:15:51Z",
+  "generatedAt": "2026-12-05T11:45:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 734,
+  "openCount": 735,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1634,6 +1635,21 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "planning": "auto"
     },
     {
+      "issue": "PAN-6077",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5986"
+      ],
+      "why": "Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id.",
+      "rationale": "New substrate-improvement issue from the PAN-5986 review: any agent token can read every agent's pending request prompts and labels, and a tampered conversation row could redirect a delivered file. Small, well-scoped, with named tests; it edits code PAN-5986 lands, so it follows that PR.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -2100,6 +2116,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm.",
       "rationale": "New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6022",
+      "rank": 45,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Per-conversation change attribution broken: turn card missing and Changes 'This conversation' scope empty; blocks tutorial beats.",
+      "rationale": "Rank raised from 96: a new comment shows the same turnId mismatch also empties the Changes panel's 'This conversation' scope and the sidebar row, so the whole per-conversation attribution surface fails, not one card.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2755,19 +2784,6 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work.",
       "rationale": "New security follow-up to PAN-5697. A dev or UAT stack dashboard accepts uncredentialed calls from any container on its networks, and that stack holds a GITHUB_TOKEN. The body lists three options with no choice made, so it is needs-refinement and ranks next to PAN-5697.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6022",
-      "rank": 96,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Turn card ('N files changed') never renders: change turnIds don't match assistant ids; handoff card lists 1 of 4 files.",
-      "rationale": "New issue: change data exists but the turn card cannot attach, hiding what an agent changed (a discoverability priority); tutorial beats are cut until fixed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11379,6 +11395,13 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5986",
+      "to": "PAN-6077",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5988",
