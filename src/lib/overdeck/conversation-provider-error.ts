@@ -33,7 +33,7 @@ export interface ConversationProviderError {
   at: string;
   status: number | null;
   code: string | null;
-  /** PAN-4641: set only when the error is a usage limit (`error: rate_limit` or HTTP 429). */
+  /** PAN-4641: set only when the error is a usage limit (`error: rate_limit`, HTTP 429, or a 403 with "usage limit" text). */
   usageLimit: ConversationUsageLimit | null;
   /** PAN-5633: Codex only — the failed turn's kind. Absent for Claude Code rows. */
   kind?: 'auth' | 'context-window' | 'other';
@@ -61,15 +61,27 @@ function messageTextOf(record: JsonRecord): string {
   return parts.join('');
 }
 
+/** PAN-6057: the limit window a message names when `quotaLimits` is absent. */
+function windowFromText(text: string): string | null {
+  if (/weekly|7-day/i.test(text)) return 'seven_day';
+  if (/5-hour|five-hour/i.test(text)) return 'five_hour';
+  return null;
+}
+
 /**
  * The reset time of a usage-limit error record (PAN-4641 FR-1), or null when
  * the record is some other API error. The structured `quotaLimits.resetsAt`
  * (unix seconds) wins; the `resets …` message text is the fallback.
+ *
+ * PAN-6057: a non-Anthropic model on the Claude Code harness (Kimi) reports
+ * its plan limit as HTTP 403 `authentication_failed` with "usage limit" text;
+ * that counts too.
  */
 function usageLimitOf(record: JsonRecord, text: string, at: string): ConversationUsageLimit | null {
-  if (record['error'] !== 'rate_limit' && record['apiErrorStatus'] !== 429) return null;
+  const status403Limit = record['apiErrorStatus'] === 403 && /\busage limit\b/i.test(text);
+  if (record['error'] !== 'rate_limit' && record['apiErrorStatus'] !== 429 && !status403Limit) return null;
   const quota = asRecord(record['quotaLimits']);
-  const window = typeof quota?.['rateLimitType'] === 'string' ? quota['rateLimitType'] : null;
+  const window = typeof quota?.['rateLimitType'] === 'string' ? quota['rateLimitType'] : windowFromText(text);
   const quotaResetsAt = quota?.['resetsAt'];
   if (typeof quotaResetsAt === 'number' && Number.isFinite(quotaResetsAt)) {
     return { resetsAt: new Date(quotaResetsAt * 1000).toISOString(), window, source: 'quota-limits' };
