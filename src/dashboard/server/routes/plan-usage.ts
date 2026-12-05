@@ -30,7 +30,7 @@ import {
   refreshPlanUsage,
 } from '../services/plan-usage-service.js';
 import { httpHandler } from './http-handler.js';
-import { validateOrigin } from './origin-validation.js';
+import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
 
 /** The longest a refresh request waits before answering with the current snapshot. */
 export const PLAN_USAGE_REFRESH_WAIT_MS = 20_000;
@@ -69,8 +69,11 @@ const refreshPlanUsageRoute = HttpRouter.add(
   '/api/plan-usage/refresh',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const originCheck = validateOrigin(request);
-    if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
+    // `pan usage --refresh` carries the internal token and no Origin; a browser must send a trusted Origin.
+    if (!hasInternalToken(request.headers as HeaderMap)) {
+      const originCheck = validateOrigin(request);
+      if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
+    }
     notePlanUsageInterest();
     const snapshot = yield* Effect.promise(() => refreshBounded());
     return jsonResponse(served(snapshot));

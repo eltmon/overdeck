@@ -183,17 +183,17 @@ function parseOAuthToken(raw: string): ClaudeOAuthToken | null {
   }
 }
 
-const readClaudeOAuthTokenImpl: Effect.Effect<
+const readClaudeOAuthTokenImpl = (useKeychain: boolean): Effect.Effect<
   ClaudeOAuthToken | null,
   never,
   FileSystem.FileSystem | ChildProcessSpawner
-> = Effect.gen(function* () {
+> => Effect.gen(function* () {
   // Same order as getClaudeAuthStatusImpl: the flat file, then the macOS keychain.
   const credPath = join(homedir(), '.claude', '.credentials.json');
   const fs = yield* FileSystem.FileSystem;
   const fileRaw = yield* fs.readFileString(credPath, 'utf-8').pipe(Effect.orElseSucceed(() => null));
   const fromFile = fileRaw === null ? null : parseOAuthToken(fileRaw);
-  if (fromFile) return fromFile;
+  if (fromFile || !useKeychain) return fromFile;
   const keychainRaw = yield* readKeychainCredentials;
   return keychainRaw === null ? null : parseOAuthToken(keychainRaw);
 });
@@ -204,8 +204,11 @@ const readClaudeOAuthTokenImpl: Effect.Effect<
  * answers 401, which the service reports as "Sign-in expired"); null only
  * when no login exists. Never refreshes the token and never writes the file.
  */
-export function readClaudeOAuthToken(): Effect.Effect<ClaudeOAuthToken | null, never> {
-  return readClaudeOAuthTokenImpl.pipe(
+export function readClaudeOAuthToken(
+  options: { keychain?: boolean } = {},
+): Effect.Effect<ClaudeOAuthToken | null, never> {
+  // `keychain: false` reads only the file (tests on macOS must never reach the real keychain).
+  return readClaudeOAuthTokenImpl(options.keychain ?? true).pipe(
     Effect.scoped,
     Effect.provide(NodeServicesLayer),
   );

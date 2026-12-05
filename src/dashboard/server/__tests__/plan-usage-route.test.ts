@@ -18,9 +18,11 @@ const service = vi.hoisted(() => ({
 }));
 vi.mock('../services/plan-usage-service.js', () => service);
 const validateOrigin = vi.hoisted(() => vi.fn(() => ({ ok: true }) as { ok: boolean; error?: string }));
+const hasInternalToken = vi.hoisted(() => vi.fn(() => false));
 vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../routes/origin-validation.js')>()),
   validateOrigin,
+  hasInternalToken,
 }));
 
 const { planUsageRouteLayer } = await import('../routes/plan-usage.js');
@@ -55,6 +57,7 @@ async function call<T = PlanUsageSnapshot>(method: 'GET' | 'POST', path: string)
 afterEach(() => {
   vi.clearAllMocks();
   validateOrigin.mockImplementation(() => ({ ok: true }));
+  hasInternalToken.mockImplementation(() => false);
 });
 
 describe('plan-usage routes (PAN-6054)', () => {
@@ -88,6 +91,15 @@ describe('plan-usage routes (PAN-6054)', () => {
     const { status } = await call('POST', '/api/plan-usage/refresh');
     expect(status).toBe(403);
     expect(service.refreshPlanUsage).not.toHaveBeenCalled();
+  });
+
+  it('POST refresh from the CLI (internal token, no Origin) is accepted', async () => {
+    validateOrigin.mockImplementation(() => ({ ok: false, error: 'Missing origin' }));
+    hasInternalToken.mockImplementation(() => true);
+    service.refreshPlanUsage.mockResolvedValue(SNAPSHOT);
+    const { status } = await call('POST', '/api/plan-usage/refresh');
+    expect(status).toBe(200);
+    expect(service.refreshPlanUsage).toHaveBeenCalledWith({ manual: true });
   });
 
   it('GET emails returns the account emails by redacted key', async () => {

@@ -145,7 +145,7 @@ describe('readClaudeOAuthToken / readClaudeAccountEmail', () => {
   });
 
   it('returns null when no login exists', async () => {
-    expect(await Effect.runPromise(readClaudeOAuthToken())).toBeNull();
+    expect(await Effect.runPromise(readClaudeOAuthToken({ keychain: false }))).toBeNull();
     expect(await readClaudeAccountEmail()).toBeNull();
   });
 
@@ -160,7 +160,7 @@ describe('readClaudeOAuthToken / readClaudeAccountEmail', () => {
       },
     }));
     writeFileSync(join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'someone@example.com' } }));
-    expect(await Effect.runPromise(readClaudeOAuthToken())).toEqual({
+    expect(await Effect.runPromise(readClaudeOAuthToken({ keychain: false }))).toEqual({
       accessToken: 'test-token', subscriptionType: 'max', rateLimitTier: 'default_claude_max_20x', expiresAt: 1,
     });
     expect(await readClaudeAccountEmail()).toBe('someone@example.com');

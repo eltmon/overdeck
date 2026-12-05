@@ -477,6 +477,39 @@ describe('login changes', () => {
     });
   });
 
+  it('drops the old reading when the native Codex login switches account', async () => {
+    let accountId = 'acct-1';
+    let calls = 0;
+    const h = harness({
+      readCodexToken: async () => ({ mode: 'oauth', accessToken: 'test-token', accountId, email: null }),
+      fetchCodex: vi.fn(async () => {
+        calls += 1;
+        return calls === 1 ? ok(CODEX_BODY) : { status: 500, retryAfterSec: null, body: null };
+      }),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(account(getPlanUsageSnapshot(), 'codex:native').windows.length).toBe(2);
+
+    accountId = 'acct-2';
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    const switched = account(getPlanUsageSnapshot(), 'codex:native');
+    expect(switched).toMatchObject({ status: 'error', stale: false, windows: [] });
+  });
+
+  it('keeps polling the native accounts while a pool read hangs, and gives the pool up after 60 s', async () => {
+    const readPool = vi.fn(() => new Promise<PoolSnapshot>(() => {}));
+    const h = harness({ readPool });
+    startPlanUsageService(h.deps);
+    notePlanUsageInterest();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.fetchClaude).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5 * MIN + 1);
+    expect(h.fetchClaude).toHaveBeenCalledTimes(2);
+    // The hung read timed out at 60 s, backed off 30 s, and was tried again.
+    expect(readPool.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('checks for active work only on ticks with a due unit', async () => {
     const hasActiveWork = vi.fn(async () => true);
     const h = harness({ hasActiveWork });

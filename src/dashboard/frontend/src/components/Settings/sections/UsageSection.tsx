@@ -111,9 +111,11 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
               Uses your Claude Code sign-in to read 5-hour and weekly limits every few minutes. Off: only live terminal readings from Claude Code sessions.
             </p>
           </div>
-          <span aria-label="Check Claude usage from the server">
-            <Toggle checked={claudePolling} onChange={(checked) => setUsage({ claude_polling: checked })} />
-          </span>
+          <Toggle
+            checked={claudePolling}
+            ariaLabel="Check Claude usage from the server"
+            onChange={(checked) => setUsage({ claude_polling: checked })}
+          />
         </div>
 
         <div className={ROW}>

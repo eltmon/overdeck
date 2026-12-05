@@ -62,8 +62,13 @@ describe('UsageSection (PAN-6054)', () => {
     render(<UsageSection formData={settings({ claude_polling: true, refresh_minutes: 5 })} onSettingsChange={onSettingsChange} />);
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Refresh every' })).getByRole('radio', { name: '15 min' }));
     expect(onSettingsChange.mock.calls[0]![0].usage).toEqual({ claude_polling: true, refresh_minutes: 15 });
-    fireEvent.click(screen.getByRole('switch'));
+    const toggle = screen.getByRole('switch', { name: 'Check Claude usage from the server' });
+    fireEvent.click(toggle);
     expect(onSettingsChange.mock.calls[1]![0].usage.claude_polling).toBe(false);
+    // Keyboard-operable: focusable, toggles on Space.
+    expect(toggle).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(toggle, { key: ' ' });
+    expect(onSettingsChange.mock.calls[2]![0].usage.claude_polling).toBe(false);
   });
 
   it('lists Usage in the settings navigation before Currency', () => {

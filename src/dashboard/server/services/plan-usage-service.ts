@@ -76,6 +76,8 @@ import { getEventStore } from '../event-store.js';
 
 export const PLAN_USAGE_TICK_MS = 15_000;
 export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
+/** The whole pool read (list + up to 4 usage reads at a time, 15 s each) gives up after this. */
+export const PLAN_USAGE_POOL_TIMEOUT_MS = 60_000;
 export const PLAN_USAGE_MANUAL_MIN_MS = 60_000;
 export const PLAN_USAGE_BACKOFF_BASE_MS = 30_000;
 export const PLAN_USAGE_BACKOFF_MAX_MS = 15 * 60_000;
@@ -271,6 +273,8 @@ interface AccountRecord {
   good: GoodReading | null;
   keepGoodMs: number;
   fetching: boolean;
+  /** The login this reading belongs to (Codex account id or email, Claude email); null when unknown. */
+  identity: string | null;
 }
 
 let deps: PlanUsageServiceDeps = defaultDeps;
@@ -278,6 +282,8 @@ let started = false;
 let stopped = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let tickPromise: Promise<void> | null = null;
+/** Units whose read is still running; a tick does not start them again. */
+const inFlight = new Set<UnitId>();
 let firstTickDone = false;
 let lastInterestAt = Number.NEGATIVE_INFINITY;
 let fixtureMode = false;
@@ -315,11 +321,13 @@ function nativeRecord(provider: 'claude' | 'codex'): AccountRecord {
     good: null,
     keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
     fetching: false,
+    identity: null,
   };
 }
 
 function resetState(): void {
   units.clear();
+  inFlight.clear();
   for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
   claudeNative = nativeRecord('claude');
   codexNative = nativeRecord('codex');
@@ -480,15 +488,15 @@ export function redactSnapshotEmails(snapshot: PlanUsageSnapshot): PlanUsageSnap
 
 class RequestTimeoutError extends Error {}
 
-/** Run `fn` with a 10 s abort (AbortController + setTimeout, so fake timers drive it). */
-async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+/** Run `fn` with an abort after `timeoutMs` (10 s by default; AbortController + setTimeout, so fake timers drive it). */
+async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = PLAN_USAGE_REQUEST_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   let handle: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     handle = setTimeout(() => {
       controller.abort();
       reject(new RequestTimeoutError('request timed out'));
-    }, PLAN_USAGE_REQUEST_TIMEOUT_MS);
+    }, timeoutMs);
   });
   try {
     return await Promise.race([fn(controller.signal), timeout]);
@@ -512,7 +520,23 @@ function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailab
   if (status === 'not_configured') {
     record.email = null;
     record.plan = null;
+    record.identity = null;
   }
+}
+
+/**
+ * A native login that switched to another account must not keep showing the
+ * old account's reading (retained for up to 24 h after a failure): forget it.
+ */
+function noteIdentity(record: AccountRecord, identity: string | null): void {
+  if (identity !== null && record.identity !== null && identity !== record.identity) {
+    record.good = null;
+    record.checkedAt = null;
+    record.source = null;
+    record.status = 'fetching';
+    record.error = null;
+  }
+  if (identity !== null) record.identity = identity;
 }
 
 /** Mark a native account failed with a fixed message; 429 keeps the last good reading for 24 h. */
@@ -566,6 +590,9 @@ async function pollClaude(): Promise<UnitOutcome> {
     return { ok: true };
   }
   record.plan = claudePlanLabel(token.subscriptionType, token.rateLimitTier).plan;
+  const email = await deps.readClaudeEmail().catch(() => null);
+  noteIdentity(record, email?.toLowerCase() ?? null);
+  if (email !== null) record.email = email;
   if (!deps.readConfig().claudePolling) {
     // Polling off: no Anthropic request. Only statusline drops fill the account.
     if (record.source !== 'statusline') setNoUsage(record, 'unavailable', 'Claude polling is off');
@@ -576,7 +603,6 @@ async function pollClaude(): Promise<UnitOutcome> {
     const nowMs = deps.now();
     const outcome = applyResponse(record, response, (body) => parseClaudeOAuthUsage(body, nowMs), nowMs);
     if (outcome.ok) {
-      record.email = await deps.readClaudeEmail();
       await deps.writeClaudeCache(response.body, deps.readConfig().refreshMinutes * 60 + CLAUDE_NATIVE_TTL_MARGIN_SECONDS);
     }
     return outcome;
@@ -597,6 +623,7 @@ async function pollCodex(): Promise<UnitOutcome> {
     setNoUsage(record, 'unavailable', 'API-key login has no plan usage');
     return { ok: true };
   }
+  noteIdentity(record, token.accountId ?? token.email?.toLowerCase() ?? null);
   record.email = token.email;
   try {
     const response = await withTimeout((signal) => deps.fetchCodex(token.accessToken, token.accountId, signal));
@@ -643,6 +670,7 @@ function poolRecord(account: PoolAccount, rank: number | null, checkedAt: number
     good: prev?.good ?? null,
     keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
     fetching: false,
+    identity: null,
   };
   if (account.disabled) {
     record.status = 'unavailable';
@@ -703,10 +731,10 @@ async function pollPool(): Promise<UnitOutcome> {
       const list = await deps.listPoolAccounts();
       if (!list.managementAvailable || !routingNeedsUsage(list.accounts)) return { ok: true };
     }
-    snapshot = await deps.readPool({ skipUsage: isDuplicate });
+    snapshot = await withTimeout(() => deps.readPool({ skipUsage: isDuplicate }), PLAN_USAGE_POOL_TIMEOUT_MS);
     poolReadOnce = true;
-  } catch {
-    for (const record of poolAccounts.values()) failAccount(record, 'request failed');
+  } catch (err) {
+    for (const record of poolAccounts.values()) failAccount(record, requestError(err));
     return { ok: false, retryAfterSec: null };
   }
   snapshot = { ...snapshot, accounts: snapshot.accounts.map((account) => (isDuplicate(account) ? fromNative(account) : account)) };
@@ -904,11 +932,19 @@ async function tickOnce(): Promise<void> {
   const nowMs = deps.now();
   await ingestLiveDrops(nowMs);
   await ingestRollouts(nowMs);
-  const due = UNITS.filter((id) => units.get(id)!.nextDueAt <= nowMs);
+  const due = UNITS.filter((id) => units.get(id)!.nextDueAt <= nowMs && !inFlight.has(id));
   // The idle check reads every agent state, so it runs only when a unit is due.
   const idle = due.length > 0 && firstTickDone ? await isIdle(nowMs) : false;
   firstTickDone = true;
-  if (!idle) await Promise.all(due.map((id) => runUnit(id)));
+  if (!idle) {
+    const runs = due.map((id) => {
+      inFlight.add(id);
+      return { id, done: runUnit(id).finally(() => inFlight.delete(id)) };
+    });
+    // The pool read can take many requests; it settles (and publishes) on its
+    // own, so a slow CLIProxy never holds up the next tick or the native reads.
+    await Promise.all(runs.filter((run) => run.id !== 'pool').map((run) => run.done));
+  }
   // Republish when only the clock changed the snapshot (a window's reset passed).
   if (!stopped) publish();
 }
