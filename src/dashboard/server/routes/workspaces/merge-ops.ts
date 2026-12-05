@@ -51,6 +51,7 @@ import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
 import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
+import { resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -386,59 +387,24 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     if (isPolyrepo && projectConfig?.workspace?.repos && approvedHead) return refuseMerge('Cannot merge automatically: a polyrepo merge set lands more than the one PR the merge gate judged; merge it by hand');
     if (isPolyrepo && projectConfig?.workspace?.repos) {
       console.log(`[merge] Polyrepo detected for ${issueId}, coordinating merge set...`);
-      const { ensureMergeSetForIssue, upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
+      const { upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
       const { runQualityGates } = await import('../../../../lib/cloister/validation.js');
-      const { assessRepoMergeCompleteness } = await import('../../../../lib/cloister/merge-completeness.js');
       const { getForgeAdapter } = await import('../../../../lib/forge.js');
       const { messageAgent } = await import('../../../../lib/agents.js');
-      // PAN-5963: ensure adds configured repos the stored set lacks.
-      let mergeSet = ensureMergeSetForIssue(issueId);
-      if (!mergeSet) {
-        const error = `No merge set found for ${issueId}`;
-        setStatus(issueId, { phase: 'failed', notes: error });
-        completePendingOperation(issueId, error);
-        return { success: false, statusCode: 400, error };
+      // PAN-3917: which repos still need merging is asked of the forge and git HERE, on every attempt (PAN-6070: shared with the merge-set gate).
+      const preflight = await resolveMergeSetMembers(issueId);
+      if ('missing' in preflight) {
+        setStatus(issueId, { phase: 'failed', notes: preflight.missing });
+        completePendingOperation(issueId, preflight.missing);
+        return { success: false, statusCode: 400, error: preflight.missing };
       }
+      let mergeSet = preflight.mergeSet;
       // PAN-5963 backstop: a reviewed repo outside the set would be skipped and the set called merged.
-      const reviewedForSet = await reviewedHeadsForMerge(issueId);
-      const setRepoKeys = new Set(mergeSet.repos.map(repo => repo.repoKey));
-      const unknownRepos = 'heads' in reviewedForSet ? Object.keys(reviewedForSet.heads).filter(repoKey => !setRepoKeys.has(repoKey)) : [];
+      const unknownRepos = unknownReviewedRepos(await reviewedHeadsForMerge(issueId), mergeSet);
       if (unknownRepos.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownRepos.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
 
-      // PAN-3917: which repos still need merging is asked of the forge and git
-      // HERE, on every attempt — nothing writes a verdict for a later pass to
-      // read back. Only a required repo with no review artifact can block the
-      // set; one that HAS an artifact is simply not merged yet, which is what
-      // this run is for.
-      const blockers: string[] = [];
-      const alreadyLanded = new Set<string>();
-      for (const repo of mergeSet.repos.filter(candidate => candidate.required)) {
-        if (!repo.artifactUrl) {
-          let discovered: { url?: string; id?: string } | null = null;
-          try {
-            discovered = await getForgeAdapter(repo.forge).discoverArtifact({ sourceBranch: repo.sourceBranch, cwd: repo.repoPath });
-          } catch (discoverErr: any) {
-            blockers.push(`${repo.repoKey} artifact discovery is unverifiable: ${discoverErr?.message ?? String(discoverErr)}`);
-            continue;
-          }
-          if (discovered?.url) {
-            mergeSet = withRepoState(mergeSet, repo.repoKey, { artifactUrl: discovered.url, artifactId: discovered.id });
-            continue;
-          }
-        }
-        const assessed = await assessRepoMergeCompleteness(repo);
-        if (assessed.state === 'merged' || assessed.state === 'no-changes') {
-          alreadyLanded.add(repo.repoKey);
-          mergeSet = withRepoState(mergeSet, repo.repoKey, assessed.state === 'merged'
-            ? { repoMerge: 'merged', ...(assessed.artifactUrl ? { artifactUrl: assessed.artifactUrl, artifactId: assessed.artifactId } : {}) }
-            : { repoMerge: 'skipped' });
-        } else if (!repo.artifactUrl) {
-          blockers.push(assessed.reason);
-        }
-      }
-
-      if (blockers.length > 0) {
-        const error = blockers.join('; ');
+      if (preflight.blockers.length > 0) {
+        const error = preflight.blockers.join('; ');
         mergeSet = { ...mergeSet, status: 'failed', updatedAt: new Date().toISOString() };
         upsertMergeSet(mergeSet);
         setStatus(issueId, { phase: 'failed', notes: error });
@@ -446,10 +412,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         return { success: false, statusCode: 409, error };
       }
       upsertMergeSet(mergeSet);
-
-      const activeRepos = mergeSet.repos
-        .filter(repo => !alreadyLanded.has(repo.repoKey) && !!repo.artifactUrl)
-        .sort((a, b) => a.mergeOrder - b.mergeOrder);
+      const activeRepos = preflight.activeRepos;
 
       if (activeRepos.length === 0) {
         mergeSet = { ...mergeSet, status: 'merged', updatedAt: new Date().toISOString() };
@@ -471,7 +434,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const reviewed = await reviewedHeadsForMerge(issueId);
       if ('refusal' in reviewed) return refuseMerge(reviewed.refusal);
       // PAN-5963: check membership again on the read the merge acts on; an approval can land between the reads.
-      const unknownAfterReview = Object.keys(reviewed.heads).filter(repoKey => !setRepoKeys.has(repoKey));
+      const unknownAfterReview = unknownReviewedRepos(reviewed, mergeSet);
       if (unknownAfterReview.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownAfterReview.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
       const agentId = `agent-${issueId.toLowerCase()}`;
 
