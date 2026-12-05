@@ -1013,6 +1013,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   nothing); `denyWrite` on a directory does not stop `connect()` to a Unix socket inside it, but
   `denyRead` masks it; `allowUnixSockets` path lists do nothing on Linux; hooks and stdio MCP
   servers run outside the sandbox; sandboxed commands get their own PID namespace.
+- **The peer rule scans /proc per connection** (PAN-6136) — cost grows with the live isolated
+  trees' fd count; it is coalesced and bounded (`isolated-peer.ts`, `roots.ts`), but each new
+  uncredentialed loopback connection still waits for one scan that starts after it while roots
+  are live.
 - **Gate admission misreads pids from a PID namespace** (found planning PAN-5754) —
   `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
   sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own

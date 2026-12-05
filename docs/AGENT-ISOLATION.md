@@ -126,7 +126,17 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   thrown error) marks the connection as isolated and logs a warning. Separately, `localPeerKind` answers null for
   any request that carries an agent token, so such a request is judged by its token whatever its peer. Roots: `<home>/isolation/roots/<agentId>.json`, read by
   `readLiveRoots` (`agent-isolation/roots.ts`), which deletes stale entries. `POST /api/agents/:id/lifecycle` with
-  `x-overdeck-pty-token` is exempt (`ISOLATED_PEER_SELF_AUTH_ROUTES`).
+  `x-overdeck-pty-token` is exempt (`ISOLATED_PEER_SELF_AUTH_ROUTES`). The rule runs only while
+  `agents.isolation.enabled` is on (PAN-6136 D-1): with the switch off, `resolveIsolatedLoopbackPeer` reads no
+  roots and no `/proc` and marks nothing, so isolated agents that are still running are trusted local callers
+  again. `GET /api/health`, `GET /api/environment` and `POST /api/webhooks/github` skip the rule
+  (`PEER_RULE_FREE_SURFACES`, matched on the gate's cased path), and no verdict is recorded on their socket; the
+  session mint, its `OPTIONS` and the pairing exchange never skip it, and the workspace wake host judges every
+  path. One coalesced scan (`scanIsolatedSockets`, at most one running and one queued) collects the socket
+  inodes every live tree holds and answers every connection that asks while it is scheduled. Its fd reads are
+  bounded to `PROC_SCAN_CONCURRENCY` (2) in flight, so the libuv pool keeps free threads. No verdict is reused for
+  a connection that arrived after the scan started, so every negative verdict comes from a scan newer than the
+  connection; a failed scan marks its connections isolated and is never reused.
 - **Traefik.** While isolation is on, `localPeerKind` never answers `traefik` (D-11); the mint answers 401
   `isolation-sign-in`.
 - **Codex.** `codexLaunchPermissions` (`agent-isolation/codex.ts`) clamps `full-access` to `workspace` for isolated
