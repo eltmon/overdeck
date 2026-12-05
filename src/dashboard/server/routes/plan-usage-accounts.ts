@@ -10,6 +10,10 @@
  *   restart the named conversations that are idle (at a turn boundary), one
  *   at a time; busy ones are reported and never restarted, and names that
  *   are not live conversations come back as `gone`.
+ * - `POST /api/plan-usage/accounts/sign-in` `{ provider, target }`: open a
+ *   dashboard terminal running the CLI's own login (native) or CLIProxy's
+ *   login (pool). Commands come from a fixed table; no request text reaches
+ *   them. The answer sets the one-time `pan_codex_reauth` terminal cookie.
  *
  * Every route here is admin-only: deliberately absent from ROUTE_SCOPES, so
  * agent, phone and connector tokens cannot switch accounts (D-9). A browser
@@ -22,6 +26,7 @@ import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@ov
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
+import { getCliproxyBinary, getCliproxyConfigPath } from '../../../lib/cliproxy.js';
 import { getPoolSnapshot } from '../../../lib/cliproxy-routing.js';
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
 import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
@@ -41,6 +46,7 @@ import {
   redactSnapshotEmails,
   refreshPoolNow,
 } from '../services/plan-usage-service.js';
+import { isHeadlessAuthHost, startAuthTerminal } from './codex-auth.js';
 import { httpHandler } from './http-handler.js';
 import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -167,6 +173,47 @@ const switchAccountRoute = HttpRouter.add(
   })),
 );
 
+/** A path for a single-quoted shell word; null when it holds a quote (never expected). */
+function quoted(path: string): string | null {
+  return path.includes("'") ? null : `'${path}'`;
+}
+
+/** The fixed sign-in command for a provider and target; null when a path cannot be quoted. */
+export function signInCommand(provider: 'claude' | 'codex', target: 'native' | 'pool', headless: boolean): string | null {
+  if (target === 'native') {
+    if (provider === 'claude') return 'claude auth login --claudeai';
+    return headless ? 'codex login --device-auth' : 'codex login';
+  }
+  const binary = quoted(getCliproxyBinary());
+  const config = quoted(getCliproxyConfigPath());
+  if (binary === null || config === null) return null;
+  const login = provider === 'claude' ? '-claude-login -no-browser' : headless ? '-codex-device-login' : '-codex-login -no-browser';
+  return `${binary} -config ${config} ${login}`;
+}
+
+const signInRoute = HttpRouter.add(
+  'POST',
+  '/api/plan-usage/accounts/sign-in',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuseOrigin(request);
+    if (refused) return jsonResponse({ error: refused }, { status: 403 });
+    const body = (yield* readJsonBody) as { provider?: unknown; target?: unknown } | undefined;
+    const provider = body?.provider;
+    const target = body?.target;
+    if (!isProvider(provider) || (target !== 'native' && target !== 'pool')) {
+      return jsonResponse({ error: 'Expected { provider: "claude" | "codex", target: "native" | "pool" }' }, { status: 400 });
+    }
+    if (isPlanUsageFixtureMode()) return jsonResponse({ error: 'Sign-in is not available in fixture mode' }, { status: 409 });
+    const peer = refusePeer();
+    if (peer) return peer;
+    const command = signInCommand(provider, target, isHeadlessAuthHost());
+    if (command === null) return jsonResponse({ error: 'CLIProxy path cannot be quoted' }, { status: 500 });
+    const { sessionName, cookie } = yield* Effect.promise(() => startAuthTerminal(command));
+    return jsonResponse({ sessionName }, { headers: { 'Set-Cookie': cookie } });
+  })),
+);
+
 const MAX_RESTART_NAMES = 50;
 
 const restartSessionsRoute = HttpRouter.add(
@@ -210,4 +257,4 @@ const restartSessionsRoute = HttpRouter.add(
   })),
 );
 
-export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute, restartSessionsRoute);
+export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute, restartSessionsRoute, signInRoute);

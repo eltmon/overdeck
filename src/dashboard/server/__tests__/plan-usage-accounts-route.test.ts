@@ -36,6 +36,16 @@ const restarter = vi.hoisted(() => ({ restartConversationSession: vi.fn(async ()
 vi.mock('../../../lib/overdeck/conversation-restart-all.js', () => restarter);
 const reads = vi.hoisted(() => ({ resolveSessionFile: vi.fn(async () => null) }));
 vi.mock('../../../lib/overdeck/conversation-reads.js', () => reads);
+// PAN-6058 WI-11: sign-in terminals.
+const auth = vi.hoisted(() => ({
+  startAuthTerminal: vi.fn(async (_command: string) => ({ sessionName: 'reauth-test', cookie: 'pan_codex_reauth=reauth-test%3Atok; HttpOnly' })),
+  isHeadlessAuthHost: vi.fn(() => false),
+}));
+vi.mock('../routes/codex-auth.js', () => auth);
+vi.mock('../../../lib/cliproxy.js', () => ({
+  getCliproxyBinary: () => '/home/op/.overdeck/bin/cliproxy',
+  getCliproxyConfigPath: () => '/home/op/.overdeck/cliproxy/config.yaml',
+}));
 const validateOrigin = vi.hoisted(() => vi.fn(() => ({ ok: true }) as { ok: boolean; error?: string }));
 const hasInternalToken = vi.hoisted(() => vi.fn(() => false));
 vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
@@ -89,7 +99,7 @@ const POOL: PoolSnapshot = {
   })),
 };
 
-async function post<T = Record<string, unknown>>(path: string, body: unknown): Promise<{ status: number; body: T }> {
+async function post<T = Record<string, unknown>>(path: string, body: unknown): Promise<{ status: number; body: T; headers: Record<string, string> }> {
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method: 'POST', body: JSON.stringify(body) }));
   const response = await Effect.runPromise(Effect.scoped(
     Effect.flatMap(HttpRouter.toHttpEffect(planUsageAccountsRouteLayer), (app) =>
@@ -97,7 +107,7 @@ async function post<T = Record<string, unknown>>(path: string, body: unknown): P
   ));
   const responseBody = response.body as { body?: Uint8Array } | null;
   const text = responseBody?.body ? new TextDecoder().decode(responseBody.body) : '{}';
-  return { status: response.status, body: JSON.parse(text) as T };
+  return { status: response.status, body: JSON.parse(text) as T, headers: response.headers as Record<string, string> };
 }
 
 beforeEach(() => {
@@ -112,6 +122,50 @@ afterEach(() => {
   service.isPlanUsageServiceRunning.mockImplementation(() => true);
   validateOrigin.mockImplementation(() => ({ ok: true }));
   hasInternalToken.mockImplementation(() => false);
+  auth.isHeadlessAuthHost.mockReturnValue(false);
+});
+
+describe('POST /api/plan-usage/accounts/sign-in', () => {
+  const BIN = "'/home/op/.overdeck/bin/cliproxy' -config '/home/op/.overdeck/cliproxy/config.yaml'";
+
+  it.each([
+    ['claude', 'native', false, 'claude auth login --claudeai'],
+    ['codex', 'native', false, 'codex login'],
+    ['codex', 'native', true, 'codex login --device-auth'],
+    ['claude', 'pool', false, `${BIN} -claude-login -no-browser`],
+    ['codex', 'pool', false, `${BIN} -codex-login -no-browser`],
+    ['codex', 'pool', true, `${BIN} -codex-device-login`],
+  ])('%s / %s (headless %s) runs the fixed command', async (provider, target, headless, command) => {
+    auth.isHeadlessAuthHost.mockReturnValue(headless as boolean);
+    const { status, body, headers } = await post('/api/plan-usage/accounts/sign-in', { provider, target });
+    expect(status).toBe(200);
+    expect(auth.startAuthTerminal).toHaveBeenCalledWith(command);
+    expect(body).toEqual({ sessionName: 'reauth-test' });
+    expect(headers['set-cookie']).toContain('pan_codex_reauth=');
+  });
+
+  it('never interpolates request text: an injected provider is a 400', async () => {
+    const { status } = await post('/api/plan-usage/accounts/sign-in', { provider: 'claude; rm -rf ~', target: 'native' });
+    expect(status).toBe(400);
+    expect(auth.startAuthTerminal).not.toHaveBeenCalled();
+  });
+
+  it('is not available in fixture mode', async () => {
+    service.isPlanUsageFixtureMode.mockImplementation(() => true);
+    const { status, body } = await post('/api/plan-usage/accounts/sign-in', { provider: 'codex', target: 'native' });
+    expect(status).toBe(409);
+    expect(body).toEqual({ error: 'Sign-in is not available in fixture mode' });
+    expect(auth.startAuthTerminal).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing Origin and a peer dashboard', async () => {
+    validateOrigin.mockImplementation(() => ({ ok: false, error: 'Missing origin' }));
+    expect((await post('/api/plan-usage/accounts/sign-in', { provider: 'codex', target: 'native' })).status).toBe(403);
+    validateOrigin.mockImplementation(() => ({ ok: true }));
+    service.isPlanUsageServiceRunning.mockImplementation(() => false);
+    expect((await post('/api/plan-usage/accounts/sign-in', { provider: 'codex', target: 'native' })).status).toBe(409);
+    expect(auth.startAuthTerminal).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/plan-usage/accounts/restart-sessions', () => {

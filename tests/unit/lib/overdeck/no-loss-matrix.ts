@@ -51,6 +51,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/plan-usage/refresh',                  kind: 'http', disposition: 'WRITE',      door: 'refreshPlanUsage (PAN-6054): manual refresh, at most once per 60 s per account' },
   { surface: 'POST /api/plan-usage/accounts/switch',          kind: 'http', disposition: 'WRITE',      door: 'switchPlanUsageAccount (PAN-6058): pin an account; routing ranks it first' },
   { surface: 'POST /api/plan-usage/accounts/restart-sessions', kind: 'http', disposition: 'WRITE',     door: 'restartIdleConversations (PAN-6058): restart only idle conversations an account switch left on the old account' },
+  { surface: 'POST /api/plan-usage/accounts/sign-in',         kind: 'http', disposition: 'WRITE',      door: 'startAuthTerminal (PAN-6058): a sign-in terminal; the CLI writes its own credentials' },
   { surface: 'GET /api/github-quota',                         kind: 'http', disposition: 'READ',       door: 'refreshGitHubQuotaSnapshot (PAN-4264); the same snapshot as the read model githubQuota' },
   { surface: 'GET /api/github/identities',                   kind: 'http', disposition: 'READ',       door: 'collectGitHubIdentities (PAN-5153); derived per request from projects.yaml, the App installation lookup and the gh login' },
   { surface: 'GET /api/disk-alert',                           kind: 'http', disposition: 'READ',       door: 'getDiskAlertSnapshot (PAN-5093): disk alert level, free bytes and space holders' },
