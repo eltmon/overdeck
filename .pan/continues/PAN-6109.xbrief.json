@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T21:40:41.266Z",
+  "updated": "2026-12-05T21:40:45.059Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,9 @@
       "status": "blocked"
     },
     "backfill-cli-estimate-progress": {
+      "status": "blocked"
+    },
+    "docs-paced-backfill": {
       "status": "blocked"
     }
   }
