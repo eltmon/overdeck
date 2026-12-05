@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:12:25.927Z",
+  "updated": "2026-12-05T01:12:27.611Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "wi6-simple-strings.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T01:12:25.927Z"
+    },
+    "wi5-needs-you-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:12:27.611Z"
     }
   }
 }
