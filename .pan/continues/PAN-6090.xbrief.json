@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6090",
   "created": "2026-12-05T14:40:20.430Z",
-  "updated": "2026-12-05T15:32:08.973Z",
+  "updated": "2026-12-05T15:32:16.480Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "pan1570-script.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T15:32:08.973Z"
+    },
+    "report-skill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6090",
+      "claimedAt": "2026-12-05T15:32:16.480Z"
     }
   }
 }
