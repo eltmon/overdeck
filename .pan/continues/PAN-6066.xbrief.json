@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6066",
   "created": "2026-12-05T10:51:44.423Z",
-  "updated": "2026-12-05T11:46:03.844Z",
+  "updated": "2026-12-05T11:46:18.779Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "detach-reaper.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:46:03.843Z"
+    },
+    "slow-reaper-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6066",
+      "claimedAt": "2026-12-05T11:46:18.779Z"
     }
   }
 }
