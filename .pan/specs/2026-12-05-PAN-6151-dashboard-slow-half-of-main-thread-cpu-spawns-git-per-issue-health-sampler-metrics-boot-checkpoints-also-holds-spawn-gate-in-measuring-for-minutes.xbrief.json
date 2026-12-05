@@ -1,0 +1,823 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T23:36:08.377Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6151: Dashboard slow: half of main-thread CPU spawns git per issue (health sampler, metrics, boot checkpoints); also holds spawn gate in 'measuring' for minutes",
+    "updated": "2026-12-05T23:41:30.454Z"
+  },
+  "plan": {
+    "id": "pan-6151",
+    "title": "Dashboard slow: half of main-thread CPU spawns git per issue (health sampler, metrics, boot checkpoints); also holds spawn gate in 'measuring' for minutes",
+    "status": "proposed",
+    "uid": "f190fd67-8fb3-4a97-ba30-6b0d15be1a79",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T23:36:08.377Z",
+    "updated": "2026-12-05T23:41:30.454Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6151",
+        "label": "PAN-6151",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6151.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "event-loop",
+      "git",
+      "system-health",
+      "spawn-gate"
+    ],
+    "narratives": {
+      "Problem": "On 2026-12-05 half of the dashboard's main-thread CPU was child_process.spawn, mostly readBranchWithGit running three git processes per issue through getDerivedIssueState from timers (system-health specialistLifecycles every 15 s, metrics stuck) and ~18 request routes. Event-loop p99 sat at 600-900 ms. Health collections awaited those reads, so after a restart the spawn gate stayed 'measuring' for many minutes and refused every agent start. Boot checkpoint reconciliation ran six git processes per retained checkpoint (up to 200 per live agent).",
+      "Proposal": "Read feature-branch facts once per project per 5 s through a cached single-flight branch map with exact ahead counts (git ahead-behind, legacy fallback), used by the batch door and the server single-issue door. Make health specialist lifecycles a background, git-free batch read that a collection never awaits, and log slow collection phases. Make metrics stuck reads single-flight. Replace per-checkpoint git with a two-spawn-per-agent reader in a new reconciliation module. Cache the /api/prerequisites tool catalog for 5 minutes. Count child-process spawns by source on the event-loop sample and warning. Document it with a post-deploy live check.",
+      "NonGoals": "- The /api/costs/stream synchronous scan (tailEvents, readEvents on request paths): stays in PAN-4544\n- Isolation prerequisite probes in /api/prerequisites: PAN-6084\n- Conversations readRepoState git, PR/MR listing cadence, docker and du cadence: PAN-5972\n- The PAN-6136 peer-rule fd walk\n- Changing the health sampler hysteresis or warm-up\n- Changing single-issue derivation semantics or the CLI readBranchWithGit (pan show)\n- New checkpoint skip rules by agent age or closed issue; lazy summary rebuild in routes/diffs.ts\n- Any edit to src/dashboard/server/main.ts or to scripts/file-size-allowlist.txt\n- Measuring the live targets (60 s fresh gate, p99 < 200 ms, spawn < 10%) in CI; they are a post-deploy live check"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Exact aheadOfMain via %(ahead-behind:origin/main), gated on git >= 2.41 from git --version",
+        "rationale": "The server single-issue door feeds UI that shows the ahead count (DirectoryIssueContext, parked route); git 2.41+ gives exact counts in one call (verified 67 ms for 371 branches on git 2.43), older git keeps the PAN-3969 pair. A failed listing never disables exact counts (plan critique round 1)."
+      },
+      {
+        "summary": "Health specialist lifecycles come from a background read; unknown counts as warm until the first successful refresh",
+        "rationale": "Leaked-specialist warnings are advisory except under critical RAM, while a collection that awaits the read holds every start behind stale admission evidence; a hung read delays leak reports, which is the safer failure."
+      },
+      {
+        "summary": "Leave the cost-stream half of fix 4 to PAN-4544",
+        "rationale": "PAN-4544 is the identical open, unplanned scope, and including it would exceed the 25-file finalize limit; a hand-off comment was posted on PAN-4544."
+      },
+      {
+        "summary": "Metrics keeps the single-issue door, made single-flight",
+        "rationale": "The batch door skips branch reads for PR issues and hard-codes apiError false, which would drop open-PR stuck issues; with the cached server door it costs no per-issue git."
+      },
+      {
+        "summary": "Spawn counts ride the 60 s event-loop sample and its existing warning line",
+        "rationale": "The warning fires exactly when the loop regresses; no new periodic log line is added."
+      },
+      {
+        "summary": "Only a missing-workspace skip is added to checkpoint reconciliation",
+        "rationale": "Measured: 2,713 of 2,733 agents are already skipped as stopped, and all 17 running rows are under 7 days old with existing workspaces; age or closed-issue rules would skip nothing today."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6151-dashboard-slow-half-of-main-thread-cpu-spawns-git-per-issue-health-sampler-metrics-boot-checkpoints-also-holds-spawn-gate-in-measuring-for-minutes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "branch-cache",
+        "title": "Add the cached per-project feature-branch map with exact ahead counts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "server-door-cached-branch"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/feature-branch-cache.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-batch.test.ts: all tests pass, including the new ahead-behind, fallback and TTL cases",
+            "typecheck completes with no errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/overdeck/feature-branch-cache.ts (import execFile from node:child_process). Move readFeatureBranchesWithGit there from derived-issue-state.ts; make it try one `git for-each-ref --format=%(objectname) %(refname:short) %(ahead-behind:origin/main) refs/heads/feature/ refs/remotes/origin/feature/` first, parsing /^([0-9a-f]{40}|[0-9a-f]{64}) (\\S+) (\\d+) (\\d+)$/ (SHA-1 or SHA-256) for exact aheadOfMain. Gate it on gitSupportsAheadBehind() (git --version read once per process, >= 2.41; memoize only a successful parse). When unsupported, or when the exact call fails, use the legacy two-call pair for that read only (widen its regex to 40 or 64 hex); never remember a listing failure. Add readFeatureBranchesCached(projectPath, now) with FEATURE_BRANCH_CACHE_TTL_MS = 5_000, single-flight (settledAt null while in flight), readFeatureBranchCached(projectPath, branch), and _resetFeatureBranchCacheForTests(). Point the batch door (`branchMapPromise ??=` in loadIssueStatesForProject) at readFeatureBranchesCached. Update the batch tests: reset in beforeEach, answer the ahead-behind format, add exact-count, fallback-memo and TTL/single-flight cases (injected now)."
+        },
+        "items": [
+          {
+            "id": "branch-cache.ac1",
+            "title": "Given a mocked for-each-ref answer `<sha> feature/pan-1 3 0` plus a matching origin line, loadIssueStatesForProject returns branch { aheadOfMain: 3, pushed: true } for PAN-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-cache.ac2",
+            "title": "Given git --version 2.40.1 the read spawns only the legacy pair; given 2.43.0, when the ahead-behind listing fails once, that read falls back to legacy 0/1 counts and the next read after the TTL spawns the ahead-behind listing again and returns exact counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-cache.ac3",
+            "title": "Given a listing with 64-hex (SHA-256) object ids in either format, the map returns the branch with pushed true when the local and remote ids match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-cache.ac4",
+            "title": "Two concurrent readFeatureBranchesCached calls for one project spawn one listing; a call 4,999 ms after settle returns the cached map and a call at 5,000 ms spawns a new listing (injected now)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-cache.ac5",
+            "title": "When loadIssueStatesForProject reads branches with no injected readBranch, it routes the read through readFeatureBranchesCached, and derived-issue-state.ts contains no readFeatureBranchesWithGit definition",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-door-cached-branch",
+        "title": "Route the server single-issue door through the cached branch map",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/derived-issue-state.ts",
+            "src/dashboard/server/services/__tests__/derived-issue-state-server-facts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/derived-issue-state-server-facts.test.ts"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-server-facts.test.ts: all tests pass including the new readBranch default and override cases"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In withServerFacts (src/dashboard/server/services/derived-issue-state.ts) set readBranch: deps.readBranch ?? readFeatureBranchCached on every returned deps object (base object, then tracker issue / readIssue as today). Extend the header comment with the branch-map bullet. Tests mock ../../../../lib/overdeck/feature-branch-cache.js."
+        },
+        "items": [
+          {
+            "id": "server-door-cached-branch.ac1",
+            "title": "Given no injected readBranch, getDerivedIssueState from the server adapter routes the branch read to readFeatureBranchCached with the project path and feature/<issue>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-door-cached-branch.ac2",
+            "title": "Given an injected readBranch, the injected reader wins and readFeatureBranchCached receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "metrics-stuck-single-flight",
+        "title": "Make the metrics stuck derivation single-flight",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/metrics.ts",
+            "tests/unit/dashboard/metrics-stuck-count.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/metrics-stuck-count.test.ts"
+          ],
+          "expected_outputs": [
+            "metrics-stuck-count.test.ts: all tests pass including the concurrency and open-PR stuck cases"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Split getStuckIssueIdsCached in src/dashboard/server/routes/metrics.ts into computeStuckIssueIds() plus an exported wrapper that keeps the 5 s cache and shares one in-flight promise (_stuckInFlight, cleared in finally and by _resetStuckCacheForTests). computeStuckIssueIds sets _cachedStuckAt = Date.now() after its reads settle, not before them. Keep the per-issue getDerivedIssueState call (PRD D-4: the batch door would drop open-PR stuck issues)."
+        },
+        "items": [
+          {
+            "id": "metrics-stuck-single-flight.ac1",
+            "title": "When two stuck reads start concurrently, the derived-state mock receives one call per pane issue, not two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "metrics-stuck-single-flight.ac2",
+            "title": "Given a pane issue whose derived state has attention stuck and an open pr, the stuck set contains that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "metrics-stuck-single-flight.ac3",
+            "title": "Given a derived-state read deferred for 8 s, a request 4 s after it settles returns the cached set without calling the derived-state mock again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "health-lifecycles-background",
+        "title": "Read specialist lifecycles in the background through the git-free batch door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-collection.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-collection.test.ts src/dashboard/server/services/__tests__/system-health-service.test.ts"
+          ],
+          "expected_outputs": [
+            "system-health-collection.test.ts and system-health-service.test.ts: all tests pass"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Replace the getDerivedIssueState import with loadIssueStatesForIssues. Replace async specialistLifecycles with the synchronous exported specialistLifecycles(panes, load = loadIssueStatesForIssues) that reads the module set finishedSpecialistIssueIds and starts at most one background refresh (refreshFinishedSpecialistIssues) for non-exited review/test/uat pane issues, with deps { readBranch: async () => null, readPrOutsidePipeline: async () => undefined }. Unknown counts as warm. Add _resetSpecialistLifecycleCacheForTests. collectAgentProcesses calls it without await. New test file mocks ../derived-issue-state.js with a throwing getDerivedIssueState spy and passes the loader explicitly."
+        },
+        "items": [
+          {
+            "id": "health-lifecycles-background.ac1",
+            "title": "Given a loader that never resolves, three consecutive specialistLifecycles calls each return a map synchronously with the review pane warm, and the loader receives exactly one call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-lifecycles-background.ac2",
+            "title": "When the loader resolves PAN-1 as merged, the next call marks the PAN-1 review pane orphaned and a non-specialist pane unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-lifecycles-background.ac3",
+            "title": "The loader receives deps whose readBranch resolves null and readPrOutsidePipeline resolves undefined, and the getDerivedIssueState spy receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-lifecycles-background.ac4",
+            "title": "An exited review pane issue is absent from the id list the loader receives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "health-slow-collection-log",
+        "title": "Log the phase durations of slow health collections",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/__tests__/system-health-collection.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/system-health-collection.test.ts"
+          ],
+          "expected_outputs": [
+            "system-health-collection.test.ts: formatSlowHealthCollection cases pass"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add exported SLOW_HEALTH_COLLECTION_MS = 5_000, CollectionPhases, formatCollectionPhases, trackCollectionPhase and watchSlowCollection (injectable now/warn/setTimeout/clearTimeout; default timer unref) to system-health-service.ts. In collectSystemHealth wrap the four Promise.all members as phases host, agents, docker, deploy and call the watch finish() in finally. While running past 5 s it warns once `[system-health] collection still running after 5000ms: <phases>` (pending phases print pending); a finish at 5 s or later warns `[system-health] slow collection <ms>ms: <phases>`."
+        },
+        "items": [
+          {
+            "id": "health-slow-collection-log.ac1",
+            "title": "Given host settled at 12 ms and agents never settling, when fake time advances 5,000 ms, the watch logs exactly one warning `[system-health] collection still running after 5000ms: host=12ms agents=pending`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-slow-collection-log.ac2",
+            "title": "Given phases settling at 12 ms and 7,100 ms and finish() at 7,250.4 ms, the watch logs `[system-health] slow collection 7250ms: host=12ms agents=7100ms`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-slow-collection-log.ac3",
+            "title": "When a collection finishes at 4,999 ms, the watch logs nothing and its timer never fires afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-summary-reader",
+        "title": "Add a batched checkpoint summary reader that uses two git spawns per agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "checkpoint-reconciliation-module"
+          ],
+          "parallelSafeReason": "Touches only checkpoint-manager.ts and one new test file; the only other item editing checkpoint-manager.ts (checkpoint-reconciliation-module) is blocked on this one.",
+          "files_scope": [
+            "src/lib/checkpoint/checkpoint-manager.ts",
+            "src/lib/checkpoint/__tests__/checkpoint-summaries.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/checkpoint/__tests__/checkpoint-summaries.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "checkpoint-summaries.test.ts: all tests pass",
+            "typecheck completes with no errors"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-10",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add the plain async export readCheckpointSummaries(cwd, agentId, maxRetained) and the CheckpointSummary interface to src/lib/checkpoint/checkpoint-manager.ts. One `git for-each-ref --format=%(refname:strip=4)%09%(objectname)%09%(committerdate:iso-strict) refs/pan/turn/<agentId>/`, sorted by turnId like listCheckpointsBody; one `git diff-tree --stdin --always -r -M --raw --numstat --no-color` fed `<to> <from>` lines through run.child?.stdin?.end(input). Parse blocks by 40- or 64-hex header in pair order (missing header => files []), convert raw lines to name-status lines, close each block with parseNumstatWithStatus. First-ever checkpoint has files []; checkpointTurnCount is absolute 1-based; completedAt falls back to new Date().toISOString(). Real-repo tests use captureCheckpoint with fixed GIT_COMMITTER_DATE; the spawn-count test counts git spawns on the node:diagnostics_channel child_process channel in the same file. A rename kind is undefined in both readers today (parseNumstatWithStatus keys by new path, numstat prints old => new), so assert parity with diffCheckpointFiles, not R100."
+        },
+        "items": [
+          {
+            "id": "checkpoint-summary-reader.ac1",
+            "title": "Given checkpoints where turn 2 adds n.txt and turn 3 deletes it, readCheckpointSummaries returns files [] for turn 1, kind A with additions 1 for turn 2, and kind D for turn 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-summary-reader.ac2",
+            "title": "Given five checkpoints and maxRetained 2, it returns two summaries with checkpointTurnCount 4 and 5 and the first contains the diff from checkpoint 3 to 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-summary-reader.ac3",
+            "title": "Given a git init --object-format=sha256 repo where the second checkpoint adds a file, readCheckpointSummaries returns that file with kind A",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-summary-reader.ac4",
+            "title": "For a rename between two checkpoints, readCheckpointSummaries returns files deep-equal to diffCheckpointFiles for the same pair, and completedAt equals `git log -1 --format=%cI` of the checkpoint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-summary-reader.ac5",
+            "title": "Given 10 real checkpoints, a child_process diagnostics-channel listener records exactly two git spawns during readCheckpointSummaries: one for-each-ref and one diff-tree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-reconciliation-module",
+        "title": "Move boot checkpoint reconciliation into its own module on the batched reader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/checkpoint-reconciliation.ts",
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/server/__tests__/read-model-diff-summaries.test.ts",
+            "src/lib/checkpoint/checkpoint-manager.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/read-model-diff-summaries.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "read-model-diff-summaries.test.ts: all tests pass",
+            "typecheck completes with no errors",
+            "file-size guard passed"
+          ],
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create src/dashboard/server/checkpoint-reconciliation.ts with shouldSkipCheckpointReconciliation (moved unchanged from read-model.ts, re-exported there) and reconcileCheckpointSummaries(agents, hasSummaries, onSummaries, deps) with injectable readSummaries, deleteLegacyRefs, workspaceExists (default fs/promises stat isDirectory) and maxRetained. Sequential; skips stopped/terminal, has-summaries and missing-workspace agents; a per-agent throw skips only that agent; adds checkpointRef refs/pan/turn/<agentId>/<turnId>. Replace the read-model.ts IIFE body (lines ~543-627) with the dynamic import call from the PRD and remove imports it orphans. Delete the now-orphaned getCheckpointTimestamp and getCheckpointTimestampBody from checkpoint-manager.ts (keep diffCheckpointFiles and listCheckpoints: routes/diffs.ts and services/domain-services.ts call them). Rewrite the cap test to call the module directly."
+        },
+        "items": [
+          {
+            "id": "checkpoint-reconciliation-module.ac1",
+            "title": "Given an injected readSummaries returning turns 6-205, reconcileCheckpointSummaries passes onSummaries 200 summaries whose first has checkpointTurnCount 6, last has 205, and each carries checkpointRef refs/pan/turn/<agentId>/<turnId>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-reconciliation-module.ac2",
+            "title": "When an agent has a missing workspace, existing summaries, or stopped status, reconcileCheckpointSummaries skips it and readSummaries receives no call for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-reconciliation-module.ac3",
+            "title": "When readSummaries throws for the first agent, the second agent still receives its summaries and the function returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-reconciliation-module.ac4",
+            "title": "bash scripts/lint-file-size.sh passes, grep finds no diffCheckpointFiles call in src/dashboard/server/read-model.ts, and `grep -rn getCheckpointTimestamp src` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prereq-catalog-cache",
+        "title": "Cache the prerequisites host-tool catalog for five minutes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/misc/prerequisites-report.ts",
+            "tests/unit/dashboard/prerequisites-report.test.ts",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/prerequisites-report.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/SetupChecklistBanner.test.tsx"
+          ],
+          "expected_outputs": [
+            "prerequisites-report.test.ts: all tests pass including the cache cases",
+            "SetupChecklistBanner.test.tsx: all tests pass including the Re-check refresh case"
+          ],
+          "traces": [
+            "FR-11",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add optional now to PrerequisitesReportDeps, PREREQUISITE_CATALOG_TTL_MS = 300_000 and a WeakMap cache keyed by deps.checkPrerequisites with single-flight entries (settledAt null while in flight; a rejection deletes the entry). buildPrerequisitesReport reads the catalog through readCatalogReport(deps, force) so refresh bypasses and replaces the cache. SetupChecklistBanner Re-check must bypass the cache: mirror GetSetUpCard recheck (fetch /api/prerequisites?refresh=1, then queryClient.setQueryData(['prerequisites'], json)), with an isRechecking flag driving disabled/spinner."
+        },
+        "items": [
+          {
+            "id": "prereq-catalog-cache.ac1",
+            "title": "When buildPrerequisitesReport runs twice with refresh false, checkPrerequisites receives one call; when it then runs with refresh true, checkPrerequisites receives a second call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prereq-catalog-cache.ac2",
+            "title": "Two concurrent calls share one checkPrerequisites call; a call 299,999 ms after settle returns the cached catalog and a call at 300,000 ms re-reads it (injected now)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prereq-catalog-cache.ac3",
+            "title": "When checkPrerequisites rejects, the next call retries it instead of returning the rejection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prereq-catalog-cache.ac4",
+            "title": "When the operator clicks Re-check in the expanded SetupChecklistBanner, the banner sends fetch to /api/prerequisites?refresh=1 and the prerequisites query data contains the refreshed report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "child-spawn-counter",
+        "title": "Count child-process spawns by source on the event-loop sample and warning line",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/child-spawn-counter.ts",
+            "src/dashboard/server/services/event-loop-monitor.ts",
+            "src/dashboard/server/services/__tests__/child-spawn-counter.test.ts",
+            "src/dashboard/server/services/__tests__/event-loop-monitor.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/child-spawn-counter.test.ts src/dashboard/server/services/__tests__/event-loop-monitor.test.ts src/dashboard/server/services/__tests__/event-loop-monitor-stall.test.ts"
+          ],
+          "expected_outputs": [
+            "child-spawn-counter.test.ts, event-loop-monitor.test.ts and event-loop-monitor-stall.test.ts: all tests pass"
+          ],
+          "traces": [
+            "FR-12",
+            "FR-13",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. New child-spawn-counter.ts subscribes to the node:diagnostics_channel `child_process` channel and counts each spawn in a queueMicrotask (spawnfile/spawnargs are set one microtask after the publish) by classifyChildSpawn into git/gh/glab/other (sh/bash -c resolves the first word). Export start/stop/take/format/empty/_reset helpers. event-loop-monitor.ts adds childSpawns to EventLoopDelaySample (zeros in EMPTY_SAMPLE), an injectable takeChildSpawnCounts dep, appends `; child processes spawned in the last 60s: git=N gh=N glab=N other=N` to the p99 warning, starts the counter in startEventLoopMonitor and stops/resets it with the monitor."
+        },
+        "items": [
+          {
+            "id": "child-spawn-counter.ac1",
+            "title": "classifyChildSpawn returns git for (git, [git, status]), gh for /usr/bin/gh, glab for (/bin/sh, [/bin/sh, -c, glab mr list]), and other for ps and for (null, null)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-spawn-counter.ac2",
+            "title": "With the counter started, one execFile of process.execPath raises other by 1, takeChildSpawnCounts returns it and the next take returns zeros; after stopChildSpawnCounter a spawn records nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-spawn-counter.ac3",
+            "title": "Given an injected takeChildSpawnCounts of { git: 12, gh: 3, glab: 0, other: 7 } and p99 over 100 ms, the warning logs a line ending `child processes spawned in the last 60s: git=12 gh=3 glab=0 other=7` and the sample contains childSpawns with those counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the main-thread load changes, the live check and the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:36:08.377Z",
+        "metadata": {
+          "issueLabel": "pan-6151",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6151.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"PAN-6151\" docs/DASHBOARD-ARCHITECTURE.md docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes with no errors",
+            "grep prints at least one PAN-6151 line for each of the two docs files"
+          ],
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. DASHBOARD-ARCHITECTURE.md: in the \"Derived issue state on board routes (PAN-3925)\" paragraph replace \"two `git for-each-ref` calls\" with the cached one-call branch map text and add the single-issue-door sentence; add \"## Main-thread load, part 2 (PAN-6151)\" after the PAN-5812 section with one bullet per change and a \"### Live check\" holding PRD section 7. PIPELINE-GATES.md: add the \"Health snapshot after a restart (PAN-6151)\" bullet near the PAN-4155 deferred hand-off bullet. changelog.d/pan-6151.md: the #### Fixed bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a \"Main-thread load, part 2 (PAN-6151)\" section whose Live check names the 60 s fresh-gate, 200 ms p99 and 10% spawn-share targets and the /api/metrics/summary .eventLoop.childSpawns field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "The PAN-3925 paragraph in docs/DASHBOARD-ARCHITECTURE.md contains feature-branch-cache.ts and the 5 s per-project branch map in place of the two for-each-ref calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "docs/PIPELINE-GATES.md contains a \"Health snapshot after a restart (PAN-6151)\" bullet stating that a collection never waits for git or forge reads and that a collection still running after 5 s logs `[system-health] collection still running after 5000ms`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-6151.md contains a #### Fixed bullet linking #6151 and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "branch-cache",
+        "to": "server-door-cached-branch",
+        "type": "blocks"
+      },
+      {
+        "from": "health-lifecycles-background",
+        "to": "health-slow-collection-log",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-summary-reader",
+        "to": "checkpoint-reconciliation-module",
+        "type": "blocks"
+      },
+      {
+        "from": "branch-cache",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "server-door-cached-branch",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "metrics-stuck-single-flight",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "health-lifecycles-background",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "health-slow-collection-log",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-summary-reader",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-reconciliation-module",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "prereq-catalog-cache",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "child-spawn-counter",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
