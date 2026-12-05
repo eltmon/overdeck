@@ -24,7 +24,7 @@ export function fakeContext(overrides: Partial<FakeCollectorContext> = {}): Fake
     execFile: vi.fn<CollectorContext['execFile']>(async () => ({ code: 0, stdout: '{}', stderr: '' })),
     resolveBinary: vi.fn<CollectorContext['resolveBinary']>(async () => null),
     home: '/nonexistent-home',
-    config: { claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [] },
+    config: { claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], preferredAccounts: { claude: null, codex: null } },
     ...overrides,
   };
 }

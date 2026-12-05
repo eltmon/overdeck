@@ -17,10 +17,12 @@ import type {
   PlanUsageBalance,
   PlanUsageBreakdownRow,
   PlanUsageCredits,
+  PlanUsageResetCredits,
   PlanUsageSource,
   PlanUsageWindow,
 } from '@overdeck/contracts';
 import { windowsChanged } from './plan-usage-files.js';
+import { getCodexResetCreditsOverlay } from './plan-usage-reset-credits-state.js';
 
 export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
 export const PLAN_USAGE_BACKOFF_BASE_MS = 30_000;
@@ -34,6 +36,8 @@ export interface GoodReading {
   breakdown: readonly PlanUsageBreakdownRow[];
   /** Prepaid balances (PAN-6055), when the provider reports them. */
   balances?: readonly PlanUsageBalance[];
+  /** Banked reset credits (PAN-6058), when the provider reports them. */
+  resetCredits?: PlanUsageResetCredits | null;
   /** When this reading was taken (ms). */
   at: number;
 }
@@ -56,6 +60,8 @@ export interface AccountRecord {
   fetching: boolean;
   /** The login this reading belongs to (Codex account id or email, Claude email); null when unknown. */
   identity: string | null;
+  /** PAN-6058: the last read failed with 401/403, or the native login is missing. */
+  needsSignIn: boolean;
 }
 
 export function nativeRecord(provider: string, label: string): AccountRecord {
@@ -75,6 +81,7 @@ export function nativeRecord(provider: string, label: string): AccountRecord {
     keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
     fetching: false,
     identity: null,
+    needsSignIn: false,
   };
 }
 
@@ -113,6 +120,9 @@ export function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccoun
     breakdown: kept ? [...kept.breakdown] : [],
     routingRank: record.routingRank,
     ...(kept?.balances ? { balances: [...kept.balances] } : {}),
+    // PAN-6058: codex:native's credits come from the app-server overlay when one was read.
+    resetCredits: (record.key === 'codex:native' ? getCodexResetCreditsOverlay() : null) ?? kept?.resetCredits ?? null,
+    needsSignIn: record.needsSignIn,
   };
 }
 
@@ -193,6 +203,7 @@ export async function withTimeout<T>(
 export function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
   record.status = status;
   record.error = error;
+  record.needsSignIn = status === 'not_configured';
   record.good = null;
   record.checkedAt = null;
   record.source = null;
@@ -222,6 +233,7 @@ export function noteIdentity(record: AccountRecord, identity: string | null): vo
 export function failAccount(record: AccountRecord, error: string, status = 0): void {
   record.status = 'error';
   record.error = error;
+  record.needsSignIn = status === 401 || status === 403;
   record.keepGoodMs = status === 429 ? PLAN_USAGE_KEEP_GOOD_AFTER_429_MS : PLAN_USAGE_KEEP_GOOD_MS;
 }
 
@@ -265,10 +277,12 @@ export function mergeLive(
     windows: [...byId.values()],
     credits: credits ?? record.good?.credits ?? null,
     breakdown: record.good?.breakdown ?? [],
+    resetCredits: record.good?.resetCredits ?? null,
     at: observedAt,
   };
   record.status = 'ok';
   record.error = null;
+  record.needsSignIn = false;
   record.source = source;
   record.checkedAt = observedAt;
 }

@@ -514,6 +514,7 @@ src/components/mobile/__tests__/MobileConversations.test.tsx
 src/components/mobile/__tests__/MobileIssueSheet.test.tsx
 src/components/mobile/__tests__/MobileNeedsYou.test.tsx
 src/components/mobile/__tests__/MobilePipeline.test.tsx
+src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
 src/components/mobile/__tests__/issueSheetData.test.ts
@@ -524,11 +525,15 @@ src/components/newConversation/__tests__/MachineField.test.tsx
 src/components/newConversation/__tests__/NewConversationDialog.test.tsx
 src/components/open/OpenPathHost.test.tsx
 src/components/palette-conversation-hits.test.ts
+src/components/plan-usage/__tests__/AccountsSection.test.tsx
+src/components/plan-usage/__tests__/NativeSwapDialog.test.tsx
 src/components/plan-usage/__tests__/PlanUsageEmptyState.test.tsx
 src/components/plan-usage/__tests__/PlanUsageNotices.test.tsx
 src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx
 src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx
 src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx
+src/components/plan-usage/__tests__/ResetCreditsBlock.test.tsx
+src/components/plan-usage/__tests__/SwitchNotice.test.tsx
 src/components/plan-usage/__tests__/usageFormat.test.ts
 src/components/plan-usage/__tests__/usageTemplate.test.ts
 src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts

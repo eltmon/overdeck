@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  accountGroup,
   balanceText,
   evenPaceLeft,
   formatBalance,
@@ -92,6 +93,18 @@ describe('usageFormat', () => {
     expect(redactEmail(null)).toBe('');
     expect(initials('Claude Code sign-in')).toBe('CC');
     expect(initials('work')).toBe('W');
+  });
+});
+
+describe('accountGroup (PAN-6058 D-8)', () => {
+  it('places each account by its status and needsSignIn', () => {
+    expect(accountGroup(account({ key: 'codex:native', windows: [win({ id: 'weekly', usedPercent: 3 })] }))).toBe('main');
+    expect(accountGroup(account({ key: 'codex:native', status: 'not_configured' }))).toBe('signed-out');
+    expect(accountGroup(account({ key: 'codex:pool:a', status: 'error', needsSignIn: true, windows: [win({ id: 'weekly', usedPercent: 3 })] }))).toBe('signed-out');
+    expect(accountGroup(account({ key: 'codex:pool:a', status: 'unavailable' }))).toBe('unavailable');
+    expect(accountGroup(account({ key: 'codex:pool:a', status: 'error' }))).toBe('unavailable');
+    expect(accountGroup(account({ key: 'codex:pool:a', status: 'error', stale: true, windows: [win({ id: 'weekly', usedPercent: 3 })] }))).toBe('main');
+    expect(accountGroup(account({ key: 'codex:pool:a', status: 'fetching', checkedAt: null }))).toBe('not-checked');
   });
 });
 

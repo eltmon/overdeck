@@ -114,6 +114,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   (`credentials.ts`), config writes (`config-write.ts`) and HTTP quota sources (`http-source.ts`);
   `src/dashboard/server/services/plan-usage-service.ts` polls them (collector, hub and HTTP units in
   `plan-usage-collectors.ts`), applies pool reset-first routing and emits `plan_usage.changed`.
+  PAN-6058 adds `codex-account-rpc.ts` (short-lived Codex app-server for rate limits and
+  reset-credit redeem) and `preferred-accounts.ts` (the pinned account in
+  `usage.preferred_accounts`), plus the services `plan-usage-reset-credits.ts` (Codex credits
+  overlay and redeem) and `plan-usage-affected.ts` (conversations left on an old account), and the
+  routes `plan-usage-accounts.ts`, `plan-usage-credits.ts` and `plan-usage-readouts.ts`.
   See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
 - `agents/permission-prompt.ts` + `overdeck/conversation-permission*.ts` (PAN-4278) —
   parse Claude Code's terminal permission prompt from a pane, the in-memory

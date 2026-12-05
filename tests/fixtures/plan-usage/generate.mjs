@@ -56,6 +56,8 @@ function acct(key, over) {
     credits: null,
     breakdown: [],
     routingRank: null,
+    resetCredits: null,
+    needsSignIn: false,
     ...over,
   };
 }
@@ -76,11 +78,11 @@ function snapshot(claude, codex) {
     providers: [
       {
         id: 'claude', name: 'Claude', plan: 'Max 20x', planLong: 'Claude Max 20x',
-        manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', accounts: claude,
+        manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', preferredAccountKey: null, accounts: claude,
       },
       {
         id: 'codex', name: 'Codex', plan: 'Pro 200', planLong: 'ChatGPT Pro 200',
-        manageUsageUrl: 'https://chatgpt.com/#settings/Usage', activeAccountKey: 'codex:native', accounts: codex,
+        manageUsageUrl: 'https://chatgpt.com/#settings/Usage', activeAccountKey: 'codex:native', preferredAccountKey: null, accounts: codex,
       },
     ],
   };
@@ -97,6 +99,11 @@ const mixed = snapshot(
       email: 'dana@example.com', plan: 'Pro 200', routingRank: 1,
       windows: [win('session', 85, 125), win('weekly', 34, 4 * 1440 + 60)],
       credits: { title: 'Credits', enabled: true, currency: null, used: null, limit: null, balance: 1200, unlimited: false, percent: null },
+      // PAN-6058: two banked Codex resets, so fixture-mode UAT can redeem one.
+      resetCredits: {
+        availableCount: 2, nextExpiresAt: at(2 * 1440 + 180), redeemable: true, checkedAt: new Date(now).toISOString(),
+        options: [{ kind: 'full', label: 'Full reset', availableCount: 2, expiresAt: at(2 * 1440 + 180) }],
+      },
     }),
     acct('codex:pool:work', {
       label: 'work', email: 'work@example.com', plan: 'Plus', source: 'pool', routingRank: 2,
@@ -150,7 +157,7 @@ function pool(id, label, shortLabel, usedPercent, resetInMin, extra = {}) {
 
 function s2Provider(id, name, manageUsageUrl, accounts) {
   const active = accounts.find((account) => account.status === 'ok') ?? accounts[0];
-  return { id, name, plan: active.plan, planLong: active.plan, manageUsageUrl, activeAccountKey: active.key, accounts };
+  return { id, name, plan: active.plan, planLong: active.plan, manageUsageUrl, activeAccountKey: active.key, preferredAccountKey: null, accounts };
 }
 
 const S2_ACCOUNTS = {
@@ -180,7 +187,7 @@ const S2_ACCOUNTS = {
 };
 
 const teamQuota = {
-  id: 'http:0a1b2c3d', name: 'Team quota', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'http:0a1b2c3d:team',
+  id: 'http:0a1b2c3d', name: 'Team quota', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'http:0a1b2c3d:team', preferredAccountKey: null,
   accounts: [s2Acct('http:0a1b2c3d:team', 'Team', {
     provider: 'http:0a1b2c3d', isNative: false, source: 'http',
     windows: [
@@ -205,7 +212,7 @@ const empty = {
   providers: [
     ...mixed.providers.map((entry) => ({
       ...entry, plan: null, planLong: null,
-      accounts: [{ ...entry.accounts[0], email: null, plan: null, status: 'not_configured', windows: [], credits: null, breakdown: [], source: null, checkedAt: null, lastGoodAt: null, routingRank: null }],
+      accounts: [{ ...entry.accounts[0], email: null, plan: null, status: 'not_configured', windows: [], credits: null, breakdown: [], source: null, checkedAt: null, lastGoodAt: null, routingRank: null, resetCredits: null, needsSignIn: true }],
     })),
     ...S2_ROWS.map(([id, name, url]) => s2Provider(id, name, url, [quiet(id, name, 'not_configured', null)])),
   ],

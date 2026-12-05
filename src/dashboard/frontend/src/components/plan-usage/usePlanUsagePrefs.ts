@@ -1,6 +1,7 @@
 /**
- * PAN-6054 (D-5): the viewer's plan-usage display prefs — unit, widget mode
- * and providers hidden from the sidebar — in localStorage, shared by the
+ * PAN-6054 (D-5): the viewer's plan-usage display prefs — unit, widget mode,
+ * providers hidden from the sidebar and (PAN-6058) whether Reset now asks
+ * before using a Codex reset credit — in localStorage, shared by the
  * widget, the popover and Settings → Usage. Every subscriber updates on a
  * change, also from another tab (the `storage` event).
  *
@@ -21,6 +22,8 @@ export interface PlanUsagePrefs {
   emptyDismissed: boolean;
   dismissedNotices: string[];
   template: string;
+  /** Ask before using a Codex reset credit (PAN-6058); default true. */
+  confirmResetCredit: boolean;
 }
 
 export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
@@ -30,6 +33,7 @@ export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
   emptyDismissed: false,
   dismissedNotices: [],
   template: '',
+  confirmResetCredit: true,
 };
 
 function strings(value: unknown): string[] {
@@ -59,6 +63,7 @@ function parse(raw: string | null): PlanUsagePrefs {
       emptyDismissed: value.emptyDismissed === true,
       dismissedNotices: strings(value.dismissedNotices),
       template: typeof value.template === 'string' ? value.template : '',
+      confirmResetCredit: value.confirmResetCredit !== false,
     };
   } catch {
     return DEFAULT_PLAN_USAGE_PREFS;

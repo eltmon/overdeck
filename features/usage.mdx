@@ -106,9 +106,84 @@ Click a provider row to open its details:
   the same limits; **Manage usage** opens ChatGPT's usage page.
 - **This week by surface** for Claude: how much of the weekly limit Claude Code, chats and other
   surfaces used.
+- **Reset credits**, when the active account has banked rate-limit resets (see
+  [Reset credits](#reset-credits)).
 - **Accounts**: the native sign-in, every CLIProxy pool account for that provider (with its
-  routing rank), and accounts from hubs and HTTP sources, each with its tightest window. The
-  list is read-only.
+  routing rank), and accounts from hubs and HTTP sources, each with a gauge of its fullest window.
+  Click the native sign-in or a pool account to switch to it (see
+  [Accounts and switching](#accounts-and-switching)); hub and HTTP-source accounts are read-only.
+
+## Accounts and switching
+
+The accounts list in the provider details puts a check mark on the account the widget describes.
+Accounts that cannot be used sit in their own groups below the list:
+
+- **Not checked**: the account has not been read yet. It updates on the next read.
+- **Signed out**: the last read failed because the sign-in expired, or the native sign-in is
+  missing. Press **Sign in** to open the provider's own login in a dashboard terminal window.
+- **Usage unavailable**: the account cannot report usage (for example, it is disabled in
+  CLIProxy), with the reason.
+
+**Add account** opens CLIProxy's login for this provider in a terminal window. The new account
+appears after the next refresh.
+
+Clicking another account **pins** it: Overdeck saves the choice in `~/.overdeck/config.yaml`
+(`usage.preferred_accounts`) and reset-first routing ranks the pinned account first from then on,
+while the other accounts keep their reset-first order. The pinned row says "pinned, routes first".
+**Use automatic order** removes the pin. An account that has hit its limit still goes to the end
+of the order, pinned or not.
+
+A pin means different things for the two providers:
+
+- **Codex**: the pin moves the check mark, and new Codex traffic through CLIProxy (OpenAI models
+  in Claude Code) uses the pinned account first. Pinning the Codex sign-in ranks its CLIProxy copy
+  first.
+- **Claude**: Overdeck starts Claude models with your Claude Code sign-in, never through CLIProxy.
+  A Claude pin changes the pool order for other CLIProxy clients only, so the check mark stays on
+  the Claude Code sign-in.
+
+Running conversations keep the account they started with. After a switch the details list how
+many conversations may still be on the old account, with **Restart N idle conversations**. Only
+conversations that are between turns restart; a busy conversation keeps the old account until it
+restarts. Work agents pick up the new order the next time they start.
+
+The native sign-in row also has **Sign in with another account…**. It opens `claude auth login`
+or `codex login` in a terminal window. Your current sign-in stays until you finish. When you
+press **Done**, Overdeck checks whether the sign-in changed and offers the same restart for idle
+conversations. Overdeck never edits a credential file: the CLI's own login does.
+
+Every account action is an operator click in the dashboard. Agent, phone and connector tokens
+cannot switch accounts, sign in or use reset credits.
+
+## Reset credits
+
+A reset credit is a banked grant that clears your rate-limit windows at once.
+
+- **Codex**: the details show "N rate-limit resets available", when the next one expires, and
+  **Reset now**. Reset now asks first ("Reset Codex limits?"), unless you checked **Don't ask
+  again** (turn the question back on in Settings → Usage). One confirmed click uses one credit for
+  your Codex sign-in. If Codex does not answer, the dialog offers **Retry**, and the retry reuses
+  the same request, so a second credit is never used. Overdeck reads the count when you open the
+  widget or press refresh, at most every 5 minutes, and again right after a reset.
+- **Claude**: the details show how many reset credits are banked and when the next one expires.
+  Overdeck shows Claude reset credits but never redeems them; use them in Claude.
+
+Reset credits belong to the Codex sign-in only. CLIProxy pool accounts show no reset block.
+
+## Other machines
+
+When this machine is linked to others (see [Linked machines](/configuration/linked-machines)),
+the Usage popover header has a machine selector. Choose another machine to see its plan usage.
+That view is read-only: open that machine's own dashboard to switch accounts or use reset
+credits. The widget in the sidebar always shows this machine.
+
+## Phone and tray
+
+- **Phone**: the **Usage** tab on `/m` (and in the phone app) shows the limit closest to running
+  out first, then every provider's windows, reset credits and accounts. It is read-only.
+- **Desktop tray**: the tray tooltip and menu show the same tightest limit, for example "Codex
+  5-hour: 92% used · resets in 1h 2m", refreshed once a minute. On macOS the menu bar also shows
+  the percent once it reaches 80 %.
 
 ## Where the numbers come from
 
@@ -272,6 +347,8 @@ Settings → **Usage** has:
 - **Widget style**: Compact or Detailed.
 - **Chip text**: your own chip template (see [Chip text template](#chip-text-template)).
 - **Providers in the widget**: one checkbox per provider. Hidden providers stay in the popover.
+- **Ask before using a Codex reset credit**: on by default. Off means **Reset now** uses a
+  credit at once.
 - **Check Claude usage from the server**: on by default. Off means no request to Anthropic; the
   Claude account then shows only the live readings from Claude Code sessions.
 - **Refresh every**: 5 or 15 minutes.
@@ -279,8 +356,8 @@ Settings → **Usage** has:
 - **Provider keys**: save or remove a key, and pick the z.ai host (z.ai or bigmodel.cn).
 - **Usage-limit sources**: add or remove hubs and HTTP sources.
 
-The first four are per browser. The rest are saved in `~/.overdeck/config.yaml`, except keys,
-which go to the usage credential store:
+The first five are per browser. The rest are saved in `~/.overdeck/config.yaml` (with the pinned
+accounts that switching writes), except keys, which go to the usage credential store:
 
 ```yaml
 usage:
@@ -295,6 +372,8 @@ usage:
       kind: hub          # hub | http
       url: https://hub.example.ts.net:8318
       label: Home hub
+  preferred_accounts:    # written by the accounts list; remove a line to unpin
+    codex: codex:pool:work.json
 ```
 
 ## From the terminal and MCP

@@ -40,6 +40,7 @@ import {
   type PlanUsageBreakdownRow,
   type PlanUsageCredits,
   type PlanUsageProvider,
+  type PlanUsageResetCredits,
   type PlanUsageSnapshot,
   type PlanUsageSource,
   type PlanUsageWindow,
@@ -257,6 +258,8 @@ let activeWorkCheck: { at: number; active: boolean } | null = null;
 /** The pool was read upstream once since start (the boot read always happens); a read still running. */
 let poolReadOnce = false;
 let poolReadPending: Promise<PoolSnapshot> | null = null;
+/** PAN-6058: a fixture-mode switch or redeem, published instead of re-reading the fixture file. */
+let fixtureOverride: PlanUsageSnapshot | null = null;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
 const seenDrops = new Map<string, number>();
 
@@ -287,6 +290,7 @@ function resetState(): void {
   activeWorkCheck = null;
   poolReadOnce = false;
   poolReadPending = null;
+  fixtureOverride = null;
   seenDrops.clear();
 }
 resetState();
@@ -311,7 +315,11 @@ function buildSnapshot(nowMs: number): PlanUsageSnapshot {
     // Without a native login, the first reporting pool, hub or HTTP-source account is active.
     const others = [...pool, ...sourceRecordsFor(id, config)];
     const records = [native, ...others];
-    const active = native.status !== 'not_configured' ? native : others.find((record) => record.status === 'ok') ?? others[0] ?? null;
+    // PAN-6058 (D-2): the pin counts when it names a listed, configured account; only Codex's active account follows it.
+    const pinned = config.preferredAccounts[id];
+    const preferred = records.find((record) => record.key === pinned && record.status !== 'not_configured') ?? null;
+    const s1Active = native.status !== 'not_configured' ? native : others.find((record) => record.status === 'ok') ?? others[0] ?? null;
+    const active = id === 'codex' && preferred ? preferred : s1Active;
     const plan = active?.plan ?? null;
     return {
       id: info.id,
@@ -320,6 +328,7 @@ function buildSnapshot(nowMs: number): PlanUsageSnapshot {
       planLong: planLong(id, plan),
       manageUsageUrl: info.manageUsageUrl,
       activeAccountKey: active?.key ?? null,
+      preferredAccountKey: preferred?.key ?? null,
       accounts: records.map((record) => toAccount(record, nowMs)),
     };
   };
@@ -377,7 +386,9 @@ function applyResponse(
   record: AccountRecord,
   labels: HttpErrorLabels,
   response: UsageResponse,
-  parse: (body: unknown) => { windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[] } | null,
+  parse: (body: unknown) => {
+    windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[]; resetCredits?: PlanUsageResetCredits | null;
+  } | null,
   nowMs: number,
 ): UnitOutcome {
   if (response.status < 200 || response.status > 299) {
@@ -391,9 +402,12 @@ function applyResponse(
   }
   record.status = 'ok';
   record.error = null;
+  record.needsSignIn = false;
   record.source = 'oauth';
   record.checkedAt = nowMs;
-  record.good = { windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], at: nowMs };
+  record.good = {
+    windows: reading.windows, credits: reading.credits, breakdown: reading.breakdown ?? [], resetCredits: reading.resetCredits ?? null, at: nowMs,
+  };
   return { ok: true };
 }
 
@@ -499,12 +513,13 @@ function poolRecord(account: PoolAccount, rank: number | null, checkedAt: number
     keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
     fetching: false,
     identity: null,
+    needsSignIn: false,
   };
   if (account.disabled) {
     record.status = 'unavailable';
     record.error = 'Disabled in CLIProxy';
   } else if (account.error !== null) {
-    failAccount(record, account.error, account.error.startsWith('HTTP 429') ? 429 : 0);
+    failAccount(record, account.error, Number(/^HTTP (\d{3}) from provider$/.exec(account.error)?.[1] ?? 0));
   } else if (account.usage) {
     record.checkedAt = checkedAt;
     record.good = { ...account.usage, at: checkedAt };
@@ -540,11 +555,11 @@ async function duplicateOfNative(): Promise<(account: PoolAccount) => boolean> {
 function fromNative(account: PoolAccount): PoolAccount {
   const native = account.provider === 'claude' ? claudeNative : codexNative;
   if (account.disabled || native.good === null || native.status === 'not_configured') return account;
-  const { windows, credits, breakdown } = native.good;
+  const { windows, credits, breakdown, resetCredits } = native.good;
   return {
     ...account,
     ...toPoolWindows(windows, false),
-    usage: { windows: [...windows], credits, breakdown: [...breakdown] },
+    usage: { windows: [...windows], credits, breakdown: [...breakdown], resetCredits: resetCredits ?? null },
     usageRead: true,
     error: null,
   };
@@ -778,6 +793,8 @@ function schedule(delayMs: number): void {
 // ─── Fixture mode (D-9) ──────────────────────────────────────────────────────
 
 async function publishFixture(path: string): Promise<PlanUsageSnapshot | null> {
+  // PAN-6058: a fixture switch or redeem stays published; the widget's mount refresh must not undo it.
+  if (fixtureOverride) return publishOverride(fixtureOverride);
   try {
     const decoded = Schema.decodeUnknownSync(PlanUsageSnapshotSchema)(JSON.parse(await deps.readFile(path)));
     const snapshot: PlanUsageSnapshot = {
@@ -799,6 +816,16 @@ async function publishFixture(path: string): Promise<PlanUsageSnapshot | null> {
 /** Account emails by redacted account key, for the admin-only emails route (D-16). */
 export function getPlanUsageAccountEmails(): Record<string, string | null> {
   return { ...publishedEmails };
+}
+
+/** PAN-6058: fixture mode is on; every S5 action answers from the fixture. */
+export function isPlanUsageFixtureMode(): boolean {
+  return fixtureMode;
+}
+
+/** PAN-6058: the service runs in this process (the primary dashboard; never a peer). */
+export function isPlanUsageServiceRunning(): boolean {
+  return started && !stopped;
 }
 
 /** The latest published snapshot (no emails); null before the service first publishes. */
@@ -861,6 +888,41 @@ export function markPlanUsageDue(target: { provider: string } | { sourceId: stri
   state.lastAttemptAt = null;
   state.authRejections = 0;
   awaitOnRefresh.add(id);
+}
+
+/**
+ * PAN-6058: read the pool upstream now and re-rank it (a switch must take
+ * effect at once), ignoring the 60 s manual floor but never Retry-After. A
+ * pool read already running may have ranked without the new pin, so it is
+ * awaited first and then the pool is read once more. Answers the published
+ * snapshot; in fixture mode makes no read.
+ */
+export async function refreshPoolNow(): Promise<PlanUsageSnapshot | null> {
+  if (fixtureMode) return published;
+  notePlanUsageInterest();
+  await inFlight.get('pool')?.catch(() => undefined);
+  if (!started || stopped || deps.now() < units.get('pool')!.retryNotBefore) return published;
+  for (const record of unitRecords('pool')) record.fetching = true;
+  publish();
+  const run = runUnit('pool').finally(() => inFlight.delete('pool'));
+  inFlight.set('pool', run);
+  await run;
+  return published;
+}
+
+/** PAN-6058: fixture mode only — publish `snapshot` (a switch or redeem) and keep publishing it. */
+export function publishPlanUsageOverride(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
+  if (!fixtureMode) throw new Error('publishPlanUsageOverride is for fixture mode only');
+  fixtureOverride = snapshot;
+  return publishOverride(snapshot);
+}
+
+/** An override is already redacted: keep the fixture's emails for the admin emails route. */
+function publishOverride(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
+  const emails = publishedEmails;
+  const next = publishSnapshot(snapshot, true);
+  publishedEmails = emails;
+  return next;
 }
 
 /**

@@ -13,7 +13,7 @@ describe('usePlanUsagePrefs', () => {
   it('defaults, writes localStorage and updates every subscriber', () => {
     const first = renderHook(() => usePlanUsagePrefs());
     const second = renderHook(() => usePlanUsagePrefs());
-    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [], emptyDismissed: false, dismissedNotices: [], template: '' });
+    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [], emptyDismissed: false, dismissedNotices: [], template: '', confirmResetCredit: true });
 
     act(() => first.result.current[1]({ unit: 'left', hidden: ['codex'] }));
 
@@ -29,6 +29,18 @@ describe('usePlanUsagePrefs', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: PLAN_USAGE_PREFS_KEY }));
     });
     expect(result.current[0].mode).toBe('detailed');
+  });
+
+  it('asks before using a reset credit unless the stored pref is false (PAN-6058)', () => {
+    const { result } = renderHook(() => usePlanUsagePrefs());
+    expect(result.current[0].confirmResetCredit).toBe(true);
+    act(() => result.current[1]({ confirmResetCredit: false }));
+    expect(result.current[0].confirmResetCredit).toBe(false);
+    act(() => {
+      window.localStorage.setItem(PLAN_USAGE_PREFS_KEY, JSON.stringify({ unit: 'used', confirmResetCredit: 'no' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: PLAN_USAGE_PREFS_KEY }));
+    });
+    expect(result.current[0].confirmResetCredit).toBe(true);
   });
 });
 

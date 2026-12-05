@@ -14299,6 +14299,25 @@ const PlanUsageSource = Literals([
 	"hub",
 	"http"
 ]);
+/** One kind of banked reset (PAN-6058): "Full reset", "5-hour reset", … */
+const PlanUsageResetCreditOption = Struct({
+	/** 'full' | 'session' | 'weekly' | 'scoped' | 'other'. */
+	kind: String$1,
+	label: String$1,
+	availableCount: Number$1,
+	/** ISO; the earliest expiry among this option's credits. */
+	expiresAt: NullOr(String$1)
+});
+/** Banked grants that clear rate-limit windows at once (PAN-6058). */
+const PlanUsageResetCredits = Struct({
+	availableCount: Number$1,
+	nextExpiresAt: NullOr(String$1),
+	/** True only for codex:native: Overdeck redeems Codex credits and never Claude's (D-1). */
+	redeemable: Boolean$1,
+	/** ISO time of the reading. */
+	checkedAt: String$1,
+	options: ArraySchema(PlanUsageResetCreditOption)
+});
 /** One signed-in identity at a provider. */
 const PlanUsageAccount = Struct({
 	/** 'claude:native' | 'codex:native' | 'claude:pool:<file>' | 'codex:pool:<file>'. */
@@ -14325,6 +14344,10 @@ const PlanUsageAccount = Struct({
 	breakdown: ArraySchema(PlanUsageBreakdownRow),
 	/** 1 = highest CLIProxy priority within the provider; null for native accounts. */
 	routingRank: NullOr(Number$1),
+	/** Banked reset credits (PAN-6058); null when the provider reports none or was not asked. */
+	resetCredits: NullOr(PlanUsageResetCredits),
+	/** The last read failed with 401/403, or the native login is missing. */
+	needsSignIn: Boolean$1,
 	/** Prepaid balances, when the provider reports them. */
 	balances: optional(ArraySchema(PlanUsageBalance))
 });
@@ -14341,6 +14364,8 @@ const PlanUsageSnapshot = Struct({
 		planLong: NullOr(String$1),
 		manageUsageUrl: NullOr(String$1),
 		activeAccountKey: NullOr(String$1),
+		/** The pinned account (PAN-6058), masked like activeAccountKey; null = automatic order. */
+		preferredAccountKey: NullOr(String$1),
 		accounts: ArraySchema(PlanUsageAccount)
 	}))
 });
@@ -19315,6 +19340,7 @@ const ACP_CAPABILITIES = {
 	skillMention: null,
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
+	planAccountRoute: null,
 	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
@@ -19345,6 +19371,7 @@ const OPENCODE_CAPABILITIES = {
 	skillMention: null,
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
+	planAccountRoute: null,
 	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });

@@ -650,7 +650,15 @@ soonest gets the highest priority**:
   `usage.refresh_minutes` (5 by default) while anyone is looking or an agent
   runs, and applies reset-first priorities from that same read; it replaced the
   separate routing controller. Accounts it cannot read, and disabled accounts,
-  keep whatever priority they have. There is no setting to turn routing off.
+  keep whatever priority they have.
+- **A pinned account ranks first (PAN-6058).** Clicking an account in the usage
+  drill-in saves it in `usage.preferred_accounts.<provider>` (an unmasked
+  account key) and re-reads the pool at once. The pinned eligible account gets
+  the top priority; the rest stay reset-first. A pinned account that is
+  exhausted still gets `0`. Pinning `codex:native` pins its CLIProxy copy
+  `codex-primary.json`; `claude:native` has no pool copy, so choosing it clears
+  the Claude pin. Routing cannot be turned off; pin an account to rank it
+  first, or choose Use automatic order.
 - **To take an account out of rotation,** set `"disabled": true` in its auth
   file. The Codex auth bridge keeps `disabled`, `priority` and `weight` when it
   rewrites `codex-primary.json` from `~/.codex/auth.json`.
@@ -660,7 +668,9 @@ soonest gets the highest priority**:
 
 Overdeck reads usage through the localhost management API (the key in
 `management-key`), sending each provider's usage request with that account's
-own token. It never redeems reset credits. Settings → Providers → **CLIProxy
+own token. Reset credits: Overdeck redeems a Codex reset credit only for the
+native Codex sign-in and only on the operator's confirmed click in the usage
+drill-in; it shows Claude reset credits but never redeems them. Settings → Providers → **CLIProxy
 accounts** shows each account's windows, reset times, rank and state;
 `GET /api/cliproxy/accounts` returns the same snapshot (`?refresh=1` forces a
 fresh read). The same readings feed the plan-usage widget; its server settings
@@ -679,6 +689,9 @@ usage:
       kind: hub          # hub | http
       url: https://hub.example.ts.net:8318
       label: Home hub    # optional
+  preferred_accounts:    # PAN-6058: the pinned account per provider, written by the usage drill-in
+    codex: codex:pool:work.json   # or codex:native; remove the line for automatic order
+    claude: null
 ```
 
 `zai_site` is a settings field. `access` and `sources` are written only by the
@@ -689,6 +702,9 @@ store, one 0600 file per credential under `~/.overdeck/secrets/plan-usage/`.
 The z.ai and MiniMax readers also use `api_keys.zai` and `api_keys.minimax`
 read-only. See `features/usage.mdx` for the widget, the data sources and the
 backoff rules.
+
+`preferred_accounts` is not part of `GET /api/settings` (it names CLIProxy auth
+files); a Settings save keeps it.
 
 Your `routing:` and `management:` values in `config.extra.yaml` are deep-merged
 over the generated ones, so they win on conflicts. If the panel says "CLIProxy

@@ -266,6 +266,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
+  // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
+  { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
   // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },

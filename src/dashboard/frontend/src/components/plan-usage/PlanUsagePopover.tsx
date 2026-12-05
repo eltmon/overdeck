@@ -9,13 +9,20 @@
  * (D-17). A provider waiting for usage access has an Allow button that sends
  * `PUT /api/plan-usage/access/<id>`; the answer arrives on the read model.
  * A prepaid account's row shows its balances.
+ * PAN-6058 (FR-9): with a linked machine, a selector in the header shows
+ * another machine's snapshot read-only (`GET /api/plan-usage/machines`,
+ * fetched only when picked, never polled). The widget itself always shows
+ * this machine.
  */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@overdeck/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Gauge, RefreshCw, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { openSettingsSection } from '../../lib/settingsSection';
+import { loadMachines, MACHINES_QUERY_KEY } from '../Settings/anywhere/machinesApi';
+import { loadMachineUsage } from './planUsageActions';
 import { anyFetching, MiniBar, minutesSince, PlanUsageLogo, PopoverFooter, requestPlanUsageRefresh, UnitToggle } from './planUsageShared';
 import { ProviderUsageDetail } from './ProviderUsageDetail';
 import {
@@ -281,10 +288,33 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
     };
   }, [anchorRef, onClose]);
 
+  const [machine, setMachine] = useState<string>('self');
+  const machines = useQuery({ queryKey: MACHINES_QUERY_KEY, queryFn: loadMachines, staleTime: 15_000 });
+  const links = (machines.data?.links ?? []).filter((link) => link.state !== 'revoked');
+  const remote = machine !== 'self';
+  const machineUsage = useQuery({ queryKey: ['plan-usage-machines'], queryFn: loadMachineUsage, enabled: remote, staleTime: 60_000 });
+  const remoteRow = machineUsage.data?.ok ? machineUsage.data.body.machines.find((row) => row.environmentId === machine) ?? null : null;
+  const remoteLabel = links.find((link) => link.environmentId === machine)?.label ?? 'that machine';
+  /** Why a picked machine has no snapshot to show; null when it has one. */
+  const remoteMessage = !remote
+    ? null
+    : machineUsage.isPending
+      ? 'Loading usage…'
+      : machineUsage.data && !machineUsage.data.ok
+        ? machineUsage.data.error
+        : !remoteRow
+          ? 'Could not read this machine'
+          : remoteRow.snapshot === null ? remoteRow.error ?? 'No usage reported' : null;
+  const shown: PlanUsageSnapshot | null = remote ? remoteRow?.snapshot ?? null : snapshot;
+
   const unit = prefs.unit;
   const toggleUnit = () => setPrefs({ unit: unit === 'left' ? 'used' : 'left' });
   const spinning = anyFetching(snapshot);
-  const drilled = drill === null ? null : snapshot.providers.find((provider) => provider.id === drill) ?? null;
+  const drilled = drill === null || shown === null ? null : shown.providers.find((provider) => provider.id === drill) ?? null;
+  const pickMachine = (value: string) => {
+    setMachine(value);
+    setDrill(null);
+  };
 
   return createPortal(
     <div
@@ -296,25 +326,43 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
       style={style}
     >
       {drilled ? (
-        <ProviderUsageDetail provider={drilled} nowMs={nowMs} unit={unit} onToggleUnit={toggleUnit} onBack={() => setDrill(null)} />
+        <ProviderUsageDetail provider={drilled} nowMs={nowMs} unit={unit} onToggleUnit={toggleUnit} onBack={() => setDrill(null)} readOnly={remote} />
       ) : (
         <>
           <div className="flex items-center gap-1.5 px-3 pb-1.5 pt-2.5">
             <span className="whitespace-nowrap text-[13px] font-medium">
               Usage<span className="font-normal text-muted-foreground"> · all agents</span>
             </span>
-            <button
-              type="button"
-              className="list-row inline-flex rounded-md p-1 text-muted-foreground"
-              title="Refresh usage data"
-              aria-label="Refresh rate limits"
-              disabled={spinning}
-              onClick={requestPlanUsageRefresh}
-            >
-              <RefreshCw className={`h-3 w-3 ${spinning ? 'animate-spin' : ''}`} aria-hidden />
-            </button>
+            {!remote && (
+              <button
+                type="button"
+                className="list-row inline-flex rounded-md p-1 text-muted-foreground"
+                title="Refresh usage data"
+                aria-label="Refresh rate limits"
+                disabled={spinning}
+                onClick={requestPlanUsageRefresh}
+              >
+                <RefreshCw className={`h-3 w-3 ${spinning ? 'animate-spin' : ''}`} aria-hidden />
+              </button>
+            )}
+            {links.length > 0 && (
+              <select
+                aria-label="Machine"
+                className="ml-1 max-w-[140px] truncate rounded-md border border-border bg-background px-1 py-0.5 text-xs"
+                value={machine}
+                onChange={(event) => pickMachine(event.target.value)}
+              >
+                <option value="self">This machine</option>
+                {links.map((link) => <option key={link.environmentId} value={link.environmentId}>{link.label}</option>)}
+              </select>
+            )}
             <UnitToggle unit={unit} onToggle={toggleUnit} />
           </div>
+          {remote && (
+            <div className="mx-3 mb-1.5 text-[11.5px] text-muted-foreground" data-testid="plan-usage-remote-note">
+              Read only · {remoteLabel}. Open that machine's dashboard to switch accounts.
+            </div>
+          )}
           <div role="radiogroup" aria-label="Widget style" className="mx-3 mb-1.5 grid grid-cols-2 rounded-md border border-border p-0.5 text-xs">
             {(['detailed', 'compact'] as const).map((mode) => (
               <button
@@ -331,7 +379,10 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto border-t border-border px-1 py-0.5" data-testid="plan-usage-pop-rows">
-            {sortProvidersByTightest(snapshot.providers).map((provider) => {
+            {remoteMessage !== null && (
+              <div className="px-2 py-[7px] text-[12.5px] text-muted-foreground" data-testid="plan-usage-remote-message">{remoteMessage}</div>
+            )}
+            {sortProvidersByTightest(shown?.providers ?? []).map((provider) => {
               const account = activeAccount(provider);
               const kind = rowStatus(account);
               if (kind === 'status') return <StatusRow key={provider.id} provider={provider} account={account} />;

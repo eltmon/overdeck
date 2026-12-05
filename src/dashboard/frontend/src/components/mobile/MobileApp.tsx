@@ -7,6 +7,7 @@
  *       /m                       → Needs-you list
  *       /m?subject=<id>          → Needs-you list with that subject's card open
  *       /m?tab=conversations     → conversation list
+ *       /m?tab=usage             → plan usage, read-only (PAN-6058)
  *       /m?conversation=<id>     → that conversation, full screen
  *       /m/pipeline              → pipeline board (PAN-4661)
  *       /m/pipeline?issue=<id>   → that issue's read-only sheet, full screen
@@ -23,7 +24,7 @@
  *     and scope, so the two registrations stay idempotent.
  */
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Inbox, ListOrdered, type LucideIcon, MessageSquare, Settings } from 'lucide-react';
+import { Gauge, Inbox, ListOrdered, type LucideIcon, MessageSquare, Settings } from 'lucide-react';
 import { parsePhoneIssueEvent, phoneIssueSheetPath, type PhoneIssueEvent } from '@overdeck/contracts';
 import { EventRouter } from '../EventRouter';
 import { NewBuildBanner } from '../NewBuildBanner';
@@ -39,8 +40,9 @@ import { useMobileAppearance } from './useMobileAppearance';
 import { MobileIssueSheet } from './MobileIssueSheet';
 import { MobilePairScreen } from './MobilePairScreen';
 import { MobilePipeline } from './MobilePipeline';
+import { MobileUsage } from './MobileUsage';
 
-export type MobileTab = 'needs-you' | 'conversations' | 'pipeline';
+export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'usage';
 
 export interface MobileRoute {
   tab: MobileTab;
@@ -64,6 +66,7 @@ export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
   const conversationId = params.get('conversation') || null;
   if (conversationId) return { tab: 'conversations', subjectId: null, conversationId, issueId: null };
   if (params.get('tab') === 'conversations') return { tab: 'conversations', subjectId: null, conversationId: null, issueId: null };
+  if (params.get('tab') === 'usage') return { tab: 'usage', subjectId: null, conversationId: null, issueId: null };
   return { tab: 'needs-you', subjectId: params.get('subject') || null, conversationId: null, issueId: null };
 }
 
@@ -75,6 +78,7 @@ function mobilePath(route: MobileRoute): string {
   const params = new URLSearchParams();
   if (route.conversationId) params.set('conversation', route.conversationId);
   else if (route.tab === 'conversations') params.set('tab', 'conversations');
+  else if (route.tab === 'usage') params.set('tab', 'usage');
   else if (route.subjectId) params.set('subject', route.subjectId);
   const search = params.toString();
   return `/m${search ? `?${search}` : ''}`;
@@ -110,6 +114,7 @@ const TABS: ReadonlyArray<{ tab: MobileTab; label: string; icon: LucideIcon }> =
   { tab: 'needs-you', label: 'Needs you', icon: Inbox },
   { tab: 'conversations', label: 'Conversations', icon: MessageSquare },
   { tab: 'pipeline', label: 'Pipeline', icon: ListOrdered },
+  { tab: 'usage', label: 'Usage', icon: Gauge },
 ];
 
 /**
@@ -195,6 +200,8 @@ export default function MobileApp({ headerSlot }: { headerSlot?: ReactNode } = {
                   onOpen={openConversation}
                   onBack={closeConversation}
                 />
+              ) : route.tab === 'usage' ? (
+                <MobileUsage />
               ) : route.issueId ? (
                 <MobileIssueSheet issueId={route.issueId} event={route.issueEvent ?? null} onBack={closeIssue} />
               ) : (
