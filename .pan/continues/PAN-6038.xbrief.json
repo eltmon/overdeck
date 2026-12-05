@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T12:38:50.755Z",
+  "updated": "2026-12-05T12:38:59.858Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "viewer-input.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T12:38:50.755Z"
+    },
+    "stream-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6038",
+      "claimedAt": "2026-12-05T12:38:59.857Z"
     }
   }
 }
