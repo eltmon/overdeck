@@ -7,7 +7,8 @@
  * provider marks one, else the most-used (`headline`). A pool window shows
  * its name first ("Cursor 64%"), a scoped window after ("12% Fable"). An
  * account with no windows but prepaid balances shows the balances
- * ("¥110.00 · $4.20", no %).
+ * ("¥110.00 · $4.20", no %). With the viewer's chip template set (D-11),
+ * an `ok` account shows the rendered template instead.
  */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
 
@@ -23,6 +24,7 @@ import {
   USAGE_WARN_PERCENT,
   type UsageUnit,
 } from './usageFormat';
+import { renderUsageTemplate } from './usageTemplate';
 
 export interface ChipModel {
   provider: PlanUsageProvider;
@@ -33,6 +35,8 @@ export interface ChipModel {
   exhausted: boolean;
   /** Prepaid balances, shown when there is no window. */
   balance: string;
+  /** The rendered chip template; '' for the built-in chip. */
+  custom: string;
   /** Visible text, for width estimates and the "+N" title. */
   text: string;
   countdown: string;
@@ -45,7 +49,7 @@ export function chipValue(top: PlanUsageWindow, unit: UsageUnit): string {
   return top.kind === 'scoped' ? `${percent} ${top.shortLabel}` : percent;
 }
 
-export function chipModel(provider: PlanUsageProvider, unit: UsageUnit, nowMs: number): ChipModel | null {
+export function chipModel(provider: PlanUsageProvider, unit: UsageUnit, nowMs: number, template = ''): ChipModel | null {
   const account = activeAccount(provider);
   if (!account) return null;
   const top = headline(account);
@@ -53,9 +57,11 @@ export function chipModel(provider: PlanUsageProvider, unit: UsageUnit, nowMs: n
   const exhausted = top !== null && health(used, top.limitReached) === 'exhausted';
   const near = top !== null && used >= USAGE_WARN_PERCENT;
   const balance = top ? '' : balanceText(account);
+  const custom = template && account.status === 'ok' ? renderUsageTemplate(template, provider, unit, nowMs) : '';
   const value = top ? chipValue(top, unit) : balance;
-  const countdown = near && top ? formatDuration(minutesToReset(top.resetsAt, nowMs)) : '';
-  return { provider, account, top, used, near, exhausted, balance, text: value + overageSuffix(account), countdown };
+  const countdown = near && top && !custom ? formatDuration(minutesToReset(top.resetsAt, nowMs)) : '';
+  const text = custom || value + overageSuffix(account);
+  return { provider, account, top, used, near, exhausted, balance, custom, text, countdown };
 }
 
 /**

@@ -207,6 +207,7 @@ src/components/Settings/sections/__tests__/SecuritySection.test.tsx
 src/components/Settings/sections/__tests__/TelemetrySection.test.tsx
 src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx
 src/components/Settings/sections/__tests__/UsageSection.test.tsx
+src/components/Settings/sections/__tests__/UsageTemplateEditor.test.tsx
 src/components/Settings/sections/__tests__/tiered-crews.test.ts
 src/components/ShutdownBanner.test.tsx
 src/components/ShutdownDialog.test.tsx
@@ -525,6 +526,7 @@ src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx
 src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx
 src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx
 src/components/plan-usage/__tests__/usageFormat.test.ts
+src/components/plan-usage/__tests__/usageTemplate.test.ts
 src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts
 src/components/primitives/VerbBadge.test.tsx
 src/components/primitives/issuePullRequest.test.ts

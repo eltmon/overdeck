@@ -66,6 +66,15 @@ function Chip({ chip, unit, nowMs, hidden, tight }: { chip: ChipModel; unit: Usa
       </span>
     );
   }
+  if (chip.custom) {
+    return (
+      <span className={base} title={`${provider.name}: ${chip.custom}`} data-testid={`plan-usage-chip-${provider.id}`} data-chip-key={chipKey(chip, tight)}>
+        <PlanUsageLogo providerId={provider.id} name={provider.name} />
+        <span className={`font-mono-ui text-[11.5px] ${chip.exhausted ? 'text-warning-foreground' : 'text-foreground'}`}>{chip.custom}</span>
+        {account.stale && <StaleIcon account={account} nowMs={nowMs} />}
+      </span>
+    );
+  }
   if (!top && chip.balance) {
     return (
       <span className={base} title={`${provider.name} balance ${chip.balance}`} data-testid={`plan-usage-chip-${provider.id}`} data-chip-key={chipKey(chip, tight)}>
@@ -330,7 +339,7 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
     );
   }
 
-  const chips = providers.map((provider) => chipModel(provider, prefs.unit, nowMs)).filter((chip): chip is ChipModel => chip !== null);
+  const chips = providers.map((provider) => chipModel(provider, prefs.unit, nowMs, prefs.template)).filter((chip): chip is ChipModel => chip !== null);
   const fit = fitChips(chips, rowLayout.width, rowLayout.chips);
   const hiddenChips = chips.filter((chip) => fit.hidden.has(chip.provider.id));
   const spinning = anyFetching(snapshot);

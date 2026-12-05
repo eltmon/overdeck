@@ -2,6 +2,7 @@ import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
 import { usePlanUsagePrefs } from '../../plan-usage/usePlanUsagePrefs';
 import { Toggle } from '../Shared/Toggle';
 import { type SettingsConfig } from '../types';
+import { UsageTemplateEditor } from './UsageTemplateEditor';
 
 interface UsageSectionProps {
   formData: SettingsConfig;
@@ -80,6 +81,8 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
             onChange={(mode) => setPrefs({ mode })}
           />
         </div>
+
+        <UsageTemplateEditor />
 
         <div className={ROW}>
           <div className="min-w-0">
