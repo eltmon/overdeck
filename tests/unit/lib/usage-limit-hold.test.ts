@@ -9,6 +9,7 @@ import {
   holdResumeMode,
   isDueForAutoResume,
   resolveHoldResetAt,
+  isStaleHoldEntry,
   stopAndWaitOptionIndex,
   usageLimitWindowOf,
 } from '../../../src/lib/usage-limit-hold.js';
@@ -158,6 +159,26 @@ describe('holdResumeMode', () => {
     expect(holdResumeMode({ kind: 'conversation', tmuxSession: 'conv-myn-coordinator', laneKey: null })).toBe(
       'operator',
     );
+  });
+
+  // PAN-6057 WI-11
+  const conv = { kind: 'conversation', tmuxSession: 'conv-a', laneKey: null } as const;
+
+  it('resumes conversations automatically when auto_continue is on', () => {
+    expect(holdResumeMode(conv, { autoContinueConversations: true })).toBe('auto');
+  });
+
+  it('waits for the operator when cancelled, stale or after three automatic resumes in 24 h', () => {
+    expect(holdResumeMode({ kind: 'agent' }, { cancelled: true })).toBe('operator');
+    expect(holdResumeMode(conv, { autoContinueConversations: true, stale: true })).toBe('operator');
+    expect(holdResumeMode({ kind: 'agent' }, { autoResumesInLast24h: 3 })).toBe('operator');
+    expect(holdResumeMode({ kind: 'agent' }, { autoResumesInLast24h: 2 })).toBe('auto');
+  });
+
+  it('marks an entry first seen more than 30 minutes after its reset as stale', () => {
+    expect(isStaleHoldEntry({ since: '2026-12-05T12:45:00.000Z', resetsAt: '2026-12-05T12:00:00.000Z' })).toBe(true);
+    expect(isStaleHoldEntry({ since: '2026-12-05T12:20:00.000Z', resetsAt: '2026-12-05T12:00:00.000Z' })).toBe(false);
+    expect(isStaleHoldEntry({ since: '2026-12-05T12:45:00.000Z', resetsAt: null })).toBe(false);
   });
 });
 

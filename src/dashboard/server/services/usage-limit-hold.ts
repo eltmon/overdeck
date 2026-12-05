@@ -15,10 +15,8 @@
  * from the menu text anchored at the time the session was first seen. Agent
  * enrichment is not used: its pane read is tmux-only on Herdr hosts (PAN-5685).
  *
- * PAN-6057: every harness with usage-limit detection is scanned, not only
- * Claude Code's menu. Listing and detection live in `usage-limit-hold-sources.ts`;
- * a `transcript` or `pane-text` entry has no menu to answer, so its resume
- * sends the continue message directly.
+ * PAN-6057: every harness with detection is scanned (`usage-limit-hold-sources.ts`);
+ * a `transcript` or `pane-text` entry has no menu, so its resume just sends the message.
  *
  * The hold set lives in memory only; a dashboard restart rebuilds it from the
  * panes on the next scan. The service runs in the primary dashboard only. Its
@@ -42,6 +40,8 @@ import { assessMemoryPressure, type MemoryPressureBand } from '../../../lib/cloi
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
+import { applyTriageUpdate } from '../../../lib/overdeck/conversation-triage-store.js';
+import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
 import { headScheduledMessage, type ScheduledMessageStatus } from '../../../lib/overdeck/conversation-scheduled-messages.js';
 import { usageLimitDetectionFor, type UsageLimitDetection } from '../../../lib/overdeck/conversation-usage-limit.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
@@ -58,12 +58,19 @@ import type { TerminalBackend } from '../../../lib/terminal-backends/types.js';
 import {
   USAGE_LIMIT_RESUME_MESSAGE,
   holdResumeMode,
+  isStaleHoldEntry,
   resolveHoldResetAt,
   isDueForAutoResume,
   stopAndWaitOptionIndex,
   usageLimitWindowOf,
 } from '../../../lib/usage-limit-hold.js';
 import { getPlanUsageSnapshot } from './plan-usage-service.js';
+import {
+  loadCancelledAutoContinues,
+  saveCancelledAutoContinues,
+  snoozeIfLimited,
+  usageLimitHoldFixtureEntries,
+} from './usage-limit-hold-store.js';
 import {
   detectedEntryFacts,
   holdProvider,
@@ -112,6 +119,12 @@ export interface UsageLimitHoldDeps {
   readConversationTranscriptLimit: (conv: LegacyConversation) => Promise<TranscriptLimit | null>;
   /** PAN-6057: the plan-usage snapshot, for the reset of an exhausted window. */
   readSnapshot: () => PlanUsageSnapshot | null;
+  /** PAN-6057: `usage.auto_continue` and `usage.snooze_limited`. */
+  autoContinueConversations: () => boolean;
+  snoozeLimited: () => boolean;
+  snoozeConversation: (name: string, untilIso: string) => void;
+  loadCancelled: () => Promise<Map<string, number>>;
+  saveCancelled: (cancelled: ReadonlyMap<string, number>, nowMs: number) => Promise<void>;
   isFrozen: () => boolean;
   pressureBand: () => Promise<MemoryPressureBand>;
   issuePaused: (issueId: string) => boolean;
@@ -135,6 +148,8 @@ interface HoldRecord {
   readonly entry: UsageLimitHoldEntry;
   /** The detection's identity (D-6): menu headline, limit record timestamp, or pane line. */
   readonly limitKey: string;
+  /** Who the session is, for the resume mode recomputed on every scan (WI-11). */
+  readonly modeSubject: ModeSubject;
   /** When the last resume attempt for this entry ended (the `failed` TTL counts from it). */
   readonly lastAttemptAtMs: number | null;
   /** Continue-message deliveries made so far (D6). */
@@ -142,6 +157,8 @@ interface HoldRecord {
   /** When a `message-owed` entry may be retried. */
   readonly nextAttemptAtMs: number | null;
 }
+
+type ModeSubject = Parameters<typeof holdResumeMode>[0];
 
 interface MutableRun {
   trigger: UsageLimitHoldRun['trigger'];
@@ -184,6 +201,11 @@ const defaultDeps: UsageLimitHoldDeps = {
   readAgentTranscriptLimit,
   readConversationTranscriptLimit,
   readSnapshot: getPlanUsageSnapshot,
+  autoContinueConversations: () => readPlanUsageConfig().autoContinue,
+  snoozeLimited: () => readPlanUsageConfig().snoozeLimited,
+  snoozeConversation: (name, untilIso) => void applyTriageUpdate({ name, snoozedUntil: untilIso }),
+  loadCancelled: loadCancelledAutoContinues,
+  saveCancelled: saveCancelledAutoContinues,
   isFrozen: isDeaconGloballyPaused,
   pressureBand: async () => (await assessMemoryPressure()).band,
   issuePaused: (issueId) => getIssuePause(issueId).status !== 'unpaused',
@@ -236,6 +258,11 @@ let runDone: Promise<void> = Promise.resolve();
 const lastAutoAttempt = new Map<string, string | null>();
 /** D-6: the limit key each session was last resumed from; the same failed turn is not held again. */
 const resumedKeys = new Map<string, string>();
+/** WI-11: cancelled auto-continues by `<session>:<limitKey>`, loaded from disk on the first scan. */
+let cancelled: Map<string, number> | null = null;
+/** WI-11: when each session was last resumed automatically (the 3-in-24-h cap). */
+const autoResumeTimes = new Map<string, number[]>();
+const DAY_MS = 24 * 60 * 60_000;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -331,6 +358,29 @@ async function paneMenuFacts(subject: ScanSubject, menu: { headline: string; res
   };
 }
 
+function modeSubjectOf(subject: ScanSubject): ModeSubject {
+  const conv = subject.conversation;
+  return conv ? { kind: 'conversation', tmuxSession: conv.tmuxSession, laneKey: conv.laneKey ?? null } : { kind: 'agent' };
+}
+
+const cancelKey = (record: HoldRecord): string => `${record.entry.session}:${record.limitKey}`;
+
+/** WI-11: the entry's resume mode and cancel flag now; replaces the record only when they changed. */
+function refreshResumeMode(record: HoldRecord, nowMs: number): void {
+  const isCancelled = cancelled?.has(cancelKey(record)) ?? false;
+  const guarded = record.entry.detection !== undefined && record.entry.detection !== 'pane-menu';
+  const recent = (autoResumeTimes.get(record.entry.session) ?? []).filter((at) => nowMs - at < DAY_MS);
+  const resumeMode = holdResumeMode(record.modeSubject, {
+    autoContinueConversations: deps.autoContinueConversations(),
+    cancelled: isCancelled,
+    stale: guarded && isStaleHoldEntry(record.entry),
+    autoResumesInLast24h: guarded ? recent.length : 0,
+  });
+  const autoContinueCancelled = isCancelled ? true : undefined;
+  if (resumeMode === record.entry.resumeMode && autoContinueCancelled === record.entry.autoContinueCancelled) return;
+  updateRecord(record, { entry: { resumeMode, autoContinueCancelled } });
+}
+
 /** A new entry for a session first seen on a usage limit (FR-2, WI-10 step 5). */
 async function newEntry(subject: ScanSubject, detected: HoldDetection): Promise<UsageLimitHoldEntry> {
   const sinceMs = deps.now();
@@ -355,7 +405,7 @@ async function newEntry(subject: ScanSubject, detected: HoldDetection): Promise<
       label: [issueId ?? id, role].filter(Boolean).join(' '),
       issueId,
       role,
-      resumeMode: holdResumeMode({ kind: 'agent' }),
+      resumeMode: holdResumeMode(modeSubjectOf(subject)),
     };
   }
   const conv = subject.conversation!;
@@ -366,7 +416,7 @@ async function newEntry(subject: ScanSubject, detected: HoldDetection): Promise<
     label: conv.title || conv.name,
     issueId: conv.issueId ?? null,
     role: null,
-    resumeMode: holdResumeMode({ kind: 'conversation', tmuxSession: conv.tmuxSession, laneKey: conv.laneKey ?? null }),
+    resumeMode: holdResumeMode(modeSubjectOf(subject)),
   };
 }
 
@@ -383,6 +433,7 @@ export async function scanUsageLimitHolds(): Promise<void> {
     console.warn(`[usage-limit-hold] live session list failed; scan skipped: ${errorText(error)}`);
     return;
   }
+  cancelled ??= await deps.loadCancelled().catch(() => new Map<string, number>());
   const seen = new Map(holds);
   const reads = await withConcurrencyLimit(
     subjects.map((subject) => async () => ({ subject, detected: await detectSubject(subject) })),
@@ -415,13 +466,16 @@ export async function scanUsageLimitHolds(): Promise<void> {
     if (before && before.entry.state !== 'blocked' && !before.entry.detection && detected.kind === 'transcript') continue;
     created.push(
       newEntry(subject, detected).then((entry) => {
-        if (holds.get(subject.session) === before) holds.set(subject.session, newRecord(entry, detected.key));
+        if (holds.get(subject.session) !== before) return;
+        holds.set(subject.session, newRecord(entry, detected.key, modeSubjectOf(subject)));
+        snoozeIfLimited(entry, deps);
       }),
     );
   }
   await Promise.all(created);
 
   const nowMs = deps.now();
+  for (const record of [...holds.values()]) refreshResumeMode(record, nowMs);
   for (const [session, record] of holds) {
     if (record.entry.state !== 'failed') continue;
     const sinceMs = record.lastAttemptAtMs ?? Date.parse(record.entry.since);
@@ -429,8 +483,8 @@ export async function scanUsageLimitHolds(): Promise<void> {
   }
 }
 
-function newRecord(entry: UsageLimitHoldEntry, limitKey: string): HoldRecord {
-  return { entry, limitKey, lastAttemptAtMs: null, attempts: 0, nextAttemptAtMs: null };
+function newRecord(entry: UsageLimitHoldEntry, limitKey: string, modeSubject: ModeSubject): HoldRecord {
+  return { entry, limitKey, modeSubject, lastAttemptAtMs: null, attempts: 0, nextAttemptAtMs: null };
 }
 
 function findRecord(id: string): HoldRecord | undefined {
@@ -613,6 +667,11 @@ async function runResume(active: MutableRun, ids: readonly string[]): Promise<vo
         outcome = result(id, 'failed', errorText(error));
       }
       active.results.push(outcome);
+      if (active.trigger === 'reset-time' && outcome.outcome === 'resumed' && record) {
+        const nowMs = deps.now();
+        const times = (autoResumeTimes.get(record.entry.session) ?? []).filter((at) => nowMs - at < DAY_MS);
+        autoResumeTimes.set(record.entry.session, [...times, nowMs]);
+      }
       active.current = null;
     }
   } finally {
@@ -640,7 +699,8 @@ export function startUsageLimitResumeAll(
   ids?: readonly string[],
 ): UsageLimitResumeStart {
   if (run?.state === 'running') return { started: false, reason: 'running' };
-  const wanted = trigger === 'operator' ? null : new Set(ids ?? []);
+  // `operator` without ids takes every entry; `reset-time` and one-entry resumes take the ids given.
+  const wanted = trigger === 'operator' && ids === undefined ? null : new Set(ids ?? []);
   const selected = getUsageLimitHoldSnapshot().entries
     .filter((entry) => entry.state === 'blocked' || entry.state === 'message-owed')
     .filter((entry) => wanted === null || wanted.has(entry.id))
@@ -687,12 +747,40 @@ function autoResumeEnabled(): boolean {
   return process.env[DISABLE_AUTO_RESUME_ENV] !== '1' && !deps.isFrozen();
 }
 
-/** The hold set for `GET /api/usage-limit-hold` (FR-3). */
+/** The hold set for `GET /api/usage-limit-hold` (FR-3); the UAT fixture's entries in fixture mode. */
 export function getUsageLimitHoldSnapshot(): UsageLimitHoldSnapshot {
+  const fixture = usageLimitHoldFixtureEntries();
+  if (fixture) return { entries: fixture, run: null, autoResumeEnabled: autoResumeEnabled() };
   const entries = [...holds.values()]
     .map((record) => record.entry)
     .sort((a, b) => a.since.localeCompare(b.since) || a.id.localeCompare(b.id));
   return { entries, run: runSnapshot(), autoResumeEnabled: autoResumeEnabled() };
+}
+
+/**
+ * WI-11: turn one entry's auto-continue off (or back on); the choice outlives
+ * a dashboard restart. False for an unknown id. Fixture mode answers without acting.
+ */
+export function setHoldAutoContinue(id: string, enabled: boolean): boolean {
+  const fixture = usageLimitHoldFixtureEntries();
+  if (fixture) return fixture.some((entry) => entry.id === id);
+  const record = findRecord(id);
+  if (!record) return false;
+  const nowMs = deps.now();
+  cancelled ??= new Map();
+  if (enabled) cancelled.delete(cancelKey(record));
+  else cancelled.set(cancelKey(record), nowMs);
+  void deps.saveCancelled(cancelled, nowMs).catch((error: unknown) => console.warn(`[usage-limit-hold] cancel not saved: ${errorText(error)}`));
+  refreshResumeMode(record, nowMs);
+  return true;
+}
+
+/** WI-11: resume one entry now, as the operator. Fixture mode answers without acting. */
+export function resumeHoldEntryNow(id: string): UsageLimitResumeStart | { started: false; reason: 'unknown' } {
+  const fixture = usageLimitHoldFixtureEntries();
+  if (fixture) return fixture.some((entry) => entry.id === id) ? { started: true, count: 1 } : { started: false, reason: 'unknown' };
+  if (!findRecord(id)) return { started: false, reason: 'unknown' };
+  return startUsageLimitResumeAll('operator', [id]);
 }
 
 /**
@@ -749,6 +837,8 @@ export function _resetUsageLimitHoldForTests(overrides: Partial<UsageLimitHoldDe
   holds.clear();
   lastAutoAttempt.clear();
   resumedKeys.clear();
+  autoResumeTimes.clear();
+  cancelled = null;
   deps = { ...defaultDeps, ...overrides };
 }
 

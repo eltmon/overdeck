@@ -81,16 +81,49 @@ export function resolveHoldResetAt(input: {
   return { resetsAt: null, source: null };
 }
 
-/** D3: agents, the Flywheel and lanes resume automatically; every other conversation waits for the operator. */
+/** PAN-6057: automatic resumes of one session within 24 h before it waits for the operator. */
+export const MAX_AUTO_RESUMES_PER_DAY = 3;
+/** PAN-6057: an entry first seen this long after its reset is an old limit record, not a live limit. */
+export const STALE_ENTRY_MS = 30 * 60_000;
+
+export interface HoldResumeModeOptions {
+  /** `usage.auto_continue` (PAN-6057 D-7): conversations resume automatically too. */
+  readonly autoContinueConversations?: boolean;
+  /** The operator cancelled this entry's auto-continue. */
+  readonly cancelled?: boolean;
+  /** Transcript and pane-text entries only: first seen more than 30 minutes after its reset. */
+  readonly stale?: boolean;
+  /** Transcript and pane-text entries only: automatic resumes of this session in the last 24 h. */
+  readonly autoResumesInLast24h?: number;
+}
+
+/**
+ * D3 / PAN-6057 D-7: agents, the Flywheel and lanes resume automatically;
+ * other conversations do too when `usage.auto_continue` is on. A cancelled
+ * entry, a stale one (a limit record left at the tail of an idle session — a
+ * restart rebuilds the hold from it) and a session already resumed
+ * automatically three times in 24 h (a resume/fail loop) wait for the operator.
+ */
 export function holdResumeMode(
   subject:
     | { kind: 'agent' }
     | { kind: 'conversation'; tmuxSession: string; laneKey: string | null },
+  options: HoldResumeModeOptions = {},
 ): UsageLimitHoldResumeMode {
+  if (options.cancelled || options.stale) return 'operator';
+  if ((options.autoResumesInLast24h ?? 0) >= MAX_AUTO_RESUMES_PER_DAY) return 'operator';
   if (subject.kind === 'agent') return 'auto';
   if (subject.tmuxSession === FLYWHEEL_CONVERSATION_SESSION) return 'auto';
   if (subject.laneKey !== null) return 'auto';
-  return 'operator';
+  return options.autoContinueConversations ? 'auto' : 'operator';
+}
+
+/** Whether a transcript or pane-text entry was first seen more than 30 minutes after its reset. */
+export function isStaleHoldEntry(entry: { since: string; resetsAt: string | null }): boolean {
+  if (entry.resetsAt === null) return false;
+  const since = Date.parse(entry.since);
+  const reset = Date.parse(entry.resetsAt);
+  return !Number.isNaN(since) && !Number.isNaN(reset) && since - reset > STALE_ENTRY_MS;
 }
 
 /** D4 time rule only (the frozen/env/pause checks live in the service). */

@@ -381,6 +381,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/telemetry/client-config",
   "/api/ui/open",
   "/api/usage-limit-hold",
+  "/api/usage-limit-hold/:id/auto-continue",
+  "/api/usage-limit-hold/:id/resume",
   "/api/usage-limit-hold/resume-all",
   "/api/usage-limit-hold/stop",
   "/api/versions/self",
