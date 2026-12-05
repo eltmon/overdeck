@@ -349,6 +349,16 @@ export interface SettingsConfig {
   harnesses?: { auto_update?: boolean };
   /** PAN-6010: the currency/locale costs display in. */
   display?: { currency?: string; locale?: string };
-  usage?: { claude_polling?: boolean; refresh_minutes?: number }; // PAN-6054
+  usage?: {
+    claude_polling?: boolean;
+    refresh_minutes?: number;
+    // PAN-6057: limit settings
+    warn_percent?: number;
+    notify?: boolean;
+    auto_continue?: boolean;
+    snooze_limited?: boolean;
+    fallback_model?: string | null;
+    idle_compaction?: 'on_return' | 'before_cache_expiry' | 'never';
+  }; // PAN-6054
   tiered_execution?: TieredExecutionConfig;
 }

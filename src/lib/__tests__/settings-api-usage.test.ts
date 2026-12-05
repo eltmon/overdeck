@@ -46,6 +46,43 @@ describe('validateUsageSettings', () => {
     expect(errors).toEqual([]);
   });
 
+  // PAN-6057 config.ac2
+  it('rejects an out-of-range warn_percent, a bad fallback_model and an unknown idle_compaction, one error each', () => {
+    const errors: string[] = [];
+    validateUsageSettings({ warn_percent: 101, fallback_model: 'a b', idle_compaction: 'sometimes' as never }, errors);
+    expect(errors).toHaveLength(3);
+    expect(errors.filter((e) => e.startsWith('usage.warn_percent must '))).toHaveLength(1);
+    expect(errors.filter((e) => e.startsWith('usage.fallback_model must '))).toHaveLength(1);
+    expect(errors.filter((e) => e.startsWith('usage.idle_compaction must '))).toHaveLength(1);
+  });
+
+  it('rejects non-boolean notify, auto_continue and snooze_limited', () => {
+    const errors: string[] = [];
+    validateUsageSettings({ notify: 'yes', auto_continue: 1, snooze_limited: 'no' } as never, errors);
+    expect(errors).toEqual([
+      'usage.notify must be true or false',
+      'usage.auto_continue must be true or false',
+      'usage.snooze_limited must be true or false',
+    ]);
+  });
+
+  it('accepts the S4 limit settings, including a null fallback_model', () => {
+    const errors: string[] = [];
+    validateUsageSettings(
+      {
+        warn_percent: 50,
+        notify: false,
+        auto_continue: true,
+        snooze_limited: true,
+        fallback_model: 'claude-sonnet-5-5[1m]',
+        idle_compaction: 'never',
+      },
+      errors,
+    );
+    validateUsageSettings({ fallback_model: null, warn_percent: 99 }, errors);
+    expect(errors).toEqual([]);
+  });
+
   it('is wired into validateSettingsApi', () => {
     const errors = validateSettingsApi({ usage: { refresh_minutes: 2 } } as Partial<ApiSettingsConfig> as ApiSettingsConfig).errors;
     expect(errors.some((e) => e.includes('usage.refresh_minutes'))).toBe(true);
@@ -53,9 +90,19 @@ describe('validateUsageSettings', () => {
 });
 
 describe('usageSettingsFromConfig', () => {
-  it('defaults to polling on and 5 minutes when there is no usage block', () => {
+  // PAN-6057 config.ac3
+  it('returns all eight usage keys with their defaults, fallback_model null, when there is no usage block', () => {
     invalidatePlanUsageConfig();
-    expect(usageSettingsFromConfig()).toEqual({ claude_polling: true, refresh_minutes: 5 });
+    expect(usageSettingsFromConfig()).toEqual({
+      claude_polling: true,
+      refresh_minutes: 5,
+      warn_percent: 80,
+      notify: true,
+      auto_continue: true,
+      snooze_limited: false,
+      fallback_model: null,
+      idle_compaction: 'on_return',
+    });
   });
 });
 
@@ -69,7 +116,20 @@ describe('saveSettingsApi — usage round trip', () => {
     expect(yaml).toContain('unrelated_key: keep-me');
     expect(yaml).toMatch(/usage:\s*\n\s*claude_polling: false\s*\n\s*refresh_minutes: 15/);
 
-    expect(readPlanUsageConfig()).toEqual({ claudePolling: false, refreshMinutes: 15 });
-    expect(loadSettingsApi().usage).toEqual({ claude_polling: false, refresh_minutes: 15 });
+    expect(readPlanUsageConfig()).toMatchObject({ claudePolling: false, refreshMinutes: 15 });
+    expect(loadSettingsApi().usage).toMatchObject({ claude_polling: false, refresh_minutes: 15 });
+  });
+
+  // PAN-6057 config.ac4
+  it('round-trips a saved fallback_model and clears it with null', async () => {
+    await saveSettingsApi({ ...loadSettingsApi(), usage: { fallback_model: 'gpt-5.5', warn_percent: 90 } });
+    invalidatePlanUsageConfig();
+    expect(readPlanUsageConfig()).toMatchObject({ fallbackModel: 'gpt-5.5', warnPercent: 90 });
+    expect(loadSettingsApi().usage).toMatchObject({ fallback_model: 'gpt-5.5', warn_percent: 90 });
+
+    await saveSettingsApi({ ...loadSettingsApi(), usage: { fallback_model: null } });
+    invalidatePlanUsageConfig();
+    expect(readPlanUsageConfig().fallbackModel).toBeNull();
+    expect(loadSettingsApi().usage?.fallback_model).toBeNull();
   });
 });
