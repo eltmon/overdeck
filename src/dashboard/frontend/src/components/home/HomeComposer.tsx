@@ -22,7 +22,9 @@ import { useComposerAttachments } from '../chat/useComposerAttachments';
 import { getAttachmentAccept, useComposerStore } from '../../lib/composerStore';
 import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
 import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
-import { loadRecentSkills, rememberSkill } from './homeSkills';
+import { loadRecentSkills, pickedInText, rememberSkill } from './homeSkills';
+import { skillMentionInsert } from '../chat/composerTriggers';
+import { getHarnessBehavior } from '@overdeck/contracts';
 import { homeSkillMenuChrome } from './HomeSkillMenuChrome';
 import { VoiceWidget } from '../chat/VoiceWidget';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
@@ -79,6 +81,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
   const attachmentKey = `${HOME_DRAFT_KEY_PREFIX}${draftId}`;
   const consumeAttachments = useComposerStore((state) => state.consumeAttachments);
+  // PAN-6034 FR-9: skills picked from a menu in this draft.
+  const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   useTypeToFocus((char) => {
@@ -221,12 +225,22 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   } = useComposerAttachments({ storeKey: attachmentKey, model, pasteBlocked: spawn.isPending, dropBlocked: spawn.isPending, editorRef });
   const uploadedPaths = pendingAttachments.flatMap((attachment) => (attachment.serverPath ? [attachment.serverPath] : []));
 
-  const routes = homeSendRoutes({ where: homeWhere(selectedProjectLabel), codexAvailable, harness, attachments: pendingAttachments.length });
+  // FR-9, FR-10: picked skills still in the text, in the selected harness's form.
+  const skillForm = getHarnessBehavior(harness ?? 'claude-code').capabilities.skillMention;
+  const pickedInUse = pickedInText(picked, text);
+  const runsSkills = skillForm ? pickedInUse.map((name) => skillMentionInsert(name, skillForm).trimEnd()).join(' ') : '';
+  const routes = homeSendRoutes({
+    where: homeWhere(selectedProjectLabel),
+    codexAvailable,
+    harness,
+    attachments: pendingAttachments.length,
+    pickedSkills: pickedInUse,
+    skillForm,
+  });
   const terminalRoute = routes.find((r) => r.id === 'terminal');
   const codexRoute = routes.find((r) => r.id === 'codex');
 
   // PAN-6034 FR-6..FR-12: skills follow the project chip; menu picks are remembered as recents.
-  const [picked, setPicked] = useState<string[]>([]);
   const [recentSkills, setRecentSkills] = useState(loadRecentSkills);
   const handleSkillInserted = (name: string) => {
     setPicked((current) => (current.includes(name) ? current : [...current, name]));
@@ -396,6 +410,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           ) : (
             homeWhere(undefined)
           )}
+          {runsSkills && <> and runs {runsSkills}</>}
         </span>
         {mode === 'advanced' && (
           <span className="hidden gap-x-3 sm:inline-flex">

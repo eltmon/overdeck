@@ -122,3 +122,17 @@ describe('homeSendRoutes with attachments', () => {
     expect(terminal(0)?.sub).toBe('Runs the text as a command in overdeck');
   });
 });
+
+// PAN-6034 FR-9, FR-10: picked skills in the route subtitles.
+describe('homeSendRoutes with picked skills', () => {
+  const routes = (attachments = 0) => homeSendRoutes({ where: 'in overdeck', codexAvailable: true, harness: 'claude-code', attachments, pickedSkills: ['bug-fix', 'docx'], skillForm: 'slash' });
+
+  it('says how Codex receives the picked skills', () => {
+    expect(routes().find((r) => r.id === 'codex')?.sub).toBe('Sends /bug-fix /docx as $bug-fix $docx');
+  });
+
+  it('says skills only run in a conversation, unless attachments take the terminal subtitle', () => {
+    expect(routes().find((r) => r.id === 'terminal')?.sub).toBe('Skills only run in a conversation');
+    expect(routes(1).find((r) => r.id === 'terminal')?.sub).toBe("A terminal can't read attachments, so they are left out");
+  });
+});

@@ -510,4 +510,55 @@ describe('HomeComposer', () => {
       expect(JSON.parse(localStorage.getItem('overdeck:home-recent-skills')!)).toEqual(['bug-fix', 'docx']);
     });
   });
+
+  // PAN-6034 WI-18: picked skills are rewritten for the route and named in the hint.
+  describe('picked skills (FR-9, FR-10)', () => {
+    function withCodex() {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/prerequisites') {
+          return Response.json({ platform: 'linux', allRequiredFound: true, checks: [{ id: 'codex', found: true }] });
+        }
+        return base(input, init);
+      });
+    }
+
+    function pickBugFix() {
+      act(() => editorState.props!.onSkillInserted!('bug-fix'));
+      typeText('/bug-fix the login');
+    }
+
+    it('Ask Codex sends $bug-fix as a Codex conversation', async () => {
+      withCodex();
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Other ways to send' }));
+      await screen.findByRole('menuitem', { name: /Ask Codex/ });
+      pickBugFix();
+      act(() => editorState.props!.onShiftCommandEnter!());
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.harness).toBe('codex');
+      expect(body.message).toBe('$bug-fix the login');
+    });
+
+    it('Enter keeps /bug-fix for Claude Code', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      pickBugFix();
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      expect(JSON.parse(String(conversationPosts()[0]![1]!.body)).message).toBe('/bug-fix the login');
+    });
+
+    it('names the skill in the hint line and the route subtitles', async () => {
+      withCodex();
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      pickBugFix();
+      expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('and runs /bug-fix');
+      fireEvent.click(await screen.findByRole('button', { name: 'Other ways to send' }));
+      expect(await screen.findByRole('menuitem', { name: /Ask Codex/ })).toHaveTextContent('Sends /bug-fix as $bug-fix');
+      expect(screen.getByRole('menuitem', { name: /Run in a terminal/ })).toHaveTextContent('Skills only run in a conversation');
+    });
+  });
 });
