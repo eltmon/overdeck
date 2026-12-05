@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6136",
+  "created": "2026-12-05T22:07:43.516Z",
+  "updated": "2026-12-05T22:07:43.516Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-switch-off-skip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:07:43.516Z"
+    }
+  }
+}
