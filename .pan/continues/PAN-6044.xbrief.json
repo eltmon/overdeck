@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6044",
   "created": "2026-12-05T12:57:21.498Z",
-  "updated": "2026-12-05T20:16:52.544Z",
+  "updated": "2026-12-05T21:24:35.594Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
       "reason": "feedback",
       "note": "[2026-12-05T20:16Z] verification-gate → FAILED — seq 3",
       "timestamp": "2026-12-05T20:16:52.544Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T21:24:35.594Z"
     }
   ],
   "items": {
