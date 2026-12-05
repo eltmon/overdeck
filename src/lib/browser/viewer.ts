@@ -15,7 +15,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { BrowserStreamInput, BrowserTabEvent } from '@overdeck/contracts';
+import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, PubSub, Queue, Schema } from 'effect';
 
 import type { ServerTab, ViewerOutput, ViewerState } from './host-types.js';
@@ -81,6 +81,28 @@ const sleepUntil = (deadline: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, Math.max(0, deadline - Date.now()));
   });
+
+/**
+ * The snapshot a tab event describes. The tab manager publishes an event before it commits the new
+ * state, so a read right after the event can still return the previous snapshot; the event itself
+ * is exact. Null for events that do not change the tab's snapshot.
+ */
+export const snapshotAfterEvent = (previous: BrowserTabSnapshot, event: BrowserTabEvent): BrowserTabSnapshot | null => {
+  switch (event.type) {
+    case 'navigated':
+      return event.snapshot;
+    case 'failed':
+      return {
+        ...previous,
+        navStatus: { _tag: 'LoadFailed', url: event.url, title: event.title, code: event.code, description: event.description },
+        updatedAt: event.createdAt,
+      };
+    case 'lifecycle':
+      return { ...previous, lifecycle: event.lifecycle, updatedAt: event.createdAt };
+    default:
+      return null;
+  }
+};
 
 /** The tab's page went away: its viewers close (`gone`) or reconnect to the replacement. */
 export const notifyViewersPageGone = (tab: ServerTab, closedTab: boolean) => {
@@ -181,10 +203,12 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     // Subscribe before forking, so no event published while the viewer starts is missed.
     const manager = deps.internals.manager;
     const subscription = yield* manager.subscribeEvents;
-    const pushTab = manager.get(input.tabId).pipe(
-      Effect.tap((snapshot) => Effect.sync(() => viewer.push({ type: 'tab', snapshot }))),
-      Effect.ignore,
-    );
+    // The latest snapshot this viewer was sent; tab events apply to it (`snapshotAfterEvent`).
+    let latest: BrowserTabSnapshot | null = null;
+    const pushSnapshot = (snapshot: BrowserTabSnapshot) => {
+      latest = snapshot;
+      viewer.push({ type: 'tab', snapshot });
+    };
     const onEvent = (event: BrowserTabEvent): Effect.Effect<void> => {
       if (event.type === 'opened') {
         if (event.snapshot.openerTabId === input.tabId) viewer.push({ type: 'popup', tabId: event.snapshot.tabId });
@@ -192,13 +216,17 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       }
       if (event.tabId !== input.tabId) return Effect.void;
       if (event.type === 'closed') return Effect.sync(() => viewer.push({ type: 'gone' }));
-      if (event.type === 'navigated' || event.type === 'failed' || event.type === 'lifecycle') return pushTab;
-      return Effect.void;
+      if (event.type !== 'navigated' && latest === null) {
+        // Before the first snapshot: read it (a `navigated` event carries its own).
+        return manager.get(input.tabId).pipe(Effect.tap((snapshot) => Effect.sync(() => pushSnapshot(snapshot))), Effect.ignore);
+      }
+      const next = snapshotAfterEvent(latest!, event);
+      return next ? Effect.sync(() => pushSnapshot(next)) : Effect.void;
     };
     yield* PubSub.take(subscription).pipe(Effect.flatMap(onEvent), Effect.forever, Effect.forkScoped);
 
-    const snapshot = yield* manager.get(input.tabId);
-    viewer.push({ type: 'tab', snapshot });
+    const snapshot = latest ?? (yield* manager.get(input.tabId));
+    pushSnapshot(snapshot);
     viewer.push({ type: 'viewport', width: snapshot.viewport.width, height: snapshot.viewport.height });
     autoTakeOnAttach(tab, viewer);
 

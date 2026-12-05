@@ -1,4 +1,5 @@
 import { act, render, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePanesStore, type WorkspacePane } from '../../../lib/panesStore'
@@ -132,6 +133,18 @@ describe('BrowserPane', () => {
       url: '/api/browser/tabs',
       body: { owner: { kind: 'conversation', name: 'conv-a' } },
     })
+  })
+
+  it('opens one tab even when React mounts the pane twice', async () => {
+    routes = (call) => (call.method === 'POST' ? { status: 201, body: snapshot('once', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserOwner: { kind: 'floating' } })
+    render(
+      <StrictMode>
+        <BrowserPane pane={pane} ctx={ctx} />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).toBe('once'))
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
   })
 
   it('opens a floating tab at the URL of a pane persisted before P2', async () => {

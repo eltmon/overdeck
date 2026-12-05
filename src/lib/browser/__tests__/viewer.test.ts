@@ -3,7 +3,7 @@ import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ViewerOutput } from '../host-types.js';
-import type { BrowserViewer } from '../viewer.js';
+import { snapshotAfterEvent, type BrowserViewer } from '../viewer.js';
 import { FakePage, hostHarness, settle, stopServerBrowser, type FakeCdp, type HostHarness } from './browser-host-fakes.js';
 
 // PAN-6038 (WI-4): one stream viewer of a tab — screencast, Chromium ack pacing, motion quality,
@@ -245,5 +245,47 @@ describe('stream viewer (fake timers)', () => {
     expect(tabs.at(-1)?.snapshot.navStatus).toMatchObject({ url: 'https://b.test/' });
     await vi.advanceTimersByTimeAsync(70 * 33);
     expect(acks(cdp)).toBe(70);
+  });
+});
+
+describe('snapshotAfterEvent', () => {
+  const previous: BrowserTabSnapshot = {
+    tabId: 'tab-1',
+    owner: { kind: 'floating' },
+    profileId: 'default',
+    navStatus: { _tag: 'Success', url: 'https://a.test/', title: 'A' },
+    lifecycle: { _tag: 'Live' },
+    canGoBack: false,
+    canGoForward: false,
+    viewport: { width: 1280, height: 800 },
+    hidden: false,
+    createdAt: '2026-12-05T00:00:00.000Z',
+    updatedAt: '2026-12-05T00:00:00.000Z',
+  };
+  const base = { tabId: 'tab-1', createdAt: '2026-12-05T00:00:09.000Z', serverEpoch: 'e', revision: 2 };
+
+  // The manager publishes before it commits, so the viewer builds the snapshot from the event.
+  it('takes a navigated snapshot as is', () => {
+    const next = { ...previous, navStatus: { _tag: 'Loading', url: 'https://b.test/', title: '' } } as const;
+    expect(snapshotAfterEvent(previous, { ...base, type: 'navigated', snapshot: next })).toBe(next);
+  });
+
+  it('applies a failed load and a lifecycle change to the previous snapshot', () => {
+    expect(
+      snapshotAfterEvent(previous, { ...base, type: 'failed', url: 'https://b.test/', title: '', code: -102, description: 'refused' }),
+    ).toEqual({
+      ...previous,
+      navStatus: { _tag: 'LoadFailed', url: 'https://b.test/', title: '', code: -102, description: 'refused' },
+      updatedAt: base.createdAt,
+    });
+    expect(snapshotAfterEvent(previous, { ...base, type: 'lifecycle', lifecycle: { _tag: 'Crashed', url: 'https://a.test/', crashCount: 3 } })).toEqual({
+      ...previous,
+      lifecycle: { _tag: 'Crashed', url: 'https://a.test/', crashCount: 3 },
+      updatedAt: base.createdAt,
+    });
+  });
+
+  it('ignores events that do not change the snapshot', () => {
+    expect(snapshotAfterEvent(previous, { ...base, type: 'popupBlocked', reason: 'denied_scheme' })).toBeNull();
   });
 });

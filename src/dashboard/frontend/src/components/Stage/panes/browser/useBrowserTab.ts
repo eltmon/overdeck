@@ -61,6 +61,24 @@ async function resolveTab(pane: WorkspacePane): Promise<string> {
   return (await openBrowserTab({ owner, ...(pane.browserInitialUrl ? { url: pane.browserInitialUrl } : {}) })).tabId
 }
 
+/**
+ * One resolution per pane and attempt at a time. An effect that runs twice (React remounting a
+ * component, or a re-render during the request) shares it instead of opening a second tab.
+ */
+const inflight = new Map<string, Promise<string>>()
+
+function resolveTabOnce(key: string, pane: WorkspacePane): Promise<string> {
+  const running = inflight.get(key)
+  if (running) return running
+  const resolving = resolveTab(pane)
+  inflight.set(key, resolving)
+  const forget = () => {
+    if (inflight.get(key) === resolving) inflight.delete(key)
+  }
+  resolving.then(forget, forget)
+  return resolving
+}
+
 export function useBrowserTab(pane: WorkspacePane, deckKey: string): BrowserTabBinding {
   const [tabId, setTabId] = useState<string | null>(null)
   const [error, setError] = useState<BrowserTabBindingError | null>(null)
@@ -72,7 +90,7 @@ export function useBrowserTab(pane: WorkspacePane, deckKey: string): BrowserTabB
   useEffect(() => {
     let cancelled = false
     const current = currentPane()
-    resolveTab(current).then(
+    resolveTabOnce(`${deckKey}\u0000${paneId}\u0000${attempt}`, current).then(
       (resolved) => {
         if (cancelled) return
         setTabId(resolved)
