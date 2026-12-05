@@ -1,0 +1,558 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T22:01:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6126: Home composer project picker should match the project switcher (same rows, grouping and counts)",
+    "updated": "2026-12-05T22:19:14.329Z"
+  },
+  "plan": {
+    "id": "pan-6126",
+    "title": "Home composer project picker should match the project switcher (same rows, grouping and counts)",
+    "status": "proposed",
+    "uid": "e890310a-a574-4d4f-a8e5-83864330c39f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T22:01:38Z",
+    "updated": "2026-12-05T22:19:14.329Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6126",
+        "label": "PAN-6126",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6126.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "home",
+      "project-switcher",
+      "ux"
+    ],
+    "narratives": {
+      "Problem": "The Home composer's project menu and the left column's project switcher pick the same thing but render different rows (folder icon vs colored mark), different order (Recent top 8 vs owner groups), different filters, and different count rules (working-only '<n> active' vs '<n> working' / '<n> in review' / 'idle'). Planning verified there is no projectKey mismatch: both read the same agents-working selector with the registered key; mind-your-now's switcher '2' on 2026-12-05 was '2 in review', which Home cannot show, and overdeck 12 vs 13 was the live count moving between screenshots.",
+      "Proposal": "Extract one shared module, components/frame/ProjectPickerList.tsx, holding the deck-project query hook, the one status hook (useProjectStatus: agents-working count + countInReview -> word), the project row and the owner-grouped list with a shared filter (above 8 projects, 'Filter projects', name-or-key match, Enter picks first). The switcher and the Home chip both render through it; each keeps its own surface. Home lists registered projects only, merged with deck rows for in-review counts, and keeps 'Not in a project', 'Add a project…' and the selected check. A parity test with a polyrepo fixture and a Playwright screenshot spec prove the two menus agree; docs and changelog are updated.",
+      "NonGoals": "- No change to lib/selectors/agentsWorking.ts or lib/selectors/projectOf.ts unless the count-parity-test checkpoint finds a real mismatch\n- No arrow-key navigation in either menu\n- No change to the Home chip trigger (Folder icon, 'In <project>') or the switcher trigger\n- No issue-only groups or other-machine projects in the Home menu\n- No change to switcher-only rows (All projects, No project, other machines, Add a project, New workspace)\n- No restyling of ProjectMark or OwnerGroupHeader; no new colors, font weights or pill badges"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the count disagreement as different count rules plus timing, not a projectKey mismatch; leave projectOf.ts/agentsWorking.ts unchanged and lock equality with a polyrepo parity test",
+        "rationale": "Grouping all rows by projectKey and filtering rows by projectKey give identical working counts per key (agentsWorking.ts line 115), and fetchProjects keeps registered keys; live resource-allocated projectNames equal the registered deck keys. By deduction, Home showing nothing for mind-your-now means its working count was 0, so the switcher's '2' was the in-review fallback (the 2026-12-05 live state cannot be re-observed). A checkpoint in count-parity-test sends any real mismatch to projectOf.ts."
+      },
+      {
+        "summary": "Home reads the shared ['command-deck-projects'] query for in-review counts but lists registered projects only",
+        "rationale": "The in-review word needs ProjectData.features, which the registered list lacks; issue-only groups have keys that POST /api/conversations cannot launch into."
+      },
+      {
+        "summary": "Drop Home's Recent group, 8-row cap and Show all in favor of the switcher's owner groups",
+        "rationale": "Issue change 1 says to use the switcher's owner grouping in both pickers; the issue's comparison table lists Recent/Show all as the divergence to remove."
+      },
+      {
+        "summary": "One filter rule in both: shown above 8 projects, placeholder 'Filter projects', matches name or key; Enter picks the first match; Escape closes; no arrow keys",
+        "rationale": "Issue change 3 asks for the same placeholder and keyboard behavior; the switcher's threshold and placeholder are the reference, key matching keeps Home's existing capability, and neither menu has arrow navigation today."
+      },
+      {
+        "summary": "Share the row, status word, list and filter, not the surface",
+        "rationale": "Home's portal and role=menu 'Choose a project' are located by home-type-and-go.spec.ts and must not be clipped by the Home card; the switcher's PopoverSurface placement depends on the collapsed column."
+      },
+      {
+        "summary": "Write AC-1 screenshots to the Playwright output folder, then commit copies under .pan/uat/pan-6126/ and link them from the PR body",
+        "rationale": "The issue asks for both menus screenshotted and compared in the PR; gh cannot upload images to a PR body, and .pan/uat/<issue>/ already holds committed UAT screenshots (e.g. .pan/uat/pan-4774/). Writing to testInfo.outputPath keeps spec runs from dirtying the tree."
+      },
+      {
+        "summary": "features/conversations.mdx gets a one-clause addition rather than a rewrite",
+        "rationale": "Its chip paragraph stays accurate (every registered project, no-project choice, Add a project…); only the grouping and status word are new."
+      },
+      {
+        "summary": "Home-only rows adopt the switcher's row style (text-sm font-medium) via an exported PROJECT_ROW_CLASS",
+        "rationale": "A single menu mixing text-xs and text-sm rows would look inconsistent; the issue's goal is that the Home picker looks like the switcher."
+      },
+      {
+        "summary": "The AC-1 spec checks marks and status-word shape in each menu but not cross-menu equality",
+        "rationale": "Two sequential reads of a live dashboard can differ (the 12 vs 13 case); the vitest parity test with fixed fixtures owns equality."
+      },
+      {
+        "summary": "The AC-1 Playwright spec is a one-time UAT capture, not added to the test:playwright CI list",
+        "rationale": "Most of the 81 specs in tests/ are outside the CI list; CI parity coverage comes from the vitest parity test in scripts/frontend-test-subset.txt."
+      },
+      {
+        "summary": "The filter threshold applies to each menu's own rows",
+        "rationale": "Home cannot list issue-only groups, so its row count can be lower than the switcher's; identical visibility would need a contrived shared count for little benefit."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small UI change (two pickers adopt one shared row/list module, ~6 source/test files) spread over 7 path roots only because the repo puts frontend code, the CI frontend test list (scripts/), developer docs (docs/), user docs (features/), changelog.d/, the Playwright spec folder and .pan/uat screenshots in separate trees. The slices are not independently shippable: the docs, changelog, screenshots and parity test describe or verify the same 17-file change.",
+      "canonicalFilename": "2026-12-05-PAN-6126-home-composer-project-picker-should-match-the-project-switcher-same-rows-grouping-and-counts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "shared-picker-module",
+        "title": "Create the shared ProjectPickerList module with the one status hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:01:38Z",
+        "metadata": {
+          "issueLabel": "pan-6126",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "switcher-adopts-shared",
+            "home-picker-adopts-shared",
+            "count-parity-test"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectPickerList.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "acJustification": "Five ACs: one per independent behavior of the foundation module (status word, filter visibility, filter match + Enter, owner groups, check)."
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx exporting useDeckProjectList (the ['command-deck-projects'] query with fetchProjects and refetchInterval 30000), PROJECT_FILTER_THRESHOLD = 8, countInReview (moved verbatim from ProjectSwitcher.tsx lines 48-57; do not delete the old copy here, WI-2 does), projectStatusWord(working, inReview), useProjectStatus(project), ProjectStatusWord (testid project-status-<name>), ProjectPickerRow (button role=menuitem, aria-current when selected, switcher row classes from ProjectSwitcher.tsx line 122, ProjectMark size sm, name, ProjectMachineCount, ProjectStatusWord, Check icon when showCheck && selected) and ProjectPickerList (props projects, isSelected, onPick, rowTestId, filterTestId, showCheck, rowTitle, header). Render order: filter input (only when projects.length > 8, placeholder and aria-label 'Filter projects', switcher input classes, autoFocus), then header, then rows. Filter matches name or key, case-insensitive, trimmed; non-empty filter shows a flat list; empty filter shows owner groups via groupProjectsByOwner + OwnerGroupHeader + useCollapsedOwners (copy the logic at ProjectSwitcher.tsx lines 131-146). Enter in the filter with a non-empty filter calls onPick with the first visible project; Enter with an empty filter does nothing. An empty projects list renders no rows and no text (callers own their empty state). Also export PROJECT_ROW_CLASS = 'list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium' and use it in ProjectPickerRow. The list never picks an identity (D-4). Write frame/__tests__/ProjectPickerList.test.tsx with the cases in PRD WI-1 and add it to scripts/frontend-test-subset.txt in sorted position. Style: font-medium only, no rounded-full, no new colors. Key-match test fixture: key 'alpha-repo', name 'Zeta', filter 'alpha', no other project containing 'alpha' (a name-only filter must fail it)."
+        },
+        "items": [
+          {
+            "id": "shared-picker-module.ac1",
+            "title": "Given working=2/inReview=0, working=0/inReview=1 and 0/0, projectStatusWord returns '2 working', '1 in review' and 'idle'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-picker-module.ac2",
+            "title": "Given 9 projects, ProjectPickerList renders a filter input whose hint text and aria-label read 'Filter projects'; given 8 projects it renders no filter input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-picker-module.ac3",
+            "title": "Given 9 projects including key 'alpha-repo' named 'Zeta' and no other name or key containing 'alpha', filter 'alpha' renders only the Zeta row; Enter calls onPick with it, and Enter with an empty filter calls onPick zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-picker-module.ac4",
+            "title": "Given projects with two different owners, the list renders OwnerGroupHeader buttons; with one owner it renders none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-picker-module.ac5",
+            "title": "Given showCheck and isSelected true for one project, only that row renders an svg.lucide-check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "switcher-adopts-shared",
+        "title": "Project switcher renders its rows through ProjectPickerList",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:01:38Z",
+        "metadata": {
+          "issueLabel": "pan-6126",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/ProjectSwitcher.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectSwitcher.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx replace the local useQuery, ProjectStatusWord, countInReview, PROJECT_FILTER_THRESHOLD, renderRow, filter state and owner-group block with useDeckProjectList() and <ProjectPickerList>. Pass rowTestId p => `project-switcher-row-${p.name}`, filterTestId 'project-switcher-filter', rowTitle p => tildeHomePath(p.path), isSelected p => p.name === selectedProject, onPick p => pick(p.name), and header = the All projects row plus its MenuSeparator, so the filter stays above All projects (PopoverSurface focuses the first input/button in document order). Keep 'No projects' for an empty list and every footer row (No project, OtherMachineProjects, Add a project, New workspace). Remove the useAgentsWorking and useDashboardStore/getPipelineIssuePhase/issueByIdentifier imports if they become unused. Add one test to frame/__tests__/ProjectSwitcher.test.tsx that only key matching passes: 9 projects without 'repo' in name or key plus { ...project('Zeta'), key: 'zz-repo' }; filter 'repo' renders only project-switcher-row-Zeta."
+        },
+        "items": [
+          {
+            "id": "switcher-adopts-shared.ac1",
+            "title": "Given the existing ProjectSwitcher.test.tsx cases, all pass unchanged, including 'reads \"2 working\", \"1 in review\" and \"idle\"' and the owner-collapse test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-adopts-shared.ac2",
+            "title": "Given 9 projects without 'repo' in name or key plus project Zeta with key 'zz-repo', filter 'repo' renders project-switcher-row-Zeta and no other project row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-adopts-shared.ac3",
+            "title": "Given the switcher menu opens with more than 8 projects, the filter input precedes the All projects row in DOM order and receives focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switcher-adopts-shared.ac4",
+            "title": "ProjectSwitcher.tsx no longer defines ProjectStatusWord or countInReview and renders project rows only through ProjectPickerList",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-picker-adopts-shared",
+        "title": "Home composer project menu renders the switcher's rows, owner groups and status word",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:01:38Z",
+        "metadata": {
+          "issueLabel": "pan-6126",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposerProjectChip.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeComposerProjectChip.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both Home test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "acJustification": "Five ACs cover rows, removal of Recent/Show all, kept Home-only rows, the registered-only data rule and the composer change."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx: props become { projects: RegisteredProjectLite[]; value; onChange; disabled } (drop activeCounts). Export a pure pickerProjects(registered, deck): ProjectData[] that keeps only registered projects, uses the deck row with the same key or falls back to { key, name: name ?? key, path, githubRepo, gitlabRepo, owner, features: [] }, and sorts by name with localeCompare; issue-only deck groups are excluded. Rows come from useDeckProjectList() through pickerProjects in a useMemo. Replace the search box, Recent heading, row map, Show all row and count kbd with <ProjectPickerList projects={rows} isSelected={p => p.key === value} onPick={p => choose(p.key)} rowTestId={p => `home-project-row-${p.key}`} filterTestId='home-project-filter' showCheck />. Keep the portal, useFloatingPickerPosition, role=menu with aria-label 'Choose a project', width w-[300px] max-w-[calc(100vw-16px)], the <hr>, 'Not in a project' (with its check when no value) and 'Add a project…'; restyle those two rows with PROJECT_ROW_CLASS plus text-body-foreground and delete ROW_CLASS (D-14). Show no empty-state text when there are no projects. On open focus menuRef.current?.querySelector('input, [role=\"menuitem\"]'). Remove RECENT_LIMIT, showAll, query, searchRef and unused icon imports; rewrite the module header. Keep the trigger unchanged. In src/dashboard/frontend/src/components/home/HomeComposer.tsx delete the useAgentsWorking grouping (lines 123-128), its import and the activeCounts prop. Rewrite home/__tests__/HomeComposerProjectChip.test.tsx with a QueryClientProvider (retry false, staleTime Infinity) seeded with ['command-deck-projects'], a stubbed fetch (ProjectMachineCount fetches the fleet list) and a vi.mock of agentsWorking, replacing each removed test 1:1 as listed in PRD WI-3 and adding the owner-group, Enter-picks-first and pickerProjects tests. In home/__tests__/HomeComposer.test.tsx answer /api/issues/resource-allocated with [] wherever /api/registered-projects is answered."
+        },
+        "items": [
+          {
+            "id": "home-picker-adopts-shared.ac1",
+            "title": "Given two registered projects with working counts 2 and 0 and one in-review issue on the second, the Home menu renders each row with a ProjectMark, the name and the status words '2 working' and '1 in review'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picker-adopts-shared.ac2",
+            "title": "Given 10 registered projects, the Home menu renders all 10 project rows and no 'Show all' or 'Recent' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picker-adopts-shared.ac3",
+            "title": "Given value 'beta', choosing 'Not in a project' calls onChange(undefined), 'Add a project…' opens the Add-project dialog, and the beta row renders svg.lucide-check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picker-adopts-shared.ac4",
+            "title": "Given a deck list holding an issue-only group whose key is not registered, pickerProjects returns no row for it; given an empty deck list it returns one row per registered project with features []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picker-adopts-shared.ac5",
+            "title": "Given HomeComposer.test.tsx and HomeComposerProjectChip.test.tsx, both files pass and HomeComposer.tsx no longer imports useAgentsWorking",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count-parity-test",
+        "title": "Parity test proves both menus show the same status for every project, polyrepo included",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:01:38Z",
+        "metadata": {
+          "issueLabel": "pan-6126",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/__tests__/projectPickerParity.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/projectPickerParity.test.tsx"
+          ],
+          "expected_outputs": [
+            "projectPickerParity.test.tsx passes both cases"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create src/dashboard/frontend/src/components/frame/__tests__/projectPickerParity.test.tsx modeled on src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx, using the real agentsWorking and projectOf selectors (no vi.mock of either). QueryClient defaultOptions { queries: { retry: false, staleTime: Infinity } } and fetch stubbed with vi.stubGlobal('fetch', vi.fn(async () => Response.json([]))) so real queries do not refetch over seeded data. Seed before render: ['registered-projects'] (overdeck key panopticon-cli linearTeam PAN path /p/overdeck; mind-your-now linearTeam MIN path /p/myn gitlabRepo eltmon/mind-your-now owner mindyournow; dfai name DFAI linearTeam DFAI path /p/dfai), ['command-deck-projects'] (matching ProjectData with features PAN-1, MIN-1, MIN-2, DFAI-1), ['conversations'] (every row isWorking true, distinct names, no tmuxSession: cwd /p/myn/workspaces/feature-min-3/frontend; projectKey dfai with cwd /p/dfai-gauntlet; cwd /p/overdeck) and store agentsById with running agent-min-1 (issueId MIN-1, role work) and agent-pan-1 (issueId PAN-1, role work). Render ProjectSwitcher, open it, read every project-status-<name>; cleanup; render HomeComposerProjectChip with the registered list, open it, read the same test ids; assert equal maps and the expected { overdeck: '2 working', 'mind-your-now': '2 working', DFAI: '1 working' }. Second case: no MYN agents or conversations and MIN-1, MIN-2 in review in derivedIssueStateByIssueId; both menus show '2 in review' for mind-your-now. Add the file to scripts/frontend-test-subset.txt. IMPLEMENTATION CHECKPOINT: if the counts differ between the menus, fix the cause in src/dashboard/frontend/src/lib/selectors/projectOf.ts (never in a view) and record it in the PR; if both menus agree but differ from the expected numbers, re-derive the expected values from buildAgentsWorking's rules and correct the fixture, never the selector."
+        },
+        "items": [
+          {
+            "id": "count-parity-test.ac1",
+            "title": "Given the polyrepo fixture with running agents, both menus render identical project-status text for overdeck, mind-your-now and DFAI, equal to '2 working', '2 working' and '1 working'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-parity-test.ac2",
+            "title": "Given mind-your-now with no working sessions and two in-review issues, both menus render '2 in review' for mind-your-now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-parity-test.ac3",
+            "title": "Given scripts/frontend-test-subset.txt, it lists src/components/frame/__tests__/projectPickerParity.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-screenshots",
+        "title": "Playwright spec captures both menus and compares their status words",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:01:38Z",
+        "metadata": {
+          "issueLabel": "pan-6126",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6126-project-picker.spec.ts",
+            ".pan/uat/pan-6126/home-picker.png",
+            ".pan/uat/pan-6126/project-switcher.png"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && OVERDECK_DASHBOARD_URL=https://feature-pan-6126.overdeck.localhost npx playwright test tests/pan-6126-project-picker.spec.ts"
+          ],
+          "expected_outputs": [
+            "playwright reports 1 passed",
+            "both PNG files exist under .pan/uat/pan-6126/"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create src/dashboard/frontend/tests/pan-6126-project-picker.spec.ts modeled on home-type-and-go.spec.ts (BASE from OVERDECK_DASHBOARD_URL). In a fresh browser.newContext() (isolated profile) add an init script setting localStorage 'overdeck:ui-mode' to 'advanced', fulfil GET /api/registered-projects and GET /api/issues/resource-allocated with page.route fixtures (two registered projects alpha owner acme and beta owner zen, one resource-allocated issue each), open Home, open the home-composer-project menu (role menu, name 'Choose a project'), assert exactly two home-project-row-* rows and two project-status-* elements are visible (an empty menu must fail), assert every [data-testid^=\"project-status-\"] text matches /^(\\d+ working|\\d+ in review|idle)$/ and every home-project-row-* row contains a ProjectMark span, screenshot the menu to testInfo.outputPath('home-picker.png'), press Escape, open project-switcher, assert project-switcher-row-alpha and project-switcher-row-beta are visible, make the same shape assertions on project-switcher-menu and screenshot it to testInfo.outputPath('project-switcher.png'). Do not compare counts across the two menus (live counts move between reads; count-parity-test owns parity). Run it against the workspace's own stack, never the operator's :3011 dashboard (never start, stop or restart it): bring the stack up per .devcontainer/README.md, then from src/dashboard/frontend run OVERDECK_DASHBOARD_URL=https://feature-pan-6126.overdeck.localhost npx playwright test tests/pan-6126-project-picker.spec.ts. Copy both PNGs to .pan/uat/pan-6126/ (convention: .pan/uat/pan-4774/), commit them and link them in the PR body. IMPLEMENTATION CHECKPOINT: if the workspace stack cannot start, commit the spec, state in the PR body that screenshots are left to the test role's browser UAT on the same workspace endpoint, and pan task block this item with the startup error. The spec is a one-time UAT capture; do not add it to the test:playwright CI list."
+        },
+        "items": [
+          {
+            "id": "browser-screenshots.ac1",
+            "title": "Given page.route fixtures with two registered projects, the spec renders exactly two Home project rows and both switcher rows, and passes in an isolated browser context with every status word matching '<n> working', '<n> in review' or 'idle'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-screenshots.ac2",
+            "title": "Given the spec run, .pan/uat/pan-6126/home-picker.png and .pan/uat/pan-6126/project-switcher.png exist and show rows with colored ProjectMark badges and status words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-screenshots.ac3",
+            "title": "Given the PR body, it links both screenshots, or states the checkpoint fallback with the stack startup error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Docs and changelog describe the shared project picker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:01:38Z",
+        "metadata": {
+          "issueLabel": "pan-6126",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "changelog.d/pan-6126.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'ProjectPickerList' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints at least two matching lines"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Edit docs/DASHBOARD-ARCHITECTURE.md: in the Home composer paragraph replace the sentence beginning 'The project chip's menu has a search field and a Recent group' with one saying the chip's menu uses ProjectPickerList from components/frame/ProjectPickerList.tsx (same rows, owner groups, filter and status word as the project switcher) over registered projects only, with Not in a project and Add a project… below; in Sections → '1. **Project switcher**' add that rows, owner groups, filter and status word come from ProjectPickerList.tsx, useProjectStatus is the one count source shared with the Home chip, the filter matches name or key and Enter picks the first match. Edit features/dashboard-views.mdx (~line 99) to replace 'search for a project, pick one from **Recent** (projects with working agents first)' with the owner-grouped list wording from PRD WI-6. Edit features/conversations.mdx (~line 379) to add 'grouped by owner, with the same status word as the project switcher'. Create changelog.d/pan-6126.md with the '#### Improved' entry in PRD WI-6."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "Given features/dashboard-views.mdx, its Home composer paragraph contains no 'Recent' group wording and contains the owner-grouped list with working / in review / idle status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, both the Home composer paragraph and the Project switcher section contain the names ProjectPickerList.tsx and useProjectStatus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-6126.md exists with one '#### Improved' bullet linking issue #6126, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-picker-module",
+        "to": "switcher-adopts-shared",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-picker-module",
+        "to": "home-picker-adopts-shared",
+        "type": "blocks"
+      },
+      {
+        "from": "switcher-adopts-shared",
+        "to": "count-parity-test",
+        "type": "blocks"
+      },
+      {
+        "from": "home-picker-adopts-shared",
+        "to": "count-parity-test",
+        "type": "blocks"
+      },
+      {
+        "from": "switcher-adopts-shared",
+        "to": "browser-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "home-picker-adopts-shared",
+        "to": "browser-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-picker-module",
+        "to": "count-parity-test",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
