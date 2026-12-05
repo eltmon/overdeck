@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T11:17:27.187Z",
+  "updated": "2026-12-05T11:17:34.112Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "session-control.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T11:17:27.186Z"
+    },
+    "frame-window": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6038",
+      "claimedAt": "2026-12-05T11:17:34.112Z"
     }
   }
 }
