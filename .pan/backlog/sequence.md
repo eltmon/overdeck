@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T12:34:47Z · model: claude-opus-5-5 · open: 737_
+_Last sequenced: 2026-12-05T13:03:11Z · model: claude-opus-5-5 · open: 738_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -59,6 +59,7 @@ _Last sequenced: 2026-12-05T12:34:47Z · model: claude-opus-5-5 · open: 737_
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
 | 19 | PAN-5972 | M | high | ok |  |  | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
+| 19 | PAN-6084 | S | high | ok |  | PAN-6073 | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5879 | S | high | ok |  | PAN-5104 | Root cause found: stale hook bundle checks the dropped agents table, ENOENT swallowed; fixed by the PAN-5104 rebuild plus backfill. |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
@@ -961,6 +962,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+New substrate-improvement issue from the Flywheel review of PAN-6073's PR #6081. Every GET /api/prerequisites runs a sync PATH lookup, hashes the managed socat and, with bwrap missing, can chain five 10-second package-manager probes, all while isolation is unused and the result is discarded. The fix is small (return early when inUse is false, cache socat verification by mtime/size), so it ranks with the other dashboard request-path stalls (PAN-4544, PAN-5381) and sits right after PAN-6073, which lands the code it touches.
+
 ### PAN-4551 (rank 20)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
@@ -1061,10 +1066,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 
 New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
 
-### PAN-3554 (rank 45)
-
-New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1072,10 +1073,10 @@ New this pass. Main stayed red for about five hours because nothing owns the sta
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T12:34:47Z",
+  "generatedAt": "2026-12-05T13:03:11Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 737,
+  "openCount": 738,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1778,6 +1779,21 @@ New this pass. Main stayed red for about five hours because nothing owns the sta
       "dependsOn": [],
       "why": "Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150.",
       "rationale": "PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6084",
+      "rank": 19,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6073"
+      ],
+      "why": "GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused.",
+      "rationale": "New substrate-improvement issue from the Flywheel review of PAN-6073's PR #6081. Every GET /api/prerequisites runs a sync PATH lookup, hashes the managed socat and, with bwrap missing, can chain five 10-second package-manager probes, all while isolation is unused and the result is discarded. The fix is small (return early when inUse is false, cache socat verification by mtime/size), so it ranks with the other dashboard request-path stalls (PAN-4544, PAN-5381) and sits right after PAN-6073, which lands the code it touches.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11780,6 +11796,13 @@ New this pass. Main stayed red for about five hours because nothing owns the sta
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6073",
+      "to": "PAN-6084",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-750",
