@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6044",
   "created": "2026-12-05T12:57:21.498Z",
-  "updated": "2026-12-05T13:01:11.893Z",
+  "updated": "2026-12-05T13:01:13.454Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,6 +46,11 @@
     "config-settings.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T13:01:11.893Z"
+    },
+    "stores": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:01:13.454Z"
     }
   }
 }
