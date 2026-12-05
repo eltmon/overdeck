@@ -548,6 +548,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
   install: there is no delete trigger.
+- **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
+  passed 500 MB in December 2026 and V8 cannot build a string over
+  536,870,888 characters. Read it with `scanJsonlLinesSync`
+  (`costs/jsonl-line-scan.ts`); the archive seen set comes from
+  `loadCostArchiveKeys` (`overdeck/cost-archive-keys.ts`). Month rotation was
+  considered and rejected in PAN-6090: dedup must span every month, and
+  byte-offset readers would all change.
 - **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
   `pan_append_session_index` on every PostToolUse, so a long-lived conversation's index
   reaches 5–9 MB (32k lines, one session id). Readers must not re-parse it whole per call
