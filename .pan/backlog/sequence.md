@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
+_Last sequenced: 2026-12-05T14:45:22Z · model: claude-opus-5-5 · open: 741_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6066 | M | critical | ok |  |  | In pipeline: deacon-lite patrol takes ~45 min; closed-issue reaper starves deferred-start retries and other recovery routines |
 | 1 | PAN-6067 | S | high | ok |  |  | In pipeline: Pipeline badges come from phase alone, so WORK RUNNING/PLANNING show with no live agent; derive from liveness. |
 | 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -24,6 +23,7 @@ _Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
+| 12 | PAN-6090 | S | high | ok |  |  | Cost archive loader reads events.jsonl (505 MB) as one string; crosses Node 512 MiB cap in ~5 days, then cost services throw |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -58,11 +58,14 @@ _Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
 | 19 | PAN-5972 | M | high | ok |  |  | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
 | 19 | PAN-6084 | S | high | ok |  |  | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
+| 19 | PAN-6094 | M | high | ok |  |  | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
@@ -79,6 +82,7 @@ _Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
 | 39 | PAN-2954 | XS | critical | ok |  |  | postMergeLifecycle refuses GitLab projects |
 | 40 | PAN-6024 | S | high | ok |  |  | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
 | 41 | PAN-6023 | S | high | ok |  |  | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 41 | PAN-6091 | M | medium | ok |  | PAN-6090 | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
 | 42 | PAN-6025 | S | high | ok |  |  | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
@@ -219,6 +223,7 @@ _Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
+| 205 | PAN-6089 | S | medium | needs-refinement |  |  | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -748,10 +753,6 @@ _Last sequenced: 2026-12-05T13:55:21Z · model: claude-opus-5-5 · open: 736_
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
-### PAN-6066 (rank 1)
-
-New in-pipeline bug, pinned at rank 1. A slow serial reaper delays every time-sensitive patrol routine (deferred hand-off retries, review recovery), so pipeline recovery runs hours late; critical substrate fix with clear evidence and acceptance criteria.
-
 ### PAN-6067 (rank 1)
 
 New in-pipeline substrate bug, pinned at rank 1. Badges contradicted the agent column for 9-34 hours on live issues, hiding stalls like PAN-5986.
@@ -819,6 +820,10 @@ Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as 
 ### PAN-5967 (rank 12)
 
 Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.
+
+### PAN-6090 (rank 12)
+
+New bug with a hard deadline: the archive grows ~6.5 MB/day and passes the string cap in about five days, after which every fresh cost-door process (backfill, reconcile, WAL sync, costs routes) throws on first append. Small fix (stream lines with the existing bounded reader or dedupe in SQLite) with a clear test.
 
 ### PAN-4710 (rank 13)
 
@@ -956,6 +961,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
 ### PAN-4551 (rank 20)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
@@ -968,6 +977,10 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
+### PAN-6088 (rank 20)
+
+New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
+
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
@@ -975,6 +988,10 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 ### PAN-4705 (rank 23)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
+
+### PAN-6093 (rank 24)
+
+New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
 ### PAN-4555 (rank 26)
 
@@ -1040,6 +1057,10 @@ New issue with a verified cause and named test: internal-token CLI requests fail
 
 New issue: the default harness wedges silently on a new user's first agent, so it ranks well above its Codex twin PAN-2416 and alongside the choice-menu freeze class.
 
+### PAN-6091 (rank 41)
+
+New bug: cross-process reconcile appends duplicate rows to the JSONL archive while SQLite stays clean. Make append idempotent, then run a one-off repair; the repair path needs PAN-6090 first because deduplicateEvents also reads the whole file.
+
 ### PAN-6025 (rank 42)
 
 New issue: every fresh install shows a false red tracker error from a one-line default; small fix with large first-run impact, sibling of PAN-4629.
@@ -1048,22 +1069,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 
 A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
 
-### PAN-3565 (rank 44)
-
-New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
-
-### PAN-3554 (rank 45)
-
-New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
-
-### PAN-6022 (rank 45)
-
-Rank kept at 45; size raised to L. A new comment finds the root cause: the Changes panel and turn card read only Edit/Write records, so Bash edits are invisible and can be credited to another conversation. The fix needs turn-start/turn-end working-tree diffs.
-
-### PAN-3532 (rank 46)
-
-New this pass. The CI test job runs root npm test, whose frontend leg is a hand-picked list of files, so two frontend test files were red on main for hours while every main CI run reported success. Green CI that does not mean green is worse than no CI, because every downstream gate and every close-out trusts it.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1071,10 +1076,10 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T13:55:21Z",
+  "generatedAt": "2026-12-05T14:45:22Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 736,
+  "openCount": 741,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1086,19 +1091,6 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6066",
-      "rank": 1,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: deacon-lite patrol takes ~45 min; closed-issue reaper starves deferred-start retries and other recovery routines",
-      "rationale": "New in-pipeline bug, pinned at rank 1. A slow serial reaper delays every time-sensitive patrol routine (deferred hand-off retries, review recovery), so pipeline recovery runs hours late; critical substrate fix with clear evidence and acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1320,6 +1312,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running.",
       "rationale": "Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6090",
+      "rank": 12,
+      "size": "S",
+      "importance": "high",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cost archive loader reads events.jsonl (505 MB) as one string; crosses Node 512 MiB cap in ~5 days, then cost services throw",
+      "rationale": "New bug with a hard deadline: the archive grows ~6.5 MB/day and passes the string cap in about five days, after which every fresh cost-door process (backfill, reconcile, WAL sync, costs routes) throws on first append. Small fix (stream lines with the existing bounded reader or dedupe in SQLite) with a clear test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1766,6 +1771,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "planning": "auto"
     },
     {
+      "issue": "PAN-6094",
+      "rank": 19,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later",
+      "rationale": "New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4551",
       "rank": 20,
       "size": "L",
@@ -1805,6 +1823,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "planning": "auto"
     },
     {
+      "issue": "PAN-6088",
+      "rank": 20,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing",
+      "rationale": "New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -1827,6 +1858,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards.",
       "rationale": "New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6093",
+      "rank": 24,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue",
+      "rationale": "New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2035,6 +2079,21 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands.",
       "rationale": "New issue: the default harness wedges silently on a new user's first agent, so it ranks well above its Codex twin PAN-2416 and alongside the choice-menu freeze class.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6091",
+      "rank": 41,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6090"
+      ],
+      "why": "events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes",
+      "rationale": "New bug: cross-process reconcile appends duplicate rows to the JSONL archive while SQLite stays clean. Make append idempotent, then run a one-off repair; the repair path needs PAN-6090 first because deduplicateEvents also reads the whole file.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3837,6 +3896,19 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "dependsOn": [],
       "why": "Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path.",
       "rationale": "Self-contained chat usability fix with a clear cause (ChatMarkdown TEXT_LINK_SKIP_NODE_TYPES) and testable criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6089",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 46,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first.",
+      "rationale": "New CodeRabbit relay on the PAN-6066 PR: four minor findings, two of which duplicate PAN-6088 items, so it needs deduping against PAN-6088 before pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11687,20 +11759,6 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "confidence": 0.6
     },
     {
-      "from": "PAN-6066",
-      "to": "PAN-4710",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6066",
-      "to": "PAN-6006",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-6067",
       "to": "PAN-6072",
       "type": "informs",
@@ -11722,11 +11780,46 @@ New this pass. The CI test job runs root npm test, whose frontend leg is a hand-
       "confidence": 0.3
     },
     {
+      "from": "PAN-6089",
+      "to": "PAN-6088",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6090",
+      "to": "PAN-4544",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6090",
+      "to": "PAN-6091",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6094",
+      "to": "PAN-6091",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-750",
       "to": "PAN-769",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-832",
+      "to": "PAN-6093",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     }
   ]
 }

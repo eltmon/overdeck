@@ -2199,6 +2199,16 @@ fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
+**Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
+verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
+and `agentPhaseVerb` for the Work and Plan lanes, both reading
+`backendPanesById` through the contracts presence rule (`working`/`blocked` =
+running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
+records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
+records), `Issue.planningComplete` and the `released` label. The lane still
+comes from the derived state alone; `src/lib/agents/liveness.ts` is
+server-only and the frontend never imports it.
+
 ## Deft pipeline routes (PAN-4849)
 
 PAN-4820 shipped the per-issue Deft pipeline as library and CLI code
