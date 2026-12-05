@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6067",
   "created": "2026-12-05T12:25:41.969Z",
-  "updated": "2026-12-05T12:51:08.694Z",
+  "updated": "2026-12-05T13:20:00.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,18 @@
       "doneAt": "2026-12-05T12:50:56.301Z"
     },
     "verb-badge-variants": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6067",
-      "claimedAt": "2026-12-05T12:51:08.694Z"
+      "claimedAt": "2026-12-05T12:51:08.694Z",
+      "doneAt": "2026-12-05T13:20:00.645Z"
+    },
+    "verb-badge-variants.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:20:00.645Z"
+    },
+    "verb-badge-variants.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:20:00.645Z"
     }
   }
 }
