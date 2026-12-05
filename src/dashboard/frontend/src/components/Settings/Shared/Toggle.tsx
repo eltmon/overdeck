@@ -5,9 +5,11 @@ export interface ToggleProps {
   onChange: (checked: boolean) => void;
   disabled?: boolean;
   locked?: boolean;
+  /** The switch's accessible name when no visible label is associated with it. */
+  ariaLabel?: string;
 }
 
-export function Toggle({ checked, onChange, disabled = false, locked = false }: ToggleProps) {
+export function Toggle({ checked, onChange, disabled = false, locked = false, ariaLabel }: ToggleProps) {
   const handleClick = () => {
     if (!disabled && !locked) {
       onChange(!checked);
@@ -23,7 +25,16 @@ export function Toggle({ checked, onChange, disabled = false, locked = false }: 
         disabled && !locked && 'opacity-50 cursor-not-allowed'
       )}
       onClick={handleClick}
+      onKeyDown={(event) => {
+        // A focusable switch toggles on Space and Enter, like a native control.
+        if (event.key === ' ' || event.key === 'Enter') {
+          event.preventDefault();
+          handleClick();
+        }
+      }}
       role="switch"
+      tabIndex={disabled || locked ? -1 : 0}
+      aria-label={ariaLabel}
       aria-checked={checked}
       aria-disabled={disabled || locked}
     >

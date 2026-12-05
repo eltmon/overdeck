@@ -111,6 +111,7 @@
               "features/mission-control",
               "features/dashboard-views",
               "features/costs",
+              "features/usage",
               "features/convoys",
               "features/specialists",
               "features/merge-batches",

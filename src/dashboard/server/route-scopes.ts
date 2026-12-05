@@ -240,6 +240,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/dismiss', scope: 'operate' },
   // PAN-5803: stop a running Resume all, keeping the offer.
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
+  // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
+  { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
+  { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },

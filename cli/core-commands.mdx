@@ -397,6 +397,38 @@ limits are in &#36;; a budget's alert threshold is a fraction of its limit, not 
 `pan cost today`, `week`, `month`, `report` and the budget commands currently report zero spend
 ([#5562](https://github.com/eltmon/overdeck/issues/5562)); see [Costs and spend](/features/costs).
 
+## pan usage
+
+Shows plan usage for the Claude and Codex accounts: each window's used percentage, its reset
+countdown and clock time, stale and error states, and CLIProxy pool accounts with their routing
+rank. It reads the running dashboard, so it needs `pan up`.
+
+```bash
+pan usage
+pan usage --json
+pan usage --refresh
+```
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Prints the snapshot as JSON, the same object `GET /api/plan-usage` returns (account emails left out) |
+| `--refresh` | Asks the dashboard to read every account first (each source at most once a minute) |
+
+```text
+Claude · Max 20x
+  5-hour             42% used   resets in 3h 54m (Fri 4:12 PM)
+  Weekly             18% used   resets in 3d 3h (Mon 9:00 AM)
+  Weekly · Fable      3% used   resets in 3d 3h (Mon 9:00 AM)
+
+Codex · Pro 200
+  5-hour             85% used   resets in 2h 5m (Fri 2:23 PM)
+  Weekly             34% used   resets in 4d 1h (Tue 1:00 PM)
+  pool work  rank 2  weekly 40%
+```
+
+With the dashboard down it prints "Dashboard is not running. Start it with pan up." and exits
+with code 1. See [Plan usage](/features/usage).
+
 ## pan models
 
 Apply eval-backed provider model presets to `config.yaml`. A preset writes explicit values once;

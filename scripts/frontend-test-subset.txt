@@ -206,6 +206,7 @@ src/components/Settings/sections/__tests__/PermissionsSection.test.tsx
 src/components/Settings/sections/__tests__/SecuritySection.test.tsx
 src/components/Settings/sections/__tests__/TelemetrySection.test.tsx
 src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx
+src/components/Settings/sections/__tests__/UsageSection.test.tsx
 src/components/Settings/sections/__tests__/tiered-crews.test.ts
 src/components/ShutdownBanner.test.tsx
 src/components/ShutdownDialog.test.tsx
@@ -518,6 +519,11 @@ src/components/newConversation/__tests__/MachineField.test.tsx
 src/components/newConversation/__tests__/NewConversationDialog.test.tsx
 src/components/open/OpenPathHost.test.tsx
 src/components/palette-conversation-hits.test.ts
+src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx
+src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx
+src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx
+src/components/plan-usage/__tests__/usageFormat.test.ts
+src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts
 src/components/primitives/VerbBadge.test.tsx
 src/components/primitives/issuePullRequest.test.ts
 src/components/project/new/ProjectCreateForm.jira.test.tsx
@@ -642,6 +648,7 @@ src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
 src/lib/pipeline-state.test.ts
 src/lib/panesStore.test.ts
+src/lib/selectPlanUsage.test.ts
 src/lib/selectors/__tests__/agentsWorking.test.ts
 src/lib/selectors/__tests__/needsYou.test.ts
 src/lib/selectors/__tests__/projectOf.test.ts
