@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:17:24.128Z",
+  "updated": "2026-12-05T22:17:34.816Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "wi1-switch-off-skip.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi2-free-surfaces": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:17:34.816Z"
     }
   }
 }
