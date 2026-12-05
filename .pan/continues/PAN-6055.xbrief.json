@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:13:39.277Z",
+  "updated": "2026-12-05T12:13:40.884Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "collector-grok.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T12:13:39.277Z"
+    },
+    "collector-zai": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:13:40.884Z"
     }
   }
 }
