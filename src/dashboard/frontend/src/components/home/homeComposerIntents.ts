@@ -4,7 +4,9 @@
  * `seedDiscussPrompt` moved here verbatim from `components/simple/TalkItThrough.tsx`,
  * which now just re-exports it (PAN-4280 D8).
  */
+import { getHarnessBehavior } from '@overdeck/contracts';
 import type { Harness } from '../chat/ModelPicker';
+import { composerPromptHint } from '../chat/composerTriggers';
 import { currentPlatform, type Platform } from '../../lib/shortcuts/keys';
 
 // ─── PAN-6032: send routes and composer copy, the same in both modes (D-8) ───
@@ -39,11 +41,16 @@ export function homeWhere(projectLabel: string | undefined): string {
   return projectLabel ? `in ${projectLabel}` : 'in your home folder';
 }
 
-/** The editor placeholder; `@ files` is offered only inside a project. */
-export function homeEditorHint(hasProject: boolean): string {
-  return hasProject
-    ? 'Ask anything, or describe what to build. @ files'
-    : 'Ask anything, or describe what to build.';
+/**
+ * The editor placeholder (PAN-6034 FR-15): Home's lead, then the triggers that
+ * work, in the conversation composer's order and wording. `@ files` needs a
+ * project; `$ skills` needs a harness with a skill mention form.
+ */
+export function homeEditorHint(hasProject: boolean, harness: Harness = 'claude-code'): string {
+  return composerPromptHint(
+    { files: hasProject, skills: getHarnessBehavior(harness).capabilities.skillMention !== null, commands: true },
+    'Ask anything, or describe what to build',
+  );
 }
 
 /** The "When you send" routes in menu order: conversation, talk, terminal, then codex when offered. */

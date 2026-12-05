@@ -103,9 +103,10 @@ describe('Home composer copy (PAN-6032)', () => {
     expect(homeWhere(undefined)).toBe('in your home folder');
   });
 
-  it('homeEditorHint offers @ files only inside a project', () => {
-    expect(homeEditorHint(true)).toBe('Ask anything, or describe what to build. @ files');
-    expect(homeEditorHint(false)).toBe('Ask anything, or describe what to build.');
+  it('homeEditorHint names the triggers that work: @ files only inside a project (PAN-6034 FR-15)', () => {
+    expect(homeEditorHint(true)).toBe('Ask anything, or describe what to build. @ files, $ skills, / commands');
+    expect(homeEditorHint(false)).toBe('Ask anything, or describe what to build. $ skills, / commands');
+    expect(homeEditorHint(false, 'pi')).toBe('Ask anything, or describe what to build. / commands');
   });
 
   it('HOME_TALK_LINK is the hint-line link text', () => {

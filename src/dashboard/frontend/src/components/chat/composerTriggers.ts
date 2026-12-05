@@ -144,10 +144,14 @@ export function toFileMentionItems(paths: readonly string[]): SlashCommand[] {
 }
 
 /** The default composer placeholder: 'Ask anything', then the supported triggers in @, $, / order. */
-export function composerPromptHint(triggers: { files: boolean; skills: boolean; commands: boolean }): string {
+export function composerPromptHint(
+  triggers: { files: boolean; skills: boolean; commands: boolean },
+  /** PAN-6034: Home leads with "Ask anything, or describe what to build". */
+  lead = 'Ask anything',
+): string {
   const parts: string[] = [];
   if (triggers.files) parts.push('@ files');
   if (triggers.skills) parts.push('$ skills');
   if (triggers.commands) parts.push('/ commands');
-  return parts.length === 0 ? 'Ask anything' : `Ask anything. ${parts.join(', ')}`;
+  return parts.length === 0 ? lead : `${lead}. ${parts.join(', ')}`;
 }

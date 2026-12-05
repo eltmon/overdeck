@@ -23,7 +23,8 @@ import { getAttachmentAccept, useComposerStore } from '../../lib/composerStore';
 import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
 import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
 import { VoiceWidget } from '../chat/VoiceWidget';
-import { clearDraft, loadDraft } from '../../lib/composerDraft';
+import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
+import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
 import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
 import { useHomeComposerSeed } from './homeComposerSeed';
@@ -172,7 +173,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   };
 
   const spawn = useMutation({
-    mutationFn: async (params: { body: HomeCreateBody }): Promise<ConversationSpawn> => {
+    mutationFn: async (params: { body: HomeCreateBody; command?: string }): Promise<ConversationSpawn> => {
       const res = await fetch('/api/conversations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -189,8 +190,13 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       }
       return res.json() as Promise<ConversationSpawn>;
     },
-    onSuccess: (conv) => {
+    onSuccess: (conv, params) => {
       rememberProjectChoice(projectKey);
+      // FR-2: a /pan command waits in the new conversation's composer and runs once its session is alive.
+      if (params.command !== undefined) {
+        saveDraft(conv.name, params.command);
+        writePendingComposerCommand({ conversationName: conv.name, command: params.command });
+      }
       // The create moved the draft's files into the conversation; start a fresh draft.
       consumeAttachments(attachmentKey);
       setDraftId(crypto.randomUUID());
@@ -257,7 +263,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       return;
     }
     if (!model) return;
-    spawn.mutate({ body: plan.body });
+    spawn.mutate({ body: plan.body, ...(plan.then === 'handoff-command' ? { command: plan.command } : {}) });
   };
   const send = (id: HomeRouteId) => sendText(id, text);
 
@@ -293,9 +299,9 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         />
         <ComposerPromptEditor
           conversationName={HOME_DRAFT_KEY}
-          slashCommandsEnabled={false}
+          excludeConversationOnlyCommands
           fileRootId={projectKey ? `project:${projectKey}` : null}
-          placeholder={homeEditorHint(Boolean(projectKey))}
+          placeholder={homeEditorHint(Boolean(projectKey), harness)}
           disabled={spawn.isPending}
           onCommandKeyDown={(key) => send(key === 'Enter' ? 'conversation' : 'terminal')}
           onShiftCommandEnter={() => {

@@ -16,6 +16,7 @@ const { editorState } = vi.hoisted(() => ({
     focus: vi.fn(),
     props: null as null | {
       slashCommandsEnabled?: boolean;
+      excludeConversationOnlyCommands?: boolean;
       fileRootId?: string | null;
       placeholder?: string;
       onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
@@ -273,11 +274,12 @@ describe('HomeComposer', () => {
     expect(assignMock).not.toHaveBeenCalled();
   });
 
-  it('runs the editor without / commands and without @ files when no project exists (FR-8)', () => {
+  it('runs the editor with / commands but without @ files when no project exists (FR-8, PAN-6034 FR-1)', () => {
     renderWithProviders(<HomeComposer mode="advanced" />);
-    expect(editorState.props!.slashCommandsEnabled).toBe(false);
+    expect(editorState.props!.slashCommandsEnabled).not.toBe(false);
+    expect(editorState.props!.excludeConversationOnlyCommands).toBe(true);
     expect(editorState.props!.fileRootId).toBeNull();
-    expect(editorState.props!.placeholder).toBe('Ask anything, or describe what to build.');
+    expect(editorState.props!.placeholder).toBe('Ask anything, or describe what to build. $ skills, / commands');
   });
 
   it('offers @ files inside a project (FR-8)', async () => {
@@ -288,8 +290,7 @@ describe('HomeComposer', () => {
     });
     renderWithProviders(<HomeComposer mode="advanced" />);
     await waitFor(() => expect(editorState.props!.fileRootId).toBe('project:alpha'));
-    expect(editorState.props!.slashCommandsEnabled).toBe(false);
-    expect(editorState.props!.placeholder).toMatch(/@ files$/);
+    expect(editorState.props!.placeholder).toBe('Ask anything, or describe what to build. @ files, $ skills, / commands');
     expect(screen.getByTestId('home-composer-project')).toHaveTextContent('In Alpha');
   });
 
@@ -455,6 +456,31 @@ describe('HomeComposer', () => {
       act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
       expect(takePendingTerminal('__no-project__')).toBe('ls');
       expect(conversationPosts()).toHaveLength(0);
+    });
+  });
+
+  // PAN-6034 WI-16: / commands on Home; a /pan command runs in the new conversation.
+  describe('commands (FR-2, FR-16)', () => {
+    it('/pan status creates without a message and hands the command to the new conversation', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('/pan status');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body).not.toHaveProperty('message');
+      expect(localStorage.getItem('conv-draft:conv-e2e')).toBe('/pan status');
+      expect(JSON.parse(sessionStorage.getItem('overdeck:pending-composer-command')!)).toMatchObject({ conversationName: 'conv-e2e', command: '/pan status' });
+    });
+
+    it('/pan fork posts nothing and explains why', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('/pan fork');
+      pressEnter();
+
+      expect(conversationPosts()).toHaveLength(0);
+      expect(screen.getByRole('alert')).toHaveTextContent('/pan fork works only inside a conversation that is already open.');
+      expect(editorState.text).toBe('/pan fork');
     });
   });
 });
