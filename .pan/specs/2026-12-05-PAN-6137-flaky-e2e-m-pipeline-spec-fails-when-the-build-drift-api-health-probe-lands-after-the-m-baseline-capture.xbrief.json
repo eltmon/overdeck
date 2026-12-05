@@ -4,17 +4,17 @@
     "created": "2026-12-05T22:26:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6137: Flaky e2e: /m/pipeline spec fails when the build-drift /api/health probe lands after the /m baseline capture",
-    "updated": "2026-12-05T22:31:19.885Z"
+    "updated": "2026-12-05T22:38:15.972Z"
   },
   "plan": {
     "id": "pan-6137",
     "title": "Flaky e2e: /m/pipeline spec fails when the build-drift /api/health probe lands after the /m baseline capture",
-    "status": "proposed",
+    "status": "running",
     "uid": "3a10ae8c-2497-458a-af56-3cb4bed8bf09",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-05T22:26:54Z",
-    "updated": "2026-12-05T22:31:19.885Z",
+    "updated": "2026-12-05T22:38:15.972Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6137",
@@ -193,5 +193,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
