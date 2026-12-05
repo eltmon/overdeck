@@ -13,6 +13,9 @@
 // ORCA-16) and the persistent cache is keyed by `partitionKey` for the local host; isolated
 // shared contexts keep a separate key shape. `closeContext` closes one partition without
 // deleting files, and `onContextOpen` runs once for each context this pool creates.
+// `presentAsChrome`/`chromeIdentity` became `presentIdentity`/`identityFor` (site-identity.ts):
+// the identity mode chooses whether the Google Chrome brand is added; the launch
+// `--user-agent` flag is unchanged.
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
@@ -21,6 +24,7 @@ import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
 import { LOCAL_EXECUTION_HOST, partitionDirectory, partitionKey } from "./partitions.js";
 import { sandboxDisabled } from "./preview-browser-host.js";
+import { chromeToken, identityFor, type IdentityKind } from "./site-identity.js";
 
 /** t3code contracts browserProfile.ts: the profile that never persists storage. */
 export const INCOGNITO_BROWSER_PROFILE_ID = "incognito";
@@ -100,20 +104,12 @@ const contextKey = (profileId: string, isolationKey: string | undefined) =>
     ? partitionKey(profileId, LOCAL_EXECUTION_HOST)
     : JSON.stringify([profileId, null, isolationKey]);
 
-const UA_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: "macOS",
-  linux: "Linux",
-  win32: "Windows",
-};
-
 // Chrome froze its user agent apart from the major version.
 const UA_SYSTEMS: Partial<Record<NodeJS.Platform, string>> = {
   darwin: "Macintosh; Intel Mac OS X 10_15_7",
   linux: "X11; Linux x86_64",
   win32: "Windows NT 10.0; Win64; x64",
 };
-
-const chromeToken = (major: string) => `Chrome/${major}.0.0.0`;
 
 export const chromeUserAgent = (chrome: Options["chrome"]) => {
   const major = /^\d+/.exec(chrome.version)?.[0];
@@ -123,44 +119,24 @@ export const chromeUserAgent = (chrome: Options["chrome"]) => {
     : null;
 };
 
-/** Change user agent and Sec-CH-UA together; sites block mismatches. */
-const chromeIdentity = (
-  browser: { readonly product: string; readonly userAgent: string },
-  host: { readonly platform: NodeJS.Platform; readonly arch: string; readonly release: string },
-) => {
-  // A launch that already named Chrome in the user agent still reports the headless product.
-  const version = /^(?:Headless)?Chrome\/((\d+)[\d.]*)/.exec(browser.product);
-  const fullVersion = version?.[1];
-  const major = version?.[2];
-  if (!version || !fullVersion || !major) return null;
-  const brands = (names: (version: string) => string) => [
-    { brand: "Chromium", version: names(major) },
-    { brand: "Google Chrome", version: names(major) },
-    { brand: "Not A(Brand", version: names("99") },
-  ];
-  return {
-    userAgent: browser.userAgent.replace(/HeadlessChrome\/[\d.]+/, chromeToken(major)),
-    userAgentMetadata: {
-      brands: brands((value) => value),
-      fullVersionList: brands((value) => (value === major ? fullVersion : `${value}.0.0.0`)),
-      platform: UA_PLATFORMS[host.platform] ?? "Unknown",
-      platformVersion: host.platform === "linux" ? host.release : "",
-      architecture: host.arch.startsWith("arm") ? "arm" : "x86",
-      bitness: host.arch.endsWith("64") ? "64" : "32",
-      model: "",
-      mobile: false,
-      wow64: false,
-    },
-  };
-};
-
-export const presentAsChrome = async (
+/** Applies the identity `mode` names (site-identity.ts) to a page's CDP session. */
+export const presentIdentity = async (
   cdp: CDPSession,
   host: { readonly platform: NodeJS.Platform; readonly arch: string },
+  mode: IdentityKind,
 ) => {
   const browser = await cdp.send("Browser.getVersion");
-  const identity = chromeIdentity(browser, { ...host, release: NodeOS.release() });
-  if (identity) await cdp.send("Emulation.setUserAgentOverride", identity);
+  const identity = identityFor(mode, browser, { ...host, release: NodeOS.release() });
+  if (identity) {
+    await cdp.send("Emulation.setUserAgentOverride", {
+      userAgent: identity.userAgent,
+      userAgentMetadata: {
+        ...identity.userAgentMetadata,
+        brands: [...identity.userAgentMetadata.brands],
+        fullVersionList: [...identity.userAgentMetadata.fullVersionList],
+      },
+    });
+  }
 };
 
 export class ServerBrowserContexts {

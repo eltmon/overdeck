@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOverdeckHome } from "../../paths.js";
 import { browserProfilesDir } from "../host-lock.js";
-import { INCOGNITO_BROWSER_PROFILE_ID, ServerBrowserContexts } from "../server-browser-contexts.js";
+import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity, ServerBrowserContexts } from "../server-browser-contexts.js";
 
 const launches = vi.hoisted(() => ({
   launch: vi.fn<BrowserType["launch"]>(),
@@ -445,5 +445,30 @@ describe("ServerBrowserContexts", () => {
     });
     await expect(pool.contextFor("p-1")).resolves.toBeDefined();
     await pool.close();
+  });
+
+  // PAN-6044: presentAsChrome became presentIdentity; the mode decides the Google Chrome brand.
+  it("presentIdentity sends the identity the mode names", async () => {
+    const sent: Array<{ method: string; params?: unknown }> = [];
+    const cdp = {
+      send: async (method: string, params?: unknown) => {
+        sent.push({ method, params });
+        return method === "Browser.getVersion"
+          ? { product: "HeadlessChrome/153.0.8010.12", userAgent: "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/153.0.0.0 Safari/537.36" }
+          : {};
+      },
+    };
+    const brandsSent = async (mode: "standard" | "chrome") => {
+      sent.length = 0;
+      await presentIdentity(cdp as never, { platform: "linux", arch: "x64" }, mode);
+      const override = sent.find((call) => call.method === "Emulation.setUserAgentOverride")!.params as {
+        userAgent: string;
+        userAgentMetadata: { brands: Array<{ brand: string }> };
+      };
+      expect(override.userAgent).toBe("Mozilla/5.0 (X11; Linux x86_64) Chrome/153.0.0.0 Safari/537.36");
+      return override.userAgentMetadata.brands.map((entry) => entry.brand);
+    };
+    expect(await brandsSent("standard")).toEqual(["Chromium", "Not A(Brand"]);
+    expect(await brandsSent("chrome")).toEqual(["Chromium", "Google Chrome", "Not A(Brand"]);
   });
 });

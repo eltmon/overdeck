@@ -528,6 +528,18 @@
     "commit": "7ea5734d99fd2a73bcc3a450b8b4c53d3d54249d"
   },
   {
+    "local": "src/lib/browser/site-identity.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/identity/browser-site-hosts.ts",
+    "commit": "7ea5734d99fd2a73bcc3a450b8b4c53d3d54249d"
+  },
+  {
+    "local": "src/lib/browser/site-identity.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/identity/browser-site-user-agent.ts",
+    "commit": "7ea5734d99fd2a73bcc3a450b8b4c53d3d54249d"
+  },
+  {
     "local": "src/lib/computer-use/blocked-key-combos.ts",
     "upstream": "orca",
     "path": "src/main/computer/action-contracts/computer-blocked-key-combos.ts",

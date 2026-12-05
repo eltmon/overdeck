@@ -55,7 +55,7 @@ import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { hostHasFonts } from './setup.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
-import { INCOGNITO_BROWSER_PROFILE_ID, presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
+import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity, ServerBrowserContexts } from './server-browser-contexts.js';
 import { readStoredTabs, type StoredTab, type StoredTabPatch, type TabStore } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
@@ -447,7 +447,7 @@ export const make = (deps: ServerBrowserDeps) =>
         const cdp = await context.newCDPSession(page);
         page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
         page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
-        await presentAsChrome(cdp, deps.host);
+        await presentIdentity(cdp, deps.host, deps.readConfig().identity);
         // D-15: edit tracking for Memory Saver's discard protection, in every document of the page.
         await installDiscardProtectionTracking(cdp).catch((error: unknown) => deps.warn('[browser] edit tracking failed:', error));
         await page.setViewportSize(snapshot.viewport);
