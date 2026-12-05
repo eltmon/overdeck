@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6057",
   "created": "2026-12-05T11:10:14.428Z",
-  "updated": "2026-12-05T12:35:28.073Z",
+  "updated": "2026-12-05T12:35:29.813Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -314,6 +314,11 @@
     "headroom-lib.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T12:35:28.072Z"
+    },
+    "preflight-swarm": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:35:29.813Z"
     }
   }
 }
