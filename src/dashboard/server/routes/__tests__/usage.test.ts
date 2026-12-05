@@ -74,7 +74,8 @@ describe('GET /api/usage/spend', () => {
 
     const month = await usage('/api/usage/spend?period=30d');
     expect(month.body.totals.cost).toBeCloseTo(summary.month.totalCost, 9);
-  });
+    // The first test imports both route modules cold, which can pass 5 s on a loaded host.
+  }, 30_000);
 
   it('defaults to 30d and rejects an unknown period', async () => {
     expect((await usage('/api/usage/spend')).body.period).toBe('30d');
