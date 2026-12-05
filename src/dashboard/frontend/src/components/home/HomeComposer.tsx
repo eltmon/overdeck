@@ -15,7 +15,7 @@ import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from '
 
 import { ComposerPromptEditor } from '../chat/ComposerPromptEditor';
 import { clearDraft, loadDraft } from '../../lib/composerDraft';
-import { homeEditorHint, homeSendRoutes, homeWhere, seedDiscussPrompt, type HomeRouteId } from './homeComposerIntents';
+import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, seedDiscussPrompt, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
 import { HomeSendButton } from './HomeSendButton';
@@ -59,7 +59,7 @@ export interface HomeComposerProps {
   mode: UiMode;
 }
 
-export function HomeComposer({ mode: _mode }: HomeComposerProps) {
+export function HomeComposer({ mode }: HomeComposerProps) {
   const editorRef = useRef<LexicalEditor | null>(null);
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
@@ -121,6 +121,8 @@ export function HomeComposer({ mode: _mode }: HomeComposerProps) {
   const codexAvailable = prerequisitesQuery.data?.checks?.find((c) => c.id === 'codex')?.found === true;
 
   const routes = homeSendRoutes({ where: homeWhere(selectedProjectLabel), codexAvailable, harness });
+  const terminalRoute = routes.find((r) => r.id === 'terminal');
+  const codexRoute = routes.find((r) => r.id === 'codex');
 
   const effortLevels = model
     ? (pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT])
@@ -228,6 +230,33 @@ export function HomeComposer({ mode: _mode }: HomeComposerProps) {
           <div className={styles.composerToolbarSpacer} />
           <HomeSendButton routes={routes} disabled={!text.trim() || spawn.isPending} onSend={send} />
         </div>
+      </div>
+      {/* FR-6: the hint line names the Enter route and where it runs. */}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted-foreground" data-testid="home-composer-hint">
+        <span>
+          <kbd>↵</kbd> starts a conversation{' '}
+          {selectedProjectLabel ? (
+            <b className="font-medium text-foreground">{homeWhere(selectedProjectLabel)}</b>
+          ) : (
+            homeWhere(undefined)
+          )}
+        </span>
+        {mode === 'advanced' && (
+          <span className="hidden gap-x-3 sm:inline-flex">
+            {terminalRoute?.keycap && <span><kbd>{terminalRoute.keycap}</kbd> terminal</span>}
+            {codexRoute?.keycap && <span><kbd>{codexRoute.keycap}</kbd> Codex</span>}
+          </span>
+        )}
+        {mode === 'simple' && (
+          <button
+            type="button"
+            className="ml-auto text-primary hover:underline disabled:opacity-50 disabled:hover:no-underline"
+            disabled={!text.trim() || spawn.isPending}
+            onClick={() => send('talk')}
+          >
+            {HOME_TALK_LINK}
+          </button>
+        )}
       </div>
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
       {!model && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}

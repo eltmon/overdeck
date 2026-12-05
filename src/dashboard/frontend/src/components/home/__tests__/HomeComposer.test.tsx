@@ -269,4 +269,42 @@ describe('HomeComposer', () => {
     expect(editorState.props!.placeholder).toMatch(/@ files$/);
     expect(screen.getByTestId('home-composer-project')).toHaveTextContent('In Alpha');
   });
+
+  describe('hint line (FR-6)', () => {
+    function withProject(key: string) {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/registered-projects') return Response.json([{ key, path: `/p/${key}` }]);
+        return base(input, init);
+      });
+    }
+
+    it('Advanced names the project and lists the terminal chord', async () => {
+      withProject('overdeck');
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const hint = screen.getByTestId('home-composer-hint');
+      await waitFor(() => expect(hint).toHaveTextContent('starts a conversation in overdeck'));
+      expect(hint).toHaveTextContent('terminal');
+      expect(screen.queryByRole('button', { name: 'Not sure yet? Talk it through first' })).toBeNull();
+    });
+
+    it('names the home folder when no project is chosen', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('starts a conversation in your home folder');
+    });
+
+    it('Simple shows the talk link, with no terminal chord, and it posts the seeded prompt', async () => {
+      renderWithProviders(<HomeComposer mode="simple" />);
+      const hint = screen.getByTestId('home-composer-hint');
+      expect(hint).not.toHaveTextContent('terminal');
+      const link = screen.getByRole('button', { name: 'Not sure yet? Talk it through first' });
+      expect(link).toBeDisabled();
+      typeText('idea');
+      fireEvent.click(link);
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.message).toBe(seedDiscussPrompt('idea'));
+    });
+  });
 });

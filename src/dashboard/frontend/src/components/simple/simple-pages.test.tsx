@@ -148,6 +148,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     const input = await screen.findByTestId('home-composer-input');
     expect(input).toHaveAttribute('contenteditable', 'true');
     expect(within(screen.getByTestId('home-composer-card')).getByRole('button', { name: 'Other ways to send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not sure yet? Talk it through first' })).toBeInTheDocument();
   });
 
   it('backlog issues do not clutter the home (not-started stays out)', () => {
