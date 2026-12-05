@@ -146,7 +146,7 @@ describe('BrowserPane', () => {
     routes = (call) => (call.method === 'POST' ? { status: 409, body: { error: 'tab_limit_reached', maxTabs: 32, message: 'Too many' } } : { status: 404, body: {} })
     const pane = addPane({})
     const { findByText } = render(<BrowserPane pane={pane} ctx={ctx} />)
-    expect(await findByText(/could not open a tab/i)).toBeTruthy()
+    expect(await findByText('32 browser tabs are open, the most this browser allows. Close a tab in another browser pane, then try again.')).toBeTruthy()
   })
 })
 

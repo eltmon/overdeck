@@ -363,3 +363,68 @@
   color: var(--muted-foreground);
   font-size: 11px;
 }
+
+/* Pane messages (WI-19): one state, one action; a failure marks exactly one line. */
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 26px 30px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  overflow: auto;
+}
+
+.messageTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.messageText {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.messageFailure {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--destructive);
+  color: var(--destructive-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.messageActions {
+  display: flex;
+  gap: 8px;
+}
+
+.fixCommand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.reconnecting {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  font-size: 12.5px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}

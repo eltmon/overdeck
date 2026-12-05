@@ -19,16 +19,41 @@ import type { PaneWrapperProps } from '../types'
 import styles from './browser/BrowserPane.module.css'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
 import { BrowserPagePrompt, type BrowserExternalAppOffer, type BrowserFileChooserOffer } from './browser/BrowserPagePrompt'
+import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/BrowserPaneMessage'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
 import { BrowserToolbar } from './browser/BrowserToolbar'
-import { browserPaneOwner, useBrowserTab } from './browser/useBrowserTab'
+import { browserPaneOwner, useBrowserTab, type BrowserTabBindingError } from './browser/useBrowserTab'
 
 /** The owner in a few words, for the pane head. */
 export const browserOwnerScope = (owner: BrowserTabOwner): string =>
   owner.kind === 'conversation' ? owner.name : owner.kind === 'issue' ? owner.issueId : 'Not tied to a conversation'
 
 const titleOf = (snapshot: BrowserTabSnapshot | null) => (snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.title : '')
+
+const bindingMessage = (error: BrowserTabBindingError): BrowserPaneMessageState =>
+  error.kind === 'tab_limit'
+    ? { kind: 'tab-limit', maxTabs: error.maxTabs }
+    : error.kind === 'unavailable'
+      ? {
+          kind: 'unavailable',
+          reason: error.reason,
+          message: error.message,
+          fixCommand: error.fixCommand,
+          ...(error.libraries ? { libraries: error.libraries } : {}),
+        }
+      : { kind: 'failed', message: error.message }
+
+/** What the page itself says through the snapshot: a crash, a lost engine or a failed load. */
+const pageMessage = (snapshot: BrowserTabSnapshot | null): BrowserPaneMessageState | null => {
+  if (!snapshot) return null
+  if (snapshot.lifecycle._tag === 'Crashed') return { kind: 'crashed', crashCount: snapshot.lifecycle.crashCount }
+  if (snapshot.lifecycle._tag === 'Unavailable') {
+    return { kind: 'tab-unavailable', message: snapshot.lifecycle.message, fixCommand: snapshot.lifecycle.fixCommand ?? null }
+  }
+  if (snapshot.navStatus._tag === 'LoadFailed') return { kind: 'load-failed', url: snapshot.navStatus.url, description: snapshot.navStatus.description }
+  return null
+}
 
 export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const binding = useBrowserTab(pane, ctx.workspaceId)
@@ -45,6 +70,10 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const [selectMenu, setSelectMenu] = useState<{ readonly menu: BrowserSelectMenuOffer; readonly anchor: StreamBox | null } | null>(null)
   const [popup, setPopup] = useState<{ readonly tabId: string; readonly openerTitle: string } | null>(null)
   const [closed, setClosed] = useState(false)
+  // A stream that stopped for good (engine unavailable, session ended) and a reconnect in progress.
+  const [streamFailure, setStreamFailure] = useState<BrowserPaneMessageState | null>(null)
+  const [reconnecting, setReconnecting] = useState(false)
+  const [streamGeneration, setStreamGeneration] = useState(0)
   const shownTabId = popup?.tabId ?? binding.tabId
   const send = (input: BrowserStreamInput) => streamRef.current?.send(input) ?? false
 
@@ -56,7 +85,28 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     setFileChooser(null)
     setExternalApp(null)
     setSelectMenu(null)
+    setReconnecting(false)
     setPopup(next)
+  }
+
+  const closeThisPane = () => usePanesStore.getState().closePane(ctx.workspaceId, pane.paneId)
+
+  const fullMessage: BrowserPaneMessageState | null = binding.error
+    ? bindingMessage(binding.error)
+    : (streamFailure ?? (closed ? { kind: 'closed' } : null))
+  const overlayMessage = pageMessage(snapshot) ?? (reconnecting ? ({ kind: 'reconnecting' } as const) : null)
+
+  const retryFull = () => {
+    if (binding.error) return binding.retry()
+    if (closed) {
+      // A closed tab is gone; bind to the owner's next tab or open a new one.
+      usePanesStore.getState().updatePane(ctx.workspaceId, pane.paneId, { browserTabId: undefined })
+      setClosed(false)
+      binding.retry()
+      return
+    }
+    setStreamFailure(null)
+    setStreamGeneration((value) => value + 1)
   }
 
   const onOutput = (output: BrowserViewerOutput) => {
@@ -96,7 +146,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           className={styles.iconButton}
           aria-label="Close browser pane"
           title="Close browser pane"
-          onClick={() => usePanesStore.getState().closePane(ctx.workspaceId, pane.paneId)}
+          onClick={closeThisPane}
         >
           <X size={14} aria-hidden="true" />
         </button>
@@ -112,22 +162,50 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
       />
       <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
       <div className={styles.body}>
-        {shownTabId && !closed ? (
+        {fullMessage ? (
+          <BrowserPaneMessage
+            state={fullMessage}
+            tabId={shownTabId}
+            onRetry={retryFull}
+            onReloadPage={() => send({ type: 'reload' })}
+            onTabClosed={closeThisPane}
+          />
+        ) : shownTabId ? (
           <BrowserStreamView
-            key={shownTabId}
+            key={`${shownTabId}:${streamGeneration}`}
             ref={streamRef}
             tabId={shownTabId}
             onOutput={onOutput}
             onControl={setControl}
             onConnectedChange={(connected) => {
+              setReconnecting(!connected)
               // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
               if (connected) return
               setFileChooser(null)
               setExternalApp(null)
               setSelectMenu(null)
             }}
+            onUnavailable={(unavailable) =>
+              setStreamFailure({
+                kind: 'unavailable',
+                reason: unavailable.reason,
+                message: unavailable.message,
+                fixCommand: unavailable.fixCommand,
+                ...(unavailable.libraries ? { libraries: unavailable.libraries } : {}),
+              })
+            }
+            onUnauthorized={() => setStreamFailure({ kind: 'unauthorized' })}
             overlay={
               <>
+                {overlayMessage ? (
+                  <BrowserPaneMessage
+                    state={overlayMessage}
+                    tabId={shownTabId}
+                    onRetry={() => setStreamGeneration((value) => value + 1)}
+                    onReloadPage={() => send({ type: 'reload' })}
+                    onTabClosed={closeThisPane}
+                  />
+                ) : null}
                 {selectMenu ? (
                   <BrowserSelectMenu
                     key={selectMenu.menu.id}
@@ -160,13 +238,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           />
         ) : (
           <div className={styles.placeholder} role="status">
-            {closed
-              ? 'This browser tab was closed.'
-              : binding.error
-                ? binding.error.kind === 'failed'
-                  ? binding.error.message
-                  : 'The browser could not open a tab.'
-                : 'Opening the browser…'}
+            Opening the browser…
           </div>
         )}
       </div>
