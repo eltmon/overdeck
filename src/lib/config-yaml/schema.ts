@@ -372,7 +372,6 @@ export interface WeightedModelRef {
 export type RoleModelRef = ModelRef | WeightedModelRef[];
 export type Role = 'plan' | 'work' | 'review' | 'test' | 'ship' | 'flywheel' | 'strike' | 'sequencer' | 'knowledge' | 'worker';
 
-
 /**
  * Canonical workhorse slot list. Anything outside this set is rejected by
  * config-load validation (PAN-1048 review feedback 003 / REQ-18).
@@ -621,6 +620,7 @@ export interface YamlConfig {
     caveman?: CavemanConfig;
     /** RTK Bash output compression configuration */
     rtk?: RtkConfig;
+    isolation?: import('./schema-agent-isolation.js').AgentIsolationConfig;
   };
 
   /** TTS configuration */

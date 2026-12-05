@@ -19,7 +19,13 @@ export type VerbBadgeVariant =
   | 'STOPPED'
   | 'AWAITING REVIEW'
   | 'DRAFT PR'
-  | 'PR OUTSIDE PIPELINE';
+  | 'PR OUTSIDE PIPELINE'
+  | 'AGENT IDLE'
+  | 'WORK STARTING'
+  | 'WORK STOPPED'
+  | 'PLAN READY'
+  | 'PLAN RELEASED'
+  | 'NO AGENT';
 
 type StaticVerbBadgeVariant = Exclude<VerbBadgeVariant, 'STUCK · Nh'>;
 
@@ -123,6 +129,36 @@ const STATIC_VARIANTS = {
   'PR OUTSIDE PIPELINE': {
     label: 'PR OUTSIDE PIPELINE',
     className: 'badge-bg-warning badge-border-warning text-warning-foreground',
+    pulse: false,
+  },
+  'AGENT IDLE': {
+    label: 'AGENT IDLE',
+    className: 'bg-transparent border-border text-muted-foreground',
+    pulse: false,
+  },
+  'WORK STARTING': {
+    label: 'WORK STARTING',
+    className: 'bg-transparent border-border text-muted-foreground',
+    pulse: false,
+  },
+  'WORK STOPPED': {
+    label: 'WORK STOPPED',
+    className: 'bg-transparent border-muted-foreground/40 text-muted-foreground',
+    pulse: false,
+  },
+  'PLAN READY': {
+    label: 'PLAN READY',
+    className: 'badge-bg-info badge-border-info text-info-foreground',
+    pulse: false,
+  },
+  'PLAN RELEASED': {
+    label: 'PLAN RELEASED',
+    className: 'bg-transparent border-border text-muted-foreground',
+    pulse: false,
+  },
+  'NO AGENT': {
+    label: 'NO AGENT',
+    className: 'bg-transparent border-border text-muted-foreground',
     pulse: false,
   },
 } satisfies Record<StaticVerbBadgeVariant, VerbBadgeConfig>;

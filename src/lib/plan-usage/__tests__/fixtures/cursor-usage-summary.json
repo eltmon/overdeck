@@ -1,0 +1,9 @@
+{
+  "billingCycleStart": "2026-12-01T00:00:00.000Z",
+  "billingCycleEnd": "2027-01-01T00:00:00.000Z",
+  "membershipType": "pro_plus",
+  "individualUsage": {
+    "plan": { "enabled": true, "used": 1450, "limit": 2000, "remaining": 550, "totalPercentUsed": 72.5, "autoPercentUsed": 41, "apiPercentUsed": 88 },
+    "onDemand": { "enabled": true, "used": 12, "limit": 50, "remaining": 38 }
+  }
+}

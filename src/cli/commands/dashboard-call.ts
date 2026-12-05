@@ -6,21 +6,25 @@
  */
 export class DashboardUnreachableError extends Error {}
 
-/** Call the running dashboard with the internal token. Throws DashboardUnreachableError when nothing answers. */
+/**
+ * Call the running dashboard with this process's credential (the internal token, or in an
+ * isolated agent the agent token over the agent socket, PAN-5754). Throws
+ * DashboardUnreachableError when nothing answers; an unreadable agent token is rethrown as is.
+ */
 export async function callDashboard(
   path: string,
   init: { method: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal },
 ): Promise<Response> {
-  const { getDashboardApiUrl } = await import('../../lib/config.js');
-  const { ensureInternalToken, INTERNAL_TOKEN_HEADER } = await import('../../lib/internal-token.js');
+  const { AgentCredentialError, dashboardFetch } = await import('../../lib/dashboard-client/agent-credential.js');
   try {
-    return await fetch(`${getDashboardApiUrl()}${path}`, {
+    return await dashboardFetch(path, {
       method: init.method,
-      headers: { 'Content-Type': 'application/json', ...init.headers, [INTERNAL_TOKEN_HEADER]: ensureInternalToken() },
+      headers: { 'Content-Type': 'application/json', ...init.headers },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: init.signal,
     });
   } catch (error) {
+    if (error instanceof AgentCredentialError) throw error;
     throw new DashboardUnreachableError((error as Error).message, { cause: error });
   }
 }

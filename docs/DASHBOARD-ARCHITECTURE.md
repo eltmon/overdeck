@@ -163,6 +163,17 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   kept, and an agent the snapshot omits keeps its entry.
   The God View's idle age therefore comes from the agent's last runtime event, not
   from the spawn-time `state.json` `lastActivity`.
+- Per-agent spend and last activity (PAN-832) are never stored: the enrichment poller
+  checks each live agent's resolved figures every poll and publishes
+  `agent.live_figures_changed` through `emitOnly` (never persisted, never replayed) only
+  when they moved — the cost crossed a cent, activity advanced 30 s, presence changed, or
+  60 s passed since the last emission for that agent — carrying its resolved
+  `costSoFar`/`lastActivity`. The
+  shared resolver, `src/lib/agents/agent-live-figures.ts`, derives those figures at read
+  time from the cost ledger's run cost plus the runtime mirror; `GET /api/agents`,
+  `pan status` and the live issue cost (`issue-cost-resolver.ts`) all read through that
+  same resolver, never a stored `state.json` `costSoFar` — the one exception is Codex,
+  whose host writes a real measurement there.
 - Snapshot delivery cost (PAN-5178): one `getSnapshot` with 1,450 issues and 1,662
   agents is about 5.5 MB. The handler takes 3 to 11 ms. The schema encode plus
   `JSON.stringify` plus `TextEncoder` take about 45 to 65 ms warm, and about 90 to
@@ -2188,6 +2199,31 @@ fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
+**Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
+verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
+and `agentPhaseVerb` for the Work and Plan lanes, both reading
+`backendPanesById` through the contracts presence rule (`working`/`blocked` =
+running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
+records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
+records), `Issue.planningComplete` and the `released` label. The lane still
+comes from the derived state alone; `src/lib/agents/liveness.ts` is
+server-only and the frontend never imports it.
+
+**Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
+(`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
+→ `CostResolver.summary('day')`, a SUM over `cost_events` with
+`ts >= now - 24 h`. It refetches 5 s after a `cost.event_recorded` domain
+event (a trailing throttle, so a burst of events causes one refetch) and
+every 60 s while the tab is visible (the app QueryClient default
+`refetchIntervalInBackground: false`; returning to the tab refetches through
+react-query's `refetchOnWindowFocus`), because `appendCostEvent` writes emit
+no event and a rolling window shrinks with time even with no new rows. It
+renders an em dash until a total arrives and whenever the latest fetch
+failed, so a failed refetch after a success never shows a stale amount. The
+route is not in `ROUTE_SCOPES`, so it needs `admin` (agent tokens never read
+it; see PAN-6093). The per-row ledger cost on Pipeline rows still comes from
+`useCostStream`, unchanged.
+
 ## Deft pipeline routes (PAN-4849)
 
 PAN-4820 shipped the per-issue Deft pipeline as library and CLI code
@@ -2340,8 +2376,10 @@ answered/dismissed rule; (b) issues whose derived state has
 `flywheel:<key>`; a row whose label names an issue id carries that `issueId`,
 files under its project, and replaces only that issue's placeholder
 `Waiting on your input` item; its `ask` is the label without the
-`<https://…>` target, and `open()` opens the target in a new tab, else the
-issue, else the Flywheel page; (d) every other
+`<https://…>` target (kept as `target`, which surfaces show as a secondary
+link), and `open()` opens the Flywheel page's Status tab at that row's card
+(`requestRevealNeedsYou(row.key)`, matched on the card's
+`data-needs-you-key`); (d) every other
 decision (fleet rows, unreachable machines, disk alert, harness updates,
 restart recovery, MCP sign-ins, connector notices, agent requests). Items
 dedupe by key (`issue:<ID>`, `conversation:<name>`, `agent:<id>`,
@@ -2789,6 +2827,37 @@ User docs: `features/usage.mdx`.
   source `fixture`) and makes no upstream call, also in a peer dashboard
   (`OVERDECK_DISABLE_DEACON=1`). UAT screenshots use
   `tests/fixtures/plan-usage/*.json`, written by `generate.mjs` there.
+- **S2 providers (PAN-6055).** Every snapshot lists the twelve providers in
+  `src/lib/plan-usage/providers.ts` (Claude, Codex, Kimi Code, Grok, z.ai,
+  OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), routed
+  providers first (`provider-order.ts`), then one provider per HTTP source
+  whose accounts name no known provider. Each non-S1 provider has a collector
+  (`src/lib/plan-usage/<provider>.ts`, interface in `collector.ts`) run as unit
+  `collector:<id>` by `services/plan-usage-collectors.ts`, with the S1 backoff
+  and keep-good rules (`services/plan-usage-records.ts`). Hubs and HTTP
+  sources are units `hub:<id>` / `http:<id>`: a hub read
+  (`readPool({ baseUrl, managementKey, readGrok })`) never touches routing,
+  and an HTTP source reads the bounded `HttpQuotaResponse` v1 body
+  (`src/lib/plan-usage/http-source.ts`). Each source's own status is
+  `getPlanUsageSourceStatus`.
+- **Consent gate (PAN-6055 D-4).** `src/lib/plan-usage/access.ts`
+  `accessGate` runs before a collector: `denied` gives `not_configured`
+  "Usage access is off" and `ask` on a local reader gives `needs_consent`;
+  neither reads anything. For Claude and Codex, `denied` skips the token read,
+  poll, live drops, rollouts and the pool duplicate check, and the service
+  writes `~/.overdeck/cache/plan-usage/claude-access-off`, which
+  `statusline.sh` honours.
+- **Credential store (PAN-6055 D-1).** `src/lib/plan-usage/credentials.ts`
+  keeps each key or source secret in its own 0600 file under
+  `~/.overdeck/secrets/plan-usage/` (folder 0700), written to a `.partial`
+  file and renamed. No route returns a value.
+- **Admin routes (PAN-6055).** `routes/plan-usage-setup.ts`:
+  `GET /api/plan-usage/setup`, `PUT /api/plan-usage/access/:provider`,
+  `PUT|DELETE /api/plan-usage/credentials/:id`, `POST /api/plan-usage/sources`
+  and `DELETE /api/plan-usage/sources/:id`. None is in `ROUTE_SCOPES` (admin
+  default); every mutation needs the internal token or a trusted Origin and
+  refuses bodies over 8 KiB. After a change the route calls
+  `markPlanUsageDue` and waits (at most 20 s) for that unit's read.
 
 ## Usage page (PAN-6056)
 

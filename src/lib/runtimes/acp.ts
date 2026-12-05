@@ -1,4 +1,5 @@
 import { exec } from 'node:child_process'
+import { runtimeLaunchIsolation, wrapCommandWithIsolation } from '../agent-isolation/runtime-launch.js';
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { request } from 'node:http'
@@ -211,10 +212,11 @@ export class AcpRuntimeSync implements AgentRuntimeSync {
     rmSync(this.agentPath(config.agentId, 'acp-session-id'), { force: true })
     rmSync(this.agentPath(config.agentId, 'acp-launch-error'), { force: true })
 
+    const { isolation } = await runtimeLaunchIsolation(config, this.name) // PAN-5754 WI-29
     await tmuxCreateSession(
       config.agentId,
       config.workspace,
-      command.join(' '),
+      wrapCommandWithIsolation(command.join(' '), isolation),
       {
         ...config.env,
         OVERDECK_AGENT_ID: config.agentId,

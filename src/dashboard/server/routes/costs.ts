@@ -16,6 +16,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/costs/by-agent
  *   POST /api/costs/sync-wal
  *   POST /api/costs/reconcile
+ *   GET  /api/costs/rolling
  */
 
 import { Data, Effect, Layer, Option } from 'effect';
@@ -52,7 +53,7 @@ import { httpHandler } from './http-handler.js';
 // PAN-1938: overdeck read door — CostResolver replaces direct DB calls for read endpoints.
 // CostWriter is deferred until CostArchiveLive is wired (write endpoints stay on legacy path).
 import { CostDoorLive, CostResolver, CostWriter } from '../../../lib/overdeck/cost.js';
-import type { CostReconcileSummary } from '../../../lib/overdeck/cost.js';
+import type { CostReconcileSummary, Window } from '../../../lib/overdeck/cost.js';
 import type { IssueId } from '../../../lib/overdeck/issues.js';
 
 // ─── Route: GET /api/costs/summary ───────────────────────────────────────────
@@ -455,6 +456,36 @@ export const getCostsComputeHandler = Effect.try({
 
 const getCostsComputeRoute = HttpRouter.add('GET', '/api/costs/compute', httpHandler(getCostsComputeHandler));
 
+// ─── Route: GET /api/costs/rolling ───────────────────────────────────────────
+// PAN-6098: rolling-window spend from cost_events (day = the last 24 hours, not
+// since midnight). Backs the Pipeline page Spend tile. Not in ROUTE_SCOPES, so
+// it needs admin (agent tokens never read it; see PAN-6093).
+
+const ROLLING_WINDOWS: ReadonlyArray<Window> = ['day', 'week', 'month'];
+
+export const getCostsRollingHandler = (windowParam: string | null) =>
+  Effect.gen(function* () {
+    const window = (windowParam ?? 'day') as Window;
+    if (!ROLLING_WINDOWS.includes(window)) {
+      return jsonResponse({ error: 'window must be day, week or month' }, { status: 400 });
+    }
+    const resolver = yield* CostResolver;
+    return jsonResponse(yield* resolver.summary(window));
+  });
+
+const getCostsRollingRoute = HttpRouter.add(
+  'GET',
+  '/api/costs/rolling',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const urlOpt = HttpServerRequest.toURL(request);
+    if (Option.isNone(urlOpt)) {
+      return jsonResponse({ error: 'Bad Request' }, { status: 400 });
+    }
+    return yield* getCostsRollingHandler(urlOpt.value.searchParams.get('window'));
+  })),
+);
+
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 
 export const costsRouteLayer = Layer.mergeAll(
@@ -472,6 +503,7 @@ export const costsRouteLayer = Layer.mergeAll(
   postCostsReconcileRoute,
   getCostsExperimentsRoute,
   getCostsComputeRoute,
+  getCostsRollingRoute,
 );
 
 export default costsRouteLayer;

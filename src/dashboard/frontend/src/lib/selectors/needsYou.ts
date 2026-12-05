@@ -5,7 +5,9 @@
 //   (a) pending input on agents and conversations (questions, plans, permissions);
 //   (b) issues whose derived state says `attention: 'needs-you'`;
 //   (c) the Flywheel's needs-you rows, one item per row; a row naming an issue
-//       replaces only that issue's placeholder item (PAN-5684);
+//       replaces only that issue's placeholder item (PAN-5684). Every row opens
+//       its own card on the Flywheel page, where the context, any action, the
+//       external link and the conversation are;
 //   (d) every other decision (fleet rows, unreachable machines, disk alert,
 //       harness updates, restart recovery, MCP sign-ins, connector notices,
 //       agent requests, and any decision kind added later).
@@ -21,7 +23,7 @@ import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { describePendingInput } from '../pendingInput'
 import { formatIssueRef } from '../issueLabel'
 import { requestRevealNeedsYou } from '../flywheelReveal'
-import { isParsableNeedsYouTarget, openNeedsYouTarget } from '../needsYouTarget'
+import { isParsableNeedsYouTarget } from '../needsYouTarget'
 import { useFlywheelStatus } from '../flywheelApi'
 import { navigateToIssue } from '../../components/AgentPillPopoverRow'
 import { needsYouRows, type NeedsYouRow } from '../../components/flywheel/needsYouRows'
@@ -132,8 +134,9 @@ function agentRequestAsk(request: NonNullable<Decision['agentRequest']>): string
   return request.kind === 'secret' ? `Secret requested: ${request.name}` : `Machine link requested: ${request.hint}`
 }
 
-function openFlywheel(): void {
-  requestRevealNeedsYou()
+/** Opens the Flywheel page's Status tab at the needs-you card for `rowKey`, or at the block. */
+function openFlywheel(rowKey?: string): void {
+  requestRevealNeedsYou(rowKey)
   window.history.pushState({}, '', '/flywheel')
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
@@ -200,8 +203,7 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       const placeholder = items.get(`issue:${issueId}`)
       if (placeholder?.kind === 'issue' && placeholder.ask === DEFAULT_ISSUE_ASK) items.delete(`issue:${issueId}`)
     }
-    // A malformed target (bad input upstream) is treated as absent, so open() falls back to the
-    // issue or the Flywheel page instead of a dead window.open call (review finding).
+    // A malformed target (bad input upstream) is treated as absent (review finding).
     const target = row.target && isParsableNeedsYouTarget(row.target) ? row.target : undefined
     const projectKey = issueId ? projectOf.issue(issueId) : undefined
     items.set(key, {
@@ -209,7 +211,8 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       kind: 'flywheel',
       title: issueId ? issueTitle(issueId) : 'Flywheel',
       ask: row.label,
-      open: target ? () => openNeedsYouTarget(target) : issueId ? () => navigateToIssue(issueId) : openFlywheel,
+      // The row's card is where the user acts on it; the target stays a secondary link on surfaces.
+      open: () => openFlywheel(row.key),
       ...(issueId ? { issueId } : {}),
       ...(target ? { target } : {}),
       ...(projectKey ? { projectKey } : {}),

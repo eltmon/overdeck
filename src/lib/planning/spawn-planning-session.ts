@@ -44,7 +44,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { ensureWorkspacePanDir, getWorkspacePanPaths, writeWorkspaceContext } from '../pan-dir/index.js';
 import { resolvePlanningDraftPath } from '../pan-dir/drafts.js';
@@ -414,6 +414,20 @@ export function buildPlanningSessionEnv(startedBy: string): Record<string, strin
  * is sent. It updates agent state to 'running' on success or 'failed' on error.
  */
 export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
+  // PAN-6068: hold the start claim for the whole launch, so the deacon's
+  // stuck-launch settle (dead-agent-settle.ts) sees a planning launch that is
+  // slow (workspace, stack) as in flight while this process lives. Best-effort:
+  // a claim another start holds does not refuse the launch, as before.
+  const { claimAgentStart } = await import('../agents/start-claim.js');
+  const startClaim = await claimAgentStart(opts.sessionName).catch(() => null);
+  try {
+    return await spawnClaimedPlanningSession(opts);
+  } finally {
+    await startClaim?.release().catch(() => undefined);
+  }
+}
+
+async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
   const { issue, workspacePath, projectPath, sessionName, workspaceLocation, startDocker, shadowMode, model: modelOverride, effort, auto, probe, autoSpawnOnFinalize, workModel, hostOverride, startedBy, onProgress } = opts;
   const issueLower = issue.identifier.toLowerCase();
   const agentStateDir = join(homedir(), '.overdeck', 'agents', sessionName);
@@ -658,7 +672,7 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
         ...acpLauncherFields,
         ...kimiCodeLauncherFields,
         ...(primeLaunch?.fields ?? {}),
-        ...(await prepareClaudeOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier })),
+        ...(await prepareAgentLaunchAccess({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier })), // PAN-5754
         ...(effectiveHarness === 'muse' ? { museModel: planningModel, museEffort: resolvedEffort.effort, museContextFile: await materializeMuseContext(sessionName, workspacePath, roleAgentDefinitionPath('plan')) } : {}),
       }),
     ); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.

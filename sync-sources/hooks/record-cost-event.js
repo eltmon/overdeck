@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, readFileSync as readFileSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
 import { dirname as dirname$1, isAbsolute, join as join$1, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
@@ -13995,331 +13995,7 @@ const provideContext = /* @__PURE__ */ dual(2, (self, context) => fromChannel(pr
 */
 const symbol = "~effect/interfaces/PrimaryKey";
 //#endregion
-//#region ../../node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/unstable/rpc/RpcSchema.js
-/**
-* RPC schema markers and interruption annotations.
-*
-* This module contains the small pieces of schema metadata that the RPC
-* declaration, client, server, cluster, and reactivity layers share. It marks
-* streamed responses and annotates interruptions that came from a remote client
-* closing or cancelling a request.
-*
-* **Mental model**
-*
-* A streaming RPC still has a normal RPC exit, but its success schema is marked
-* with {@link Stream}. The marker stores the stream element schema and the
-* stream error schema so transports can encode and decode each chunk while
-* keeping stream failures on the chunk stream.
-*
-* **Common tasks**
-*
-* - Use {@link Stream} when constructing RPC metadata directly
-* - Use {@link isStreamSchema} to branch between one-shot and streaming
-*   responses in protocol implementations
-* - Read the stored `success` and `error` schemas when encoding or decoding
-*   stream chunks
-* - Use {@link ClientAbort} to tag interruptions caused by client disconnects
-*
-* **Gotchas**
-*
-* - `Rpc.make(..., { stream: true })` installs this marker for you
-* - For streaming RPCs, the immediate RPC exit succeeds with `void`; stream
-*   elements and stream errors are encoded separately
-* - Request payload schemas live on the `Rpc` definition, not in this module
-* - `Stream` is RPC metadata, not a general-purpose codec for arbitrary
-*   `Stream` values
-*
-* @since 4.0.0
-*/
-const StreamSchemaTypeId = "~effect/rpc/RpcSchema/StreamSchema";
-const schema$1 = /* @__PURE__ */ declare(isStream);
-/**
-* Creates an RPC stream schema from a stream element success schema and stream
-* error schema.
-*
-* @category Stream
-* @since 4.0.0
-*/
-function Stream(success, error) {
-	return make$2(schema$1.ast, {
-		[StreamSchemaTypeId]: StreamSchemaTypeId,
-		success,
-		error
-	});
-}
-Service()("effect/rpc/RpcSchema/ClientAbort");
-//#endregion
-//#region ../../node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/unstable/rpc/Rpc.js
-const TypeId = "~effect/rpc/Rpc";
-const Proto = {
-	[TypeId]: TypeId,
-	pipe() {
-		return pipeArguments(this, arguments);
-	},
-	setSuccess(successSchema) {
-		return makeProto$1({
-			_tag: this._tag,
-			payloadSchema: this.payloadSchema,
-			successSchema,
-			errorSchema: this.errorSchema,
-			defectSchema: this.defectSchema,
-			annotations: this.annotations,
-			middlewares: this.middlewares
-		});
-	},
-	setError(errorSchema) {
-		return makeProto$1({
-			_tag: this._tag,
-			payloadSchema: this.payloadSchema,
-			successSchema: this.successSchema,
-			errorSchema,
-			defectSchema: this.defectSchema,
-			annotations: this.annotations,
-			middlewares: this.middlewares
-		});
-	},
-	setPayload(payloadSchema) {
-		return makeProto$1({
-			_tag: this._tag,
-			payloadSchema: isSchema(payloadSchema) ? payloadSchema : Struct(payloadSchema),
-			successSchema: this.successSchema,
-			errorSchema: this.errorSchema,
-			defectSchema: this.defectSchema,
-			annotations: this.annotations,
-			middlewares: this.middlewares
-		});
-	},
-	middleware(middleware) {
-		return makeProto$1({
-			_tag: this._tag,
-			payloadSchema: this.payloadSchema,
-			successSchema: this.successSchema,
-			errorSchema: this.errorSchema,
-			defectSchema: this.defectSchema,
-			annotations: this.annotations,
-			middlewares: new Set([...this.middlewares, middleware])
-		});
-	},
-	prefix(prefix) {
-		return makeProto$1({
-			_tag: `${prefix}${this._tag}`,
-			payloadSchema: this.payloadSchema,
-			successSchema: this.successSchema,
-			errorSchema: this.errorSchema,
-			defectSchema: this.defectSchema,
-			annotations: this.annotations,
-			middlewares: this.middlewares
-		});
-	},
-	annotate(tag, value) {
-		return makeProto$1({
-			_tag: this._tag,
-			payloadSchema: this.payloadSchema,
-			successSchema: this.successSchema,
-			errorSchema: this.errorSchema,
-			defectSchema: this.defectSchema,
-			middlewares: this.middlewares,
-			annotations: add(this.annotations, tag, value)
-		});
-	},
-	annotateMerge(context) {
-		return makeProto$1({
-			_tag: this._tag,
-			payloadSchema: this.payloadSchema,
-			successSchema: this.successSchema,
-			errorSchema: this.errorSchema,
-			defectSchema: this.defectSchema,
-			middlewares: this.middlewares,
-			annotations: merge$1(this.annotations, context)
-		});
-	}
-};
-const makeProto$1 = (options) => {
-	function Rpc() {}
-	Object.setPrototypeOf(Rpc, Proto);
-	Object.assign(Rpc, options);
-	Rpc.key = `effect/rpc/Rpc/${options._tag}`;
-	return Rpc;
-};
-/**
-* Creates an RPC definition with the supplied tag and optional schemas.
-*
-* **Details**
-*
-* Payload options can be either a schema or struct fields. `stream: true` wraps
-* the success and error schemas in a stream schema and sets the normal error
-* schema to `Schema.Never`. `primaryKey` creates a payload class with a
-* primary key derived from the payload value.
-*
-* @category constructors
-* @since 4.0.0
-*/
-const make$1 = (tag, options) => {
-	const successSchema = options?.success ?? Void;
-	const errorSchema = options?.error ?? Never;
-	const defectSchema = options?.defect ?? Defect;
-	let payloadSchema;
-	if (options?.primaryKey) payloadSchema = class Payload extends Class(`effect/rpc/Rpc/${tag}`)(options.payload) {
-		[symbol]() {
-			return options.primaryKey(this);
-		}
-	};
-	else payloadSchema = isSchema(options?.payload) ? options?.payload : options?.payload ? Struct(options?.payload) : Void;
-	return makeProto$1({
-		_tag: tag,
-		payloadSchema,
-		successSchema: options?.stream ? Stream(successSchema, errorSchema) : successSchema,
-		errorSchema: options?.stream ? Never : errorSchema,
-		defectSchema,
-		annotations: empty(),
-		middlewares: /* @__PURE__ */ new Set()
-	});
-};
-const WrapperTypeId = "~effect/rpc/Rpc/Wrapper";
-/**
-* Returns `true` when the value is an RPC `Wrapper`.
-*
-* @category wrapping
-* @since 4.0.0
-*/
-const isWrapper = (u) => WrapperTypeId in u;
-//#endregion
-//#region ../../node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/unstable/rpc/RpcGroup.js
-const RpcGroupProto = {
-	add(...rpcs) {
-		const requests = new Map(this.requests);
-		for (const rpc of rpcs) requests.set(rpc._tag, rpc);
-		return makeProto({
-			requests,
-			annotations: this.annotations
-		});
-	},
-	merge(...groups) {
-		const requests = new Map(this.requests);
-		const annotations = new Map(this.annotations.mapUnsafe);
-		for (const group of groups) {
-			for (const [tag, rpc] of group.requests) requests.set(tag, rpc);
-			for (const [key, value] of group.annotations.mapUnsafe) annotations.set(key, value);
-		}
-		return makeProto({
-			requests,
-			annotations: makeUnsafe$3(annotations)
-		});
-	},
-	omit(...tags) {
-		const requests = new Map(this.requests);
-		for (const tag of tags) requests.delete(tag);
-		return makeProto({
-			requests,
-			annotations: this.annotations
-		});
-	},
-	middleware(middleware) {
-		const requests = /* @__PURE__ */ new Map();
-		for (const [tag, rpc] of this.requests) requests.set(tag, rpc.middleware(middleware));
-		return makeProto({
-			requests,
-			annotations: this.annotations
-		});
-	},
-	toHandlers(build) {
-		const self = this;
-		return gen(function* () {
-			const services = yield* context();
-			const handlers = isEffect(build) ? yield* build : build;
-			const contextMap = /* @__PURE__ */ new Map();
-			for (const [tag, handler] of Object.entries(handlers)) {
-				const rpc = self.requests.get(tag);
-				contextMap.set(rpc.key, {
-					tag: rpc._tag,
-					handler,
-					context: services
-				});
-			}
-			return makeUnsafe$3(contextMap);
-		});
-	},
-	prefix(prefix) {
-		const requests = /* @__PURE__ */ new Map();
-		for (const rpc of this.requests.values()) {
-			const newRpc = rpc.prefix(prefix);
-			requests.set(newRpc._tag, newRpc);
-		}
-		return makeProto({
-			requests,
-			annotations: this.annotations
-		});
-	},
-	toLayer(build) {
-		return effectContext(this.toHandlers(build));
-	},
-	of: identity,
-	toLayerHandler(service, build) {
-		const self = this;
-		return effectContext(gen(function* () {
-			const services = yield* context();
-			const handler = isEffect(build) ? yield* build : build;
-			const contextMap = /* @__PURE__ */ new Map();
-			const rpc = self.requests.get(service);
-			contextMap.set(rpc.key, {
-				handler,
-				context: services
-			});
-			return makeUnsafe$3(contextMap);
-		}));
-	},
-	accessHandler(service) {
-		return contextWith((parentContext) => {
-			const rpc = this.requests.get(service);
-			const { handler, context } = parentContext.mapUnsafe.get(rpc.key);
-			return succeed((payload, options) => {
-				options.rpc = rpc;
-				const result = handler(payload, options);
-				const effectOrStream = isWrapper(result) ? result.value : result;
-				return isEffect(effectOrStream) ? provide(effectOrStream, context) : provideContext(effectOrStream, context);
-			});
-		});
-	},
-	annotate(service, value) {
-		return makeProto({
-			requests: this.requests,
-			annotations: add(this.annotations, service, value)
-		});
-	},
-	annotateRpcs(service, value) {
-		return this.annotateRpcsMerge(make$11(service, value));
-	},
-	annotateMerge(context) {
-		return makeProto({
-			requests: this.requests,
-			annotations: merge$1(this.annotations, context)
-		});
-	},
-	annotateRpcsMerge(context) {
-		const requests = /* @__PURE__ */ new Map();
-		for (const [tag, rpc] of this.requests) requests.set(tag, rpc.annotateMerge(merge$1(context, rpc.annotations)));
-		return makeProto({
-			requests,
-			annotations: this.annotations
-		});
-	}
-};
-const makeProto = (options) => Object.assign(function() {}, RpcGroupProto, {
-	requests: options.requests,
-	annotations: options.annotations
-});
-/**
-* Creates an `RpcGroup` from one or more RPC definitions.
-*
-* @category groups
-* @since 4.0.0
-*/
-const make = (...rpcs) => makeProto({
-	requests: new Map(rpcs.map((rpc) => [rpc._tag, rpc])),
-	annotations: empty()
-});
-//#endregion
-//#region ../../packages/contracts/dist/index.mjs
+//#region ../../packages/contracts/src/backend-pane.ts
 const BackendPane = Struct({
 	/** Stable pane identity: the backend-native pane handle. */
 	id: String$1,
@@ -14355,6 +14031,8 @@ const BackendPane = Struct({
 	/** Working directory of the pane (the issue workspace path). */
 	workspace: optional(String$1)
 });
+//#endregion
+//#region ../../packages/contracts/src/derived-issue-state.ts
 /**
 * The nine pipeline states of the FR-6 table. They are mutually exclusive and
 * resolved in this precedence (highest first), because the underlying facts
@@ -14570,7 +14248,11 @@ const PlanUsageWindow = Struct({
 	resetsAt: NullOr(String$1),
 	windowMinutes: NullOr(Number$1),
 	modelScope: NullOr(String$1),
-	limitReached: Boolean$1
+	limitReached: Boolean$1,
+	/** Pool group name the window belongs to, e.g. "Gemini" (PAN-6055). */
+	group: optional(String$1),
+	/** True when the provider marks this window as the one it routes to first. */
+	preferred: optional(Boolean$1)
 });
 /** Pay-as-you-go credits beside the plan windows. Amounts are in major units. */
 const PlanUsageCredits = Struct({
@@ -14590,12 +14272,20 @@ const PlanUsageBreakdownRow = Struct({
 	label: String$1,
 	percentOfLimit: Number$1
 });
+/** A prepaid balance (DeepSeek, Kimi API). Amounts are in major units. */
+const PlanUsageBalance = Struct({
+	currency: String$1,
+	total: Number$1,
+	granted: NullOr(Number$1),
+	toppedUp: NullOr(Number$1)
+});
 const PlanUsageAccountStatus = Literals([
 	"ok",
 	"fetching",
 	"error",
 	"unavailable",
-	"not_configured"
+	"not_configured",
+	"needs_consent"
 ]);
 const PlanUsageSource = Literals([
 	"oauth",
@@ -14603,7 +14293,11 @@ const PlanUsageSource = Literals([
 	"rollout",
 	"statusline",
 	"pool",
-	"fixture"
+	"fixture",
+	"api",
+	"cli",
+	"hub",
+	"http"
 ]);
 /** One signed-in identity at a provider. */
 const PlanUsageAccount = Struct({
@@ -14630,7 +14324,9 @@ const PlanUsageAccount = Struct({
 	/** Claude seven_day_breakdown rows; [] otherwise. */
 	breakdown: ArraySchema(PlanUsageBreakdownRow),
 	/** 1 = highest CLIProxy priority within the provider; null for native accounts. */
-	routingRank: NullOr(Number$1)
+	routingRank: NullOr(Number$1),
+	/** Prepaid balances, when the provider reports them. */
+	balances: optional(ArraySchema(PlanUsageBalance))
 });
 const PlanUsageSnapshot = Struct({
 	generatedAt: String$1,
@@ -14647,6 +14343,76 @@ const PlanUsageSnapshot = Struct({
 		activeAccountKey: NullOr(String$1),
 		accounts: ArraySchema(PlanUsageAccount)
 	}))
+});
+const HttpQuotaWindow = Struct({
+	id: String$1,
+	kind: Literals([
+		"session",
+		"weekly",
+		"monthly",
+		"other"
+	]),
+	label: String$1,
+	/** 0..100. */
+	usedPercent: Number$1,
+	/** ISO timestamp. */
+	resetsAt: optional(NullOr(String$1)),
+	windowDurationMins: optional(NullOr(Number$1)),
+	group: optional(String$1)
+});
+const HttpQuotaAccount = Struct({
+	id: String$1,
+	label: String$1,
+	provider: optional(String$1),
+	plan: optional(NullOr(String$1)),
+	windows: ArraySchema(HttpQuotaWindow)
+});
+Struct({
+	version: Literal(1),
+	accounts: ArraySchema(HttpQuotaAccount)
+});
+const PlanUsageAccessSetting = Literals([
+	"allowed",
+	"denied",
+	"ask"
+]);
+const PlanUsageSetupCredential = Struct({
+	id: String$1,
+	kind: Literals(["api-key", "session-token"]),
+	label: String$1,
+	help: String$1,
+	/** A value is saved; the value itself is never sent. */
+	set: Boolean$1
+});
+const PlanUsageSetupProvider = Struct({
+	id: String$1,
+	name: String$1,
+	launchedByOverdeck: Boolean$1,
+	defaultAccess: Literals(["allowed", "ask"]),
+	access: PlanUsageAccessSetting,
+	localRead: Boolean$1,
+	/** The Settings "Usage access" description; null hides the access row. */
+	reads: NullOr(String$1),
+	credential: NullOr(PlanUsageSetupCredential)
+});
+const PlanUsageSetupSource = Struct({
+	id: String$1,
+	kind: Literals(["hub", "http"]),
+	url: String$1,
+	label: NullOr(String$1),
+	secretSet: Boolean$1,
+	status: Literals([
+		"ok",
+		"error",
+		"pending"
+	]),
+	error: NullOr(String$1),
+	accounts: Number$1
+});
+Struct({
+	providers: ArraySchema(PlanUsageSetupProvider),
+	sources: ArraySchema(PlanUsageSetupSource),
+	zaiSite: Literals(["z.ai", "bigmodel"])
 });
 /**
 * PAN-5609 — conversation-search indexing activity. The dashboard's activity
@@ -14683,6 +14449,8 @@ const ConversationSearchActivitySnapshot = Struct({
 	lastError: NullOr(String$1),
 	lastErrorAt: NullOr(String$1)
 });
+//#endregion
+//#region ../../packages/contracts/src/types.ts
 const IssueId = String$1;
 const AgentId = String$1;
 const SequenceNumber = Number$1;
@@ -15352,6 +15120,8 @@ const ScanResult = Struct({
 	errors: Number$1,
 	durationMs: Number$1
 });
+//#endregion
+//#region ../../packages/contracts/src/pull-request-links.ts
 const PullRequestLinkSource = Literals([
 	"manual",
 	"agent",
@@ -15415,6 +15185,8 @@ Struct({
 	/** The conversation's effective project, or null when none resolves. */
 	projectKey: NullOr(String$1)
 });
+//#endregion
+//#region ../../packages/contracts/src/memory.ts
 const MemoryAgentRole = Union([Role, Literal("conversation")]);
 const MemoryIdentity = Struct({
 	projectId: String$1,
@@ -15554,6 +15326,8 @@ Struct({
 	perDayCostCapUsd: Number$1,
 	fallbackChain: ArraySchema(ExtractionProviderTarget)
 });
+//#endregion
+//#region ../../packages/contracts/src/system-health.ts
 /**
 * Shared V2 system-health contract. Domain measurements use null for unavailable
 * evidence, unknown enum values decode to safe unavailable/unknown states, and
@@ -15787,6 +15561,8 @@ Struct({
 	topConsumers: ArraySchema(SystemHealthConsumer),
 	summary: LegacySystemHealthSummary
 });
+//#endregion
+//#region ../../packages/contracts/src/events.ts
 /** App-level liveness frame for the /ws/rpc domain-events stream. */
 const SystemHeartbeatEvent = Struct({
 	type: Literal("system.heartbeat"),
@@ -16120,6 +15896,21 @@ const AgentEnrichmentChangedEvent = Struct({
 		resolutionCount: optional(Number$1),
 		turnEndAssessment: optional(TurnEndAssessment),
 		deftExternalEscalations: optional(Number$1)
+	})
+});
+/**
+* PAN-832 — derived per-agent spend/activity, pushed by the dashboard
+* enrichment poller through `emitOnly` (never persisted, never replayed).
+* null clears the field; undefined (payload key absent) leaves it alone.
+*/
+const AgentLiveFiguresChangedEvent = Struct({
+	type: Literal("agent.live_figures_changed"),
+	sequence: SequenceNumber,
+	timestamp: String$1,
+	payload: Struct({
+		agentId: AgentId,
+		costSoFar: optional(NullOr(Number$1)),
+		lastActivity: optional(NullOr(String$1))
 	})
 });
 /** New — agent created in database */
@@ -17003,6 +16794,7 @@ const DomainEvent = Union([
 	ConversationSearchActivityChangedEvent,
 	AgentCreatedEvent,
 	AgentEnrichmentChangedEvent,
+	AgentLiveFiguresChangedEvent,
 	AgentStartedEvent,
 	AgentStoppedEvent,
 	AgentHeartbeatDeadEvent,
@@ -17318,6 +17110,330 @@ const DomainEvent = Union([
 		})
 	})
 ]);
+//#endregion
+//#region ../../node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/unstable/rpc/RpcSchema.js
+/**
+* RPC schema markers and interruption annotations.
+*
+* This module contains the small pieces of schema metadata that the RPC
+* declaration, client, server, cluster, and reactivity layers share. It marks
+* streamed responses and annotates interruptions that came from a remote client
+* closing or cancelling a request.
+*
+* **Mental model**
+*
+* A streaming RPC still has a normal RPC exit, but its success schema is marked
+* with {@link Stream}. The marker stores the stream element schema and the
+* stream error schema so transports can encode and decode each chunk while
+* keeping stream failures on the chunk stream.
+*
+* **Common tasks**
+*
+* - Use {@link Stream} when constructing RPC metadata directly
+* - Use {@link isStreamSchema} to branch between one-shot and streaming
+*   responses in protocol implementations
+* - Read the stored `success` and `error` schemas when encoding or decoding
+*   stream chunks
+* - Use {@link ClientAbort} to tag interruptions caused by client disconnects
+*
+* **Gotchas**
+*
+* - `Rpc.make(..., { stream: true })` installs this marker for you
+* - For streaming RPCs, the immediate RPC exit succeeds with `void`; stream
+*   elements and stream errors are encoded separately
+* - Request payload schemas live on the `Rpc` definition, not in this module
+* - `Stream` is RPC metadata, not a general-purpose codec for arbitrary
+*   `Stream` values
+*
+* @since 4.0.0
+*/
+const StreamSchemaTypeId = "~effect/rpc/RpcSchema/StreamSchema";
+const schema$1 = /* @__PURE__ */ declare(isStream);
+/**
+* Creates an RPC stream schema from a stream element success schema and stream
+* error schema.
+*
+* @category Stream
+* @since 4.0.0
+*/
+function Stream(success, error) {
+	return make$2(schema$1.ast, {
+		[StreamSchemaTypeId]: StreamSchemaTypeId,
+		success,
+		error
+	});
+}
+Service()("effect/rpc/RpcSchema/ClientAbort");
+//#endregion
+//#region ../../node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/unstable/rpc/Rpc.js
+const TypeId = "~effect/rpc/Rpc";
+const Proto = {
+	[TypeId]: TypeId,
+	pipe() {
+		return pipeArguments(this, arguments);
+	},
+	setSuccess(successSchema) {
+		return makeProto$1({
+			_tag: this._tag,
+			payloadSchema: this.payloadSchema,
+			successSchema,
+			errorSchema: this.errorSchema,
+			defectSchema: this.defectSchema,
+			annotations: this.annotations,
+			middlewares: this.middlewares
+		});
+	},
+	setError(errorSchema) {
+		return makeProto$1({
+			_tag: this._tag,
+			payloadSchema: this.payloadSchema,
+			successSchema: this.successSchema,
+			errorSchema,
+			defectSchema: this.defectSchema,
+			annotations: this.annotations,
+			middlewares: this.middlewares
+		});
+	},
+	setPayload(payloadSchema) {
+		return makeProto$1({
+			_tag: this._tag,
+			payloadSchema: isSchema(payloadSchema) ? payloadSchema : Struct(payloadSchema),
+			successSchema: this.successSchema,
+			errorSchema: this.errorSchema,
+			defectSchema: this.defectSchema,
+			annotations: this.annotations,
+			middlewares: this.middlewares
+		});
+	},
+	middleware(middleware) {
+		return makeProto$1({
+			_tag: this._tag,
+			payloadSchema: this.payloadSchema,
+			successSchema: this.successSchema,
+			errorSchema: this.errorSchema,
+			defectSchema: this.defectSchema,
+			annotations: this.annotations,
+			middlewares: new Set([...this.middlewares, middleware])
+		});
+	},
+	prefix(prefix) {
+		return makeProto$1({
+			_tag: `${prefix}${this._tag}`,
+			payloadSchema: this.payloadSchema,
+			successSchema: this.successSchema,
+			errorSchema: this.errorSchema,
+			defectSchema: this.defectSchema,
+			annotations: this.annotations,
+			middlewares: this.middlewares
+		});
+	},
+	annotate(tag, value) {
+		return makeProto$1({
+			_tag: this._tag,
+			payloadSchema: this.payloadSchema,
+			successSchema: this.successSchema,
+			errorSchema: this.errorSchema,
+			defectSchema: this.defectSchema,
+			middlewares: this.middlewares,
+			annotations: add(this.annotations, tag, value)
+		});
+	},
+	annotateMerge(context) {
+		return makeProto$1({
+			_tag: this._tag,
+			payloadSchema: this.payloadSchema,
+			successSchema: this.successSchema,
+			errorSchema: this.errorSchema,
+			defectSchema: this.defectSchema,
+			middlewares: this.middlewares,
+			annotations: merge$1(this.annotations, context)
+		});
+	}
+};
+const makeProto$1 = (options) => {
+	function Rpc() {}
+	Object.setPrototypeOf(Rpc, Proto);
+	Object.assign(Rpc, options);
+	Rpc.key = `effect/rpc/Rpc/${options._tag}`;
+	return Rpc;
+};
+/**
+* Creates an RPC definition with the supplied tag and optional schemas.
+*
+* **Details**
+*
+* Payload options can be either a schema or struct fields. `stream: true` wraps
+* the success and error schemas in a stream schema and sets the normal error
+* schema to `Schema.Never`. `primaryKey` creates a payload class with a
+* primary key derived from the payload value.
+*
+* @category constructors
+* @since 4.0.0
+*/
+const make$1 = (tag, options) => {
+	const successSchema = options?.success ?? Void;
+	const errorSchema = options?.error ?? Never;
+	const defectSchema = options?.defect ?? Defect;
+	let payloadSchema;
+	if (options?.primaryKey) payloadSchema = class Payload extends Class(`effect/rpc/Rpc/${tag}`)(options.payload) {
+		[symbol]() {
+			return options.primaryKey(this);
+		}
+	};
+	else payloadSchema = isSchema(options?.payload) ? options?.payload : options?.payload ? Struct(options?.payload) : Void;
+	return makeProto$1({
+		_tag: tag,
+		payloadSchema,
+		successSchema: options?.stream ? Stream(successSchema, errorSchema) : successSchema,
+		errorSchema: options?.stream ? Never : errorSchema,
+		defectSchema,
+		annotations: empty(),
+		middlewares: /* @__PURE__ */ new Set()
+	});
+};
+const WrapperTypeId = "~effect/rpc/Rpc/Wrapper";
+/**
+* Returns `true` when the value is an RPC `Wrapper`.
+*
+* @category wrapping
+* @since 4.0.0
+*/
+const isWrapper = (u) => WrapperTypeId in u;
+//#endregion
+//#region ../../node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/unstable/rpc/RpcGroup.js
+const RpcGroupProto = {
+	add(...rpcs) {
+		const requests = new Map(this.requests);
+		for (const rpc of rpcs) requests.set(rpc._tag, rpc);
+		return makeProto({
+			requests,
+			annotations: this.annotations
+		});
+	},
+	merge(...groups) {
+		const requests = new Map(this.requests);
+		const annotations = new Map(this.annotations.mapUnsafe);
+		for (const group of groups) {
+			for (const [tag, rpc] of group.requests) requests.set(tag, rpc);
+			for (const [key, value] of group.annotations.mapUnsafe) annotations.set(key, value);
+		}
+		return makeProto({
+			requests,
+			annotations: makeUnsafe$3(annotations)
+		});
+	},
+	omit(...tags) {
+		const requests = new Map(this.requests);
+		for (const tag of tags) requests.delete(tag);
+		return makeProto({
+			requests,
+			annotations: this.annotations
+		});
+	},
+	middleware(middleware) {
+		const requests = /* @__PURE__ */ new Map();
+		for (const [tag, rpc] of this.requests) requests.set(tag, rpc.middleware(middleware));
+		return makeProto({
+			requests,
+			annotations: this.annotations
+		});
+	},
+	toHandlers(build) {
+		const self = this;
+		return gen(function* () {
+			const services = yield* context();
+			const handlers = isEffect(build) ? yield* build : build;
+			const contextMap = /* @__PURE__ */ new Map();
+			for (const [tag, handler] of Object.entries(handlers)) {
+				const rpc = self.requests.get(tag);
+				contextMap.set(rpc.key, {
+					tag: rpc._tag,
+					handler,
+					context: services
+				});
+			}
+			return makeUnsafe$3(contextMap);
+		});
+	},
+	prefix(prefix) {
+		const requests = /* @__PURE__ */ new Map();
+		for (const rpc of this.requests.values()) {
+			const newRpc = rpc.prefix(prefix);
+			requests.set(newRpc._tag, newRpc);
+		}
+		return makeProto({
+			requests,
+			annotations: this.annotations
+		});
+	},
+	toLayer(build) {
+		return effectContext(this.toHandlers(build));
+	},
+	of: identity,
+	toLayerHandler(service, build) {
+		const self = this;
+		return effectContext(gen(function* () {
+			const services = yield* context();
+			const handler = isEffect(build) ? yield* build : build;
+			const contextMap = /* @__PURE__ */ new Map();
+			const rpc = self.requests.get(service);
+			contextMap.set(rpc.key, {
+				handler,
+				context: services
+			});
+			return makeUnsafe$3(contextMap);
+		}));
+	},
+	accessHandler(service) {
+		return contextWith((parentContext) => {
+			const rpc = this.requests.get(service);
+			const { handler, context } = parentContext.mapUnsafe.get(rpc.key);
+			return succeed((payload, options) => {
+				options.rpc = rpc;
+				const result = handler(payload, options);
+				const effectOrStream = isWrapper(result) ? result.value : result;
+				return isEffect(effectOrStream) ? provide(effectOrStream, context) : provideContext(effectOrStream, context);
+			});
+		});
+	},
+	annotate(service, value) {
+		return makeProto({
+			requests: this.requests,
+			annotations: add(this.annotations, service, value)
+		});
+	},
+	annotateRpcs(service, value) {
+		return this.annotateRpcsMerge(make$11(service, value));
+	},
+	annotateMerge(context) {
+		return makeProto({
+			requests: this.requests,
+			annotations: merge$1(this.annotations, context)
+		});
+	},
+	annotateRpcsMerge(context) {
+		const requests = /* @__PURE__ */ new Map();
+		for (const [tag, rpc] of this.requests) requests.set(tag, rpc.annotateMerge(merge$1(context, rpc.annotations)));
+		return makeProto({
+			requests,
+			annotations: this.annotations
+		});
+	}
+};
+const makeProto = (options) => Object.assign(function() {}, RpcGroupProto, {
+	requests: options.requests,
+	annotations: options.annotations
+});
+/**
+* Creates an `RpcGroup` from one or more RPC definitions.
+*
+* @category groups
+* @since 4.0.0
+*/
+const make = (...rpcs) => makeProto({
+	requests: new Map(rpcs.map((rpc) => [rpc._tag, rpc])),
+	annotations: empty()
+});
 const EditorIdSchema = Literals([
 	"cursor",
 	"windsurf",
@@ -17360,6 +17476,8 @@ const OpenInBrowserInput = Struct({
 	path: String$1,
 	browser: BrowserIdSchema
 });
+//#endregion
+//#region ../../packages/contracts/src/effort.ts
 /**
 * Canonical reasoning-effort levels, end to end. `xhigh` was added in Opus 4.7
 * (between `high` and `max`); `max` predates it (Opus 4.6+/Sonnet 4.6). This is
@@ -17377,6 +17495,8 @@ const EffortLevelSchema = Literals(EFFORT_LEVELS);
 function isEffortLevel(value) {
 	return typeof value === "string" && EFFORT_LEVELS.includes(value);
 }
+//#endregion
+//#region ../../packages/contracts/src/ui-commands.ts
 /** The server's answer for a path: which deck, root and file or folder to show. */
 const UiOpenResolution = Struct({
 	/** The registered project key (`projects.yaml`), as root ids use it. */
@@ -17396,6 +17516,8 @@ const UiCommand = Struct({
 	type: Literal("open-path"),
 	resolution: UiOpenResolution
 });
+//#endregion
+//#region ../../packages/contracts/src/explorer.ts
 /** "project:<key>", "issue:<id>" or "workspace:<id>". */
 const ExplorerRootId = String$1;
 const ExplorerEntry = Struct({
@@ -17566,6 +17688,8 @@ const ExplorerBeginEditResult = Struct({
 	path: String$1,
 	created: Boolean$1
 });
+//#endregion
+//#region ../../packages/contracts/src/rpc.ts
 const WS_METHODS = {
 	scanConversations: "pan.scanConversations",
 	searchConversations: "pan.searchConversations",
@@ -18291,6 +18415,8 @@ make(SubscribeDomainEventsRpc, SubscribeUiCommandsRpc, SubscribeIssueEventsRpc, 
 	success: DiscoveredSessionStatsResult,
 	error: PanRpcError
 }));
+//#endregion
+//#region ../../packages/contracts/src/flywheel.ts
 const FlywheelRunId = String$1.check(isPattern(/^RUN-\d+$/));
 const FlywheelHttpUrl = String$1.check(isPattern(/^https?:\/\/\S+$/i));
 const FlywheelOrchestrator = Struct({
@@ -18443,6 +18569,8 @@ Struct({
 	ticks: Number$1,
 	lastTickAt: String$1
 });
+//#endregion
+//#region ../../packages/contracts/src/flywheel-stats.ts
 const FlywheelStatsCriterionStatus = Literals([
 	"green",
 	"yellow",
@@ -18500,6 +18628,8 @@ const FlywheelStats = Struct({
 });
 decodeUnknownSync(FlywheelStats);
 encodeSync(FlywheelStats);
+//#endregion
+//#region ../../packages/contracts/src/flywheel-derived.ts
 /** The loop's phases, as the skill reports them in its tick marker. */
 const TickMarkerPhase = Literals([
 	"orient",
@@ -18803,6 +18933,8 @@ decodeUnknownSync(Struct({
 	health: optional(FlywheelHealth),
 	shipped: optional(FlywheelShipped)
 }));
+//#endregion
+//#region ../../packages/contracts/src/orders.ts
 const OrderBookLane = Literals(["A", "B"]);
 const OrderBookStatus = Literals([
 	"draft",
@@ -18846,6 +18978,8 @@ Struct({
 	runId: optional(String$1),
 	updatedAt: String$1
 });
+//#endregion
+//#region ../../packages/contracts/src/context-layers.ts
 const CONTEXT_LAYER_KINDS = [
 	"global",
 	"project",
@@ -19006,6 +19140,8 @@ Struct({
 	stderr: String$1,
 	syncedAt: String$1
 });
+//#endregion
+//#region ../../packages/contracts/src/artifacts.ts
 const ArtifactId = String$1;
 const ArtifactSlug = String$1;
 const ArtifactHash = String$1;
@@ -19131,6 +19267,8 @@ Struct({
 	workspaceId: optional(String$1),
 	artifacts: ArraySchema(ArtifactListEntry)
 });
+//#endregion
+//#region ../../packages/contracts/src/feature-registry.ts
 const FeatureRegistryStatus = Literals([
 	"active",
 	"archived",
@@ -19176,7 +19314,8 @@ const ACP_CAPABILITIES = {
 	skillSlashCommands: false,
 	skillMention: null,
 	conversationSkillApply: null,
-	startupMenuStallSignal: false
+	startupMenuStallSignal: false,
+	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
 	contextChannel: "acp-initial-context",
@@ -19205,7 +19344,8 @@ const OPENCODE_CAPABILITIES = {
 	skillSlashCommands: false,
 	skillMention: null,
 	conversationSkillApply: null,
-	startupMenuStallSignal: false
+	startupMenuStallSignal: false,
+	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });
 ({ ...OPENCODE_CAPABILITIES });
@@ -19236,6 +19376,8 @@ const ACP_BEHAVIOR = {
 ({ ...ACP_BEHAVIOR });
 ({ ...ACP_BEHAVIOR });
 ({ ...ACP_BEHAVIOR });
+//#endregion
+//#region ../../packages/contracts/src/hygiene.ts
 const HygieneFinding = Struct({
 	id: String$1,
 	summary: String$1,
@@ -19407,10 +19549,14 @@ new Intl.Collator("en", {
 		wired: false
 	}
 ].filter((hook) => hook.wired).map((hook) => hook.name);
+//#endregion
+//#region ../../packages/contracts/src/terminal-backend.ts
 const TERMINAL_BACKEND_NAMES = ["herdr", "tmux"];
 function isTerminalBackendName(value) {
 	return typeof value === "string" && TERMINAL_BACKEND_NAMES.includes(value);
 }
+//#endregion
+//#region ../../packages/contracts/src/agent-directory.ts
 const DirectoryEntryKind = Literals([
 	"agent",
 	"conversation",
@@ -19527,6 +19673,8 @@ Struct({
 	scope: optional(Literals(["window", "live"])),
 	entries: ArraySchema(DirectoryEntry)
 });
+//#endregion
+//#region ../../packages/contracts/src/pull-request-ref.ts
 const SCHEME = String.raw`(?:https?:\/\/)?`;
 const HOST$1 = String.raw`([a-z0-9.-]+(?::\d+)?)`;
 const TAIL = String.raw`(?:\/[^?#]*)?(?:[?#].*)?$`;
@@ -19730,6 +19878,8 @@ Struct({
 	error: NullOr(SshMachineErrorCode),
 	message: NullOr(String$1)
 });
+//#endregion
+//#region ../../packages/contracts/src/environment.ts
 const EnvironmentId = String$1.pipe(brand("EnvironmentId"));
 const EnvironmentCapabilities = Struct({
 	/** `POST /api/pairing/*` is available. */
@@ -19775,7 +19925,11 @@ ScopedRef(String$1);
 ScopedRef(String$1);
 ScopedRef(String$1);
 ScopedRef(String$1);
+//#endregion
+//#region ../../packages/contracts/src/mcp-relay.ts
 const RELAY_HOSTNAME_RE = /^[a-z][a-z2-7]{11}\.mcp\.overdeck\.ai$/;
+//#endregion
+//#region ../../packages/contracts/src/connect-view.ts
 const DirectoryClientState = Literals([
 	"off",
 	"connecting",
@@ -19861,6 +20015,8 @@ Struct({
 	joins: ArraySchema(DirectoryJoinView),
 	relay: NullOr(RelayStatusView)
 });
+//#endregion
+//#region ../../packages/contracts/src/fleet-versions.ts
 const FleetInstallMode = Literals([
 	"npm-global",
 	"development",
@@ -19923,6 +20079,8 @@ Struct({
 	job: NullOr(FleetUpdateJobSchema)
 });
 "•".repeat(8);
+//#endregion
+//#region ../../packages/contracts/src/browser.ts
 const NonEmptyString = String$1.check(isMinLength(1));
 const NonNegativeInt = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt = Int.check(isGreaterThanOrEqualTo(1));
@@ -40518,12 +40676,21 @@ function stripProjectTtsEndpoint(config) {
 */
 function stripProjectSecurity(config) {
 	if (!config) return config;
-	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...rest } = config;
+	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
+	const rest = stripAgentIsolation(stripped);
 	if (rest.mcp?.public === void 0) return rest;
 	const { public: _public, ...mcp } = rest.mcp;
 	return {
 		...rest,
 		mcp
+	};
+}
+function stripAgentIsolation(config) {
+	if (config.agents?.isolation === void 0) return config;
+	const { isolation: _isolation, ...agents } = config.agents;
+	return {
+		...config,
+		agents
 	};
 }
 /**
@@ -40650,6 +40817,40 @@ function loadConfigSync() {
 	return result;
 }
 //#endregion
+//#region ../../src/lib/git-repo-exec-guard.ts
+/**
+* PAN-5754: git that Overdeck runs outside a sandbox never runs code the repository supplies.
+*
+* The dashboard runs git in agent workspaces (status reads, forwarded verbs, `pan done`, review,
+* merge and verification paths). A workspace is writable by its agent, and a repository can name
+* commands git runs: hooks (`core.hooksPath` may be relative to the worktree) and an fsmonitor
+* command. `applyGitRepoExecGuard` adds config entries through `GIT_CONFIG_COUNT`, which outrank
+* every config file: `core.hooksPath=/dev/null` and `core.fsmonitor=false`. The dashboard applies
+* it to its own environment at boot, so every git child it starts inherits it.
+*
+* Terminal panes must keep the repository's hooks (an agent's own commits run them in its
+* sandbox), so `withoutGitRepoExecGuard` removes exactly the entries the guard added;
+* `buildChildEnv` calls it for every pane environment.
+*/
+const GIT_REPO_EXEC_GUARD_ENTRIES = [["core.hooksPath", "/dev/null"], ["core.fsmonitor", "false"]];
+/** Set while the guard is applied: the `GIT_CONFIG_COUNT` the environment had before it. */
+const GIT_REPO_EXEC_GUARD_MARKER = "OVERDECK_GIT_EXEC_GUARD_BASE";
+/** Remove the guard's entries from `env` in place, restoring the count it had before. */
+function withoutGitRepoExecGuard(env) {
+	const marker = env[GIT_REPO_EXEC_GUARD_MARKER];
+	if (marker === void 0) return env;
+	const base = Number(marker);
+	const record = env;
+	GIT_REPO_EXEC_GUARD_ENTRIES.forEach((_, offset) => {
+		delete record[`GIT_CONFIG_KEY_${base + offset}`];
+		delete record[`GIT_CONFIG_VALUE_${base + offset}`];
+	});
+	if (base > 0) record.GIT_CONFIG_COUNT = String(base);
+	else delete record.GIT_CONFIG_COUNT;
+	delete record[GIT_REPO_EXEC_GUARD_MARKER];
+	return env;
+}
+//#endregion
 //#region ../../src/lib/child-env.ts
 /**
 * buildChildEnv — sanitized environment for spawned child processes.
@@ -40707,6 +40908,13 @@ function buildChildEnv(baseEnv = process.env, overrides) {
 	}
 	if (overrides) for (const [k, v] of Object.entries(overrides)) out[k] = v;
 	return out;
+}
+/**
+* The environment a terminal server (tmux) starts with, which every pane inherits: sanitized, and
+* without the dashboard's git guard (PAN-5754), so an agent's own commits run the repository's hooks.
+*/
+function buildPaneServerEnv(baseEnv = process.env) {
+	return withoutGitRepoExecGuard(buildChildEnv(baseEnv));
 }
 Object.fromEntries([...PROVIDER_ENV_KEYS].map((k) => [k, ""]));
 promisify$1(execFile$1);
@@ -41026,7 +41234,7 @@ async function ensureOverdeckTmuxServerAsync(cleanEnv) {
 }
 async function reloadManagedTmuxConfigAsync() {
 	try {
-		const cleanEnv = buildChildEnv();
+		const cleanEnv = buildPaneServerEnv();
 		await ensureOverdeckTmuxServerAsync(cleanEnv);
 		await execFileAsync("tmux", [
 			"-L",
@@ -41306,6 +41514,93 @@ function ensureCostIssueRollup(db) {
 		console.error(`[cost-issue-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
 		return false;
 	}
+}
+function scanJsonlLinesSync(path, options = {}) {
+	const startOffset = Math.max(0, options.startOffset ?? 0);
+	const startLine = Math.max(0, options.startLine ?? 0);
+	if (!existsSync$1(path)) return {
+		lineCount: startLine,
+		byteOffset: startOffset,
+		lastLine: null
+	};
+	const chunkBytes = Math.max(1, options.chunkBytes ?? 65536);
+	const readBuffer = Buffer.allocUnsafe(chunkBytes);
+	const fd = openSync$1(path, "r");
+	let carry = Buffer.alloc(0);
+	let carryOffset = startOffset;
+	let position = startOffset;
+	let lineCount = startLine;
+	let byteOffset = startOffset;
+	let lastLine = null;
+	let stopped = false;
+	const visit = (lineBuffer, endOffset) => {
+		byteOffset = endOffset;
+		const line = lineBuffer.toString("utf8");
+		if (!line.trim()) return;
+		const lineNumber = lineCount;
+		lineCount += 1;
+		lastLine = line;
+		if (options.visitor?.(line, lineNumber, endOffset) === false) stopped = true;
+	};
+	try {
+		while (!stopped) {
+			const bytesRead = readSync$1(fd, readBuffer, 0, readBuffer.length, position);
+			if (bytesRead === 0) break;
+			position += bytesRead;
+			const chunk = readBuffer.subarray(0, bytesRead);
+			const data = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
+			let lineStart = 0;
+			for (let newline = data.indexOf(10, lineStart); newline !== -1; newline = data.indexOf(10, lineStart)) {
+				visit(data.subarray(lineStart, newline), carryOffset + newline + 1);
+				lineStart = newline + 1;
+				if (stopped) break;
+			}
+			if (stopped) break;
+			carry = Buffer.from(data.subarray(lineStart));
+			carryOffset += lineStart;
+		}
+		if (!stopped && options.includeTrailingLine && carry.length > 0) visit(carry, carryOffset + carry.length);
+	} finally {
+		closeSync$1(fd);
+	}
+	return {
+		lineCount,
+		byteOffset,
+		lastLine
+	};
+}
+//#endregion
+//#region ../../src/lib/overdeck/cost-archive-keys.ts
+/**
+* Cost archive dedup keys
+*
+* Pure key derivation for CostArchiveLive's in-memory dedup set, plus a
+* streaming loader that reads an existing archive without ever
+* materializing it as one string (PAN-6090).
+*/
+function archiveKey(event) {
+	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
+	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
+	return source ? `source:${source}` : null;
+}
+/**
+* Archive keys already in the cost log, read line by line (PAN-6090).
+* Never readFileSync: the log is past V8's 512 MiB string cap.
+* Holds keys only, never line text. Malformed lines are skipped silently,
+* as CostArchiveLive always did.
+*/
+function loadCostArchiveKeys(path) {
+	const keys = /* @__PURE__ */ new Set();
+	scanJsonlLinesSync(path, {
+		includeTrailingLine: true,
+		visitor: (line) => {
+			try {
+				const key = archiveKey(JSON.parse(line));
+				if (key) keys.add(key);
+			} catch {}
+		}
+	});
+	return keys;
 }
 //#endregion
 //#region ../../src/lib/overdeck/paths.ts
@@ -41744,27 +42039,13 @@ var CostArchive = class extends Service()("overdeck/CostArchive") {};
 function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
-function archiveKey(event) {
-	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
-	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
-	return source ? `source:${source}` : null;
-}
 succeed$1(CostArchive, CostArchive.of((() => {
 	let seen = null;
 	const loadSeen = () => {
 		if (seen) return seen;
-		seen = /* @__PURE__ */ new Set();
-		const path = costArchivePath();
-		if (!existsSync$1(path)) return seen;
-		const content = readFileSync$1(path, "utf8");
-		for (const line of content.split("\n")) {
-			if (!line.trim()) continue;
-			try {
-				const key = archiveKey(JSON.parse(line));
-				if (key) seen.add(key);
-			} catch {}
-		}
-		return seen;
+		const loaded = loadCostArchiveKeys(costArchivePath());
+		seen = loaded;
+		return loaded;
 	};
 	return { append: (event) => sync(() => {
 		const normalized = toCostArchiveEvent(event);
@@ -41786,9 +42067,10 @@ Service()("overdeck/MemoryFiles");
 * Best-effort sync insert of a cost event into overdeck.db.
 * Returns true on success, false if row was a duplicate (request_id conflict).
 * Throws on unexpected errors — caller wraps in try/catch.
+* `db` defaults to the shared door; the cost hook passes an insert-only
+* connection from openOverdeckDatabaseForInsert in insert-only-db.ts (PAN-5879).
 */
-function insertCostEvent(event) {
-	const db = getOverdeckDatabase();
+function insertCostEvent(event, db = getOverdeckDatabase()) {
 	const tsMillis = new Date(event.ts).getTime();
 	return db.prepare(`INSERT OR IGNORE INTO cost_events
         (ts, issue_id, agent_id, session_id, session_type, provider, model,
@@ -42017,13 +42299,14 @@ function ensureEventsFile() {
 * 2. Event timestamps provide ordering
 * 3. Aggregation is commutative (order doesn't affect totals)
 */
-function appendCostEvent(event) {
+function appendCostEvent(event, options = {}) {
 	ensureEventsFile();
 	if (!event.ts || !event.agentId || !event.issueId || !event.model) throw new Error("Missing required event fields: ts, agentId, issueId, model");
 	const line = JSON.stringify(event) + "\n";
 	appendFileSync(getEventsFile(), line, "utf-8");
 	try {
-		insertCostEvent(event);
+		if (options.db === void 0) insertCostEvent(event);
+		else if (options.db !== null) insertCostEvent(event, options.db);
 	} catch (err) {
 		console.error("[cost-events] SQLite write failed (continuing with JSONL):", err);
 	}
@@ -42089,6 +42372,32 @@ function accountKeyFromEnv(env, provider) {
 	if (env["ANTHROPIC_API_KEY"]) return "api";
 	if (provider === "anthropic") return "claude:native";
 	return "unknown";
+}
+//#endregion
+//#region ../../src/lib/overdeck/insert-only-db.ts
+/**
+* PAN-5879: an insert-only connection to overdeck.db for the Claude Code cost
+* hook (sync-sources/hooks/record-cost-event.ts), which runs synchronously on
+* every tool call.
+*
+* The shared door, getOverdeckDatabase in ./infra.ts, runs the init migration,
+* schema top-ups and `… WHERE x IS NULL` backfills on open. Those take the
+* shared write lock, and a hook connection would wait up to the driver's 5 s
+* busy timeout per statement while the dashboard holds it. This connection
+* runs none of them, so the hook takes the write lock only for its own
+* INSERT. The dashboard owns the schema.
+*/
+/**
+* Open overdeck.db for inserts only. Returns null when the database does not
+* exist yet: the hook never creates it, and its JSONL line stays the record.
+* The caller closes the connection.
+*/
+function openOverdeckDatabaseForInsert(dbPath = getOverdeckDatabasePath()) {
+	if (!existsSync$1(dbPath)) return null;
+	const db = openDatabase(dbPath);
+	db.pragma("foreign_keys = ON");
+	db.pragma("synchronous = NORMAL");
+	return db;
 }
 //#endregion
 //#region record-cost-event.ts
@@ -42162,6 +42471,16 @@ if (!issueId || issueId === "UNKNOWN") try {
 	if (branchMatch) issueId = `${branchMatch[1].toUpperCase()}-${branchMatch[2]}`;
 } catch {}
 if (!issueId) issueId = "UNKNOWN";
+let costDb;
+function costDatabase() {
+	if (costDb === void 0) try {
+		costDb = openOverdeckDatabaseForInsert();
+	} catch (err) {
+		console.error("[cost-events] could not open overdeck.db (continuing with JSONL):", err);
+		costDb = null;
+	}
+	return costDb;
+}
 for (const line of lines) {
 	if (!line.trim()) continue;
 	try {
@@ -42208,9 +42527,12 @@ for (const line of lines) {
 			sessionId,
 			...cavemanVariant ? { cavemanVariant } : {},
 			accountKey: accountKeyFromEnv(process.env, provider)
-		});
+		}, { db: costDatabase() });
 	} catch {}
 }
+try {
+	costDb?.close();
+} catch {}
 writeFileSync(stateFile, String(stat$1.size), "utf-8");
 if (seenRequestIds.size > 0) writeFileSync(seenFile, Array.from(seenRequestIds).join("\n") + "\n", "utf-8");
 process.exit(0);

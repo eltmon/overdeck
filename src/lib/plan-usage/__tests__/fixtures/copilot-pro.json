@@ -1,0 +1,10 @@
+{
+  "access_type_sku": "copilot_pro",
+  "copilot_plan": "individual",
+  "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
+  "quota_snapshots": {
+    "chat": { "entitlement": 0, "percent_remaining": 100, "unlimited": true, "has_quota": true },
+    "completions": { "entitlement": 0, "percent_remaining": 100, "unlimited": true, "has_quota": true },
+    "premium_interactions": { "entitlement": 300, "remaining": 120, "percent_remaining": 40, "unlimited": false, "has_quota": true }
+  }
+}

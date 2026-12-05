@@ -106,7 +106,7 @@ See [Issue pipeline](/features/issue-pipeline) for every stage from start to clo
   alt="Pipeline page: a metric strip (Active issues, Work running, Review running, Ship, Spend) above issue rows grouped by phase: Ship, Review, Work, Plan and Ready"
 />
 
-The **Pipeline** page is the at-a-glance view of this lifecycle: a metric strip across the top (Active issues, Work running, Review running, Ship, Spend) sits over issue rows grouped by phase: Ship, Review, Work, Plan and Ready. It shows where every issue sits as specialists hand it forward. Review running counts issues with a running reviewer; a Review-lane row with no running reviewer says what it is waiting on (for example AWAITING REVIEW or DRAFT PR).
+The **Pipeline** page is the at-a-glance view of this lifecycle: a metric strip across the top (Active issues, Work running, Review running, Ship, Spend) sits over issue rows grouped by phase: Ship, Review, Work, Plan and Ready. It shows where every issue sits as specialists hand it forward. Review running counts issues with a running reviewer; a Review-lane row with no running reviewer says what it is waiting on (for example AWAITING REVIEW or DRAFT PR). A Work-lane row reads WORK RUNNING only while a work agent's pane is working; otherwise it reads PLANNING (a planner is working), AGENT IDLE (an agent is alive at its prompt), WORK STARTING, WORK STOPPED, PLAN READY or NO AGENT. A Plan-lane row reads PLAN READY when planning has finished, or PLAN RELEASED once the issue carries the `released` label for the Flywheel. Work running counts issues with a working work agent.
 
 ## Model routing
 

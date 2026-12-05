@@ -35,6 +35,7 @@ function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): Prerequisit
       summary: { availableMemoryBytes: 8 * GIB },
       thresholds: { memoryAvailableWarningBytes: 4 * GIB },
     } as any),
+    checkIsolation: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
 }
@@ -110,5 +111,22 @@ describe('buildPrerequisitesReport', () => {
     const deps = makeDeps({ checkPrerequisites: vi.fn().mockResolvedValue(catalogReport(false)) });
     await buildPrerequisitesReport({ refresh: false }, deps);
     expect(deps.checkHostBackend).toHaveBeenCalledWith({ force: false, tmuxFound: false });
+  });
+
+  it('passes the agent-isolation prerequisites through, so the dashboard can show the bubblewrap step (PAN-6073)', async () => {
+    const isolation = {
+      inUse: true,
+      ready: false,
+      bubblewrap: { found: false, command: 'sudo apt-get update && sudo apt-get install -y bubblewrap' },
+      socat: { ready: true, command: null },
+    };
+    const report = await buildPrerequisitesReport({ refresh: false }, makeDeps({ checkIsolation: vi.fn().mockResolvedValue(isolation) }));
+    expect(report.isolation).toEqual(isolation);
+  });
+
+  it('reports no isolation section when its check fails, without failing the report (PAN-6073)', async () => {
+    const report = await buildPrerequisitesReport({ refresh: false }, makeDeps({ checkIsolation: vi.fn().mockRejectedValue(new Error('boom')) }));
+    expect(report.isolation).toBeNull();
+    expect(report.backend.available).toBe(true);
   });
 });

@@ -7,21 +7,28 @@
  * and wakes every listener; the page consumes it, selects the Status tab, and
  * scrolls the needs-you block into view. The flag is one-shot on purpose — a
  * second page mounting later must not re-trigger a reveal nobody asked for.
+ *
+ * A request may name one needs-you row by its key (`needsYouRows` key), so a
+ * Needs-you item lands on its own card instead of the block's top.
  */
 let pending = false;
+let pendingKey: string | null = null;
 
 const listeners = new Set<() => void>();
 
-export function requestRevealNeedsYou(): void {
+export function requestRevealNeedsYou(rowKey?: string): void {
   pending = true;
+  pendingKey = rowKey ?? null;
   listeners.forEach((listener) => listener());
 }
 
-/** True at most once per request: reading it clears the flag. */
-export function consumePendingReveal(): boolean {
-  const wasPending = pending;
+/** At most once per request: reading it clears the flag. Null when nothing was requested. */
+export function consumePendingReveal(): { rowKey: string | null } | null {
+  if (!pending) return null;
+  const rowKey = pendingKey;
   pending = false;
-  return wasPending;
+  pendingKey = null;
+  return { rowKey };
 }
 
 export function subscribeRevealNeedsYou(cb: () => void): () => void {

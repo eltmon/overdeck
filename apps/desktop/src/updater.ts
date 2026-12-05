@@ -64,19 +64,35 @@ function manifestName(): string {
   return `${prefix}.yml`;
 }
 
+export interface GitHubRelease {
+  tag_name: string;
+  name?: string;
+  body?: string;
+  html_url?: string;
+  published_at?: string;
+  prerelease?: boolean;
+  assets?: Array<{ name: string; browser_download_url: string }>;
+}
+
+// The tag shapes release.yml publishes. The repository also carries releases that
+// are not Overdeck versions, such as the socat-v<version> prereleases that
+// socat-build.yml publishes for agent isolation (PAN-6073); neither channel may
+// ever offer one of those as a desktop update.
+const STABLE_TAG = /^v\d+\.\d+\.\d+$/;
+const CANARY_TAG = /^v\d+\.\d+\.\d+-canary\.\d+$/;
+
+/** The newest release of `channel`, matched by tag shape, or undefined. */
+export function selectChannelRelease(releases: readonly GitHubRelease[], updateChannel: UpdateChannel): GitHubRelease | undefined {
+  return releases.find((item) => updateChannel === 'canary'
+    ? item.prerelease === true && CANARY_TAG.test(item.tag_name)
+    : item.prerelease !== true && STABLE_TAG.test(item.tag_name));
+}
+
 async function configureExactReleaseFeed(): Promise<void> {
   const response = await fetch(RELEASES_URL, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`GitHub Releases returned ${response.status}`);
-  const releases = await response.json() as Array<{
-    tag_name: string;
-    name?: string;
-    body?: string;
-    html_url?: string;
-    published_at?: string;
-    prerelease?: boolean;
-    assets?: Array<{ name: string; browser_download_url: string }>;
-  }>;
-  const release = releases.find((item) => channel === 'canary' ? item.prerelease : !item.prerelease);
+  const releases = await response.json() as GitHubRelease[];
+  const release = selectChannelRelease(releases, channel);
   if (!release) throw new Error(`No ${channel} desktop release is published`);
   const manifest = release.assets?.find((asset) => asset.name === manifestName());
   if (!manifest) throw new Error(`${release.tag_name} is missing ${manifestName()}`);

@@ -12,7 +12,7 @@ import { navigateToUsage } from '../usage/navigateToUsage';
 import { ProviderLogo } from '../shared/branding';
 import { activeAccount, paceTick, shownPercent, type PaceKey, type UsageUnit } from './usageFormat';
 
-const LOGO_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai' };
+const LOGO_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai', muse: 'meta' };
 
 /** The pace icon beside a window: ahead, on or under even pace (the popover, the drill-in and the Usage page). */
 export const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
@@ -22,12 +22,15 @@ export function PlanUsageLogo({ providerId, name, size = 12 }: { providerId: str
   return <ProviderLogo provider={LOGO_PROVIDER[providerId] ?? providerId} label={name} className={`${box} shrink-0`} />;
 }
 
-/** Providers the sidebar shows: set up, and not hidden by the viewer. */
+/** Active-account states with no usage to show: listed in the popover only (PAN-6055 D-17). */
+const POPOVER_ONLY = new Set(['not_configured', 'needs_consent', 'unavailable']);
+
+/** Providers the sidebar shows: with usage to show, and not hidden by the viewer. */
 export function visibleProviders(snapshot: PlanUsageSnapshot | null, hidden: readonly string[]): PlanUsageProvider[] {
   if (!snapshot) return [];
   return snapshot.providers.filter((provider) => {
     const active = activeAccount(provider);
-    return active !== null && active.status !== 'not_configured' && !hidden.includes(provider.id);
+    return active !== null && !POPOVER_ONLY.has(active.status) && !hidden.includes(provider.id);
   });
 }
 

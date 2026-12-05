@@ -27,6 +27,7 @@ import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, get
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
+import { archiveKey, loadCostArchiveKeys } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
 export const overdeckEvents = sqliteTable('events', {
@@ -892,16 +893,6 @@ function costArchivePath(): string {
   return join(getOverdeckHome(), 'costs', 'events.jsonl');
 }
 
-function archiveKey(event: { requestId?: unknown; sourceFile?: unknown; source?: unknown }): string | null {
-  if (typeof event.requestId === 'string' && event.requestId.length > 0) return `request:${event.requestId}`;
-  const source = typeof event.sourceFile === 'string'
-    ? event.sourceFile
-    : typeof event.source === 'string'
-      ? event.source
-      : null;
-  return source ? `source:${source}` : null;
-}
-
 export const CostArchiveLive = Layer.succeed(
   CostArchive,
   CostArchive.of((() => {
@@ -909,21 +900,11 @@ export const CostArchiveLive = Layer.succeed(
 
     const loadSeen = () => {
       if (seen) return seen;
-      seen = new Set<string>();
-      const path = costArchivePath();
-      if (!existsSync(path)) return seen;
-      const content = readFileSync(path, 'utf8');
-      for (const line of content.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          const parsed = JSON.parse(line) as Record<string, unknown>;
-          const key = archiveKey(parsed);
-          if (key) seen.add(key);
-        } catch {
-          // Ignore malformed historical lines; readers do the same.
-        }
-      }
-      return seen;
+      // Cache only after the scan returns, so a failed read is retried
+      // instead of caching an empty set that would let duplicates through.
+      const loaded = loadCostArchiveKeys(costArchivePath());
+      seen = loaded;
+      return loaded;
     };
 
     return {

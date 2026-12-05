@@ -106,8 +106,8 @@ Spend is also grouped by **stage**, the role the session ran as, such as `implem
 the UTC day seven days ago, and **month** starts at the beginning of the UTC day 30 days ago. Project Home's weekly figure and
 the Usage page read the archive for these windows, and the Usage page's 7-day and 30-day totals
 equal them. The issue drawer, the board's cost badge and the cockpit cost card read a separate
-rollup in the database, which misses many Claude Code events
-([#5879](https://github.com/eltmon/overdeck/issues/5879)), so their totals can be lower.
+rollup in the database, which lost Claude Code events between 2026-09-19 and the fix for
+[#5879](https://github.com/eltmon/overdeck/issues/5879), so their totals for that period are lower.
 
 ## Fly compute
 
@@ -170,6 +170,16 @@ tables, **By stage** and **By model** (see
 On the board, hovering a card that has recorded cost shows a cost badge; clicking it opens the
 same cost breakdown. The breakdown, the Costs tab and the cockpit cost card each have **Open in
 Usage**, which opens the Usage page's issue breakdown with that issue highlighted.
+
+**Per-agent spend** is the sum of the cost ledger's `cost_events` rows carrying that agent's id
+since its current run started: a fresh spawn resets the window, a resume keeps counting. It shows
+in the active-agent panel (`spend`), `pan status` (`Spend:`), `pan status --json` and `GET
+/api/agents` (as `costSoFar`). When no ledger row exists for the run, and the agent is not Codex,
+the field is absent and the UI shows a dash, never `$0`. A Codex agent instead falls back to the
+host's own figure when it has one, since the ledger sweep lags by up to five minutes. A hook-bundle
+bug lost Claude Code's ledger rows between 2026-09-19 and the fix landing
+([#5879](https://github.com/eltmon/overdeck/issues/5879)); current Claude Code usage records
+normally.
 
 ## The Usage page
 

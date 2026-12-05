@@ -129,17 +129,19 @@ pan ask PAN-4638 "The live check cannot run until this branch is merged and rele
   --context $'- Both the rig and a Fly VM install the published npm version, so neither can run this branch.\n- The rig answers over SSH but has no Overdeck installed.\n- **Close out now, rig + Fly:** I cancel the two live-check criteria and run pan done; the check runs after release.\n- **Close out now, rig only:** same, but skip Fly.\n- **Hold until after merge:** the issue stays open and you run the check yourself.'
 ```
 
-`pan ask` writes the request to the issue's pipeline journal. The dashboard shows it in Needs-you, with TTS and a desktop notification when they are enabled. God View and the Command Deck mark the issue "needs you" instead of idle. The operator's answer arrives as a normal message in this session. After you run it, stop and wait. Do not also post an issue comment or `pan tell` the flywheel for the same question. If the answer reaches you another way, or the question no longer matters, run `pan ask <ISSUE-ID> --withdraw`. If a message arrives that does not answer your question, run `pan ask` again.
+`pan ask` writes the request to the issue's pipeline journal. The dashboard shows it in Needs-you, with TTS and a desktop notification when they are enabled. God View and the Command Deck mark the issue "needs you" instead of idle. The operator's answer arrives as a normal message in this session. After you run it, stop and wait. Do not also post an issue comment for the same question. If the answer reaches you another way, or the question no longer matters, run `pan ask <ISSUE-ID> --withdraw`. If a message arrives that does not answer your question, run `pan ask` again.
 
 ## Signal the flywheel before you stall
 
-If you are about to **stop short of your deliverable** — self-abort, refuse to fix-forward an orthogonal failure, decide the work needs a different path (for a blocking question use `pan ask` above) — you MUST first notify the orchestrator, *before* you park:
+If you are about to **stop short of your deliverable** — self-abort, refuse to fix-forward an orthogonal failure, decide the work needs a different path (a blocking question is the same `pan ask` described above) — you MUST first raise it with `pan ask`, *before* you park:
 
 ```bash
-pan tell conv-flywheel "work <issue>: <what I'm NOT doing and why> — <what's needed to unblock>"
+pan ask <ISSUE-ID> "work: <what I'm NOT doing and why>. How should this proceed?" \
+  --option "<short label>" --option "<short label>" \
+  --context $'- <what is needed to unblock>\n- **<label>:** <what happens if they pick it>'
 ```
 
-Under full autonomy nobody is watching the `❯` prompt. A silent park leaves the issue Pending forever and the orchestrator never learns you pushed back — it only finds out if a human happens to ask. The one-line tell lets it follow through in the same tick instead of waiting on a human. This is fire-and-forget, but it is not silent: when no Flywheel is running the tell fails with "not running". If the tell fails for that or any other reason, post the same analysis as a comment on the issue, so it stays on record for the operator and the orchestrator to read.
+Under full autonomy nobody is watching the `❯` prompt. A silent park leaves the issue Pending forever and the orchestrator never learns you pushed back — it only finds out if a human happens to ask. `pan ask` puts the push-back on the dashboard's Needs-you list, which the operator and the Flywheel read; then stop and wait for the answer. For a push-back rather than a plain question, also post the same analysis as a comment on the issue (for an issue tracked outside GitHub, through that tracker's tool), so it stays on record. Do not `pan tell` the Flywheel or another conversation for this: a pipeline agent's messages reach only its own issue's agents, its parent and the agents it started, so the dashboard refuses that tell.
 
 If you are parked because other issues or PRs must merge first, also run `pan task block <issue> <item> --on <ref>...` for every item that waits on them (issue IDs like `PAN-123`, or `#N` for a PR). Overdeck then wakes you with a `BLOCKERS MERGED` message when the last of them merges; follow it, then `pan task unblock` the item. A comment alone wakes nobody.
 

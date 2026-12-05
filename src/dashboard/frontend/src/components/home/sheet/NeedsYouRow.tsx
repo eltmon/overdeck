@@ -7,6 +7,8 @@
  *    of the question branch unless an AskUserQuestion payload is pending;
  *  - start-work, stuck and problems keep today's nudge buttons;
  *  - anything else (a Flywheel row, a decision, a pane-detected prompt) is Open only.
+ * Open on a Flywheel row lands on its card on the Flywheel page; the row's
+ * external target, when it has one, is a secondary link beside it.
  */
 import { useState, type ReactNode } from 'react';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
@@ -14,6 +16,7 @@ import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useDashboardStore } from '../../../lib/store';
+import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
 import { TableRow } from './TableRow';
@@ -131,6 +134,17 @@ export function NeedsYouRow({
   const rowActions = (
     <>
       {primary}
+      {item.target && (
+        <a
+          href={item.target}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="needs-you-row-target"
+          className="inline-flex h-7 items-center whitespace-nowrap rounded-md border border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          {targetHostLabel(item.target)}
+        </a>
+      )}
       <RowButton variant="quiet" onClick={open}>Open</RowButton>
     </>
   );

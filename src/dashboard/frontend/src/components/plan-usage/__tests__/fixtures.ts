@@ -73,3 +73,73 @@ export function mixedSnapshot(): PlanUsageSnapshot {
     })]),
   ]);
 }
+
+// ─── PAN-6055: S2 providers ──────────────────────────────────────────────────
+
+/** A provider outside Claude/Codex, active on its first account. */
+export function s2Provider(id: string, name: string, accounts: PlanUsageAccount[], over: Partial<PlanUsageProvider> = {}): PlanUsageProvider {
+  const active = accounts[0] ?? null;
+  return {
+    id,
+    name,
+    plan: active?.plan ?? null,
+    planLong: active?.plan ?? null,
+    manageUsageUrl: null,
+    activeAccountKey: active?.key ?? null,
+    accounts,
+    ...over,
+  };
+}
+
+export const ACCESS_ASK = "Allow usage access to show this agent's limits.";
+export const ANTIGRAVITY_NO_LIMITS = 'Overdeck runs Antigravity with a Gemini API key, which has no plan limits';
+
+export function kimiProvider(): PlanUsageProvider {
+  return s2Provider('kimi', 'Kimi Code', [account({
+    key: 'kimi:native', label: 'Kimi Code sign-in', source: 'api', windows: [win({ id: 'weekly', usedPercent: 47 }, 3 * 1440)],
+  })]);
+}
+
+export function deepseekProvider(): PlanUsageProvider {
+  return s2Provider('deepseek', 'DeepSeek', [account({
+    key: 'deepseek:key', label: 'DeepSeek API key', plan: 'Prepaid', source: 'api',
+    balances: [
+      { currency: 'CNY', total: 110, granted: 10, toppedUp: 100 },
+      { currency: 'USD', total: 4.2, granted: 0, toppedUp: 4.2 },
+    ],
+  })]);
+}
+
+export function copilotConsentProvider(): PlanUsageProvider {
+  return s2Provider('copilot', 'Copilot', [account({
+    key: 'copilot:native', label: 'Copilot', status: 'needs_consent', error: ACCESS_ASK, source: null, checkedAt: null, lastGoodAt: null,
+  })]);
+}
+
+export function antigravityProvider(): PlanUsageProvider {
+  return s2Provider('antigravity', 'Antigravity', [account({
+    key: 'antigravity:native', label: 'Antigravity', status: 'unavailable', error: ANTIGRAVITY_NO_LIMITS, source: null, checkedAt: null, lastGoodAt: null,
+  })]);
+}
+
+export function cursorProvider(): PlanUsageProvider {
+  return s2Provider('cursor', 'Cursor', [account({
+    key: 'cursor:key', label: 'Cursor session', plan: 'Pro', source: 'api',
+    windows: [
+      win({ id: 'monthly', usedPercent: 72, label: 'Plan', shortLabel: 'Plan' }, 20 * 1440),
+      win({ id: 'pool:cursor-models', kind: 'pool', label: 'Cursor Models', shortLabel: 'Cursor', usedPercent: 64, windowMinutes: null, preferred: true }, 20 * 1440),
+    ],
+  })]);
+}
+
+/** A hub-style account whose windows belong to two pool groups. */
+export function groupedProvider(): PlanUsageProvider {
+  return s2Provider('http:0a1b2c3d', 'Team quota', [account({
+    key: 'http:0a1b2c3d:team', label: 'Team', source: 'http',
+    windows: [
+      win({ id: 'session', usedPercent: 42, group: 'Gemini' }),
+      win({ id: 'pool:flash', kind: 'pool', label: 'Flash', shortLabel: 'Flash', usedPercent: 10, windowMinutes: null, group: 'Gemini' }),
+      win({ id: 'pool:sonnet', kind: 'pool', label: 'Sonnet', shortLabel: 'Sonnet', usedPercent: 30, windowMinutes: null, group: 'Claude' }),
+    ],
+  })]);
+}

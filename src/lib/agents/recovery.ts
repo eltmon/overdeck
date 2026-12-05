@@ -9,7 +9,7 @@ import { getLatestSessionId } from './activity.js';
 import { sendGracefulRestartWarning } from '../graceful-restart.js';
 import { checkHook, generateFixedPointPrompt } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
@@ -28,6 +28,7 @@ import {
 import { toPaneRole } from '../terminal-backends/prompt-guard.js';
 import type { AgentPaneRef } from '../terminal-backends/types.js';
 import {
+  beginAgentLaunch,
   decideResumeGate,
   getAgentDir,
   getAgentResumeGateBlockReason,
@@ -305,7 +306,7 @@ export async function restartAgent(
   logLifecycle(normalizedId, `restartAgent effort: ${relaunchEffort.effort} (${relaunchEffort.source})`);
   agentState.effort = relaunchEffort.effort;
   agentState.effortSource = relaunchEffort.source;
-  agentState.status = 'starting';
+  beginAgentLaunch(agentState);
   let freshSessionId: string | undefined;
   try {
     freshSessionId = prepareRestartSessionIdentity(
@@ -831,7 +832,7 @@ export async function recoverAgent(
     useSupervisor: recoverySupervisorLaunch.useSupervisor,
     supervisorScriptPath: recoverySupervisorLaunch.supervisorScriptPath,
     ...recoveryCodexFields,
-    ...(await prepareClaudeOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId })),
+    ...(await prepareAgentLaunchAccess({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId })), // PAN-5754
   });
   const launcherScript = join(getAgentDir(normalizedId), 'launcher.sh');
   await writeLauncherScriptAtomic(launcherScript, recoveryLauncherContent);

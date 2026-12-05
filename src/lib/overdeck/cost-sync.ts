@@ -9,6 +9,7 @@
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel } from '@overdeck/contracts';
 import type { CostEvent } from '../costs/events.js';
 import { getOverdeckDatabase } from './infra.js';
+import type { SqliteDatabase } from '../database/driver.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { deriveTieredAgentCostRole } from '../agents/tier-metrics.js';
 export { getAgentCostStats, type AgentCostStats } from './cost-agent-stats.js';
@@ -46,9 +47,10 @@ export function queryMemoryExtractionCostUsd(opts: {
  * Best-effort sync insert of a cost event into overdeck.db.
  * Returns true on success, false if row was a duplicate (request_id conflict).
  * Throws on unexpected errors — caller wraps in try/catch.
+ * `db` defaults to the shared door; the cost hook passes an insert-only
+ * connection from openOverdeckDatabaseForInsert in insert-only-db.ts (PAN-5879).
  */
-export function insertCostEvent(event: CostEvent): boolean {
-  const db = getOverdeckDatabase();
+export function insertCostEvent(event: CostEvent, db: SqliteDatabase = getOverdeckDatabase()): boolean {
   const tsMillis = new Date(event.ts).getTime();
   const result = db
     .prepare(

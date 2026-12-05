@@ -1,23 +1,11 @@
-// ─── Plan capacity (PAN-6054 FR-14, PAN-6056 WI-17) ─────────────────────────
+// ─── Plan capacity (PAN-6056 WI-17, FR-14) ──────────────────────────────────
 //
-// Per-provider plan facts shared by the server and the dashboard: each
-// provider's display name and "Manage usage" URL, and each plan's capacity
-// weight, the relative allowance a pooled Limits bar weights its accounts by.
+// Each plan's capacity weight, shared by the server and the dashboard: the
+// relative allowance a pooled Limits bar weights its accounts by. Provider
+// names and "Manage usage" URLs live in src/lib/plan-usage/providers.ts.
 // `source` says how a fact is known: `published` (the vendor documents it) or
 // `inferred` (observed or taken from an open-source client). A plan missing
 // from PLAN_CAPACITY weighs 1 and the Usage page labels it inferred.
-
-export interface PlanUsageProviderInfo {
-  id: "claude" | "codex"
-  name: string
-  manageUsageUrl: string
-  source: "published" | "inferred"
-}
-
-export const PLAN_USAGE_PROVIDERS: readonly PlanUsageProviderInfo[] = [
-  { id: "claude", name: "Claude", manageUsageUrl: "https://claude.ai/settings/usage", source: "inferred" },
-  { id: "codex", name: "Codex", manageUsageUrl: "https://chatgpt.com/#settings/Usage", source: "published" },
-]
 
 export interface CapacityEntry {
   provider: "claude" | "codex"
