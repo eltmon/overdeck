@@ -3,9 +3,12 @@
  *
  * Credential order (D-2): the Kimi Code OAuth `access_token` from
  * `~/.kimi/credentials/kimi-code.json` while `expires_at` (epoch seconds) is
- * in the future; otherwise `api_keys.kimi` from `config.yaml`. The base URL
- * comes from `~/.kimi/config.toml` `[providers."managed:kimi-code"] base_url`,
- * default `https://api.kimi.com/coding/v1`. Request: `GET <base>/usages` with
+ * in the future; otherwise `api_keys.kimi` from `config.yaml`. With the Kimi
+ * Code sign-in, the base URL comes from `~/.kimi/config.toml`
+ * `[providers."managed:kimi-code"] base_url` when it is https, default
+ * `https://api.kimi.com/coding/v1`. Overdeck's own `api_keys.kimi` always
+ * goes to the default URL: another tool's config never decides where
+ * Overdeck's key is sent. Request: `GET <base>/usages` with
  * a bearer token. The collector never refreshes the OAuth token.
  *
  * Mapping: top-level `usage` `{ limit, used?, remaining?, resetTime }` is the
@@ -68,7 +71,7 @@ async function readBaseUrl(home: string): Promise<string> {
     const toml = parseToml(await readFile(join(home, '.kimi', 'config.toml'), 'utf8'));
     const provider = recordOf(recordOf(toml['providers'])?.['managed:kimi-code']);
     const baseUrl = provider?.['base_url'];
-    if (typeof baseUrl === 'string' && /^https?:\/\//.test(baseUrl)) return baseUrl.replace(/\/+$/, '');
+    if (typeof baseUrl === 'string' && /^https:\/\//.test(baseUrl)) return baseUrl.replace(/\/+$/, '');
   } catch {
     // Missing or unparseable config.toml keeps the default.
   }
@@ -148,7 +151,8 @@ async function collectKimi(ctx: CollectorContext): Promise<CollectedAccount[]> {
     return oauthExpired ? [errorAccount(base, SIGN_IN_EXPIRED)] : [notConfigured('kimi', 'Kimi Code')];
   }
   try {
-    const reply = await fetchJson(ctx, `${await readBaseUrl(ctx.home)}/usages`, { Authorization: `Bearer ${token}` });
+    const baseUrl = oauthLive ? await readBaseUrl(ctx.home) : KIMI_DEFAULT_BASE_URL;
+    const reply = await fetchJson(ctx, `${baseUrl}/usages`, { Authorization: `Bearer ${token}` });
     if (reply.status < 200 || reply.status > 299) {
       return [httpFailure(base, reply, { providerName: 'Kimi Code', rejected: KEY_REJECTED })];
     }

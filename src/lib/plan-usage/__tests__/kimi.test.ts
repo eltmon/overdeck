@@ -71,8 +71,26 @@ describe('kimiCollector', () => {
     const ctx = fakeContext({ home, fetch: vi.fn<FetchLike>(async () => jsonResponse(await fixture('kimi-usages.json'))) });
     const [account] = await kimiCollector.collect(ctx);
     expect(fetchCall(ctx)).toMatchObject({ url: 'https://kimi.example.com/v1/usages', headers: { Authorization: 'Bearer oauth-token' } });
+    expect(ctx.fetch.mock.calls[0]![1]?.redirect).toBe('error');
     expect(account).toMatchObject({ key: 'kimi:native', status: 'ok', source: 'api' });
     expect(account!.windows.map((w) => w.usedPercent)).toEqual([47, 12]);
+  });
+
+  it('ignores a plain-http base_url', async () => {
+    await writeOAuth(future);
+    await writeFile(join(home, '.kimi', 'config.toml'), '[providers."managed:kimi-code"]\nbase_url = "http://kimi.example.com/v1"\n');
+    const ctx = fakeContext({ home, fetch: vi.fn<FetchLike>(async () => jsonResponse({})) });
+    await kimiCollector.collect(ctx);
+    expect(fetchCall(ctx).url).toBe(`${KIMI_DEFAULT_BASE_URL}/usages`);
+  });
+
+  it("never sends Overdeck's api_keys.kimi to config.toml's base_url", async () => {
+    await mkdir(join(home, '.kimi'), { recursive: true });
+    await writeFile(join(home, '.kimi', 'config.toml'), '[providers."managed:kimi-code"]\nbase_url = "https://kimi.example.com/v1"\n');
+    configApiKey.mockReturnValue('config-key');
+    const ctx = fakeContext({ home, fetch: vi.fn<FetchLike>(async () => jsonResponse({})) });
+    await kimiCollector.collect(ctx);
+    expect(fetchCall(ctx)).toMatchObject({ url: `${KIMI_DEFAULT_BASE_URL}/usages`, headers: { Authorization: 'Bearer config-key' } });
   });
 
   it('maps the recorded 401 to a rejected key', async () => {

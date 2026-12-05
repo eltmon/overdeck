@@ -181,7 +181,8 @@ export interface HttpReply {
 
 /** GET `url` as JSON under the context's abort signal; an unparseable body reads as null. */
 export async function fetchJson(ctx: CollectorContext, url: string, headers: Record<string, string>): Promise<HttpReply> {
-  const response = await ctx.fetch(url, { headers: { Accept: 'application/json', ...headers }, signal: ctx.signal });
+  // Redirects are refused so a redirect cannot carry a key or token to another host.
+  const response = await ctx.fetch(url, { headers: { Accept: 'application/json', ...headers }, signal: ctx.signal, redirect: 'error' });
   const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'), ctx.now());
   let body: unknown = null;
   try {
