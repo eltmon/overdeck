@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6036",
   "created": "2026-12-05T01:34:04.470Z",
-  "updated": "2026-12-05T02:10:57.177Z",
+  "updated": "2026-12-05T02:13:45.510Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,9 +234,26 @@
       "doneAt": "2026-12-05T02:10:50.903Z"
     },
     "critique-pass": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6036",
-      "claimedAt": "2026-12-05T02:10:57.177Z"
+      "claimedAt": "2026-12-05T02:10:57.177Z",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
     }
   }
 }
