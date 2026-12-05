@@ -87,3 +87,25 @@ describe('SendModeMenu', () => {
     expect(button()).toBeDisabled();
   });
 });
+
+// PAN-6034 WI-12: Home's Send mode, before a conversation exists.
+describe('SendModeMenu newConversation', () => {
+  it('works without a session and lists normally and when the limit resets', () => {
+    renderMenu({ newConversation: true, sessionAlive: false, scheduleAvailable: true });
+    expect(button()).not.toBeDisabled();
+    expect(labels()).toEqual(['normally', 'when the limit resets']);
+  });
+
+  it('never lists interrupt now or after this turn', () => {
+    renderMenu({ newConversation: true, sessionAlive: false, steerKind: 'control-channel', scheduleAvailable: true });
+    expect(labels()).not.toEqual(expect.arrayContaining(['interrupt now']));
+    cleanup();
+    renderMenu({ newConversation: true, sessionAlive: false, steerKind: 'control-channel' });
+    expect(labels()).toEqual(['normally']);
+  });
+
+  it('stays disabled without a session when newConversation is absent', () => {
+    renderMenu({ sessionAlive: false });
+    expect(button()).toBeDisabled();
+  });
+});
