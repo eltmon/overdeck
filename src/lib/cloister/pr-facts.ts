@@ -90,6 +90,8 @@ export interface PrFacts {
   checks: ChecksVerdict;
   /** PAN-5637: read from a member repo that declares `ci: none`; `none` checks pass (`checksPass`). */
   ciNone?: boolean;
+  /** PAN-6070: a GitLab MR's head pipeline as `glab mr view` reports it; the automatic merge-set gate reads it. */
+  headPipeline?: { status?: string; sha?: string; ref?: string } | null;
   /**
    * PAN-3965: the verdict over just the CI test job's checks (`test`, `test (22)`).
    * With `verification.tests: ci` this is the verification gate's test gate.
@@ -524,6 +526,7 @@ function gitLabFacts(
     mergeable,
     mergeableState: detailed ?? view?.merge_status ?? null,
     checks: view ? gitLabChecks(view) : 'none',
+    ...(view ? { headPipeline: view.head_pipeline ?? view.pipeline ?? null } : {}),
     testChecks: 'none',
     testJobSucceeded: false,
     // GitLab MR notes are not read here, so no UAT verdict is observed there.

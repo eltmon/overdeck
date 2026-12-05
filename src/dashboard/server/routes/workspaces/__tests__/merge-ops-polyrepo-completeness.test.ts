@@ -18,7 +18,12 @@ const mocks = vi.hoisted(() => ({
   runQualityGates: vi.fn(),
   setMergeRun: vi.fn(),
   upsertMergeSet: vi.fn(),
+  /** PAN-6070: the reviewed anchor an automatic merge's merge-set head is the sha1 of. */
+  anchor: undefined as string | undefined,
 }));
+
+// PAN-6070: an automatic polyrepo merge is gated on its whole merge set; it passes here.
+vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: vi.fn(async () => ({ refusal: null })) }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
 // reaches the record plane W3 is deleting. Stub the one constant it needs.
@@ -182,6 +187,7 @@ vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
     heads: mocks.reviewedHeadsQueue.shift()
       ?? mocks.reviewedHeads
       ?? Object.fromEntries(mocks.mergeSet.repos.map((entry: { repoKey: string }) => [entry.repoKey, 'current-head-sha'])),
+    ...(mocks.anchor ? { anchor: mocks.anchor } : {}),
   })),
 }));
 
@@ -190,6 +196,8 @@ vi.mock('../../../../../lib/cloister/validation.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { automaticMergeHead } from '../merge-strike.js';
+import { mergeSetHead } from '../polyrepo-merge-members.js';
 
 function repo(repoKey: string, patch: Record<string, unknown> = {}) {
   return {
@@ -416,6 +424,29 @@ describe('coordinated polyrepo merge completeness gate', () => {
       error: 'Polyrepo post-rebase verification failed for repo-b at api-build: workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom',
     }));
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('retries an automatic merge whose container gate could not run (PAN-6070 D6)', async () => {
+    mocks.anchor = 'repo-b@current-head-sha';
+    vi.mocked(automaticMergeHead).mockImplementation((request) => request.expectedHeadSha || null);
+    mocks.qualityGates = { 'api-build': { command: './mvnw compile', path: 'repo-b', container: true, container_name: 'myn-ws-api-1' } };
+    mocks.runQualityGates.mockResolvedValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true, error: 'workspace container myn-ws-api-1 is not running',
+    }]);
+    mocks.mergeSet = mergeSet([
+      repo('repo-b', { artifactUrl: 'https://github.com/org/repo-b/pull/2', repoMerge: 'pending' }),
+    ]);
+
+    try {
+      const result = await triggerMerge('PAN-2467', { kind: 'normal', expectedHeadSha: mergeSetHead(mocks.anchor) });
+
+      expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-2467', expect.objectContaining({ phase: 'queued' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    } finally {
+      mocks.anchor = undefined;
+      vi.mocked(automaticMergeHead).mockImplementation(() => null);
+    }
   });
 
   it('refuses when the review approved a repo the merge set does not include (PAN-5963)', async () => {
