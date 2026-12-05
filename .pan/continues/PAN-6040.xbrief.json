@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-05T22:59:11.453Z",
+  "updated": "2026-12-05T22:59:27.073Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,6 +196,11 @@
     "element-context-script.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T22:59:11.452Z"
+    },
+    "page-world-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T22:59:27.073Z"
     }
   }
 }
