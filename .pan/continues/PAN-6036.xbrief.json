@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6036",
   "created": "2026-12-05T01:34:04.470Z",
-  "updated": "2026-12-05T02:06:10.382Z",
+  "updated": "2026-12-05T02:06:11.935Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "scene-profiles.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T02:06:10.382Z"
+    },
+    "scene-cookie-import": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:06:11.935Z"
     }
   }
 }
