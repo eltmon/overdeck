@@ -41,11 +41,12 @@ import { loadConfigSync } from '../../../lib/config-yaml/load.js';
 import { resolveExecutable, resolveHarnessBinary } from '../../../lib/harness-binary.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { accessGate } from '../../../lib/plan-usage/access.js';
-import type { CollectedAccount, CollectorContext, PlanUsageCollector } from '../../../lib/plan-usage/collector.js';
+import { SourceReadError, type CollectedAccount, type CollectorContext, type PlanUsageCollector } from '../../../lib/plan-usage/collector.js';
 import { PLAN_USAGE_COLLECTORS } from '../../../lib/plan-usage/collectors.js';
 import { codexPlanLabel } from '../../../lib/plan-usage/codex.js';
 import type { PlanUsageConfig, PlanUsageSourceConfig, PlanUsageSourceKind } from '../../../lib/plan-usage/config.js';
 import { readUsageCredential } from '../../../lib/plan-usage/credentials.js';
+import { pollHttpSource } from '../../../lib/plan-usage/http-source.js';
 import { orderUsageProviders, routedUsageProviders } from '../../../lib/plan-usage/provider-order.js';
 import { isUsageProviderId, PLAN_USAGE_PROVIDER_TABLE, providerInfo, type UsageProviderId } from '../../../lib/plan-usage/providers.js';
 import {
@@ -68,8 +69,6 @@ export const HUB_UNREACHABLE = 'Hub unreachable';
 /** A whole hub read (list plus up to 4 usage reads at a time) gives up after this, like the local pool. */
 const HUB_READ_TIMEOUT_MS = 60_000;
 
-/** A source read failed as a whole; the message is the source's fixed status error. */
-export class SourceReadError extends Error {}
 
 export interface PlanUsageSourceStatus {
   status: 'ok' | 'error' | 'pending';
@@ -133,7 +132,7 @@ export const defaultCollectorIo: CollectorIo = {
 export const defaultCollectorDeps = {
   collectors: PLAN_USAGE_COLLECTORS,
   collectorIo: defaultCollectorIo,
-  sourcePollers: { hub: createHubPoller(readPool) } as SourcePollers,
+  sourcePollers: { hub: createHubPoller(readPool), http: pollHttpSource } as SourcePollers,
   routedProviders: (): readonly UsageProviderId[] => {
     try {
       return routedUsageProviders(loadConfigSync().config);

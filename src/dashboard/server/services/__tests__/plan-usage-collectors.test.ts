@@ -20,6 +20,7 @@ import type { PoolAccount, PoolSnapshot, ReadPoolOptions } from '../../../../lib
 
 import { notConfigured, type CollectedAccount, type PlanUsageCollector } from '../../../../lib/plan-usage/collector.js';
 import type { PlanUsageConfig } from '../../../../lib/plan-usage/config.js';
+import { pollHttpSource } from '../../../../lib/plan-usage/http-source.js';
 import { PLAN_USAGE_PROVIDER_TABLE, providerInfo, type UsageProviderId } from '../../../../lib/plan-usage/providers.js';
 import {
   CLAUDE_ACCESS_OFF_MARKER,
@@ -240,6 +241,18 @@ describe('HTTP sources', () => {
     expect(provider).toMatchObject({ name: 'HTTP source 1', activeAccountKey: 'http:0a1b2c3d:team' });
     expect(snapshot.providers.at(-1)!.id).toBe('http:0a1b2c3d');
     expect(JSON.stringify(snapshot)).not.toContain('quota.internal.example.com');
+  });
+
+  it('masks an email-shaped account label in the published snapshot', async () => {
+    const body = { version: 1, accounts: [{ id: 'dana', label: 'dana@example.com', windows: [{ id: 'w', kind: 'other', label: 'Tokens', usedPercent: 5 }] }] };
+    const h = harness({ sourcePollers: { http: pollHttpSource } });
+    h.deps.collectorIo = { ...h.deps.collectorIo, fetch: async () => new Response(JSON.stringify(body), { status: 200 }) };
+    h.config.sources = [{ id: '0a1b2c3d', kind: 'http', url: 'https://quota.internal.example.com/v1', label: 'Team' }];
+    await start(h);
+    const snapshot = getPlanUsageSnapshot()!;
+    const label = account(snapshot, 'http:0a1b2c3d:dana').label;
+    expect(label.startsWith('•••')).toBe(true);
+    expect(JSON.stringify(snapshot)).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/);
   });
 
   it('lists a source account that names a known provider under that provider', async () => {

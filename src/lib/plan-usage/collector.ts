@@ -57,6 +57,9 @@ export interface CollectedAccount {
   balances?: PlanUsageBalance[];
 }
 
+/** A hub or HTTP source read failed as a whole; the message is the source's fixed status error (D-15). */
+export class SourceReadError extends Error {}
+
 export interface PlanUsageCollector {
   id: UsageProviderId;
   collect(ctx: CollectorContext): Promise<CollectedAccount[]>;

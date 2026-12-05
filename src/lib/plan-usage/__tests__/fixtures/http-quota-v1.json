@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "claude-team",
+      "label": "Claude team",
+      "provider": "claude",
+      "plan": "Max 20x",
+      "windows": [
+        { "id": "5h", "kind": "session", "label": "5-hour", "usedPercent": 33, "resetsAt": "2026-12-05T15:00:00Z", "windowDurationMins": 300 }
+      ]
+    },
+    {
+      "id": "gemini/pool 1",
+      "label": "Gemini pool",
+      "windows": [
+        { "id": "flash", "kind": "other", "label": "Flash", "usedPercent": 140, "group": "Gemini" }
+      ]
+    }
+  ]
+}
