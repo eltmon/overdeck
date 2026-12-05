@@ -208,7 +208,9 @@ export function shares(rows: readonly PricedRow[]): { tokens: SharePart[]; cost:
     const splitSum = split.input + split.cacheRead + split.cacheWrite + split.output;
     const scale = splitSum > row.effectiveCost && splitSum > 0 ? row.effectiveCost / splitSum : 1;
     for (const key of ['input', 'cacheRead', 'cacheWrite', 'output'] as const) costSums[key] += split[key] * scale;
-    costSums.other += Math.max(0, row.effectiveCost - splitSum);
+    const rest = row.effectiveCost - splitSum;
+    // Below a millionth of a cent the remainder is float noise from the split, not unsplittable cost.
+    if (rest > 1e-8) costSums.other += rest;
   }
   const parts = <K extends SharePart['key']>(sums: Record<K, number>, keys: readonly K[]) =>
     keys.map((key) => ({ key, label: SHARE_LABELS[key], value: sums[key] }));

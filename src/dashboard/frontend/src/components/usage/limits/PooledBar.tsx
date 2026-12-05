@@ -76,10 +76,10 @@ export function PooledBar({ pool, unit, nowMs }: { pool: PoolWindow; unit: Usage
         })}
       </div>
       {pooled && (
-        <div className="mt-1 flex gap-0.5 text-[11px] text-muted-foreground">
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" data-testid="pooled-bar-meta">
           {pool.segments.map((segment) => (
-            <span key={segment.accountKey} style={{ width: `${segment.share * 100}%` }} className="flex min-w-0 items-center gap-1.5 truncate">
-              <span className="truncate">{segment.label}</span>
+            <span key={segment.accountKey} className="flex items-center gap-1.5 whitespace-nowrap">
+              <span>{segment.label}</span>
               <span className="font-mono-ui">{Math.round(shownPercent(segment.usedPercent, unit))}%</span>
               {segment.resetsAt && <span className="font-mono-ui">↻ {formatDuration(minutesToReset(segment.resetsAt, nowMs))}</span>}
             </span>
