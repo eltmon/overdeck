@@ -1,0 +1,1946 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T10:56:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6038: Browser P2: /ws/browser stream protocol and stream-viewer BrowserPane with take/release control",
+    "updated": "2026-12-05T10:56:57.754Z"
+  },
+  "plan": {
+    "id": "pan-6038",
+    "title": "Browser P2: /ws/browser stream protocol and stream-viewer BrowserPane with take/release control",
+    "status": "proposed",
+    "uid": "32a9c60c-071f-4a6e-96c8-f3897bf8f6bb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T10:56:35Z",
+    "updated": "2026-12-05T10:56:57.754Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6038",
+        "label": "PAN-6038",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6038.md",
+        "label": "PRD draft (.pan/drafts/PAN-6038.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "Epic PRD PAN-6035",
+        "type": "prd"
+      },
+      {
+        "uri": "docs/design/browser/SPEC.md",
+        "label": "Approved browser design (PAN-6036)",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "browser",
+      "websocket",
+      "streaming",
+      "dashboard",
+      "frontend",
+      "backend",
+      "pan-6035-p2"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue's acceptance criteria bind all five catalog features (ORCA-35, ORCA-40, T3-12, T3-32, T3-37) plus the pane UI P1 deferred to this one issue, so the work cannot ship as sibling issues without breaking the issue's own ACs; it runs as parallel waves (server chain, frontend chain, docs) instead. PRD D-16.",
+      "canonicalFilename": "2026-12-05-PAN-6038-browser-p2-ws-browser-stream-protocol-and-stream-viewer-browserpane-with-take-release-control.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "P1 shipped a server-owned Chromium host with no way to see or drive its tabs: the dashboard BrowserPane is still a sandboxed iframe that cannot show most sites, page prompts (dialogs, HTTP sign-in, file choosers, native selects, external-app links) have no surface, and nothing decides who may send input to a tab.",
+      "Proposal": "Port t3code's streamed viewer: an admin-only Effect WebSocket route GET /ws/browser sends ack-paced CDP screencast JPEGs and receives input through a per-tab SessionControl queue (the queue P4 Design Mode builds on); control has one owner (you, another viewer, agent, unclaimed) with take/release and an agent-claim seam for P6; page prompts are held server-side and drawn by Overdeck; BrowserPane is rewritten as the stream viewer with a minimal toolbar, control strip, prompt UI and the engine/load/crash messages P1 deferred; a conversation-header Browser button and the Web page to Browser rename are the entry points. Full design in .pan/drafts/PAN-6038.md.",
+      "NonGoals": "- Tab strip, omnibox suggestions, new-tab page, history, find, zoom, appearance, device presets, menus, downloads, PDFs, clipboard copy-out, favicons, PiP (P3)\n- Design Mode and annotations (P4, P5)\n- Agent browser tools, agent cursor pointer messages, reveal, agent tab limits and the access switch (P6); only the claimForAgent seam ships\n- Site permission prompts, remembered per-site decisions, certificate prompts and profiles (P8); cookie import (P9); passwords and passkeys (P10)\n- Dev servers, Start the workspace stack, linked-machine and Fly tabs (P11); extension install prompts (P12); DevTools (P13)\n- Desktop native render and CDP relay (P14); mobile viewer, probe and touch (P15); recordings (P16)\n- A WebRTC or H.264 transport (D-15)\n- Changing the admin scope of P1's tab routes\n- Copying Orca's Electron-bound prompt modules\n- Raising any file-size allowlist row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Transport is an Effect HttpRouter route GET /ws/browser ported from t3code ServerBrowserStream.ts, with a raw ws handler as the CP-A fallback",
+        "rationale": "The route gets ServerBrowser from Effect context like routes/browser.ts, /ws/rpc proves request.upgrade on this stack, and raw handlers run before layers exist."
+      },
+      {
+        "summary": "/ws/browser and the upload route require the admin scope",
+        "rationale": "P1's tab routes fail closed at admin until P6 adds agent access (P1 D-8); a lower scope here would open tabs earlier than the routes."
+      },
+      {
+        "summary": "Frames are raw JPEG (t3code wire), not Orca's 16-byte binary header",
+        "rationale": "Viewport size travels in its own message, and porting one upstream end to end keeps later upstream diffs applicable."
+      },
+      {
+        "summary": "The first operating viewer of an unclaimed tab takes control on attach, and Take control is enabled against another viewer (last taker wins)",
+        "rationale": "SPEC pane.page shows You have control by default; every viewer is the same operator, matching Orca's reclaim-for-desktop rather than t3code's disabled button."
+      },
+      {
+        "summary": "Agent identity (id, label) travels in the control message and P2 ships a claimForAgent seam with no route; pane.agent-control is proven by unit tests",
+        "rationale": "The SPEC strip names the agent, but agents cannot drive tabs until P6, so browser UAT cannot reach that state."
+      },
+      {
+        "summary": "P1 REST mutations run on the session control system lane",
+        "rationale": "Epic D3 requires one ordered per-tab input queue so later Design Mode picks never overtake earlier input."
+      },
+      {
+        "summary": "P2 ships a minimal toolbar (back, forward, reload/stop, plain address field) laid out as SPEC pane.page so P3 extends it in place",
+        "rationale": "Without it the stream pane is a dead end until P3, and the operator's top UI complaint is unreachable features."
+      },
+      {
+        "summary": "The pane follows popups and offers Return to the opener instead of a tab strip",
+        "rationale": "P1 adopts popups as tabs and P2 has no strip, so an OAuth window would otherwise be invisible."
+      },
+      {
+        "summary": "Closing a floating browser pane closes its tab; conversation and issue tabs outlive their pane",
+        "rationale": "Floating tabs have no other way back and would accumulate to browser.max_tabs."
+      },
+      {
+        "summary": "External-app links open on the viewer's device via window.open; no per-site memory in P2",
+        "rationale": "The server browser has no app to launch and the person is at the viewer; remembered site decisions are P8 site settings."
+      },
+      {
+        "summary": "Permission prompts go to P8 and extension install prompts to P12, recorded in the PRD coverage table",
+        "rationale": "SPEC assigns pane.permission to P8 and extensions are P12's surface; ORCA-35's other prompts ship here."
+      },
+      {
+        "summary": "CP-2 is measured and recorded; an over-budget result files a follow-up issue instead of building WebRTC here",
+        "rationale": "Epic CP-2 names WebRTC/H.264 as the fallback, which is a separate transport project."
+      },
+      {
+        "summary": "Use sizeJustification rather than sibling issues",
+        "rationale": "The issue ACs bind all five catalog features and P1's deferred UI to this issue; the plan runs as parallel waves."
+      },
+      {
+        "summary": "Ports pin t3code c60c07ab2a1 and Orca fff4828f226 (P1's base and current origin/main)",
+        "rationale": "Line references in the PRD hold at those SHAs and the ledger already records them."
+      }
+    ],
+    "items": [
+      {
+        "id": "stream-contract",
+        "title": "Add the /ws/browser wire contract schemas and constants",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6038",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/browser-stream.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/browser-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/browser-stream.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-stream.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ],
+          "foundationFor": [
+            "viewer-screencast",
+            "tab-control",
+            "viewer-input",
+            "stream-route",
+            "stream-client",
+            "page-dialogs",
+            "select-menu"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Write packages/contracts/src/browser-stream.ts per PRD §6.2: Effect Schema unions BrowserStreamInput and BrowserViewerOutput JSON messages, BrowserStreamDialog, constants (path, close codes 4404/4503/1012/4401, text and dialog limits, select limits, upload limits, modifier bits), t3code provenance header; export from index.ts; add decode/encode tests."
+        },
+        "items": [
+          {
+            "id": "stream-contract.ac1",
+            "title": "Given a text input over 10000 chars, an unknown type, mouse modifiers 16 or history delta 2, Schema decode rejects it in browser-stream.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-contract.ac2",
+            "title": "Given each input type of PRD §6.2 with valid fields, decode returns the same object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-contract.ac3",
+            "title": "The contracts package exports BROWSER_STREAM_CLOSE, and browser-stream.test.ts shows it contains tabGone 4404, unavailable 4503, reconnect 1012 and revoked 4401 from @overdeck/contracts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-control",
+        "title": "Port t3code SessionControl as the per-tab ordered control queue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/session-control.ts",
+            "src/lib/browser/__tests__/session-control.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/session-control.test.ts"
+          ],
+          "expected_outputs": [
+            "session-control.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-14"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Port t3code apps/server/src/preview/SessionControl.ts @ c60c07ab2a1 nearly verbatim into src/lib/browser/session-control.ts (lanes agent/human/system/observe, take/release/disconnect/close, generation, humanLatest, track); keep BrowserControlInterrupted as Schema.TaggedErrorClass, add an agentLabel field, add the provenance header and unit tests per PRD WI-2."
+        },
+        "items": [
+          {
+            "id": "session-control.ac1",
+            "title": "Given work queued on human and system lanes, session-control.test.ts shows it runs in arrival order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-control.ac2",
+            "title": "Given work queued before a take, it rejects with BrowserControlInterrupted once the generation changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-control.ac3",
+            "title": "humanLatest collapses only adjacent queued work with the same key and observe work bypasses the queue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frame-window",
+        "title": "Port t3code PreviewFrameWindow frame flow control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/frame-window.ts",
+            "src/lib/browser/__tests__/frame-window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/frame-window.test.ts"
+          ],
+          "expected_outputs": [
+            "frame-window.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Port t3code apps/server/src/preview/PreviewFrameWindow.ts @ c60c07ab2a1 verbatim into src/lib/browser/frame-window.ts with its constants (6 frames in flight, 2000 ms stale, 33 ms interval, 2 frames to switch) and add tests with an injected clock."
+        },
+        "items": [
+          {
+            "id": "frame-window.ac1",
+            "title": "With no measured fast round trips, frame-window.test.ts shows one frame in flight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frame-window.ac2",
+            "title": "After two consecutive round trips within 33 ms plus latency, the window allows up to 6 frames and returns to 1 after a slow one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-screencast",
+        "title": "Stream a tab per viewer with ack-paced CDP screencast and attachViewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/viewer.test.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/lib/browser/__tests__/memory-saver.test.ts",
+            "src/lib/browser/__tests__/browser-host-fakes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/viewer.test.ts src/lib/browser/__tests__/server-browser.test.ts src/lib/browser/__tests__/memory-saver.test.ts"
+          ],
+          "expected_outputs": [
+            "viewer.test.ts and server-browser.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Its own new module plus a narrow attachViewer wiring change; later server items depend on it via edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/viewer.ts porting t3code ServerBrowser.ts attachViewer lines 3649-3922 (minus desktop, recording, pointer, clipboard, download, probe) per PRD §6.4; change ServerBrowser.attachViewer to take {tabId, canOperate, maxWidth, maxHeight, quality} and return a scoped BrowserViewer {output, input}; add viewerSet to ServerTab; push tab, gone and reconnect outputs; keep P1 viewer-count semantics."
+        },
+        "items": [
+          {
+            "id": "viewer-screencast.ac1",
+            "title": "Given a viewer attaches, viewer.test.ts shows Page.startScreencast called with jpeg and the given maxWidth, maxHeight and quality",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-screencast.ac2",
+            "title": "viewer.test.ts shows Chromium screencastFrameAck calls are spaced at least 33 ms apart under fake timers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-screencast.ac3",
+            "title": "Four frames within 300 ms after a wheel restart the screencast at scale 0.5 with quality 50 and it returns to scale 1 after 200 ms settled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-screencast.ac4",
+            "title": "A host closed event pushes gone, a crash replacement pushes reconnect, an adopted popup pushes popup with its tabId, and releasing the scope stops the screencast and lowers the tab viewer count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-control",
+        "title": "Add per-tab control ownership with take, release, auto-take and the agent claim seam",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/__tests__/tab-control.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-control.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-control.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-14"
+          ],
+          "foundationFor": [
+            "viewer-input",
+            "page-dialogs",
+            "http-auth",
+            "file-chooser",
+            "external-app",
+            "stream-route",
+            "pane-control-strip"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/tab-control.ts per PRD §6.4 and D-5/D-6/D-7: a SessionControl per ServerTab, broadcastControl with per-viewer controller and agent identity, takeControl/releaseControl/disconnect, auto-take for the first viewer of an unclaimed tab, ServerBrowser.claimForAgent with BrowserControlBusyError, and REST mutations via snapshotAfter on the system lane."
+        },
+        "items": [
+          {
+            "id": "tab-control.ac1",
+            "title": "Given the first viewer of an unclaimed tab, tab-control.test.ts shows it receives controller you and a second viewer receives another-viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-control.ac2",
+            "title": "When the second viewer sends takeControl, both control messages flip and generation increases",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-control.ac3",
+            "title": "claimForAgent emits controller agent with agent id and label to every viewer and rejects with BrowserControlBusyError while a viewer controls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-control.ac4",
+            "title": "Given viewer input queued first, a REST navigate runs after it on the system lane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-input",
+        "title": "Dispatch viewer mouse, wheel, key, text, resize and navigation input in order",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/__tests__/viewer-input.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/viewer-input.test.ts"
+          ],
+          "expected_outputs": [
+            "viewer-input.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/viewer-input.ts porting t3code dispatchViewerInput (ServerBrowser.ts 3427-3647) and the queueing at 3882-3915 per PRD §6.4: drop non-controller input except takeControl, map inputs to Input.dispatchMouseEvent, dispatchKeyEvent, insertText and navigation, coalesce hover and wheel with humanLatest, apply Fill resize clamped to the contract and port Manager.resize into tab-manager.ts."
+        },
+        "items": [
+          {
+            "id": "viewer-input.ac1",
+            "title": "Given a viewer that is not the controller, viewer-input.test.ts shows its mouse input is dropped and its takeControl is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-input.ac2",
+            "title": "viewer-input.test.ts shows five hover moves queued behind a slow click collapse to the last one and same-sign wheels sum their deltas",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-input.ac3",
+            "title": "resize 100x100 from the controller clamps the page viewport to 240x240 and updates snapshot.viewport, while a watcher resize changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "select-menu",
+        "title": "Draw native select popups through an Overdeck select menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/select-menu.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/__tests__/select-menu.test.ts",
+            "src/lib/browser/__tests__/select-menu.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/select-menu.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/select-menu.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "select-menu.slow.test.ts passes against real Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/select-menu.ts porting t3code ServerBrowser.ts select constants and scripts (180-269) and guardSelectPress, offerSelectMenu and the selectMenu input (3384-3425, 3437-3490, 3621-3635) per PRD §6.5; call the guard on left mouse down and the offer on up from viewer-input.ts; add a real-Chromium slow test."
+        },
+        "items": [
+          {
+            "id": "select-menu.ac1",
+            "title": "Given a single select with 5 options, a viewer press pushes selectMenu with 5 labels and the option box in select-menu.slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "select-menu.ac2",
+            "title": "selectMenu with index 2 sets the value and the slow test shows the page change listener fired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "select-menu.ac3",
+            "title": "A select multiple receives no selectMenu and a main-frame navigation pushes selectMenuClosed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "select-menu.ac4",
+            "title": "select-menu.test.ts shows the menu is sent only to the controller, a mismatched id is ignored and a takeControl withdraws it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-dialogs",
+        "title": "Hold JavaScript dialogs and beforeunload for the controlling viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/page-dialogs.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/__tests__/page-dialogs.test.ts",
+            "src/lib/browser/__tests__/page-dialogs.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/page-dialogs.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/page-dialogs.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "page-dialogs.test.ts and page-dialogs.slow.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/page-dialogs.ts porting t3code page.on dialog handling (ServerBrowser.ts 1619-1634), dialogStatus (847-855) and resolveDialog (885-903) per PRD §6.5 with the page origin added; install it from createTabNow; only the controller resolves; closing tabs auto-accept beforeunload."
+        },
+        "items": [
+          {
+            "id": "page-dialogs.ac1",
+            "title": "Given a page confirm, the control message carries dialog type confirm, the message and the page origin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-dialogs.ac2",
+            "title": "A watcher dialog input is ignored and the controller accept makes confirm return true in page-dialogs.slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-dialogs.ac3",
+            "title": "A prompt answered with promptText returns that text to the page, and a closing tab auto-accepts beforeunload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "http-auth",
+        "title": "Surface HTTP Basic and Digest sign-in as an auth dialog through Fetch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/document-fetch.ts",
+            "src/lib/browser/page-dialogs.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/document-fetch.test.ts",
+            "src/lib/browser/__tests__/document-fetch.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/document-fetch.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/document-fetch.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "document-fetch.slow.test.ts passes against real Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/document-fetch.ts as a structure-only port of t3code PdfDocumentNavigation.ts (Fetch.enable on Document requests with handleAuthRequests, continue every paused request) plus requestAuth and settleOnAuth per PRD §6.5; navigate and reload settle on a sign-in prompt; verify checkpoint CP-B in a real-Chromium slow test and apply its fallback if needed."
+        },
+        "items": [
+          {
+            "id": "http-auth.ac1",
+            "title": "Given a local server answering 401 with Basic realm staging, the viewer receives an auth dialog naming the origin and realm in document-fetch.slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "http-auth.ac2",
+            "title": "Correct credentials load the protected page, Cancel shows the 401 body, and ordinary pages still load with Fetch enabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "http-auth.ac3",
+            "title": "A REST navigate to the 401 page returns within 2 s and the password string appears in no tab output or stored row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "http-auth.ac4",
+            "title": "document-fetch.test.ts shows every requestPaused is continued, a second challenge while a dialog is pending is cancelled, and a main-frame navigation dismisses the auth dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-chooser",
+        "title": "Offer page file choosers to the controller and accept uploads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/file-chooser.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/browser/__tests__/file-chooser.slow.test.ts",
+            "src/dashboard/server/__tests__/browser-upload-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-upload-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/file-chooser.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "browser-upload-route.test.ts, no-loss-matrix.test.ts and file-chooser.slow.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/file-chooser.ts porting t3code updateFileChooserInterception and the chooser functions (ServerBrowser.ts 857-864, 1787-1866, 1895), and add POST /api/browser/tabs/:tabId/file-chooser/:chooserId to routes/browser-stream.ts per PRD §6.3 with the mutation guard, multipart limits, a temp dir under ~/.overdeck/tmp/browser-uploads, an admin route-scopes row and a no-loss row."
+        },
+        "items": [
+          {
+            "id": "file-chooser.ac1",
+            "title": "Given a current chooser id, the upload route returns 204 and the temp upload directory is removed afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-chooser.ac2",
+            "title": "A stale chooser id returns 409 chooser_gone and 21 files return 413 in browser-upload-route.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-chooser.ac3",
+            "title": "Clicking an input type=file pushes fileChooser and answering with one file sets input.files[0].name in file-chooser.slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "external-app",
+        "title": "Prompt the viewer when a page opens an external-app link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/external-app.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/__tests__/external-app.test.ts",
+            "src/lib/browser/__tests__/external-app.slow.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/external-app.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/external-app.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "external-app.slow.test.ts passes against real Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/external-app.ts per PRD §6.5 and D-14: detect main-frame navigations to non-web schemes with Page.frameRequestedNavigation, refuse DENIED_POPUP_SCHEMES and blob, push externalApp to the controller and clear it on the externalApp input; verify checkpoint CP-C in a slow test and apply its fallback if the event does not fire."
+        },
+        "items": [
+          {
+            "id": "external-app.ac1",
+            "title": "Given a mailto link click, the controller receives externalApp with scheme mailto in external-app.slow.test.ts and the page URL does not change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "external-app.ac2",
+            "title": "external-app.slow.test.ts shows javascript: and file: navigations send no externalApp message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "external-app.ac3",
+            "title": "externalApp input with open false pushes externalAppClosed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "external-app.ac4",
+            "title": "external-app.test.ts shows denied schemes are refused, the prompt is sent only to the controller and a takeControl re-offers it with a new id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-route",
+        "title": "Serve GET /ws/browser as an authenticated Effect WebSocket route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/browser-stream-route.test.ts",
+            "src/lib/browser/__tests__/browser-stream.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-stream-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/browser-stream.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "route, no-loss and route-auth-policy tests pass",
+            "slow test prints p50 and p95 latency"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/routes/browser-stream.ts porting t3code ServerBrowserStream.ts per PRD §6.3 and D-1..D-3: admin auth with the channel marker and 4401 revocation, deflate off, socket.runRaw reading, frame window with latency probe, 8 MiB bound, input decode, close codes; mount it in makeRoutesLayer, add the UNGATED_ROUTE_POLICIES and no-loss rows, verify CP-A, and add the CP-2 latency slow test."
+        },
+        "items": [
+          {
+            "id": "stream-route.ac1",
+            "title": "Given no credential the upgrade returns 401 and a non-admin token returns 403 in browser-stream-route.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-route.ac2",
+            "title": "An unknown tab closes with 4404 and BrowserUnavailableError sends unavailable then closes with 4503",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-route.ac3",
+            "title": "The route test receives frames as binary ArrayBuffer, each ack releases the next frame, and malformed JSON input is dropped without closing the socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-route.ac4",
+            "title": "browser-stream.slow.test.ts prints p50 and p95 input-to-frame latency for a 1920x1080 viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-client",
+        "title": "Port the t3code stream client and frame painter to the dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserStream.ts",
+            "src/dashboard/frontend/src/lib/browserStream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/lib/browserStream.test.ts"
+          ],
+          "expected_outputs": [
+            "browserStream.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/lib/browserStream.ts porting t3code packages/client-runtime/src/preview/serverBrowserStream.ts without gt-i18n and DeviceHubAccess per PRD §6.6: ensureDashboardSession, acks, close-code mapping, reconnect backoff, send gating, frame painter, control label."
+        },
+        "items": [
+          {
+            "id": "stream-client.ac1",
+            "title": "browserStream.test.ts shows the client sends an ack for every binary message and paints no 0-byte message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-client.ac2",
+            "title": "browserStream.test.ts shows reconnect backoff under fake timers waits 500, 1000, 2000 ms and caps at 10000 ms; 4404 maps to gone with no reconnect; 1012 reconnects at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-client.ac3",
+            "title": "send drops mouse input while controller is not you and always sends takeControl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-stream",
+        "title": "Rewrite BrowserPane as a stream viewer bound to a server tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserTab.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPane.module.css",
+            "src/dashboard/frontend/src/lib/panesStore.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/BrowserPane.test.tsx src/components/Stage/panes/browser/BrowserStreamView.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserPane.test.tsx and BrowserStreamView.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Rewrite BrowserPane.tsx per PRD §6.6 and D-11/D-12: pane fields browserOwner and browserTabId with openBrowserPane per-owner dedupe in panesStore.ts, useBrowserTab tab resolution, BrowserStreamView canvas with t3code ServerBrowserSurface input mapping (letterbox, rAF coalescing, sentinel textarea, paste, resize throttle), and DELETE of the tab when a floating pane closes."
+        },
+        "items": [
+          {
+            "id": "pane-stream.ac1",
+            "title": "Given a pane with an existing browserTabId, BrowserPane.test.tsx shows it connects to /ws/browser?tabId=<id> and renders no iframe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-stream.ac2",
+            "title": "BrowserPane.test.tsx shows a conversation-owned pane with no id attaches the newest tab from GET /api/browser/tabs?conversation= and writes its id back, else POSTs a new tab with the owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-stream.ac3",
+            "title": "A legacy pane with only browserInitialUrl opens a floating tab with that URL, and closing a floating pane sends DELETE /api/browser/tabs/<id> while closing a conversation pane sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-stream.ac4",
+            "title": "A click at a letterboxed point sends page coordinates and a paste sends a text input in BrowserStreamView.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-toolbar",
+        "title": "Add the minimal toolbar and popup following to the browser pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/BrowserToolbar.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserToolbar.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create BrowserToolbar.tsx per PRD D-9/D-10 and WI-15: back and forward from canGoBack/canGoForward, reload or stop from navStatus, an address field that sends navigate on Enter, popup following with a Return to opener link and automatic return when the popup stream closes 4404."
+        },
+        "items": [
+          {
+            "id": "pane-toolbar.ac1",
+            "title": "Back sends history -1 and is disabled when canGoBack is false in BrowserToolbar.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-toolbar.ac2",
+            "title": "Enter in the address field sends navigate with the typed URL and Loading status shows Stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-toolbar.ac3",
+            "title": "A popup message switches the stream to the popup tab and shows Return to the opener title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-control-strip",
+        "title": "Render the control strip and agent strip with Take and Release control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserControlStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserControlStrip.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/BrowserControlStrip.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserControlStrip.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-11"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create BrowserControlStrip.tsx per SPEC pane.page and pane.agent-control and PRD WI-16: neutral You have control with Release control, Another viewer has control and Watching with Take control, the blue agent strip naming the agent with paused input, and Streamed N ms from stats."
+        },
+        "items": [
+          {
+            "id": "pane-control-strip.ac1",
+            "title": "controller you renders You have control and a Release control button in BrowserControlStrip.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-control-strip.ac2",
+            "title": "agent with label ACME-42 renders Work agent ACME-42 is using this tab. Your clicks and keys are paused. and Take control sends takeControl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-control-strip.ac3",
+            "title": "another-viewer renders an enabled Take control and stats latencyMs 42 renders Streamed · 42 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-prompts",
+        "title": "Draw page dialogs, sign-in, file chooser and external-app prompts over the stream",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPagePrompt.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPagePrompt.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/BrowserPagePrompt.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserPagePrompt.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-10"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create BrowserPagePrompt.tsx with the copy fixed in PRD WI-17 and SPEC pane.prompt-dialog and pane.prompt-auth: alert, confirm, prompt, beforeunload, auth form, file chooser upload with FormData to the upload route, external-app Open and Cancel with window.open on Open; render for the controller only, Enter submits, Escape cancels, clear the password after send."
+        },
+        "items": [
+          {
+            "id": "pane-prompts.ac1",
+            "title": "A confirm dialog renders <origin> says with Cancel and OK, and OK sends dialog accept true in BrowserPagePrompt.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-prompts.ac2",
+            "title": "The auth form sends dialog with authChallengeId, username and password and clears the password field afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-prompts.ac3",
+            "title": "Choosing a file sends FormData to /api/browser/tabs/<id>/file-chooser/<chooserId> and Cancel posts an empty form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-prompts.ac4",
+            "title": "External-app Open calls window.open with the URL and sends externalApp open true, and a watcher sees The page is waiting for the controlling viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-select-menu",
+        "title": "Render the Overdeck-drawn select menu anchored to the page select",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserSelectMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserSelectMenu.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/BrowserSelectMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserSelectMenu.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create BrowserSelectMenu.tsx per SPEC pane.prompt-select and PRD WI-18: anchor at the option box through the letterbox mapping (port selectMenuAnchor), check mark on the selected index, inert disabled options, footer Menu drawn by Overdeck for the page, arrow keys, Enter and Escape."
+        },
+        "items": [
+          {
+            "id": "pane-select-menu.ac1",
+            "title": "Choosing an option sends selectMenu with the offered id and index in BrowserSelectMenu.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-select-menu.ac2",
+            "title": "A disabled option sends nothing and Escape closes the menu without sending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-select-menu.ac3",
+            "title": "When a selectMenuClosed message arrives, the menu closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-messages",
+        "title": "Show engine, load-failure, crash, tab-limit and connection messages in the pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserPaneMessage.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create BrowserPaneMessage.tsx with the copy fixed in PRD §6.6 Messages: engine missing with the fix command, Copy and Check again; load failed with Retry; Crashed and Unavailable with Reload and Close tab; tab limit with Try again; reconnecting and session-ended states."
+        },
+        "items": [
+          {
+            "id": "pane-messages.ac1",
+            "title": "An unavailable engine_not_installed message renders The browser engine is not installed on this machine. with pan browser setup and a Copy button in BrowserPaneMessage.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-messages.ac2",
+            "title": "LoadFailed renders Can't reach <host> with the description and Retry sends reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-messages.ac3",
+            "title": "Crashed renders Reload that POSTs /api/browser/tabs/<id>/load and Close tab that sends DELETE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-messages.ac4",
+            "title": "A 409 tab_limit_reached renders the maxTabs message with Try again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-header-button",
+        "title": "Add a Browser button to the conversation header that opens the pane beside it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/Stage/StageDeckContext.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/stageBesideLayout.ts",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/headerBrowserButton.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/openBeside.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/chat/header/__tests__/headerBrowserButton.test.tsx src/components/Stage/__tests__/openBeside.test.tsx"
+          ],
+          "expected_outputs": [
+            "headerBrowserButton.test.tsx and openBeside.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Add openBrowserBeside to StageDeckContext and implement it in Stage/index.tsx through a new stageBesideLayout.ts helper shared with openBeside, then render a Browser button (Globe icon) in ConversationHeader actions only when the deck provides it, opening the conversation-owned browser pane beside the conversation per PRD §6.6 and D-13."
+        },
+        "items": [
+          {
+            "id": "entry-header-button.ac1",
+            "title": "Inside a Stage the header renders a Browser button, and without a deck it renders none, in headerBrowserButton.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-header-button.ac2",
+            "title": "Clicking it opens a browser pane with owner conversation and the conversation name beside the conversation, splitting the deck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-header-button.ac3",
+            "title": "A second click focuses the same pane and openBeside.test.tsx still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-menus",
+        "title": "Rename Web page to Browser in the Stage menus and give issue openers an owner",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/IssueOverview.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/stageDockMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/Stage/HomePane/HomeActions.test.tsx src/components/Stage/ProjectHome.test.tsx src/components/Stage/__tests__/stageDockMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three menu test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Rename the Web page menu label to Browser in the Stage plus menu (index.tsx) and Home More menu (HomeActions.tsx, prop onWebPage to onBrowser), label opened panes Browser, and make IssueOverview's Launcher web intent and ActionDock Web open an issue-owned browser pane per PRD D-13; update the five test assertions."
+        },
+        "items": [
+          {
+            "id": "entry-menus.ac1",
+            "title": "grep -rn 'Web page' src/dashboard/frontend/src --include=*.tsx --exclude=*.test.tsx prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-menus.ac2",
+            "title": "The Stage plus menu and Home More menu render a Browser item that opens a browser pane in stageDockMenu.test.tsx and HomeActions.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-menus.ac3",
+            "title": "IssueOverview's web intent opens a pane with owner kind issue and the issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the browser pane, stream protocol, control and page prompts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "docs.json",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "CLAUDE.md",
+            "changelog.d/pan-6038.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Write the docs named in PRD WI-22: new features/browser.mdx with its docs.json nav entry, a Viewing tabs section in configuration/browser.mdx, stream protocol, control lanes, page prompts, routes and CP-2/CP-A/B/C results in docs/BROWSER-ARCHITECTURE.md, /ws/browser in DASHBOARD-ARCHITECTURE.md and DASHBOARD-AUTH.md, the CLAUDE.md Topic Index row, and changelog.d/pan-6038.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/browser.mdx exists and docs.json contains features/browser in the features group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains a CP-2 result section with the measured p50 and p95 latency and a /ws/browser close-code table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md and docs/DASHBOARD-AUTH.md contain /ws/browser with the admin scope, and CLAUDE.md contains a link to features/browser.mdx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6038.md exists and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-ledger",
+        "title": "Record every ported file in the upstream ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/upstream-ports.json",
+            "docs/research/browser/UPSTREAM.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "upstream-ports reports records OK"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Add one scripts/upstream-ports.json record and one UPSTREAM.md table row per ported file from PRD WI-23 (contract, session-control, frame-window, viewer, tab-control, viewer-input, select-menu, page-dialogs, document-fetch, file-chooser, browser-stream route, browserStream client, BrowserStreamView) with upstream path, SHA c60c07ab2a1 and divergence."
+        },
+        "items": [
+          {
+            "id": "upstream-ledger.ac1",
+            "title": "npm run lint:upstream-ports passes and its record count includes every file listed in PRD WI-23",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac2",
+            "title": "docs/research/browser/UPSTREAM.md contains a row for src/lib/browser/session-control.ts with SHA c60c07ab2a1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-run",
+        "title": "Run the browser-pane UAT against a local fixture in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:56:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6038",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/browser/pan-6038-uat-server.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node tests/fixtures/browser/pan-6038-uat-server.mjs --check"
+          ],
+          "expected_outputs": [
+            "the fixture prints its URL and answers 401 on /admin without credentials"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "FR-11",
+            "FR-13"
+          ],
+          "parallelSafeReason": "Owns its new module; files it shares with sibling items are serialized by blocks edges"
+        },
+        "narrative": {
+          "Action": "Create the node:http fixture server named in PRD WI-24 (button, confirm, select, Basic-auth /admin with qa:secret), build the dashboard, start the fixture, and run PRD AC-25 in a fresh isolated Playwright context against this workspace's dashboard; record the outcome and CP-2 numbers in the PR description."
+        },
+        "items": [
+          {
+            "id": "uat-run.ac1",
+            "title": "Given the fixture server, clicking the conversation header Browser button opens a pane whose strip shows You have control and Streamed · N ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac2",
+            "title": "Clicking the page button changes its text, and the confirm renders as an Overdeck prompt whose OK returns true to the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac3",
+            "title": "Pressing the select opens the Overdeck menu and choosing Paid changes the page value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac4",
+            "title": "Following the admin link shows the sign-in form, and qa with secret loads the protected page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stream-contract",
+        "to": "viewer-screencast",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "tab-control",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "viewer-input",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "page-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "http-auth",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "file-chooser",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "external-app",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "select-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "stream-route",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-contract",
+        "to": "stream-client",
+        "type": "blocks"
+      },
+      {
+        "from": "session-control",
+        "to": "tab-control",
+        "type": "blocks"
+      },
+      {
+        "from": "frame-window",
+        "to": "stream-route",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-screencast",
+        "to": "tab-control",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-control",
+        "to": "viewer-input",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-control",
+        "to": "page-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-input",
+        "to": "select-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-input",
+        "to": "stream-route",
+        "type": "blocks"
+      },
+      {
+        "from": "select-menu",
+        "to": "page-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "page-dialogs",
+        "to": "http-auth",
+        "type": "blocks"
+      },
+      {
+        "from": "http-auth",
+        "to": "file-chooser",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-route",
+        "to": "file-chooser",
+        "type": "blocks"
+      },
+      {
+        "from": "file-chooser",
+        "to": "external-app",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-client",
+        "to": "pane-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-stream",
+        "to": "pane-toolbar",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-stream",
+        "to": "entry-header-button",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-toolbar",
+        "to": "pane-control-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-control-strip",
+        "to": "pane-prompts",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-prompts",
+        "to": "pane-select-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-select-menu",
+        "to": "pane-messages",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-header-button",
+        "to": "entry-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-route",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "http-auth",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "external-app",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-messages",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-menus",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-menus",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-messages",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "external-app",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-route",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "external-app",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-messages",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "session-control",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "frame-window",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
