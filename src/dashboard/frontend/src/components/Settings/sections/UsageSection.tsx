@@ -119,7 +119,7 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
         <div className={ROW}>
           <div className="min-w-0">
             <span className="text-sm font-medium text-foreground">Refresh every</span>
-            <p className="text-xs text-muted-foreground mt-0.5">Background checks run while agents run or the dashboard is open. They never use model quota.</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Background checks run while an agent or conversation is active, or the usage widget was opened or refreshed in the last 30 minutes. They never use model quota.</p>
           </div>
           <Segmented
             label="Refresh every"

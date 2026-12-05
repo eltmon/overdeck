@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CLAUDE_OAUTH_USAGE_URL,
   claudePlanLabel,
+  fetchClaudeUsage,
   parseClaudeOAuthUsage,
   parseClaudeStatuslineDrop,
   parseRetryAfter,
@@ -162,5 +164,33 @@ describe('readClaudeOAuthToken / readClaudeAccountEmail', () => {
       accessToken: 'test-token', subscriptionType: 'max', rateLimitTier: 'default_claude_max_20x', expiresAt: 1,
     });
     expect(await readClaudeAccountEmail()).toBe('someone@example.com');
+  });
+
+  it('re-reads the email only when ~/.claude.json changes', async () => {
+    const file = join(home, '.claude.json');
+    writeFileSync(file, JSON.stringify({ oauthAccount: { emailAddress: 'first@example.com' } }));
+    utimesSync(file, 1_800_000_000, 1_800_000_000);
+    expect(await readClaudeAccountEmail()).toBe('first@example.com');
+    writeFileSync(file, JSON.stringify({ oauthAccount: { emailAddress: 'second@example.com' } }));
+    utimesSync(file, 1_800_000_000, 1_800_000_000);
+    expect(await readClaudeAccountEmail()).toBe('first@example.com');
+    utimesSync(file, 1_800_000_100, 1_800_000_100);
+    expect(await readClaudeAccountEmail()).toBe('second@example.com');
+  });
+});
+
+describe('fetchClaudeUsage', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('calls only the Anthropic OAuth usage URL, token in the Authorization header', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ seven_day: { utilization: 1 } }), { status: 200, headers: { 'retry-after': '30' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await fetchClaudeUsage('test-token', new AbortController().signal);
+    expect(CLAUDE_OAUTH_USAGE_URL).toBe('https://api.anthropic.com/api/oauth/usage');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(CLAUDE_OAUTH_USAGE_URL);
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-token');
+    expect(result).toEqual({ status: 200, retryAfterSec: 30, body: { seven_day: { utilization: 1 } } });
   });
 });

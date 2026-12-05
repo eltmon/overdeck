@@ -669,7 +669,7 @@ live in `config.yaml`:
 ```yaml
 usage:
   claude_polling: true   # false: no server poll of Anthropic for the native Claude login
-  refresh_minutes: 5     # 1 | 5 | 15: how often the plan-usage service reads every account
+  refresh_minutes: 5     # 5 | 15: how often the plan-usage service reads every account (5 is the minimum)
 ```
 
 See `features/usage.mdx` for the widget, the data sources and the backoff rules.

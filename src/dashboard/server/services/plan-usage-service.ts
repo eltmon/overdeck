@@ -83,6 +83,8 @@ export const PLAN_USAGE_KEEP_GOOD_MS = 30 * 60_000;
 export const PLAN_USAGE_KEEP_GOOD_AFTER_429_MS = 24 * 60 * 60_000;
 export const PLAN_USAGE_INTEREST_TTL_MS = 30 * 60_000;
 export const PLAN_USAGE_LIVE_MAX_AGE_MS = 15 * 60_000;
+/** How long a running-agent / active-conversation answer is reused by the idle check. */
+export const PLAN_USAGE_IDLE_RECHECK_MS = 60_000;
 /** Live Codex rollouts are scanned at most this often (the session list reads every agent state). */
 export const PLAN_USAGE_ROLLOUT_SCAN_MS = 60_000;
 
@@ -106,6 +108,8 @@ export interface LiveDrop {
   name: string;
   mtimeMs: number;
   read: () => Promise<unknown>;
+  /** Delete the file (a stale per-agent Codex drop). Never throws. */
+  remove: () => Promise<void>;
 }
 
 /** List the live drops in `dir` (missing directory → none). */
@@ -132,6 +136,7 @@ export async function listLiveDropsIn(dir: string): Promise<LiveDrop[]> {
             return null;
           }
         },
+        remove: () => rm(path, { force: true }).catch(() => undefined),
       });
     } catch {
       // Removed between readdir and stat.
@@ -281,6 +286,8 @@ let publishedKey: string | null = null;
 /** Account emails by redacted account key; never published. */
 let publishedEmails: Record<string, string | null> = {};
 let lastRolloutScanAt = Number.NEGATIVE_INFINITY;
+/** The last active-work answer for the idle check. */
+let activeWorkCheck: { at: number; active: boolean } | null = null;
 /** The pool has been read upstream once since start (the boot read always happens). */
 let poolReadOnce = false;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
@@ -324,6 +331,7 @@ function resetState(): void {
   publishedKey = null;
   publishedEmails = {};
   lastRolloutScanAt = Number.NEGATIVE_INFINITY;
+  activeWorkCheck = null;
   poolReadOnce = false;
   seenDrops.clear();
 }
@@ -824,6 +832,13 @@ async function ingestLiveDrops(nowMs: number): Promise<void> {
   } catch {
     return;
   }
+  // A per-agent Codex drop older than the live window belongs to an agent that stopped: delete it.
+  for (const drop of drops) {
+    if (drop.name.startsWith('codex-') && nowMs - drop.mtimeMs > PLAN_USAGE_LIVE_MAX_AGE_MS) {
+      seenDrops.delete(drop.name);
+      void drop.remove();
+    }
+  }
   const fresh = drops.filter((drop) => nowMs - drop.mtimeMs <= PLAN_USAGE_LIVE_MAX_AGE_MS && seenDrops.get(drop.name) !== drop.mtimeMs);
 
   const statusline = fresh.find((drop) => drop.name === CLAUDE_STATUSLINE_DROP);
@@ -867,13 +882,22 @@ async function ingestRollouts(nowMs: number): Promise<void> {
 
 // ─── Scheduler ───────────────────────────────────────────────────────────────
 
+/**
+ * Idle: no client interest for 30 min, no running agent, no active
+ * conversation. Interest counts at once; the active-work check lists every
+ * agent state, so its answer is reused for PLAN_USAGE_IDLE_RECHECK_MS.
+ */
 async function isIdle(nowMs: number): Promise<boolean> {
   if (nowMs - lastInterestAt <= PLAN_USAGE_INTEREST_TTL_MS) return false;
+  if (activeWorkCheck !== null && nowMs - activeWorkCheck.at < PLAN_USAGE_IDLE_RECHECK_MS) return !activeWorkCheck.active;
+  let active: boolean;
   try {
-    return !(await deps.hasActiveWork());
+    active = await deps.hasActiveWork();
   } catch {
-    return false;
+    active = true;
   }
+  activeWorkCheck = { at: nowMs, active };
+  return !active;
 }
 
 async function tickOnce(): Promise<void> {

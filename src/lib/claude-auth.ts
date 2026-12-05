@@ -16,7 +16,7 @@
  */
 
 import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
+import { readFile, stat } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
 import { platform } from 'process';
@@ -211,14 +211,25 @@ export function readClaudeOAuthToken(): Effect.Effect<ClaudeOAuthToken | null, n
   );
 }
 
-/** PAN-6054: the Claude Code account email from `~/.claude.json` `oauthAccount.emailAddress`; null on any error. */
+/** The last `~/.claude.json` email read, reused while the file's mtime is unchanged. */
+let accountEmailCache: { path: string; mtimeMs: number; email: string | null } | null = null;
+
+/**
+ * PAN-6054: the Claude Code account email from `~/.claude.json`
+ * `oauthAccount.emailAddress`; null on any error. The file can be several MB,
+ * so it is parsed again only when its mtime changes.
+ */
 export async function readClaudeAccountEmail(): Promise<string | null> {
+  const path = join(homedir(), '.claude.json');
   try {
-    const parsed = JSON.parse(await readFile(join(homedir(), '.claude.json'), 'utf-8')) as Record<string, unknown>;
+    const { mtimeMs } = await stat(path);
+    if (accountEmailCache && accountEmailCache.path === path && accountEmailCache.mtimeMs === mtimeMs) return accountEmailCache.email;
+    const parsed = JSON.parse(await readFile(path, 'utf-8')) as Record<string, unknown>;
     const account = parsed.oauthAccount;
-    if (account === null || typeof account !== 'object') return null;
-    const email = (account as Record<string, unknown>).emailAddress;
-    return typeof email === 'string' && email !== '' ? email : null;
+    const raw = account !== null && typeof account === 'object' ? (account as Record<string, unknown>).emailAddress : null;
+    const email = typeof raw === 'string' && raw !== '' ? raw : null;
+    accountEmailCache = { path, mtimeMs, email };
+    return email;
   } catch {
     return null;
   }

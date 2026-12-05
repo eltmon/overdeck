@@ -2744,23 +2744,34 @@ User docs: `features/usage.mdx`.
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
-  so the old routing controller is no longer started. It starts from
+  so the old routing controller is no longer started. With no client
+  interest for 30 min it reads the pool upstream only when routing needs it (a
+  provider with 2+ enabled accounts); pool accounts that duplicate a native
+  login (`codex-primary.json`, or the native login's email) are never read
+  upstream and take the native reading instead. The active-work answer used by
+  the idle check is reused for 60 s. It starts from
   `startCliproxyWatchdogForDashboard` in `routes/cliproxy.ts` on host
   dashboards (`main.ts` is untouched).
-- **The event.** `plan_usage.changed` carries the full snapshot and is emitted
+- **No emails in the snapshot (D-16).** `pan.getSnapshot` needs only
+  `read:state` and the event stream `read:events`, so phones, bots, connectors
+  and agent tokens see the read model. The service therefore publishes only a
+  redacted snapshot: `email` is null on every account and email-shaped text in
+  pool-account keys and labels (CLIProxy names its logins
+  `<provider>-<id>-<email>.json`) is masked, `activeAccountKey` with the same
+  rule. Emails stay in the dashboard process and only the admin-only
+  `GET /api/plan-usage/emails` (deliberately not in `ROUTE_SCOPES`) returns
+  them, for the drill-in's reveal-on-click.
+- **The event.** `plan_usage.changed` carries the (email-free) snapshot and is emitted
   only (`emitOnly`, never stored, never replayed), like `github_quota.changed`,
   whenever the snapshot changes apart from `generatedAt`; each source emits as
   it settles, so a slow pool read never delays the native chips. The read model
   and `DashboardSnapshot` carry it as `planUsage`; the frontend reads it with
   `selectPlanUsage` and never polls (it posts `/api/plan-usage/refresh` on
-  mount, on tab-visible and from the refresh button).
+  mount and from the refresh button).
 - **Routes.** `GET /api/plan-usage` (`read:state`) and
   `POST /api/plan-usage/refresh` (`operate`, at most one read per source per
-  60 s) return the snapshot with every account email set to null and any
-  email-shaped text in pool-account keys and labels (CLIProxy names its logins
-  `<provider>-<id>-<email>.json`) masked; only the admin read model carries
-  emails. `pan usage` and the `get_plan_usage` MCP
-  tool read the GET route.
+  60 s, never inside a `Retry-After` wait) return that email-free snapshot.
+  `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
   `statusline.sh` writes Claude Code's stdin `rate_limits` to
@@ -2769,8 +2780,10 @@ User docs: `features/usage.mdx`.
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
   every tick and also merges live Codex rollout `token_count.rate_limits`
   (scanned at most once a minute). After each Claude OAuth read it writes the
-  raw body to `~/.overdeck/cache/plan-usage/claude-native.json`, which
-  `statusline.sh` reads instead of polling Anthropic.
+  raw body to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
+  `claude-native.ttl` its refresh interval plus 60 s; `statusline.sh` reads the
+  body instead of polling Anthropic for that long. Per-agent Codex drops older
+  than 15 min are deleted.
 - **Fixture mode.** With `OVERDECK_PLAN_USAGE_FIXTURE=<absolute path>` the
   service publishes that snapshot file (decoded with the contracts schema,
   source `fixture`) and makes no upstream call, also in a peer dashboard

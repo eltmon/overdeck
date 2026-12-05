@@ -47,7 +47,7 @@ const drops = new Map<string, LiveDrop>();
 
 /** Put a live drop stamped with the (fake) current time. */
 function writeDrop(name: string, payload: unknown): void {
-  drops.set(name, { name, mtimeMs: Date.now(), read: async () => payload });
+  drops.set(name, { name, mtimeMs: Date.now(), read: async () => payload, remove: async () => { drops.delete(name); } });
 }
 
 const NO_POOL: PoolSnapshot = { checkedAt: new Date(T0).toISOString(), managementAvailable: false, accounts: [] };
@@ -486,6 +486,18 @@ describe('login changes', () => {
     await vi.advanceTimersByTimeAsync(MIN);
     expect(hasActiveWork).toHaveBeenCalledTimes(1);
   });
+
+  it('while idle, lists agent states at most once a minute', async () => {
+    const hasActiveWork = vi.fn(async () => false);
+    const h = harness({ hasActiveWork });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    hasActiveWork.mockClear();
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    // 40 ticks with every unit due and skipped; the answer is reused for 60 s.
+    expect(hasActiveWork.mock.calls.length).toBeLessThanOrEqual(11);
+    expect(hasActiveWork.mock.calls.length).toBeGreaterThanOrEqual(9);
+  });
 });
 
 describe('sources', () => {
@@ -561,6 +573,15 @@ describe('sources', () => {
     expect(keys).toEqual(['codex:native', 'codex:pool:work.json']);
     expect(account(getPlanUsageSnapshot(), 'codex:native').routingRank).toBe(1);
     expect(account(getPlanUsageSnapshot(), 'codex:pool:work.json').routingRank).toBe(2);
+  });
+
+  it('deletes a Codex drop older than the live window', async () => {
+    const remove = vi.fn(async () => {});
+    drops.set('codex-gone.json', { name: 'codex-gone.json', mtimeMs: T0 - 20 * MIN, read: async () => null, remove });
+    const h = harness();
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 
   it('merges a Codex app-server drop carrying only primary and keeps the weekly window', async () => {

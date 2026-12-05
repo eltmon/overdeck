@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CODEX_WHAM_USAGE_URL,
   classifyCodexWindow,
+  fetchCodexUsage,
   codexPlanLabel,
   mergeCodexReading,
   parseCodexRateLimitSnapshot,
@@ -153,5 +155,20 @@ describe('readNativeCodexToken', () => {
     expect(await readNativeCodexToken()).toEqual({
       mode: 'oauth', accessToken: 'test-token', accountId: 'acct-1', email: 'someone@example.com',
     });
+  });
+});
+
+describe('fetchCodexUsage', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('calls only the ChatGPT wham usage URL with the account id header', async () => {
+    const fetchMock = vi.fn(async () => new Response('not json', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await fetchCodexUsage('test-token', 'acct-1', new AbortController().signal);
+    expect(CODEX_WHAM_USAGE_URL).toBe('https://chatgpt.com/backend-api/wham/usage');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(CODEX_WHAM_USAGE_URL);
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer test-token', 'ChatGPT-Account-Id': 'acct-1' });
+    expect(result).toEqual({ status: 503, retryAfterSec: null, body: null });
   });
 });

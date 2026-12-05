@@ -70,7 +70,8 @@ Click a provider row to open its details:
 - **Every window**, with its reset countdown and clock time, a bar coloured by how full it is
   (neutral, then the warning colour at 80 %, then the destructive colour at 90 %), the even-pace
   tick, and a line such as "Ahead of pace · Even pace: 77% left by now".
-- **The account**, with its email hidden until you click it.
+- **The account**. Its email is not part of the usage data; click the account to fetch it from
+  an admin-only route.
 - **Credits**, when the plan has them, and a **Manage usage** link to the provider's own page.
 - **This week by surface** for Claude: how much of the weekly limit Claude Code, chats and other
   surfaces used.
@@ -89,7 +90,11 @@ Polling never makes a model call, so it uses no model quota.
 | CLIProxy pool accounts | Read through CLIProxy with each account's own token. The same reading drives [reset-first routing](/configuration/harnesses). |
 
 Background reads pause while nobody is looking: with no client interest for 30 minutes, no
-running agent and no active conversation, the dashboard makes no upstream request. A failed read
+running agent and no active conversation, the dashboard makes no upstream request. Opening the
+widget or pressing refresh counts as interest; leaving a tab open does not. Even while agents
+run, pool accounts are read only when someone is looking or a provider has two or more enabled
+accounts to route between, and a pool account that is your native sign-in again is never read
+twice. A failed read
 backs off from 30 seconds up to 15 minutes and respects `Retry-After`. The last good reading
 stays on screen, marked stale, for 30 minutes (24 hours after a rate limit). Overdeck never
 refreshes a sign-in token and never writes a credential file: an expired sign-in shows as an
@@ -97,7 +102,8 @@ error until you open Claude Code or Codex again.
 
 Claude Code's status line reads the dashboard's copy of the Claude reading
 (`~/.overdeck/cache/plan-usage/claude-native.json`) instead of polling Anthropic itself, and
-falls back to its own fetch only when that copy is more than 5 minutes old.
+falls back to its own fetch only when that copy is older than the refresh interval plus a minute
+(the dashboard writes that limit next to the copy).
 
 ## Settings
 
@@ -108,14 +114,14 @@ Settings → **Usage** has:
 - **Show in the sidebar**: one checkbox per provider. Hidden providers stay in the popover.
 - **Check Claude usage from the server**: on by default. Off means no request to Anthropic; the
   Claude account then shows only the live readings from Claude Code sessions.
-- **Refresh every**: 1, 5 or 15 minutes.
+- **Refresh every**: 5 or 15 minutes.
 
 The first three are per browser. The last two are saved in `~/.overdeck/config.yaml`:
 
 ```yaml
 usage:
   claude_polling: true   # false: no server poll of Anthropic; status-line readings only
-  refresh_minutes: 5     # 1 | 5 | 15
+  refresh_minutes: 5     # 5 | 15 (5 is the minimum)
 ```
 
 ## From the terminal and MCP
@@ -129,8 +135,9 @@ pan usage --refresh  # refresh first
 ```
 
 Agents and MCP clients read it with the `get_plan_usage` tool (scope `read:state`), and HTTP
-clients with `GET /api/plan-usage`. Account emails are never included in those three; they
-appear only in the dashboard itself.
+clients with `GET /api/plan-usage`. None of these, and nothing on the dashboard's live
+connection, carries an account email: emails come only from an admin-only route, which the
+dashboard uses when you click an account in the provider details.
 
 ## See also
 
