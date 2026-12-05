@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6057",
   "created": "2026-12-05T11:10:14.428Z",
-  "updated": "2026-12-05T15:18:54.042Z",
+  "updated": "2026-12-05T15:19:06.052Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -632,6 +632,11 @@
     "usage-limits-command.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "near-limit-needs-you": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:19:06.051Z"
     }
   }
 }
