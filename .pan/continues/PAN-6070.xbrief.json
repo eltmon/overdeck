@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T14:27:43.216Z",
+  "updated": "2026-12-05T14:27:50.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,11 @@
     "door-automatic-polyrepo.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T14:27:43.215Z"
+    },
+    "manual-merge-reason": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6070",
+      "claimedAt": "2026-12-05T14:27:50.443Z"
     }
   }
 }
