@@ -49,7 +49,7 @@ export interface StoredTab {
   readonly updatedAt: number;
 }
 
-export type StoredTabPatch = Partial<Pick<StoredTab, 'url' | 'title' | 'history' | 'scroll'>>;
+export type StoredTabPatch = Partial<Pick<StoredTab, 'url' | 'title' | 'history' | 'scroll' | 'viewport'>>;
 
 /** Where the host keeps its restore list. Every method may reject; the host logs and goes on. */
 export interface TabStore {

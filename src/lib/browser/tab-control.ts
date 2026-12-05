@@ -1,0 +1,190 @@
+// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)
+// upstream: apps/server/src/preview/ServerBrowser.ts @ c60c07ab2a1
+/**
+ * Who controls a tab (PAN-6038, T3-32, PRD D-5, D-6, D-7): one controller per tab — a viewer,
+ * an agent, or nobody — and the `control` message each viewer receives about it. Ports
+ * t3code's `broadcastControl` (lines 866–883), `dialogStatus` (847–855), `pushFileChooser`
+ * (1828–1838) and the take/release handling of `attachViewer`, against session-control.ts.
+ *
+ * Overdeck changes: the message carries the agent's id and label and the dialog's origin; any
+ * viewer may take control from another viewer (D-6); the first operating viewer of an
+ * unclaimed tab takes it on attach; `claimForAgent` is the seam P6 uses to make an agent the
+ * controller; REST and CLI mutations run on the `system` lane (`runOnSystemLane`, FR-14).
+ */
+import type { BrowserStreamController, BrowserStreamDialog, BrowserViewerOutput } from '@overdeck/contracts';
+import { BROWSER_STREAM_DIALOG_TEXT_LIMIT } from '@overdeck/contracts';
+import { randomUUID } from 'node:crypto';
+import { Schema } from 'effect';
+
+import type { ServerTab, ViewerHandle } from './host-types.js';
+
+/** `claimForAgent` refused: a viewer controls the tab. */
+export class BrowserControlBusyError extends Schema.TaggedErrorClass<BrowserControlBusyError>()(
+  'BrowserControlBusyError',
+  { tabId: Schema.String },
+) {
+  override get message() {
+    return 'Someone is using this browser tab. Ask them to release control first.';
+  }
+}
+
+export interface BrowserAgentClaim {
+  readonly agentId: string;
+  /** What the viewer strip shows: "<label> is using this tab". */
+  readonly label: string;
+}
+
+const noop = () => undefined;
+
+/** Cuts to the dialog text limit without splitting a surrogate pair. */
+const cutDialogText = (text: string) => text.slice(0, BROWSER_STREAM_DIALOG_TEXT_LIMIT).replace(/[\uD800-\uDBFF]$/u, '');
+
+const dialogStatus = (tab: ServerTab): BrowserStreamDialog | null =>
+  tab.dialog
+    ? {
+        type: tab.dialog.type,
+        message: cutDialogText(tab.dialog.message),
+        defaultValue: cutDialogText(tab.dialog.defaultValue),
+        origin: tab.dialog.origin,
+        ...(tab.dialog.authChallengeId ? { authChallengeId: tab.dialog.authChallengeId } : {}),
+      }
+    : null;
+
+const controllerFor = (tab: ServerTab, viewer: ViewerHandle): BrowserStreamController =>
+  tab.control.controller === viewer.id
+    ? 'you'
+    : tab.control.controller !== null
+      ? 'another-viewer'
+      : tab.control.agentId !== null
+        ? 'agent'
+        : 'unclaimed';
+
+/** The `control` message one viewer of the tab receives. */
+export const controlMessage = (tab: ServerTab, viewer: ViewerHandle): BrowserViewerOutput => ({
+  type: 'control',
+  canOperate: viewer.canOperate,
+  controller: controllerFor(tab, viewer),
+  agent:
+    tab.control.agentId === null ? null : { id: tab.control.agentId, label: tab.control.agentLabel ?? tab.control.agentId },
+  generation: tab.control.generation,
+  dialog: dialogStatus(tab),
+});
+
+/** Sends every viewer its own view of who controls the tab and the pending dialog. */
+export const broadcastControl = (tab: ServerTab) => {
+  for (const viewer of tab.viewerSet) viewer.push(controlMessage(tab, viewer));
+};
+
+/** The viewer that controls the tab, if it is attached. */
+export const controllingViewer = (tab: ServerTab): ViewerHandle | undefined =>
+  [...tab.viewerSet].find((viewer) => viewer.id === tab.control.controller);
+
+/** Ends the `<select>` menu offered to a viewer: tells it and releases the remote handle. */
+export const withdrawSelectMenu = (viewer: ViewerHandle) => {
+  const offered = viewer.selectMenu;
+  if (!offered) return;
+  viewer.selectMenu = null;
+  viewer.push({ type: 'selectMenuClosed', id: offered.id });
+  void offered.session.send('Runtime.releaseObject', { objectId: offered.objectId }).catch(noop);
+};
+
+/**
+ * Offers the pending file chooser and external-app prompt to the current controller. A prompt
+ * offered to someone else gets a new id, so the previous controller's answer no longer applies.
+ */
+export const offerPendingPrompts = (tab: ServerTab) => {
+  const controller = controllingViewer(tab);
+  if (!controller) return;
+  const chooser = tab.fileChooser;
+  if (chooser) {
+    if (chooser.offeredTo !== controller.id) {
+      tab.fileChooser = { ...chooser, id: randomUUID(), offeredTo: controller.id };
+      if (chooser.offeredTo !== null) for (const viewer of tab.viewerSet) viewer.push({ type: 'fileChooserClosed', id: chooser.id });
+    }
+    const offered = tab.fileChooser!;
+    controller.push({ type: 'fileChooser', id: offered.id, multiple: offered.multiple, accept: offered.accept });
+  }
+  const external = tab.externalApp;
+  if (external) {
+    if (external.offeredTo !== controller.id) {
+      tab.externalApp = { ...external, id: randomUUID(), offeredTo: controller.id };
+      if (external.offeredTo !== null) for (const viewer of tab.viewerSet) viewer.push({ type: 'externalAppClosed', id: external.id });
+    }
+    const offered = tab.externalApp!;
+    controller.push({ type: 'externalApp', id: offered.id, url: offered.url, scheme: offered.scheme, origin: offered.origin });
+  }
+};
+
+/**
+ * Makes the viewer the controller (from nobody, an agent or another viewer). The owner changes at
+ * once; the returned promise settles when running work drains. Viewers are told, and pending
+ * prompts offered, before that: running work may be a click waiting on the very dialog the new
+ * controller must answer.
+ */
+export const takeControl = async (tab: ServerTab, viewer: ViewerHandle) => {
+  if (!viewer.canOperate) return;
+  const previous = controllingViewer(tab);
+  const taking = tab.control.take(viewer.id);
+  if (previous && previous !== viewer) withdrawSelectMenu(previous);
+  broadcastControl(tab);
+  offerPendingPrompts(tab);
+  await taking;
+};
+
+/** Gives up control; `afterDrain` runs once the viewer's queued work has finished (WI-6 lifts held keys). */
+export const releaseControl = async (tab: ServerTab, viewer: ViewerHandle, afterDrain?: () => Promise<void>) => {
+  const releasing = tab.control.release(viewer.id, afterDrain);
+  withdrawSelectMenu(viewer);
+  broadcastControl(tab);
+  await releasing;
+};
+
+/** A viewer left: if it controlled the tab, control becomes unclaimed and the others are told. */
+export const disconnectViewer = async (tab: ServerTab, viewer: ViewerHandle, afterDrain?: () => Promise<void>) => {
+  tab.viewerSet.delete(viewer);
+  viewer.selectMenu = null;
+  // Control is released at once; draining may wait on a dialog, so the others are told first.
+  const disconnecting = tab.control.disconnect(viewer.id, afterDrain).catch(noop);
+  broadcastControl(tab);
+  await disconnecting;
+};
+
+/**
+ * D-6: the first operating viewer of an unclaimed tab takes control; others watch. The attach
+ * never waits for running work: a click waiting on a dialog would otherwise hold the viewer
+ * that has to answer it.
+ */
+export const autoTakeOnAttach = (tab: ServerTab, viewer: ViewerHandle) => {
+  if (viewer.canOperate && tab.control.agentId === null && tab.control.controller === null) {
+    void tab.control.take(viewer.id).catch(noop);
+  }
+  broadcastControl(tab);
+  offerPendingPrompts(tab);
+};
+
+/**
+ * D-7 (the P6 seam): makes an agent the tab's controller and tells every viewer its id and
+ * label. Refused while a viewer controls the tab. The returned release clears the agent if it
+ * still holds the tab.
+ */
+export const claimForAgent = (tab: ServerTab, claim: BrowserAgentClaim): (() => void) => {
+  if (tab.control.controller !== null) throw new BrowserControlBusyError({ tabId: tab.tabId });
+  tab.control.setAgent({ id: claim.agentId, label: claim.label });
+  broadcastControl(tab);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (tab.control.agentId !== claim.agentId) return;
+    try {
+      tab.control.setAgent(null);
+    } catch {
+      return; // The tab closed; nobody is left to tell.
+    }
+    broadcastControl(tab);
+  };
+};
+
+/** FR-14: a REST or CLI page mutation waits behind earlier viewer input instead of overtaking it. */
+export const runOnSystemLane = <A>(tab: ServerTab, work: (tab: ServerTab) => Promise<A>): Promise<A> =>
+  tab.control.system(() => work(tab));

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Effect } from 'effect';
+import { Effect, Exit, Scope } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../overdeck/infra.js';
@@ -63,6 +63,22 @@ describe('browser restore list (PAN-6037, §5.9)', () => {
     await settle();
     expect(rows()[0]).toMatchObject({ tab_id: opened.tabId, url: 'https://b.test/', title: 'Page B' });
     expect(JSON.parse(rows()[0]!.history_json!)).toEqual({ entries: ['https://a.test/', 'https://b.test/'], index: 1 });
+  });
+
+  it('writes the viewport a controlling viewer resized the tab to (PAN-6038, D-8)', async () => {
+    const harness = harnessWithStore();
+    const opened = await openTab(harness, 'https://a.test');
+    await settle();
+    const scope = await Effect.runPromise(Scope.make());
+    const viewer = await Effect.runPromise(
+      (await harness.host())
+        .attachViewer({ tabId: opened.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 })
+        .pipe(Scope.provide(scope)),
+    );
+    await Effect.runPromise(viewer.input({ type: 'resize', width: 1024, height: 700 }));
+    await settle();
+    expect(JSON.parse(rows()[0]!.viewport_json)).toEqual({ width: 1024, height: 700 });
+    await Effect.runPromise(Scope.close(scope, Exit.void));
   });
 
   it('deletes the row when the tab closes', async () => {

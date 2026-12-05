@@ -73,6 +73,10 @@ export function createSqliteTabStore(now: () => number = Date.now): TabStore {
         sets.push('scroll_json = ?');
         values.push(json(patch.scroll));
       }
+      if (patch.viewport !== undefined) {
+        sets.push('viewport_json = ?');
+        values.push(JSON.stringify(patch.viewport));
+      }
       if (sets.length === 0) return;
       database()
         .prepare(`UPDATE browser_tabs SET ${sets.join(', ')}, updated_at = ? WHERE tab_id = ?`)
