@@ -169,7 +169,7 @@
     });
     var rows =
       '<p class="eyebrow palette-group">Browser</p>' +
-      '<a href="#" class="palette-row is-active" data-go="pane.newtab">' + icon('globe') + '<span>Open browser</span><span class="palette-row-hint">beside this conversation</span></a>' +
+      '<a href="#" class="palette-row is-active" data-go="' + browserTarget() + '">' + icon('globe') + '<span>Open browser</span><span class="palette-row-hint">beside this conversation</span></a>' +
       running
         .map(function (s) {
           return '<a href="#" class="palette-row" data-go="pane.page">' + icon('server') + '<span>Open ' + esc(s.name) + ' (:' + s.port + ')</span><span class="palette-row-hint mono">' + esc(s.url) + '</span></a>';

@@ -97,12 +97,13 @@
   };
   var DEFAULTS = { s: START, theme: 'light', tabs: 'inpane', width: 'wide', os: 'linux', engine: 'ready' };
 
-  var catalogById = {};
+  // Prototype-free, so ids such as 'constructor' never resolve to inherited members.
+  var catalogById = Object.create(null);
   STATE_CATALOG.forEach(function (row) {
     catalogById[row.id] = row;
   });
 
-  var registry = {};
+  var registry = Object.create(null);
   var nav = { from: null, opener: null };
   var renderStack = [];
   var pendingToast = null;

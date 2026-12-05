@@ -13,6 +13,8 @@
   var CSS = [
     '.browser-viewport[data-design="on"] { box-shadow: inset 0 0 0 2px var(--ring); }',
     '.browser-viewport[data-design="on"] .site { cursor: crosshair; }',
+    '.dm-layer { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; }',
+    '.dm-layer > .dm-hit, .dm-layer > .dm-pin, .dm-layer > .dm-marquee-bar { pointer-events: auto; }',
 
     /* Palette (floating: it carries a shadow) */
     '.dm-palette { position: absolute; top: 10px; left: 0; right: 0; width: fit-content; max-width: calc(100% - 16px); margin: 0 auto; z-index: 8; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--border-overlay); border-radius: var(--radius); background: var(--surface-overlay); box-shadow: var(--shadow-floating); white-space: nowrap; }',
@@ -124,9 +126,29 @@
     return Mock.fixtures();
   }
 
+  // Content-anchored marks (outlines, hit boxes, pins, the marquee, the ink)
+  // live in a layer inside the scrolling viewport, so they move with the
+  // page when it scrolls. Floating UI (palette, editor, tray, hint) stays in
+  // the pane's fixed overlay.
   function base(root) {
     ui.style('design-mode', CSS);
-    return Mock.pane.render(root, { tab: 'orders', design: true });
+    var h = Mock.pane.render(root, { tab: 'orders', design: true });
+    var vp = h.viewport;
+    var layer = ui.el('<div class="dm-layer"></div>');
+    layer.style.width = vp.scrollWidth + 'px';
+    layer.style.height = vp.scrollHeight + 'px';
+    vp.appendChild(layer);
+    h.layer = layer;
+    return h;
+  }
+
+  // Position of an element in the layer's (scrolling content) coordinates.
+  function relC(h, el) {
+    var v = h.viewport.getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var l = r.left - v.left + h.viewport.scrollLeft;
+    var t = r.top - v.top + h.viewport.scrollTop;
+    return { left: l, top: t, right: l + r.width, bottom: t + r.height, width: r.width, height: r.height };
   }
 
   function rel(h, el) {
@@ -155,7 +177,7 @@
   function outline(h, id, kind) {
     var el = target(h, id);
     var node = ui.el('<div class="dm-outline' + (kind ? ' is-' + kind : '') + '" data-outline="' + id + '"><span class="dm-label">' + esc(labelOf(el)) + '</span></div>');
-    h.overlay.appendChild(place(node, rel(h, el), 2));
+    h.layer.appendChild(place(node, relC(h, el), 2));
     return node;
   }
 
@@ -165,7 +187,7 @@
       var id = el.getAttribute('data-el');
       if (only && only.indexOf(id) < 0) return;
       var hit = ui.el('<a href="#" class="dm-hit" data-go="' + go + '" data-hit="' + id + '" aria-label="Select ' + esc(labelOf(el)) + '"></a>');
-      h.overlay.appendChild(place(hit, rel(h, el), 0));
+      h.layer.appendChild(place(hit, relC(h, el), 0));
     });
   }
 
@@ -332,13 +354,13 @@
   function renderRegion(root) {
     var h = base(root);
     var ids = ['status-select', 'scan-barcode', 'delete-order'];
-    var box = ids.map(function (id) { return rel(h, target(h, id)); }).reduce(union);
+    var box = ids.map(function (id) { return relC(h, target(h, id)); }).reduce(union);
     var pad = 8;
     var marquee = ui.el('<div class="dm-marquee" aria-label="Region"></div>');
-    h.overlay.appendChild(place(marquee, box, pad));
+    h.layer.appendChild(place(marquee, box, pad));
     ids.forEach(function (id) {
       var n = ui.el('<div class="dm-outline is-hover" data-outline="' + id + '"></div>');
-      h.overlay.appendChild(place(n, rel(h, target(h, id)), 2));
+      h.layer.appendChild(place(n, relC(h, target(h, id)), 2));
     });
     var bar = ui.el(
       '<div class="dm-marquee-bar"><span class="count">3 elements</span>' +
@@ -347,7 +369,7 @@
     );
     bar.style.left = Math.round(box.left - pad) + 'px';
     bar.style.top = Math.round(box.bottom + pad + 6) + 'px';
-    h.overlay.appendChild(bar);
+    h.layer.appendChild(bar);
     palette(h, 'region', { notes: 0 });
     hint(h, 'Drag a rectangle; every element inside it is selected.');
   }
@@ -356,8 +378,8 @@
   function renderDraw(root) {
     var h = base(root);
     h.overlay.insertAdjacentHTML('beforeend', '<div class="dm-frozen"></div><span class="dm-frozen-chip">Frozen frame · 14:32:10</span>');
-    var btn = rel(h, target(h, 'checkout-btn'));
-    var card = rel(h, target(h, 'cart-summary'));
+    var btn = relC(h, target(h, 'checkout-btn'));
+    var card = relC(h, target(h, 'cart-summary'));
     var x1 = Math.round(btn.left - 110);
     var y1 = Math.round(btn.bottom + 70);
     var x2 = Math.round(btn.left + 6);
@@ -370,7 +392,7 @@
         '<rect x="' + Math.round(card.left - 6) + '" y="' + Math.round(card.top - 6) + '" width="' + Math.round(card.width + 12) + '" height="' + Math.round(btn.bottom - card.top + 12) + '" rx="6" style="stroke:' + ink + '" fill="none" stroke-width="3"/>' +
         '<text x="' + (x1 - 40) + '" y="' + (y1 + 22) + '" style="fill:' + ink + '" font-family="var(--font-sans)" font-size="14" font-weight="600">align with card</text>' +
       '</svg>';
-    h.overlay.insertAdjacentHTML('beforeend', svg);
+    h.layer.insertAdjacentHTML('beforeend', svg);
     palette(h, 'draw', { notes: 0 });
     var tools = [
       ['pen', 'Pen'],
@@ -433,11 +455,11 @@
     var h = base(root);
     hitBoxes(h, 'design.selected');
     fx().notes.forEach(function (n) {
-      var r = rel(h, target(h, n.els[0]));
+      var r = relC(h, target(h, n.els[0]));
       var pin = ui.el('<span class="dm-pin" data-pin="' + n.n + '" title="Note ' + n.n + '">' + n.n + '</span>');
       pin.style.left = Math.round(r.left - 10) + 'px';
       pin.style.top = Math.round(r.top - 10) + 'px';
-      h.overlay.appendChild(pin);
+      h.layer.appendChild(pin);
     });
     palette(h, 'select', { notes: fx().notes.length });
     h.overlay.insertAdjacentHTML('beforeend', trayHtml());

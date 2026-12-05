@@ -94,6 +94,45 @@
     return Mock.openModal({ title: 'Import cookies', body: stepsHtml(ctx.id) + '<div class="wiz-body">' + body + '</div>', actions: all, escTo: escTo || cancel, wide: true });
   }
 
+  // The source picked in import.source (or import.blocked). Later steps name
+  // it; a step loaded directly by URL uses the fixture's Chrome · Default.
+  var chosen = null;
+  document.addEventListener(
+    'click',
+    function (e) {
+      var row = e.target.closest('[data-source], [data-json-source]');
+      if (!row) return;
+      if (row.hasAttribute('data-json-source')) {
+        chosen = { json: true };
+        return;
+      }
+      var parts = row.getAttribute('data-source').split(' · ');
+      chosen = { browser: parts[0], profile: parts[1] };
+    },
+    true
+  );
+
+  function source() {
+    var f = fx();
+    var imp = f.cookieImport;
+    var c = chosen || imp.source;
+    if (c.json) return { label: 'cookies.json', machineNote: 'The file was read on this machine', cookies: imp.total, json: true };
+    var match = []
+      .concat(f.browsers.linux, f.browsers.mac, f.browsers.win)
+      .filter(function (b) { return b.browser === c.browser && b.profile === c.profile; })[0];
+    return { label: c.browser + ' · ' + c.profile, machineNote: c.browser + ' is on this machine', cookies: match ? match.cookies : imp.total };
+  }
+
+  function browserName() {
+    var c = chosen || fx().cookieImport.source;
+    return c.json ? 'Chrome' : c.browser;
+  }
+
+  function skippedCount() {
+    var imp = fx().cookieImport;
+    return imp.skippedGoogle + imp.skippedInvalid;
+  }
+
   function sourceTarget(b) {
     if (b.needsFullDiskAccess) return 'import.fda';
     if (b.browser === 'Firefox') return 'import.configure';
@@ -108,7 +147,7 @@
         var label = esc(b.browser) + ' · ' + esc(b.profile);
         if (!b.selectable) {
           return (
-            '<div class="src-row is-disabled" aria-disabled="true"><span class="src-radio" aria-hidden="true"></span>' +
+            '<div class="src-row is-disabled"><span class="src-radio" aria-hidden="true" title="Not selectable"></span>' +
               '<span class="src-main"><span>' + label + '</span><span class="src-sub">' + n(b.cookies) + ' cookies · can\'t be read: ' + esc(b.reason) + '</span></span>' +
               '<a href="#" class="src-why" data-go="import.blocked">Why?</a></div>'
           );
@@ -128,7 +167,7 @@
       ctx,
       '<p class="wiz-lede">Copy sign-ins from a browser on this machine (<span class="mono">' + esc(machine) + '</span>) into an Overdeck browser profile, so agents and you start signed in.</p>' +
         '<div class="src-list" role="radiogroup" aria-label="Browsers on this machine">' + rows +
-          '<a href="#" class="src-row" data-go="import.configure" data-toast="Mockup: reads cookies.json">' + icon('download', 14) +
+          '<a href="#" class="src-row" data-json-source data-go="import.configure" data-toast="Mockup: reads cookies.json">' + icon('download', 14) +
             '<span class="src-main"><span>Import from a JSON file…</span><span class="src-sub">An export from a browser extension</span></span><span class="src-go">Choose file ›</span></a>' +
         '</div>' +
         '<div class="notice">' + icon('shield', 14) + '<span>Google sign-ins are never imported. Sign in to Google in this browser.</span></div>'
@@ -137,11 +176,12 @@
 
   // ─── 36 import.quit ───────────────────────────────────────────────────
   function renderQuit(root, ctx) {
+    var name = browserName();
     open(
       root,
       ctx,
-      '<div class="notice notice-needs-you">' + icon('alert', 15) + '<div class="wiz-step-card"><strong style="font-weight:500">Close Chrome to import its cookies</strong>' +
-        '<span>Chrome locks its cookie file while it runs. Quit Chrome, then check again; you can reopen it when the import is done.</span></div></div>',
+      '<div class="notice notice-needs-you">' + icon('alert', 15) + '<div class="wiz-step-card"><strong style="font-weight:500">Close ' + esc(name) + ' to import its cookies</strong>' +
+        '<span>' + esc(name) + ' locks its cookie file while it runs. Quit ' + esc(name) + ', then check again; you can reopen it when the import is done.</span></div></div>',
       [
         { label: 'Back', go: 'import.source' },
         { label: 'Check again', go: 'import.keychain', primary: true },
@@ -151,10 +191,11 @@
 
   // ─── 37 import.keychain ───────────────────────────────────────────────
   function keyringText() {
+    var name = browserName();
     var os = Mock.state.os;
-    if (os === 'mac') return ['Allow Keychain access to read Chrome\'s cookies', 'macOS asks whether Overdeck may use "Chrome Safe Storage". Choose Allow, then try again.'];
-    if (os === 'win') return ['Windows is decrypting Chrome\'s cookies', 'Windows asks for your sign-in if this account is locked. Approve it, then try again.'];
-    return ['Unlock your keyring to read Chrome\'s cookies', 'Chrome keeps its cookie key in the Secret Service (GNOME Keyring or KWallet). Approve the prompt your desktop shows, then try again.'];
+    if (os === 'mac') return ['Allow Keychain access to read ' + name + '\'s cookies', 'macOS asks whether Overdeck may use "' + name + ' Safe Storage". Choose Allow, then try again.'];
+    if (os === 'win') return ['Windows is decrypting ' + name + '\'s cookies', 'Windows asks for your sign-in if this account is locked. Approve it, then try again.'];
+    return ['Unlock your keyring to read ' + name + '\'s cookies', name + ' keeps its cookie key in the Secret Service (GNOME Keyring or KWallet). Approve the prompt your desktop shows, then try again.'];
   }
 
   function renderKeychain(root, ctx) {
@@ -191,17 +232,18 @@
     var f = fx();
     var imp = f.cookieImport;
     var laptop = (f.linkedMachines[0] || {}).name || 'laptop';
+    var src = source();
     var chips = imp.domains.map(function (d) { return '<span class="domain-chip">' + esc(d) + '</span>'; }).join('') + '<span class="domain-chip">+' + imp.moreDomains + ' more</span>';
     open(
       root,
       ctx,
-      '<p class="wiz-lede">From <strong style="font-weight:500">' + esc(imp.source.browser + ' · ' + imp.source.profile) + '</strong> · ' + n(imp.total) + ' cookies</p>' +
+      '<p class="wiz-lede">From <strong style="font-weight:500">' + esc(src.label) + '</strong> · ' + n(src.cookies) + ' cookies</p>' +
         '<div class="field"><span class="field-label">Import into</span>' +
-          '<label class="target-opt"><span class="src-radio" aria-hidden="true"></span>New profile<span class="input" style="margin-left:auto;width:200px;display:flex;align-items:center;color:var(--muted-foreground)">Chrome · Default</span></label>' +
+          '<label class="target-opt"><span class="src-radio" aria-hidden="true"></span>New profile<span class="input" style="margin-left:auto;width:200px;display:flex;align-items:center;color:var(--muted-foreground)">' + esc(src.label) + '</span></label>' +
           '<label class="target-opt is-on"><span class="src-radio" style="border-width:4px;border-color:var(--foreground)" aria-hidden="true"></span>Existing profile' +
             '<span class="select" style="margin-left:auto;width:200px;display:flex;align-items:center;justify-content:space-between">' + esc(imp.target) + icon('chevron-down', 12) + '</span></label>' +
         '</div>' +
-        '<p class="wiz-muted">' + icon('monitor', 12) + ' Chrome is on this machine (<span class="mono">' + esc(f.machine.name) + '</span>). Tabs on <span class="mono">' + esc(laptop) + '</span> keep their own cookies.</p>' +
+        '<p class="wiz-muted">' + icon('monitor', 12) + ' ' + esc(src.machineNote) + ' (<span class="mono">' + esc(f.machine.name) + '</span>). Tabs on <span class="mono">' + esc(laptop) + '</span> keep their own cookies.</p>' +
         '<div class="field"><span class="field-label">Sites in this import</span><div class="domain-chips">' + chips + '</div>' +
           '<span class="field-help">Google sign-ins are skipped.</span></div>',
       [
@@ -213,13 +255,13 @@
 
   // ─── 40 import.progress ───────────────────────────────────────────────
   function renderProgress(root, ctx) {
-    var imp = fx().cookieImport;
+    var total = source().cookies;
     var dialog = open(
       root,
       ctx,
-      '<p class="wiz-lede">Importing ' + n(imp.total) + ' cookies…</p>' +
+      '<p class="wiz-lede">Importing ' + n(total) + ' cookies…</p>' +
         '<div class="progress" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100"><span></span></div>' +
-        '<p class="wiz-muted">746 of ' + n(imp.total) + ' · reading <span class="mono">github.com</span></p>',
+        '<p class="wiz-muted">' + n(Math.round(total * 0.62)) + ' of ' + n(total) + ' · reading <span class="mono">github.com</span></p>',
       [{ label: 'Continue (mockup only)', go: 'import.done', primary: true }],
       'import.progress'
     );
@@ -240,7 +282,7 @@
     open(
       root,
       ctx,
-      '<div class="notice notice-done">' + icon('check', 15) + '<span>Imported ' + n(imp.imported) + ' cookies into ' + esc(imp.target) + '. Skipped ' + (imp.skippedGoogle + imp.skippedInvalid) + ': ' + imp.skippedGoogle + ' Google, ' + imp.skippedInvalid + ' invalid.</span></div>' +
+      '<div class="notice notice-done">' + icon('check', 15) + '<span>Imported ' + n(source().cookies - skippedCount()) + ' cookies into ' + esc(imp.target) + '. Skipped ' + (imp.skippedGoogle + imp.skippedInvalid) + ': ' + imp.skippedGoogle + ' Google, ' + imp.skippedInvalid + ' invalid.</span></div>' +
         '<div class="field"><span class="field-label">Skipped sites</span><div class="domain-chips">' + skipped + '</div></div>',
       [
         { label: 'Open a tab with this profile', go: 'pane.page' },
@@ -251,7 +293,7 @@
 
   // ─── 42 import.blocked ────────────────────────────────────────────────
   function renderBlocked(root, ctx) {
-    open(
+    var dialog = open(
       root,
       ctx,
       '<div class="notice">' + icon('lock', 15) + '<div class="wiz-step-card"><strong style="font-weight:500">Chrome\'s cookies can\'t be read on Windows</strong>' +
@@ -262,6 +304,9 @@
         { label: 'Import from Firefox', go: 'import.configure', primary: true },
       ]
     );
+    var buttons = dialog.querySelectorAll('.modal-actions .btn');
+    buttons[buttons.length - 2].setAttribute('data-json-source', '');
+    buttons[buttons.length - 1].setAttribute('data-source', 'Firefox · default-release');
   }
 
   function escHome(ctx) {

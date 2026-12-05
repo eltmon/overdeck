@@ -72,6 +72,22 @@
     return Mock.fixtures();
   }
 
+  // Engine and General share settings.browser, and every profile's "Clear
+  // data" shares settings.clear-confirm. Clicks record which section or
+  // profile they meant; a state loaded by URL uses Engine and Default.
+  var pendingSection = null;
+  var clearProfileId = null;
+  document.addEventListener(
+    'click',
+    function (e) {
+      var tab = e.target.closest('[data-section]');
+      if (tab) pendingSection = tab.getAttribute('data-section');
+      var clear = e.target.closest('[data-clear-profile]');
+      if (clear) clearProfileId = clear.getAttribute('data-clear-profile');
+    },
+    true
+  );
+
   function n(v) {
     return Number(v).toLocaleString('en-US');
   }
@@ -134,7 +150,7 @@
           '<tr><td>' + esc(p.name) + (p.id === fx().activeProfile ? ' <span class="badge">default</span>' : '') + '</td><td>' + esc(p.kind) + '</td><td class="num">' + n(p.cookies) + '</td>' +
             '<td class="muted">' + esc(p.source) + '</td><td><div class="btn-row">' +
               '<button type="button" class="btn btn-sm btn-ghost" data-toast="Mockup: rename ' + esc(p.name) + '">Rename</button>' +
-              '<a href="#" class="btn btn-sm btn-ghost" data-go="settings.clear-confirm">Clear data</a>' + del +
+              '<a href="#" class="btn btn-sm btn-ghost" data-go="settings.clear-confirm" data-clear-profile="' + esc(p.id) + '">Clear data</a>' + del +
             '</div></td></tr>'
         );
       })
@@ -155,7 +171,7 @@
     return (
       '<section class="set-section" id="set-cookies"><h2>Session &amp; cookies</h2>' +
         row('Import cookies', esc(imp.lastImport) + '.', '<a href="#" class="btn btn-sm" data-go="import.source">' + icon('cookie', 12) + 'Import cookies…</a>') +
-        row('Clear cookies', 'Signs the Default profile out of every site.', '<a href="#" class="btn btn-sm" data-go="settings.clear-confirm">Clear cookies…</a><button type="button" class="btn btn-sm btn-ghost" data-toast="Mockup: asks before clearing Google cookies">Clear Google cookies…</button>') +
+        row('Clear cookies', 'Signs the Default profile out of every site.', '<a href="#" class="btn btn-sm" data-go="settings.clear-confirm" data-clear-profile="default">Clear cookies…</a><button type="button" class="btn btn-sm btn-ghost" data-toast="Mockup: asks before clearing Google cookies">Clear Google cookies…</button>') +
         row('Keep sign-ins that end when the browser closes', 'Keeps session cookies across engine restarts.', toggle(true, 'Keep session sign-ins')) +
         '<p class="set-note">Cookies are copied once into the profile you choose. Google sign-ins are never imported.</p>' +
       '</section>'
@@ -246,6 +262,8 @@
   // ─── Page ─────────────────────────────────────────────────────────────
   function renderPage(root, ctx, sectionId) {
     ui.style('settings', CSS);
+    if (pendingSection && sectionId === 'engine' && pendingSection === 'general') sectionId = 'general';
+    pendingSection = null;
     var frame = Mock.frame.render(root, { stage: 'settings' });
     var navItems = NAV.map(function (label) {
       if (label === 'Browser') return '<a href="#" class="is-active" data-go="settings.browser" aria-current="page">' + esc(label) + '</a>';
@@ -268,6 +286,7 @@
       '</div>';
     var target = frame.body.querySelector('#set-' + sectionId);
     if (target && sectionId !== 'engine') frame.body.scrollTop = target.offsetTop - 50;
+    return frame;
   }
 
   function page(sectionId) {
@@ -279,7 +298,8 @@
   // ─── 49 settings.clear-confirm ────────────────────────────────────────
   function renderClearConfirm(root, ctx) {
     renderPage(root, ctx, 'cookies');
-    var p = fx().profiles[0];
+    var profiles = fx().profiles;
+    var p = profiles.filter(function (x) { return x.id === clearProfileId; })[0] || profiles[0];
     Mock.openModal({
       title: 'Clear all cookies in ' + p.name + '?',
       body:

@@ -65,7 +65,7 @@
         '<div class="menu-sep"></div>' +
         '<a href="#" class="menu-item" role="menuitem" data-go="profiles.new">' + icon('plus') + '<span class="menu-item-label">New profile…</span></a>' +
         '<a href="#" class="menu-item" role="menuitem" data-go="import.source">' + icon('cookie') + '<span class="menu-item-label">Import cookies…</span></a>' +
-        '<a href="#" class="menu-item" role="menuitem" data-go="settings.clear-confirm">' + icon('trash') + '<span class="menu-item-label">Clear this profile\'s data…</span></a>' +
+        '<a href="#" class="menu-item" role="menuitem" data-go="settings.clear-confirm" data-clear-profile="' + esc(f.activeProfile) + '">' + icon('trash') + '<span class="menu-item-label">Clear this profile\'s data…</span></a>' +
         '<a href="#" class="menu-item" role="menuitem" data-go="settings.profiles">' + icon('settings') + '<span class="menu-item-label">Profile settings…</span></a>' +
         '<p class="menu-label muted" style="font-size:11.5px">This tab keeps the profile it opened with.</p>' +
       '</div>'

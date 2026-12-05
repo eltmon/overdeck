@@ -5,8 +5,9 @@
 //
 // 1. Click crawl: from entry.conversation under four start configurations
 //    (default, engine=missing, os=mac, os=win) it follows rendered [data-go]
-//    links breadth-first by clicking them, replaying each state's click path
-//    from a fresh load. data-jump links are ignored. Every STATE_CATALOG id
+//    links breadth-first with real pointer clicks, replaying each state's
+//    click path from a fresh load. Only links a user could click count:
+//    visible, enabled and not covered. data-jump links are ignored. Every STATE_CATALOG id
 //    must be reached in at least one configuration: prints REACH <n>/50.
 // 2. In every reached state: every data-go names a catalog id, at least one
 //    data-go exists, no [data-pending] exists, Geist and Geist Mono loaded, no
@@ -86,13 +87,51 @@ async function current() {
   return page.evaluate(() => window.Mock.state.s);
 }
 
+// The page-side test for "a user could click this": not disabled, has a box,
+// and after scrolling it into view the topmost element at its center belongs
+// to it (no scrim, popover or sibling covers it). Hidden and covered links
+// never prove reachability.
+const HIT_POINT = `(el) => {
+  if (el.disabled || el.closest('[aria-disabled="true"]')) return null;
+  el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  const r = el.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return null;
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return null;
+  const top = document.elementFromPoint(x, y);
+  return top && top.closest('[data-go]') === el ? { x, y } : null;
+}`;
+
+// Clicks the first actionable [data-go="id"] with a real pointer click.
 async function clickGo(id) {
-  return page.evaluate((target) => {
-    const el = document.querySelector(`[data-go="${target}"]`);
-    if (!el) return false;
-    el.click();
-    return true;
-  }, id);
+  const point = await page.evaluate(
+    ([target, hit]) => {
+      const hitPoint = eval(hit);
+      for (const el of document.querySelectorAll(`[data-go="${target}"]`)) {
+        const p = hitPoint(el);
+        if (p) return p;
+      }
+      return null;
+    },
+    [id, HIT_POINT]
+  );
+  if (!point) return false;
+  await page.mouse.click(point.x, point.y);
+  return true;
+}
+
+// Destinations of the links a user can click in the current state.
+async function actionableGos() {
+  return page.evaluate((hit) => {
+    const hitPoint = eval(hit);
+    const out = new Set();
+    for (const el of document.querySelectorAll('[data-go]')) {
+      const id = el.getAttribute('data-go');
+      if (!out.has(id) && hitPoint(el)) out.add(id);
+    }
+    return Array.from(out);
+  }, HIT_POINT);
 }
 
 // Load the start state of a configuration and replay a click path.
@@ -100,7 +139,7 @@ async function replay(config, steps) {
   problems = [];
   await load(`s=entry.conversation${config.hash ? `&${config.hash}` : ''}`);
   for (const step of steps) {
-    if (!(await clickGo(step))) return `no [data-go="${step}"] to click`;
+    if (!(await clickGo(step))) return `no clickable [data-go="${step}"]`;
     if ((await current()) !== step) return `clicking ${step} showed ${await current()}`;
   }
   await page.evaluate(() => document.fonts.ready);
@@ -120,7 +159,13 @@ async function inspect() {
       gos: Array.from(new Set(gos)),
       unknown: gos.filter((g) => !window.Mock.catalog[g]),
       pending: document.querySelectorAll('[data-pending]').length,
-      fonts: document.fonts.check('500 13px "Geist Variable"') && document.fonts.check('500 13px "Geist Mono Variable"'),
+      // check() alone passes when no face of that name exists, so also
+      // require a loaded FontFace for each family.
+      fonts: ['Geist Variable', 'Geist Mono Variable'].every(
+        (family) =>
+          document.fonts.check(`500 13px "${family}"`) &&
+          Array.from(document.fonts).some((f) => f.family.replace(/["']/g, '') === family && f.status === 'loaded')
+      ),
       shortcut: hit ? hit[0] : null,
     };
   }, SHORTCUT.source);
@@ -157,7 +202,7 @@ try {
         reached.set(id, { config: config.name, steps });
         await page.screenshot({ path: path.join(allDir, `${id}.png`), animations: 'disabled' });
       }
-      for (const next of info.gos) {
+      for (const next of await actionableGos()) {
         if (seen.has(next) || !catalog.includes(next)) continue;
         seen.add(next);
         queue.push(steps.concat(next));

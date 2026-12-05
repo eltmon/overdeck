@@ -53,7 +53,13 @@ try {
 
     const result = await page.evaluate(() => ({
       shown: window.Mock && window.Mock.state.s,
-      fonts: [document.fonts.check('500 13px "Geist Variable"'), document.fonts.check('500 13px "Geist Mono Variable"')],
+      // check() alone passes when no face of that name exists, so also
+      // require a loaded FontFace for each family.
+      fonts: ['Geist Variable', 'Geist Mono Variable'].map(
+        (family) =>
+          document.fonts.check(`500 13px "${family}"`) &&
+          Array.from(document.fonts).some((f) => f.family.replace(/["']/g, '') === family && f.status === 'loaded')
+      ),
       pending: Array.from(document.querySelectorAll('[data-pending]')).map((n) => n.getAttribute('data-pending')),
       links: document.querySelectorAll('[data-go]').length,
     }));

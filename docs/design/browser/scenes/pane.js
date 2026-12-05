@@ -85,7 +85,8 @@
     '.browser-viewport.is-locked { cursor: not-allowed; }',
     '.browser-viewport.is-locked > .site { pointer-events: none; }',
     '.browser-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }',
-    '.browser-overlay > * { pointer-events: auto; }',
+    /* Zero specificity, so a scene's own pointer-events rule wins whatever order the styles load in. */
+    ':where(.browser-overlay > *) { pointer-events: auto; }',
     '.browser-device { display: flex; justify-content: center; align-items: flex-start; padding: 20px; background: color-mix(in srgb, var(--muted) 70%, var(--background)); }',
     '.browser-device-frame { flex: 0 0 auto; overflow: auto; border: 1px solid var(--border-overlay); border-radius: 6px; background: var(--site-bg); box-shadow: var(--shadow-md); }',
 
