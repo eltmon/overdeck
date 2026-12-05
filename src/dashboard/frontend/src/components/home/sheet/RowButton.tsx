@@ -1,0 +1,31 @@
+/** PAN-6033 — the small row buttons of the Home sheet: primary, plain and quiet. */
+import type { ReactNode } from 'react';
+import { cn } from '../../../lib/utils';
+
+export function RowButton({
+  children,
+  onClick,
+  disabled,
+  variant = 'plain',
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: 'primary' | 'plain' | 'quiet';
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'primary' && 'border-transparent bg-primary text-primary-foreground hover:opacity-90',
+        variant === 'plain' && 'border-border bg-card text-foreground hover:bg-accent',
+        variant === 'quiet' && 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
