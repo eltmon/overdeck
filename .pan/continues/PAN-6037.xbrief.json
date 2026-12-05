@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:03:58.720Z",
+  "updated": "2026-12-05T02:06:46.156Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "lifecycle-ports.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "engine": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:06:46.156Z"
     }
   }
 }
