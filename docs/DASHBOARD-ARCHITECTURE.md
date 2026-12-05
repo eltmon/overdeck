@@ -219,7 +219,30 @@ deck; `Stage` peeks it (non-consuming) to open the drawer, and
 exactly once.
 Launch errors appear below the input; the draft stays available for retry.
 Browser coverage lives in `src/dashboard/frontend/tests/home-type-and-go.spec.ts`
-and `tests/talk-it-through.spec.ts`.
+and `tests/talk-it-through.spec.ts`. Home's "Things to try" starters put text in
+the composer through `components/home/homeComposerSeed.ts` (a zustand store with
+a nonce; the one consumer in `HomeComposer` sets the input and focuses it).
+
+**Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
+order — heading and status line, composer, Get set up while a required check
+fails, then Needs you, the work waiting for a go-ahead, Working now and Finished
+this week, and the quiet `components/home/SetupStrip.tsx` once setup passes. The
+shared primitives live in `components/home/sheet/` (`HomeSheetHeader`,
+`StatusLine` — counts that scroll to their section without touching the URL —
+`HomeSection`, `HomeRow`, `TableRow`, `HomeSubgroup`, `ShowMore`, `NeedsYouRow`
+and the group limits in `sheetLimits.ts`). Simple's sections are
+`components/simple/Simple{NeedsYou,Ready,Working,Finished}Section.tsx` and
+`SimpleFreshInstall.tsx`; Advanced's are in `components/home/advanced/`
+(Needs you table, Ready, Working now with the workspace rollups in
+`workspaceRollups.ts`, Finished, `MemoryFailureAlert`, `MemoryActivity`,
+`ProjectsGrid`). Both pages take their rows from one hook,
+`lib/simple/useHomeDerivations.ts`, so the Simple cards and the Advanced table
+are the same list in two densities, and their paused rows from
+`selectActivePauses` (`lib/selectors/activePauses.ts`). Section components are
+presentational: they take rows through props and never read the store; the two
+pages (`SimpleHomePage.tsx`, `pages/HomePage.tsx`) own all data wiring. The
+Feature registry table moved to the Knowledge page
+(`components/knowledge/FeatureRegistrySection.tsx`).
 
 `POST /api/terminals` also accepts an optional `command` (a single line, at
 most 2000 characters): once the tmux session exists, it is typed in with
@@ -1733,7 +1756,7 @@ experimental-features gate.
 2. it is a native agent with a pause gate (`pause`, below) and its issue has a derived state that
    is not `merged` or `closed` (an agent with no issue is kept). `state.json` keeps a pause after
    its issue finishes, and an old closed issue has no derived state, so such a pause is dropped
-   (PAN-5466). The Home page Paused card applies the same rule and also leaves out the post-merge
+   (PAN-5466). Home's paused count (`selectActivePauses`) applies the same rule and also leaves out the post-merge
    `awaiting close-out (verify on main)` pause;
 3. it is the newest (by `startedAt`, then id) `work`/`strike` agent of an issue whose derived
    state is `in-review`, `changes-requested` or `ready`.
@@ -2586,8 +2609,8 @@ bar, with `left-2 right-2` insets replacing a fixed width. The Agents and
 Needs-you menus are unchanged here: `MenuSurface`'s own viewport constraint
 (D-7) already keeps them inside the viewport.
 
-The Home page's "Needs you" and "Agents working" cards read the same two
-selectors, so the top bar and Home always show the same numbers
+Home's status line reads the same two selectors for its "need you" and
+"agents working" counts, so the top bar and Home always show the same numbers
 (`App/__tests__/countAgreement.test.tsx` pins it). `AppChrome` itself calls no
 store selector: each count lives in its own leaf component.
 
