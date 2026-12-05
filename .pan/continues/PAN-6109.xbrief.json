@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:07:38.975Z",
+  "updated": "2026-12-05T23:07:41.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -35,7 +35,7 @@
       "status": "pending"
     },
     "docs-paced-backfill": {
-      "status": "blocked"
+      "status": "pending"
     }
   }
 }
