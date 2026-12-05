@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:29:55.418Z",
+  "updated": "2026-12-05T12:29:57.268Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,6 +270,11 @@
     "collector-minimax-deepseek.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T12:29:55.417Z"
+    },
+    "collector-muse-antigravity": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:29:57.268Z"
     }
   }
 }
