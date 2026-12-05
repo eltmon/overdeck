@@ -700,5 +700,215 @@
     "upstream": "orca",
     "path": "config/scripts/native-build/macos/build-computer-macos.mjs",
     "commit": "c6b9ac9549b"
+  },
+  {
+    "local": "packages/contracts/src/browser.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/preview.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/net-errors.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/preview-browser-host.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PreviewBrowserHost.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/preview-url.test.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/preview.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/server-browser-contexts.slow.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserContexts.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserContexts.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/__tests__/tab-manager.test.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/Manager.test.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/engine.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PreviewBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/engine.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/HostProcess.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/host-process.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/HostProcess.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/host-types.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/__tests__/browser-page-idle-discard.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/guest-lifecycle/browser-page-idle-discard.test.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/awake-clock.ts",
+    "upstream": "orca",
+    "path": "src/main/power/awake-clock.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/awake-clock.ts",
+    "upstream": "orca",
+    "path": "src/main/power/system-power-lifecycle.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-guest-discard-protection.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/guest-lifecycle/browser-guest-discard-protection.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-guest-priority-index.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/guest-lifecycle/browser-guest-priority-index.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-memory-saver.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/guest-lifecycle/browser-memory-saver.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-page-guest-recovery.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/host-guest/recovery/browser-page-guest-recovery.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-page-idle-discard.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/guest-lifecycle/browser-page-idle-discard.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-page-idle-episode.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/guest-lifecycle/browser-page-idle-episode.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-page-urgent-discard.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/guest-lifecycle/browser-page-urgent-discard.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-page-urgent-discard.ts",
+    "upstream": "orca",
+    "path": "src/main/memory/system-memory-pressure.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/lifecycle/browser-system-resume.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/host-guest/recovery/browser-system-resume.ts",
+    "commit": "fff4828f226"
+  },
+  {
+    "local": "src/lib/browser/net-errors.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/popups.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/preview-browser-host.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PreviewBrowserHost.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/preview-url.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/preview.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/preview-url.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/hostClassification.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/recovery.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/server-browser-contexts.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserContexts.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/server-browser-contexts.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/browserProfile.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/server-browser.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/setup.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/cli/browser.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/tab-manager.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/Manager.ts",
+    "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "src/lib/browser/tab-page.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "c60c07ab2a1"
   }
 ]

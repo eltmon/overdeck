@@ -30,6 +30,7 @@ pan-admin-hooks
 pan-admin-migrate-plan-home
 pan-admin-tracker
 pan-agent-activity
+pan-browser
 pan-close
 pan-code-review
 pan-computer-use

@@ -33,6 +33,7 @@ import { AgentSpawnerLive } from './services/agent-spawner.js';
 import { WorkspaceServiceLive } from './services/workspace-service.js';
 import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
+import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -122,6 +123,7 @@ import { modelPresetsRouteLayer } from './routes/model-presets.js'
 import { jevRouteLayer } from './routes/jev.js'
 import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
+import { browserRouteLayer } from './routes/browser.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -453,6 +455,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   jevRouteLayer,
   semgrepRouteLayer,
   computerUseRouteLayer,
+  browserRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,
@@ -614,6 +617,7 @@ const DomainServicesLive = Layer.mergeAll(
   OpenRouterServiceLive,
   PanOpenLive,
   OverdeckCostResolverLive,
+  ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────

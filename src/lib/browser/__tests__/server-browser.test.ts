@@ -1,0 +1,276 @@
+// PAN-6037: the browser host core against fake Playwright objects. Real-Chromium coverage is
+// in the slow test of the real-chromium-check item.
+import { BrowserTabSnapshot, type BrowserTabOwner } from '@overdeck/contracts';
+import { Effect, Schema } from 'effect';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { ServerBrowser } from '../server-browser.js';
+import type { StoredTabRow } from '../stored-tabs.js';
+import { hostHarness, settle, stopServerBrowser } from './browser-host-fakes.js';
+
+const decodeSnapshot = Schema.decodeUnknownSync(BrowserTabSnapshot);
+
+const issue: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-1' };
+const conversation: BrowserTabOwner = { kind: 'conversation', name: 'conv-a' };
+
+const open = (input: Parameters<ServerBrowser['Service']['openTab']>[0]) =>
+  Effect.gen(function* () {
+    return yield* (yield* ServerBrowser).openTab(input);
+  });
+
+const failureOf = <A, E>(effect: Effect.Effect<A, E, ServerBrowser>) => effect.pipe(Effect.flip);
+
+afterEach(async () => {
+  await stopServerBrowser();
+});
+
+describe('ServerBrowser core (PAN-6037)', () => {
+  it('never launches Chromium at construction', async () => {
+    const harness = hostHarness();
+    const status = await harness.run(Effect.gen(function* () {
+      return yield* (yield* ServerBrowser).status;
+    }));
+    expect(harness.createContexts).not.toHaveBeenCalled();
+    expect(status.engine).toMatchObject({ ok: true, provider: 'bundled', running: false, sandbox: true });
+    expect(status.tabs).toEqual({ total: 0, live: 0, maxTabs: 32 });
+  });
+
+  it('lists tabs per owner and shows hidden tabs only when asked', async () => {
+    const harness = hostHarness();
+    const issueTab = await harness.run(open({ owner: issue, url: 'https://a.test' }));
+    const issueHidden = await harness.run(open({ owner: issue, hidden: true }));
+    const convTab = await harness.run(open({ owner: conversation }));
+    const convHidden = await harness.run(open({ owner: conversation, hidden: true }));
+    const list = (filter: Parameters<ServerBrowser['Service']['listTabs']>[0]) =>
+      harness.run(Effect.gen(function* () {
+        return (yield* (yield* ServerBrowser).listTabs(filter)).tabs.map((tab) => tab.tabId);
+      }));
+    expect(await list({ owner: issue })).toEqual([issueTab.tabId]);
+    expect(await list({ owner: conversation })).toEqual([convTab.tabId]);
+    expect(await list({ owner: issue, includeHidden: true })).toEqual([issueTab.tabId, issueHidden.tabId]);
+    expect(await list({ owner: conversation, includeHidden: true })).toEqual([convTab.tabId, convHidden.tabId]);
+    expect(harness.createContexts).toHaveBeenCalledTimes(1);
+    decodeSnapshot(issueTab);
+  });
+
+  it('refuses a tab past browser.max_tabs', async () => {
+    const harness = hostHarness({ config: { maxTabs: 2 } });
+    await harness.run(open({ owner: issue }));
+    await harness.run(open({ owner: issue }));
+    const refused = await harness.run(failureOf(open({ owner: issue })));
+    expect(refused).toMatchObject({ _tag: 'BrowserTabLimitError', maxTabs: 2 });
+  });
+
+  it('sets LoadFailed from a main-frame request failure and ignores ERR_ABORTED', async () => {
+    const harness = hostHarness();
+    const opened = await harness.run(open({ owner: issue }));
+    const page = harness.context.pagesOpened[0]!;
+    const get = () => harness.run(Effect.gen(function* () {
+      return yield* (yield* ServerBrowser).getTab(opened.tabId);
+    }));
+
+    page.load('https://a.test/', 'A');
+    await settle();
+    expect((await get()).navStatus).toEqual({ _tag: 'Success', url: 'https://a.test/', title: 'A' });
+
+    page.fail('https://b.test/', 'net::ERR_ABORTED');
+    await settle();
+    expect((await get()).navStatus).toMatchObject({ _tag: 'Loading', url: 'https://b.test/' });
+
+    page.fail('http://localhost:9/', 'net::ERR_CONNECTION_REFUSED');
+    await settle();
+    expect(decodeSnapshot(await get()).navStatus).toEqual({
+      _tag: 'LoadFailed',
+      url: 'http://localhost:9/',
+      title: '',
+      code: -102,
+      description: 'ERR_CONNECTION_REFUSED',
+    });
+  });
+
+  it('normalizes navigate URLs and rejects unsupported ones', async () => {
+    const harness = hostHarness();
+    const opened = await harness.run(open({ owner: issue }));
+    const navigate = (url: string) =>
+      Effect.gen(function* () {
+        return yield* (yield* ServerBrowser).navigate(opened.tabId, url);
+      });
+    const refused = await harness.run(failureOf(navigate('javascript:alert(1)')));
+    expect(refused).toMatchObject({ _tag: 'BrowserInvalidUrlError', reason: 'unsupported-protocol' });
+    await harness.run(navigate('localhost:3000'));
+    expect(harness.context.pagesOpened[0]!.gotos).toEqual(['http://localhost:3000/']);
+  });
+
+  it('validates owners: unknown conversations and malformed issue ids', async () => {
+    const harness = hostHarness();
+    expect(await harness.run(failureOf(open({ owner: { kind: 'conversation', name: 'nobody' } })))).toMatchObject({
+      _tag: 'BrowserOwnerNotFoundError',
+      reason: 'missing',
+    });
+    expect(await harness.run(failureOf(open({ owner: { kind: 'issue', issueId: 'not an id' } })))).toMatchObject({
+      _tag: 'BrowserOwnerNotFoundError',
+      reason: 'invalid',
+    });
+    const lower = await harness.run(open({ owner: { kind: 'issue', issueId: 'pan-7' } }));
+    expect(lower.owner).toEqual({ kind: 'issue', issueId: 'PAN-7' });
+    expect(harness.createContexts).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an engine that cannot start as BrowserUnavailableError and in status', async () => {
+    const harness = hostHarness({
+      engine: {
+        access: async () => {
+          throw new Error('ENOENT');
+        },
+      },
+    });
+    const refused = await harness.run(failureOf(open({ owner: issue })));
+    expect(refused).toMatchObject({
+      _tag: 'BrowserUnavailableError',
+      reason: 'engine_not_installed',
+      fixCommand: 'pan browser setup',
+    });
+    const status = await harness.run(Effect.gen(function* () {
+      return yield* (yield* ServerBrowser).status;
+    }));
+    expect(status.engine).toMatchObject({ ok: false, reason: 'engine_not_installed' });
+  });
+
+  it('launches with the sandbox setting and the chosen executable', async () => {
+    const harness = hostHarness({ config: { sandbox: false } });
+    await harness.run(open({ owner: issue }));
+    expect(harness.contextsOptions()).toMatchObject({ sandbox: false, profilesDir: '/test/browser/profiles' });
+    expect(await harness.contextsOptions()!.executable()).toBe('/test/chromium-1243/chrome-linux64/chrome');
+  });
+
+  it('closes a tab and its page, and fails for an unknown tab', async () => {
+    const harness = hostHarness();
+    const opened = await harness.run(open({ owner: issue }));
+    const close = (tabId: string) =>
+      Effect.gen(function* () {
+        return yield* (yield* ServerBrowser).closeTab(tabId);
+      });
+    await harness.run(close(opened.tabId));
+    expect(harness.context.pagesOpened[0]!.closed).toBe(true);
+    expect(await harness.run(failureOf(close(opened.tabId)))).toMatchObject({ _tag: 'BrowserTabNotFoundError' });
+  });
+
+  it('builds from a restore list with a damaged row, warning once and listing the rest', async () => {
+    const row = (tabId: string, overrides: Partial<StoredTabRow> = {}): StoredTabRow => ({
+      tab_id: tabId,
+      owner_kind: 'issue',
+      owner_ref: 'PAN-1',
+      profile_id: 'default',
+      url: `https://${tabId}.test/`,
+      title: tabId,
+      history_json: null,
+      scroll_json: null,
+      viewport_json: '{"width":1280,"height":800}',
+      hidden: 0,
+      opener_tab_id: null,
+      position: 0,
+      created_at: 0,
+      updated_at: 0,
+      ...overrides,
+    });
+    const harness = hostHarness({
+      deps: {
+        store: {
+          listRows: async () => [row('good-a'), row('broken', { history_json: '{not json' }), row('good-b', { position: 1 })],
+          insert: async () => {},
+          update: async () => {},
+          remove: async () => {},
+        },
+      },
+    });
+    const listed = await harness.run(Effect.gen(function* () {
+      return yield* (yield* ServerBrowser).listTabs({ includeHidden: true });
+    }));
+    expect(listed.tabs.map((tab) => tab.tabId)).toEqual(['good-a', 'good-b']);
+    expect(listed.tabs[0]).toMatchObject({
+      lifecycle: { _tag: 'Unloaded', reason: 'restored' },
+      navStatus: { _tag: 'Success', url: 'https://good-a.test/', title: 'good-a' },
+    });
+    expect(harness.warnings).toHaveLength(1);
+    expect(harness.warnings[0]).toContain('broken');
+    expect(harness.createContexts).not.toHaveBeenCalled();
+  });
+
+  describe('single-flight loads (review of b51fa68b)', () => {
+    const restoredStore = () => ({
+      listRows: async (): Promise<StoredTabRow[]> => [
+        {
+          tab_id: 'restored',
+          owner_kind: 'issue',
+          owner_ref: 'PAN-1',
+          profile_id: 'default',
+          url: 'https://a.test/',
+          title: 'A',
+          history_json: null,
+          scroll_json: null,
+          viewport_json: '{"width":1280,"height":800}',
+          hidden: 0,
+          opener_tab_id: null,
+          position: 0,
+          created_at: 0,
+          updated_at: 0,
+        },
+      ],
+      insert: async () => {},
+      update: async () => {},
+      remove: async () => {},
+    });
+
+    it('opens one page for two concurrent loads of an unloaded tab', async () => {
+      const harness = hostHarness({ deps: { store: restoredStore() } });
+      const host = await harness.host();
+      let release = () => {};
+      harness.context.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const first = Effect.runPromise(host.loadTab('restored'));
+      await settle();
+      const second = Effect.runPromise(host.navigate('restored', 'https://b.test/'));
+      await settle();
+      release();
+      await Promise.all([first, second]);
+      expect(harness.context.pagesOpened).toHaveLength(1);
+      await Effect.runPromise(host.closeTab('restored'));
+      expect(harness.context.pagesOpened.filter((page) => !page.closed)).toHaveLength(0);
+    });
+
+    it('leaves no page running when the tab closes while it loads', async () => {
+      const harness = hostHarness({ deps: { store: restoredStore() } });
+      const host = await harness.host();
+      const loading = Effect.runPromise(Effect.flip(host.loadTab('restored')));
+      await Effect.runPromise(host.closeTab('restored'));
+      expect(await loading).toMatchObject({ _tag: 'BrowserTabNotFoundError' });
+      await settle();
+      expect(harness.context.pagesOpened.filter((page) => !page.closed)).toHaveLength(0);
+      expect((await Effect.runPromise(host.status)).tabs).toMatchObject({ total: 0, live: 0 });
+    });
+
+    it('counts an open once, so the cap admits exactly max_tabs tabs', async () => {
+      const harness = hostHarness({ config: { maxTabs: 3 } });
+      const host = await harness.host();
+      await Effect.runPromise(host.openTab({ owner: issue }));
+      let release = () => {};
+      harness.context.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const outcomes: Array<Promise<string>> = [];
+      for (let attempt = 0; attempt < 4; attempt++) {
+        outcomes.push(
+          Effect.runPromise(host.openTab({ owner: issue, url: 'https://a.test' })).then(
+            () => 'ok',
+            (error: unknown) => (error as { _tag?: string })._tag ?? 'error',
+          ),
+        );
+        await settle();
+      }
+      release();
+      expect(await Promise.all(outcomes)).toEqual(['ok', 'ok', 'BrowserTabLimitError', 'BrowserTabLimitError']);
+    });
+  });
+});
+

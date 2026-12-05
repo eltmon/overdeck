@@ -1,0 +1,565 @@
+{
+  "version": "1",
+  "issueId": "PAN-6037",
+  "created": "2026-12-05T01:50:19.355Z",
+  "updated": "2026-12-05T04:05:45.961Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T03:41Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-05T03:41:37.851Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T03:45Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-05T03:45:02.710Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T03:47Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-05T03:47:56.094Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T03:52Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-05T03:52:45.437Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T03:56:59.276Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T03:58Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-05T03:58:56.830Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T04:05:45.960Z"
+    }
+  ],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:50:19.355Z",
+      "doneAt": "2026-12-05T01:50:50.505Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.505Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.505Z"
+    },
+    "contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.505Z"
+    },
+    "contracts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.505Z"
+    },
+    "config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:53:44.869Z",
+      "doneAt": "2026-12-05T01:54:08.013Z"
+    },
+    "config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:54:08.013Z"
+    },
+    "config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:54:08.013Z"
+    },
+    "config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:54:08.013Z"
+    },
+    "config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:54:08.013Z"
+    },
+    "host-checks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:56:27.012Z",
+      "doneAt": "2026-12-05T01:56:50.607Z"
+    },
+    "host-checks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:56:50.607Z"
+    },
+    "host-checks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:56:50.607Z"
+    },
+    "host-checks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:56:50.607Z"
+    },
+    "host-checks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:56:50.607Z"
+    },
+    "net-errors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:57:19.165Z",
+      "doneAt": "2026-12-05T01:57:44.268Z"
+    },
+    "net-errors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:57:44.268Z"
+    },
+    "net-errors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:57:44.268Z"
+    },
+    "preview-url": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:59:03.124Z",
+      "doneAt": "2026-12-05T01:59:26.350Z"
+    },
+    "preview-url.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:59:26.350Z"
+    },
+    "preview-url.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:59:26.350Z"
+    },
+    "preview-url.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:59:26.350Z"
+    },
+    "restored-history": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:59:59.854Z",
+      "doneAt": "2026-12-05T02:00:22.634Z"
+    },
+    "restored-history.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:00:22.634Z"
+    },
+    "restored-history.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:00:22.634Z"
+    },
+    "restored-history.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:00:22.634Z"
+    },
+    "lifecycle-ports": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:03:34.642Z",
+      "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "lifecycle-ports.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "lifecycle-ports.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "lifecycle-ports.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "lifecycle-ports.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "lifecycle-ports.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:03:58.719Z"
+    },
+    "engine": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:06:46.156Z",
+      "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "engine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "engine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "engine.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "engine.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "engine.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:07:11.425Z"
+    },
+    "host-lock": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:09:51.817Z",
+      "doneAt": "2026-12-05T02:10:15.120Z"
+    },
+    "host-lock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:15.120Z"
+    },
+    "host-lock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:15.120Z"
+    },
+    "host-lock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:15.120Z"
+    },
+    "contexts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:13:26.008Z",
+      "doneAt": "2026-12-05T02:13:55.765Z"
+    },
+    "contexts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:55.765Z"
+    },
+    "contexts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:55.765Z"
+    },
+    "contexts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:55.765Z"
+    },
+    "contexts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:55.765Z"
+    },
+    "tab-manager": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:23:16.231Z",
+      "doneAt": "2026-12-05T02:23:39.095Z"
+    },
+    "tab-manager.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:23:39.095Z"
+    },
+    "tab-manager.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:23:39.095Z"
+    },
+    "tab-manager.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:23:39.095Z"
+    },
+    "tab-manager.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:23:39.095Z"
+    },
+    "host-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:31:49.586Z",
+      "doneAt": "2026-12-05T02:32:12.323Z"
+    },
+    "host-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:32:12.323Z"
+    },
+    "host-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:32:12.323Z"
+    },
+    "host-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:32:12.323Z"
+    },
+    "host-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:32:12.323Z"
+    },
+    "host-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:32:12.323Z"
+    },
+    "popups": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:34:40.429Z",
+      "doneAt": "2026-12-05T02:35:06.259Z"
+    },
+    "popups.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:35:06.259Z"
+    },
+    "popups.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:35:06.259Z"
+    },
+    "popups.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:35:06.259Z"
+    },
+    "recovery": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:40:15.155Z",
+      "doneAt": "2026-12-05T02:40:37.036Z"
+    },
+    "recovery.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:40:37.036Z"
+    },
+    "recovery.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:40:37.036Z"
+    },
+    "recovery.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:40:37.036Z"
+    },
+    "recovery.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:40:37.036Z"
+    },
+    "restore-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:44:00.179Z",
+      "doneAt": "2026-12-05T02:44:23.639Z"
+    },
+    "restore-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:44:23.639Z"
+    },
+    "restore-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:44:23.639Z"
+    },
+    "restore-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:44:23.639Z"
+    },
+    "restore-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:44:23.639Z"
+    },
+    "memory-saver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:48:20.671Z",
+      "doneAt": "2026-12-05T02:48:49.577Z"
+    },
+    "memory-saver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:48:49.577Z"
+    },
+    "memory-saver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:48:49.577Z"
+    },
+    "memory-saver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:48:49.577Z"
+    },
+    "memory-saver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:48:49.577Z"
+    },
+    "routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:53:48.650Z",
+      "doneAt": "2026-12-05T02:54:14.247Z"
+    },
+    "routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:54:14.247Z"
+    },
+    "routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:54:14.247Z"
+    },
+    "routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:54:14.247Z"
+    },
+    "routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:54:14.247Z"
+    },
+    "shutdown": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:56:11.291Z",
+      "doneAt": "2026-12-05T02:56:34.051Z"
+    },
+    "shutdown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:56:34.051Z"
+    },
+    "shutdown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:56:34.051Z"
+    },
+    "shutdown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:56:34.051Z"
+    },
+    "cli-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:02:20.867Z",
+      "doneAt": "2026-12-05T03:02:45.687Z"
+    },
+    "cli-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:02:45.687Z"
+    },
+    "cli-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:02:45.687Z"
+    },
+    "cli-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:02:45.687Z"
+    },
+    "cli-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:02:45.687Z"
+    },
+    "cli-tabs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:04:34.592Z",
+      "doneAt": "2026-12-05T03:05:02.496Z"
+    },
+    "cli-tabs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:05:02.496Z"
+    },
+    "cli-tabs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:05:02.496Z"
+    },
+    "cli-tabs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:05:02.496Z"
+    },
+    "real-chromium-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:08:28.982Z",
+      "doneAt": "2026-12-05T03:08:53.841Z"
+    },
+    "real-chromium-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:08:53.841Z"
+    },
+    "real-chromium-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:08:53.841Z"
+    },
+    "real-chromium-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:08:53.841Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:11:59.337Z",
+      "doneAt": "2026-12-05T03:12:23.368Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:12:23.368Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:12:23.368Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:12:23.368Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:12:23.368Z"
+    },
+    "upstream-ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:13:18.141Z",
+      "doneAt": "2026-12-05T03:13:42.794Z"
+    },
+    "upstream-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:13:42.794Z"
+    },
+    "upstream-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:13:42.794Z"
+    },
+    "real-chromium-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:40:43.680Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T03:41:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6037\n\nPull request: https://github.com/eltmon/overdeck/pull/6061 (head `b3807f5b`)\n\nSource: check_run:bare-host-linux-spawner-canary\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531035847/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474573927/job/145531035847  \n```\n2026-12-05T03:41:22.9809460Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {6640ad86-4963-4010-9c3f-219127fdd2e2}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531035594/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474573927/job/145531035594  \n```\n2026-12-05T03:41:23.1167513Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {e8934c24-fb60-4058-98bf-0ab11725f692}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T03:45:02Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6037\n\nPull request: https://github.com/eltmon/overdeck/pull/6061 (head `ca7cd2a2`)\n\nSource: check_run:lint-group (effect)\n\n## Failing checks (2)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531249414/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474623498/job/145531249414  \n```\n2026-12-05T03:42:07.7665539Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {ca321647-fd95-471e-960a-57e4c6051265}\nRegion: eastus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531247524/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474623498/job/145531247524  \n```\n2026-12-05T03:42:08.2627136Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {b1ddf729-ecb0-45c7-9490-0c0cc7308089}\nRegion: westus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T03:47:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6037\n\nPull request: https://github.com/eltmon/overdeck/pull/6061 (head `016cd861`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531489537/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474671665/job/145531489537  \n```\n2026-12-05T03:42:59.5371042Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {44b86d90-ee77-437e-9049-9e6ed5e90878}\nRegion: us-west-2\nCloud: AWS\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531485188/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474671665/job/145531485188  \n```\n2026-12-05T03:42:58.0933043Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {59886cfc-022c-48a4-baca-5db8a9a648b9}\nRegion: westus3\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T03:52:45Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6037\n\nPull request: https://github.com/eltmon/overdeck/pull/6061 (head `52f4512f`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145531527282/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47474747629/job/145531527282  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/fixtures/synced-skills.test.ts\u001b[2m > \u001b[22msynced skill set fixture\u001b[2m > \u001b[22mmatches the committed fixture line-for-line\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/fixtures/synced-skills.test.ts\u001b[2m > \u001b[22msynced skill set fixture\u001b[2m > \u001b[22mmatches the committed fixture line-for-line\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'all-up\\nbenchmark\\nbug-fix\\ncheck-mer…' to be 'all-up\\nbenchmark\\nbug-fix\\ncheck-mer…' // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -28,10 +28,11 @@\u001b[39m\n\u001b[2m  pan-admin-config\u001b[22m\n\u001b[2m  pan-admin-hooks\u001b[22m\n\u001b[2m  pan-admin-migrate-plan-home\u001b[22m\n\u001b[2m  pan-admin-tracker\u001b[22m\n\u001b[2m  pan-agent-activity\u001b[22m\n\u001b[31m+ pan-browser\u001b[39m\n\u001b[2m  pan-close\u001b[22m\n\u001b[2m  pan-code-review\u001b[22m\n\u001b[2m  pan-computer-use\u001b[22m\n\u001b[2m  pan-consolidate-conversations\u001b[22m\n\u001b[2m  pan-conversations\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/fixtures/synced-skills.test.ts:\u001b[2m53:20\u001b[22m\u001b[39m\n    \u001b[90m 51|\u001b[39m\n    \u001b[90m 52|\u001b[39m     \u001b[35mconst\u001b[39m expected \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(\u001b[33mFIXTURE_PATH\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'utf-8'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 53|\u001b[39m     \u001b[34mexpect\u001b[39m(actual)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(expected)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                    \u001b[31m^\u001b[39m\n    \u001b[90m 54|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 55|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m781 passed\u001b[39m\u001b[22m\u001b[90m (782)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-05T03:58:56Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6037\n\n# Review — PAN-6037\n## Verdict: CHANGES REQUESTED — loading a tab is not single-flight, so a concurrent load or a close during load leaves a Chromium page running that no route can reach or close\n\n## Context\n- Run ID: agent-pan-6037-review-b51fa68b\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6037/.pan/review/agent-pan-6037-review-b51fa68b/context.json\n- Branch / workspace: feature/pan-6037, /home/eltmon/Projects/overdeck/workspaces/feature-pan-6037\n- PR: https://github.com/eltmon/overdeck/pull/6061\n- HEAD reviewed: b51fa68b5aa84ea8a26e930caed095c51626e9d8\n- Base / prior cycle SHA: main. An earlier run (agent-pan-6037-review-52f4512f) reviewed 52f4512f0e5 and never signaled. The only change between 52f4512f0e5 and b51fa68b is one line in `tests/fixtures/synced-skills.txt` (`pan-browser`) plus the continue file. Every source finding below was re-reproduced at b51fa68b.\n\n## Blocking Findings\n\n### [correctness] The per-tab load is not single-flight, so pages leak past close — `src/lib/browser/server-browser.ts:507`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect (a port regression against upstream); in_pr_scope (FR-4 \"tabs are … closed through the host\", NFR-4 bounded resource use).\n- Trigger and changed-code connection: `loadTab` (server-browser.ts ~507-530) checks `tabs.get(tabId)`, then awaits `ensureEngine` and `createTab` (engine launch, `newPage`, CDP setup), and only `createTab` runs `tabs.set`. Nothing marks a load as in flight. Every route that targets a tab goes through `loadTab`: navigate, reload, history and load through `snapshotAfter`/`goHistory`, and the P2 seam `attachViewer`. `closeTab` only drops the page found in `tabs`. Upstream `ensureTab` (t3code `ServerBrowser.ts` @ c60c07ab2a1, line 2017) single-flights through `pendingTabs.get(key)?.promise` and honours `closedPendingTabs`. The port dropped both.\n- Expected / observed / impact:\n  1. **Two operations on one unloaded tab.** This is the normal state of every tab after a server restart (Unloaded{restored}) and after a Memory Saver free. Two route calls on the tab, each started in its own event-loop turn, create two pages. The second `tabs.set` overwrites the first. The first page stays open and wired, and nothing references it. After `closeTab` the tab is gone from the list, but one page keeps running in Chromium. Its JS, network, media and timers continue, Memory Saver never frees it, the tab cap does not count it, and no route can close it. It stops only when the engine stops.\n  2. **Close during load.** `closeTab` on a tab whose load is in flight removes it from the manager and the restore list. `createTab` then finishes: it puts the page in `tabs` and swallows the failed `setLifecycle`. The load route answers 404, every later route answers 404 for that id, and `GET /api/browser/status` reports `tabs: { total: 0, live: 1 }`. The page keeps running.\n- Evidence: runtime reproductions against real Playwright Chromium 1243, sandbox on, at b51fa68b. The scripts are under this review directory:\n  - `probe-race2.ts`: two separate-turn `loadTab` calls on a restored tab give `pages: [/a, /a]`. After `closeTab`, `tabs listed after close: 0` and `pages still running after close: [/a]`.\n  - `probe-close-during-load.ts`: load then close gives `load result: BrowserTabNotFoundError`, `listed: 0`, `pages running: [/a]` and `status tabs: {\"total\":0,\"live\":1}`.\n  - Limitation: in P1 only operator/admin CLI or REST callers can trigger this. It becomes routine in P2, when viewers attach while route calls run. The engine-loss path itself works correctly: `probe-engine-loss.ts` killed Chromium with SIGKILL, both tabs went Unloaded{restored}, and the next `loadTab` relaunched.\n- Fix: restore upstream's single-flight. Keep a `Map<tabId, Promise<ServerTab>>` of in-flight loads. In `loadTab`, return the pending promise when one exists, and delete it in `finally`. `createTab`/`openTab` add the page to `tabs` only after this check: if the tab was closed while its load was in flight (a `closedPendingTabs` equivalent, or `manager.get` failing after the page is built), close the new page and fail with `BrowserTabNotFoundError` instead of adding it to `tabs`. Add a fake-contexts unit test for each case: two concurrent loads give one page, and a close during load leaves zero pages and `live: 0`.\n\n## Non-blocking Findings\n\n- **~ The tab cap counts an in-flight open twice, so opens near the cap are refused early** (`server-browser.ts` `tabCount` / `openTab`). This has the same root cause as the blocker, a dropped piece of upstream's reservation: upstream re-keys `pendingTabs` in `beforePublish` once `manager.open` has published the tab. Here `pendingOpens` stays incremented after `manager.open` until the navigation commit returns, so the in-flight tab counts twice. Reproduced with `max_tabs: 3` and one open tab: four opens, each in its own turn, gave `['ok', TabLimit, TabLimit, TabLimit]` with only 2 tabs open, when two opens should have succeeded. Fix: decrement `pendingOpens` right after `manager.open` resolves. In my first probe the cap was exceeded (5 tabs at cap 3), but only when all four calls started in the same tick. Separate HTTP requests do not interleave inside that microtask window, so I count it as a probe artifact, not a reachable defect. A popup storm (6 `window.open` calls at cap) correctly admitted exactly one popup.\n- **? A stale `host.lock` whose pid was reused gives a permanent `profile_in_use`** (`host-lock.ts` `acquireHostLock`). The lock holds only `{ pid, startedAt }` and liveness is `kill(pid, 0)`. After a crash or reboot, an unrelated process that reuses the pid makes the engine refuse with \"Another Overdeck server (pid N)\" and `fixCommand: null`. The chance per stale lock is low (pid_max is about 4M). To harden it, compare the holder's start time or command line, or name the lock file in the message as the fix.\n- **? `contexts.close()` in the dispose path has no timeout.** The save step has a 2 s budget, but the close does not, and `handleShutdownSignal` in `main.ts` has no overall watchdog that I could find. A hung Chromium close could stall dashboard shutdown. This is a hypothesis and was not reproduced: a graceful close returned quickly in every probe.\n- **? `linuxLibc()` calls `process.report.getReport()` on every `resolveEngine`,** which includes every `GET /api/browser/status`. It is synchronous and builds a full diagnostic report. This is bounded and nothing polls the route in P1. Caching the result once per process would remove the cost.\n- **Spec note:** `GET /api/browser/tabs/:tabId` counts as a view (D-14). That is a side effect on a GET, but it is what the PRD specifies.\n\n## Coverage\n\nChanged-file ledger (all reviewed unless noted):\n- Routes and wiring: `routes/browser.ts` (reviewed: guard on every mutation, input validation, error mapping), `route-scopes.ts` (9 rows: status `read:state`, others `admin`), `server.ts` (service and route layers), `main.ts` (extraction and shutdown; 991 lines), `services/github-quota-services.ts` (same five starts, same peer guards and same order as the removed lines), and `routes/__tests__/browser.test.ts`.\n- Config: `config-yaml/browser.ts`, `domain-mergers.ts`, `merge.ts` (1045 lines), `schema.ts` (1113, cap 1114), `load.ts` (`stripProjectSecurity` drops `browser` on both the sync and the async project load) and `browser/config.ts`. Traced the other config writers: `PUT /api/settings` maps fields explicitly and patches the existing YAML document (`writeYamlConfigPreservingComments`), so it can neither write nor drop `browser:`. NFR-3 holds.\n- Host core: `server-browser.ts`, `tab-page.ts`, `host-types.ts`, `recovery.ts`, `popups.ts`, `memory-saver.ts`, `engine.ts`, `host-lock.ts`, `setup.ts`, `tab-store.ts` (parameterized SQL; the SET clause is built only from fixed column names), `stored-tabs.ts` (history index bounds-checked) and `preview-url.ts` (http/https only). `tab-manager.ts`, `restored-history.ts`, `net-errors.ts`, `preview-browser-host.ts`, `host-process.ts`, `server-browser-contexts.ts` (launch options: `chromiumSandbox` from config, `channel: 'chromium'`, headless) and the 9 `lifecycle/*` ports were reviewed by skim plus their passing tests and provenance headers.\n- CLI: `src/cli/commands/browser.ts`, `command-groups.ts`, `index.ts` (internal-token `callDashboard`, failure and `Fix:` printing, exit codes).\n- Contracts and registries: `packages/contracts/src/browser.ts`, `index.ts`, `telemetry.ts`, `composer-commands.generated.ts`, `no-loss-matrix.ts` and `tests/fixtures/synced-skills.txt`.\n- Docs: `configuration/browser.mdx` (every key and all ten failure reasons), `docs/BROWSER-ARCHITECTURE.md` (has a CP-1 result section), `cli/core-commands.mdx`, `docs.json`, `CLAUDE.md`, `docs/TELEMETRY.md`, `docs/research/browser/UPSTREAM.md`, `docs/ACKNOWLEDGEMENTS.md`, `changelog.d/pan-6037.md`, `sync-sources/skills/pan-browser/SKILL.md` and `scripts/upstream-ports.json`.\n- Not applicable to code review: `.pan/continues/*`, `.pan/drafts/pan-6037.md` and `.pan/specs/*xbrief.json` (planning artifacts), and `bun.lock`/`package.json` (`playwright-core` 1.63.0 exact, in `dependencies`).\n\nDimensions:\n- Correctness: one blocker (above). Engine loss, crash reopen, popup adoption and restore were verified at runtime.\n- Security: the scopes fail closed (admin), the config is operator-only (stripped from project files, not writable through settings), the URL scheme allowlist is http/https, popups use a denied-scheme list, the sandbox is on by default, and the SQL is parameterized. No findings.\n- Performance: the blocker leaks pages. Minor sync `getReport` (advisory). The config read is mtime-cached. No sync child processes (grep found no execSync, spawnSync or execFileSync).\n- Requirements/UX: the AC matrix is below. Failures print a message and a fix (NFR-2).\n\nAC matrix. The manifest's `acceptanceCriteria` was empty, so I built this from PRD §9:\n- AC-1 met: contracts test passes; the `export * from \"./browser\"` line is present.\n- AC-2 met: config test passes; merge.ts is 1045 lines.\n- AC-3 met: host-checks test passes; the provenance header is present.\n- AC-4 met: engine test passes; `require('playwright-core')` works; it is listed in `dependencies`.\n- AC-5 met: contexts tests (unit and slow) pass; the CP-1 result section exists.\n- AC-6 met: tab-manager and net-errors tests pass.\n- AC-7 met in its tests: server-browser.test passes and the file is 792 lines. **FR-4 itself is unmet** for concurrent load and close (blocker).\n- AC-8 met: popups and recovery tests pass, and popup adoption and crash reopen were re-run against real Chromium.\n- AC-9 met: tab-store test passes, including restore by a new instance.\n- AC-10 met: memory-saver test passes.\n- AC-11 met: route, route-scopes, no-loss-matrix and telemetry-docs tests pass.\n- AC-12 met: main.ts is 991 lines; `stopServerBrowser` appears twice; the quota-services test passes.\n- AC-13 partly verified: setup and CLI tests pass and the effect-diagnostics guard passes. `dist` `browser --help` was not run, because no build was done in review. The lint-group CI jobs are pending.\n- AC-14 met: both slow tests pass locally at this HEAD (4 tests).\n- AC-15 met: docs lint passes; the docs.json and CLAUDE.md greps match.\n- AC-16 met: every `// Ported from` file has a ledger row with its SHA (scripted check).\n- AC-17 met: the CLI test covers the 503 → `Fix: pan browser setup` → exit 1 path.\n- AC-18 met: host-lock test passes.\n- AC-19 met: preview-url test passes.\n- AC-20 met: lifecycle tests pass, and every lifecycle file has the Orca header.\n- AC-21 met: restored-history test passes.\n- AC-22 met: the layer test and the server-browser test cover a damaged `history_json` row.\n\n## Verification\n- `npx vitest run src/lib/browser packages/contracts/src/__tests__/browser.test.ts src/lib/config-yaml/__tests__/browser-config.test.ts src/dashboard/server/routes/__tests__/browser.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts src/cli/commands/__tests__/browser.test.ts src/dashboard/server/services/__tests__/github-quota-services.test.ts tests/unit/cli/command-groups.test.ts`: 28 files and 268 tests passed. This ran on 52f4512f. The source is identical at b51fa68b.\n- `VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/server-browser.slow.test.ts src/lib/browser/__tests__/server-browser-contexts.slow.test.ts`: 4 passed at b51fa68b.\n- `npm run lint:effect-diagnostics`: passed (227 known findings, none new).\n- `npm run lint:docs`: passed.\n- Runtime probes (tsx, real Chromium, temporary OVERDECK_HOME): `probe-engine-loss.ts` passed; `probe-race2.ts` and `probe-close-during-load.ts` reproduce the blocker at b51fa68b.\n- CI on PR #6061 at review time: the build, the lint-groups (core, effect, skills), the four test shards, the e2e tests and the desktop jobs were **pending**, so they are unverified. Passed: `overdeck/test` (verification gate: typecheck and lint), clean install and smoke test, lint-group (state), integrations, the prompt-trailer check, and mobile-android.\n\n## Scope Note\n- The manifest carried no acceptance criteria. I took the matrix from PRD §9 (AC-1 to AC-22).\n- The prior run (agent-pan-6037-review-52f4512f) stopped before it signaled. This run supersedes it.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6037/.pan/review/agent-pan-6037-review-b51fa68b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6037 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}
