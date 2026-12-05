@@ -22,6 +22,7 @@ import { ConnectorNoticeCard } from './ConnectorNoticeCard';
 import { HarnessUpdateCard } from './HarnessUpdateCard';
 import { BackendRestartCard } from './BackendRestartCard';
 import { UsageLimitHoldCard } from './UsageLimitHoldCard';
+import { PlanUsageAlertCard } from './plan-usage/PlanUsageAlertCard';
 import { McpSignInCard } from './McpSignInCard';
 import { ConnectorRequestCard } from './ConnectorRequestCard';
 import { AwaitingInputIndicator } from './AwaitingInputIndicator';
@@ -169,6 +170,9 @@ function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint:
           // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
           : d.usageLimitHold
           ? <UsageLimitHoldCard key="usage-limit-hold" decision={d} />
+          // PAN-6057: a plan window near its limit — non-blocking, Open usage or Dismiss.
+          : d.planUsageAlert
+          ? <PlanUsageAlertCard key={d.id} decision={d} />
           // PAN-5091: conversations a terminal-backend restart stopped, with Resume all.
           : d.backendRestart
           ? <BackendRestartCard key="backend-restart" decision={d} />
