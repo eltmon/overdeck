@@ -32,8 +32,6 @@ import { join } from 'node:path';
 import { Effect, Schema } from 'effect';
 import {
   PlanUsageSnapshot as PlanUsageSnapshotSchema,
-  type PlanUsageAccount,
-  type PlanUsageAccountStatus,
   type PlanUsageBreakdownRow,
   type PlanUsageCredits,
   type PlanUsageProvider,
@@ -77,11 +75,27 @@ import {
   CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
   CLAUDE_STATUSLINE_DROP,
   listLiveDropsIn,
-  windowsChanged,
   writeClaudeNativeCache,
   type LiveDrop,
 } from './plan-usage-files.js';
 import { maskEmails, redactSnapshotEmails } from './plan-usage-redact.js';
+import {
+  PLAN_USAGE_KEEP_GOOD_MS,
+  failAccount,
+  httpError,
+  mergeLive,
+  nativeRecord,
+  nextAttempt,
+  noteIdentity,
+  requestError,
+  setNoUsage,
+  toAccount,
+  withTimeout,
+  type AccountRecord,
+  type HttpErrorLabels,
+  type UnitOutcome,
+  type UnitState,
+} from './plan-usage-records.js';
 
 export {
   CLAUDE_NATIVE_CACHE_FILE,
@@ -93,16 +107,18 @@ export {
   type LiveDrop,
 } from './plan-usage-files.js';
 export { redactSnapshotEmails } from './plan-usage-redact.js';
+export {
+  PLAN_USAGE_BACKOFF_BASE_MS,
+  PLAN_USAGE_BACKOFF_MAX_MS,
+  PLAN_USAGE_KEEP_GOOD_AFTER_429_MS,
+  PLAN_USAGE_KEEP_GOOD_MS,
+  PLAN_USAGE_REQUEST_TIMEOUT_MS,
+} from './plan-usage-records.js';
 
 export const PLAN_USAGE_TICK_MS = 15_000;
-export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
 /** The whole pool read (list + up to 4 usage reads at a time, 15 s each) gives up after this. */
 export const PLAN_USAGE_POOL_TIMEOUT_MS = 60_000;
 export const PLAN_USAGE_MANUAL_MIN_MS = 60_000;
-export const PLAN_USAGE_BACKOFF_BASE_MS = 30_000;
-export const PLAN_USAGE_BACKOFF_MAX_MS = 15 * 60_000;
-export const PLAN_USAGE_KEEP_GOOD_MS = 30 * 60_000;
-export const PLAN_USAGE_KEEP_GOOD_AFTER_429_MS = 24 * 60 * 60_000;
 export const PLAN_USAGE_INTEREST_TTL_MS = 30 * 60_000;
 export const PLAN_USAGE_LIVE_MAX_AGE_MS = 15 * 60_000;
 /** How long a running-agent / active-conversation answer is reused by the idle check. */
@@ -186,42 +202,6 @@ const defaultDeps: PlanUsageServiceDeps = {
 type UnitId = 'claude' | 'codex' | 'pool';
 const UNITS: readonly UnitId[] = ['claude', 'codex', 'pool'];
 
-interface UnitState {
-  failures: number;
-  nextDueAt: number;
-  lastAttemptAt: number | null;
-  /** The provider's Retry-After deadline (ms); not even a manual refresh polls before it. */
-  retryNotBefore: number;
-}
-
-interface GoodReading {
-  windows: readonly PlanUsageWindow[];
-  credits: PlanUsageCredits | null;
-  breakdown: readonly PlanUsageBreakdownRow[];
-  /** When this reading was taken (ms). */
-  at: number;
-}
-
-/** One account's server-side record; `toAccount` turns it into the contract shape. */
-interface AccountRecord {
-  key: string;
-  provider: 'claude' | 'codex';
-  label: string;
-  email: string | null;
-  isNative: boolean;
-  plan: string | null;
-  routingRank: number | null;
-  status: PlanUsageAccountStatus;
-  error: string | null;
-  source: PlanUsageSource | null;
-  checkedAt: number | null;
-  good: GoodReading | null;
-  keepGoodMs: number;
-  fetching: boolean;
-  /** The login this reading belongs to (Codex account id or email, Claude email); null when unknown. */
-  identity: string | null;
-}
-
 let deps: PlanUsageServiceDeps = defaultDeps;
 let started = false;
 let stopped = false;
@@ -246,37 +226,18 @@ let poolReadPending: Promise<PoolSnapshot> | null = null;
 const seenDrops = new Map<string, number>();
 
 const units = new Map<UnitId, UnitState>();
-let claudeNative: AccountRecord = nativeRecord('claude');
-let codexNative: AccountRecord = nativeRecord('codex');
+const NATIVE_LABEL = { claude: 'Claude Code sign-in', codex: 'Codex sign-in' } as const;
+let claudeNative: AccountRecord = nativeRecord('claude', NATIVE_LABEL.claude);
+let codexNative: AccountRecord = nativeRecord('codex', NATIVE_LABEL.codex);
 /** Pool accounts by key, from the latest pool reading (with retained good readings). */
 let poolAccounts = new Map<string, AccountRecord>();
-
-function nativeRecord(provider: 'claude' | 'codex'): AccountRecord {
-  return {
-    key: `${provider}:native`,
-    provider,
-    label: provider === 'claude' ? 'Claude Code sign-in' : 'Codex sign-in',
-    email: null,
-    isNative: true,
-    plan: null,
-    routingRank: null,
-    status: 'fetching',
-    error: null,
-    source: null,
-    checkedAt: null,
-    good: null,
-    keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
-    fetching: false,
-    identity: null,
-  };
-}
 
 function resetState(): void {
   units.clear();
   inFlight.clear();
   for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
-  claudeNative = nativeRecord('claude');
-  codexNative = nativeRecord('codex');
+  claudeNative = nativeRecord('claude', NATIVE_LABEL.claude);
+  codexNative = nativeRecord('codex', NATIVE_LABEL.codex);
   poolAccounts = new Map();
   firstTickDone = false;
   lastInterestAt = Number.NEGATIVE_INFINITY;
@@ -293,43 +254,6 @@ function resetState(): void {
 resetState();
 
 // ─── Snapshot assembly ───────────────────────────────────────────────────────
-
-function iso(ms: number | null): string | null {
-  return ms === null ? null : new Date(ms).toISOString();
-}
-
-/** Drop windows whose reset has passed (NFR-3). An unparseable reset is kept. */
-function current(windows: readonly PlanUsageWindow[], nowMs: number): PlanUsageWindow[] {
-  return windows.filter((window) => {
-    if (window.resetsAt === null) return true;
-    const at = Date.parse(window.resetsAt);
-    return Number.isNaN(at) || at > nowMs;
-  });
-}
-
-function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
-  const kept = record.good !== null && (record.status !== 'error' || nowMs - record.good.at <= record.keepGoodMs)
-    ? record.good
-    : null;
-  return {
-    key: record.key,
-    provider: record.provider,
-    label: record.label,
-    email: record.email,
-    isNative: record.isNative,
-    plan: record.plan,
-    status: record.fetching ? 'fetching' : record.status,
-    error: record.error,
-    stale: kept !== null && record.status === 'error',
-    source: record.source,
-    checkedAt: iso(record.checkedAt),
-    lastGoodAt: iso(record.good?.at ?? null),
-    windows: kept ? current(kept.windows, nowMs) : [],
-    credits: kept ? kept.credits : null,
-    breakdown: kept ? [...kept.breakdown] : [],
-    routingRank: record.routingRank,
-  };
-}
 
 function planLong(provider: 'claude' | 'codex', plan: string | null): string | null {
   if (plan === null) return null;
@@ -401,87 +325,21 @@ function publish(): void {
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────
 
-class RequestTimeoutError extends Error {}
-
-/** Run `fn` with an abort after `timeoutMs` (10 s by default; AbortController + setTimeout, so fake timers drive it). */
-async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = PLAN_USAGE_REQUEST_TIMEOUT_MS): Promise<T> {
-  const controller = new AbortController();
-  let handle: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    handle = setTimeout(() => {
-      controller.abort();
-      reject(new RequestTimeoutError('request timed out'));
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([fn(controller.signal), timeout]);
-  } finally {
-    clearTimeout(handle);
-  }
-}
-
-type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null };
-
-const PROVIDER_NAME = { claude: 'Anthropic', codex: 'OpenAI' } as const;
-const SIGN_IN_APP = { claude: 'Claude Code', codex: 'Codex' } as const;
-
-/** A login that is gone or cannot report usage: forget its reading so nothing old is served. */
-function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
-  record.status = status;
-  record.error = error;
-  record.good = null;
-  record.checkedAt = null;
-  record.source = null;
-  if (status === 'not_configured') {
-    record.email = null;
-    record.plan = null;
-    record.identity = null;
-  }
-}
-
-/**
- * A native login that switched to another account must not keep showing the
- * old account's reading (retained for up to 24 h after a failure): forget it.
- */
-function noteIdentity(record: AccountRecord, identity: string | null): void {
-  if (identity !== null && record.identity !== null && identity !== record.identity) {
-    record.good = null;
-    record.checkedAt = null;
-    record.source = null;
-    record.status = 'fetching';
-    record.error = null;
-  }
-  if (identity !== null) record.identity = identity;
-}
-
-/** Mark a native account failed with a fixed message; 429 keeps the last good reading for 24 h. */
-function failAccount(record: AccountRecord, error: string, status = 0): void {
-  record.status = 'error';
-  record.error = error;
-  record.keepGoodMs = status === 429 ? PLAN_USAGE_KEEP_GOOD_AFTER_429_MS : PLAN_USAGE_KEEP_GOOD_MS;
-}
-
-function httpError(provider: 'claude' | 'codex', status: number): string {
-  if (status === 401 || status === 403) return `Sign-in expired — open ${SIGN_IN_APP[provider]} to refresh it`;
-  if (status === 429) return `Rate limited by ${PROVIDER_NAME[provider]}`;
-  return `HTTP ${status} from provider`;
-}
-
-function requestError(err: unknown): string {
-  return err instanceof RequestTimeoutError || (err instanceof Error && err.name === 'AbortError')
-    ? 'request timed out'
-    : 'request failed';
-}
+const HTTP_LABELS: Record<'claude' | 'codex', HttpErrorLabels> = {
+  claude: { providerName: 'Anthropic', signInApp: 'Claude Code' },
+  codex: { providerName: 'OpenAI', signInApp: 'Codex' },
+};
 
 /** Turn an upstream response into an outcome, updating `record` (read is the provider's parsed reading). */
 function applyResponse(
   record: AccountRecord,
+  labels: HttpErrorLabels,
   response: UsageResponse,
   parse: (body: unknown) => { windows: PlanUsageWindow[]; credits: PlanUsageCredits | null; breakdown?: PlanUsageBreakdownRow[] } | null,
   nowMs: number,
 ): UnitOutcome {
   if (response.status < 200 || response.status > 299) {
-    failAccount(record, httpError(record.provider, response.status), response.status);
+    failAccount(record, httpError(labels, response.status), response.status);
     return { ok: false, retryAfterSec: response.retryAfterSec };
   }
   const reading = parse(response.body);
@@ -516,7 +374,7 @@ async function pollClaude(): Promise<UnitOutcome> {
   try {
     const response = await withTimeout((signal) => deps.fetchClaude(token.accessToken, signal));
     const nowMs = deps.now();
-    const outcome = applyResponse(record, response, (body) => parseClaudeOAuthUsage(body, nowMs), nowMs);
+    const outcome = applyResponse(record, HTTP_LABELS.claude, response, (body) => parseClaudeOAuthUsage(body, nowMs), nowMs);
     if (outcome.ok) {
       await deps.writeClaudeCache(response.body, deps.readConfig().refreshMinutes * 60 + CLAUDE_NATIVE_TTL_MARGIN_SECONDS);
     }
@@ -543,7 +401,7 @@ async function pollCodex(): Promise<UnitOutcome> {
   try {
     const response = await withTimeout((signal) => deps.fetchCodex(token.accessToken, token.accountId, signal));
     let plan = null as string | null;
-    const outcome = applyResponse(record, response, (body) => {
+    const outcome = applyResponse(record, HTTP_LABELS.codex, response, (body) => {
       const reading = parseCodexWhamUsage(body);
       plan = reading?.plan ?? null;
       return reading;
@@ -697,49 +555,12 @@ async function runUnit(id: UnitId): Promise<void> {
   } catch {
     outcome = { ok: false, retryAfterSec: null };
   }
-  const nowMs = deps.now();
-  if (outcome.ok) {
-    state.failures = 0;
-    state.nextDueAt = nowMs + deps.readConfig().refreshMinutes * 60_000;
-  } else {
-    state.failures += 1;
-    const backoff = Math.min(PLAN_USAGE_BACKOFF_BASE_MS * 2 ** (state.failures - 1), PLAN_USAGE_BACKOFF_MAX_MS);
-    state.retryNotBefore = nowMs + (outcome.retryAfterSec ?? 0) * 1000;
-    state.nextDueAt = nowMs + Math.max(backoff, (outcome.retryAfterSec ?? 0) * 1000);
-  }
+  Object.assign(state, nextAttempt(state, outcome, deps.now(), deps.readConfig().refreshMinutes));
   for (const record of unitRecords(id)) record.fetching = false;
   if (!stopped) publish();
 }
 
 // ─── Local sources: cache file, live drops, rollouts ──────────────────────────
-
-/**
- * Merge a live reading into a native account. Windows in `windows` replace
- * the same ids and every other window is kept. `checkedAt` advances (so the
- * snapshot changes) only when a window changed (D-19).
- */
-function mergeLive(
-  record: AccountRecord,
-  windows: readonly PlanUsageWindow[],
-  credits: PlanUsageCredits | null,
-  source: PlanUsageSource,
-  observedAt: number,
-): void {
-  const prev = record.good?.windows ?? [];
-  if (record.good !== null && !windowsChanged(prev, windows)) return;
-  const byId = new Map(prev.map((window) => [window.id, window] as const));
-  for (const window of windows) byId.set(window.id, window);
-  record.good = {
-    windows: [...byId.values()],
-    credits: credits ?? record.good?.credits ?? null,
-    breakdown: record.good?.breakdown ?? [],
-    at: observedAt,
-  };
-  record.status = 'ok';
-  record.error = null;
-  record.source = source;
-  record.checkedAt = observedAt;
-}
 
 function codexReadingOf(record: AccountRecord): CodexUsageReading | null {
   if (record.good === null) return null;
