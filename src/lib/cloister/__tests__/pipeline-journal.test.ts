@@ -17,6 +17,7 @@ vi.mock('../../pipeline-notifier.js', () => ({
 
 const {
   appendPipelineEntry,
+  isPipelineStepEntry,
   lastPipelineEntry,
   lastPipelineStep,
   openStackReclaim,
@@ -153,6 +154,22 @@ describe('lastPipelineEntry', () => {
 
   it('is null for a workspace with no journal', () => {
     expect(lastPipelineEntry(workspace)).toBeNull();
+  });
+
+  it('skips planning.finalized: review.dispatched then planning.finalized returns review.dispatched', () => {
+    appendPipelineEntry(workspace, { type: 'review.dispatched', issueId: 'PAN-1' });
+    appendPipelineEntry(workspace, { type: 'planning.finalized', issueId: 'PAN-1' });
+    expect(lastPipelineEntry(workspace)?.type).toBe('review.dispatched');
+    expect(lastPipelineStep(readPipelineJournal(workspace))?.type).toBe('review.dispatched');
+    expect(lastPipelineEntry(workspace, 'planning.')?.type).toBe('planning.finalized');
+  });
+});
+
+describe('isPipelineStepEntry (PAN-6144)', () => {
+  it('is false for stack.reclaimed and planning.finalized, true for review.dispatched', () => {
+    expect(isPipelineStepEntry({ type: 'stack.reclaimed' })).toBe(false);
+    expect(isPipelineStepEntry({ type: 'planning.finalized' })).toBe(false);
+    expect(isPipelineStepEntry({ type: 'review.dispatched' })).toBe(true);
   });
 });
 

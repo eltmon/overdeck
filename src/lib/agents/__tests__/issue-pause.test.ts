@@ -346,6 +346,18 @@ describe('pan pause, then pan unpause (PAN-3911)', () => {
     expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
   });
 
+  it('still stops the review agents when planning.finalized trails review.dispatched (PAN-6144)', async () => {
+    seedConvoy();
+    journalReviewDispatched(30);
+    appendPipelineEntry(workspace, { type: 'planning.finalized', issueId: ISSUE });
+
+    await pauseCommand(ISSUE, {});
+
+    expect(getAgentState(PARENT)?.status).toBe('stopped');
+    expect(getAgentState(LANE)?.status).toBe('stopped');
+    expect(readPipelineJournal(workspace).at(-1)?.type).toBe('review.halted');
+  });
+
   it('stops nothing and re-requests nothing when the review already posted its verdict', async () => {
     // Warm reviewers idle at their prompt after the verdict, alive.
     seedConvoy();
