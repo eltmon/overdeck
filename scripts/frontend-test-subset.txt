@@ -642,6 +642,7 @@ src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
 src/lib/pipeline-state.test.ts
 src/lib/panesStore.test.ts
+src/lib/selectPlanUsage.test.ts
 src/lib/selectors/__tests__/agentsWorking.test.ts
 src/lib/selectors/__tests__/needsYou.test.ts
 src/lib/selectors/__tests__/projectOf.test.ts

@@ -29,6 +29,7 @@ import type {
 import { defaultRuntimeSnapshot, mergeSnapshotRuntimeById } from './agent-runtime-merge'
 import type { DerivedIssueState } from './derived-issue-state'
 import type { GitHubQuotaSnapshot } from './github-quota'
+import type { PlanUsageSnapshot } from './plan-usage'
 import type { BackendPane } from './backend-pane'
 import type {
   MemoryObservation,
@@ -130,6 +131,8 @@ export interface ReadModelState {
   restartGate: RestartGateSnapshot | null
   /** PAN-4264 — GitHub API quota view; null until the publisher first reports. */
   githubQuota: GitHubQuotaSnapshot | null
+  /** PAN-6054 — subscription plan usage; null until the plan-usage service first reports. */
+  planUsage: PlanUsageSnapshot | null
   /** PAN-3751 — in-flight deploys keyed by project key; derived, never stored. */
   deployByProjectKey: Record<string, ProjectDeploySnapshot>
   /** PAN-5342 — the safe-shutdown drain; derived, never stored; null when none runs. */
@@ -184,6 +187,7 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   ciByProjectKey: {},
   restartGate: null,
   githubQuota: null,
+  planUsage: null,
   deployByProjectKey: {},
   shutdown: null,
   conversationSearchActivity: null,
@@ -340,6 +344,7 @@ export function syncSnapshot(state: ReadModelState, snapshot: DashboardSnapshot)
     ciByProjectKey: snapshot.ciByProjectKey ?? state.ciByProjectKey,
     restartGate: snapshot.restartGate ?? state.restartGate,
     githubQuota: snapshot.githubQuota ?? state.githubQuota,
+    planUsage: snapshot.planUsage ?? state.planUsage,
     deployByProjectKey: snapshot.deployByProjectKey ?? state.deployByProjectKey,
     // PAN-5342: never fall back to the old state; a fresh boot has no drain.
     shutdown: snapshot.shutdown ?? null,
@@ -784,6 +789,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         ...state,
         sequence: Math.max(state.sequence, event.sequence),
         githubQuota: event.payload,
+      }
+
+    // PAN-6054: the complete plan-usage snapshot, plain replace — like the GitHub quota.
+    case 'plan_usage.changed':
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        planUsage: event.payload,
       }
 
     // PAN-3751: complete projection, plain replace — like the restart gate.

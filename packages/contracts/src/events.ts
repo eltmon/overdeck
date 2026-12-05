@@ -22,6 +22,7 @@ import {
 } from "./types"
 import { DerivedIssueState } from "./derived-issue-state"
 import { GitHubQuotaSnapshot } from "./github-quota"
+import { PlanUsageSnapshot } from "./plan-usage"
 import { ConversationSearchActivitySnapshot } from "./conversation-search-activity"
 import { PullRequestLink } from "./pull-request-links"
 import { BackendPane } from "./backend-pane"
@@ -149,6 +150,21 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
   payload: GitHubQuotaSnapshot,
 })
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
+
+/**
+ * The subscription plan-usage view changed (PAN-6054).
+ *
+ * The payload is the complete snapshot, so the reducer is a plain replace.
+ * The plan-usage service emits it in-memory only, like `github_quota.changed`:
+ * it is never persisted and never replayed at boot.
+ */
+export const PlanUsageChangedEvent = Schema.Struct({
+  type: Schema.Literal("plan_usage.changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: PlanUsageSnapshot,
+})
+export type PlanUsageChangedEvent = typeof PlanUsageChangedEvent.Type
 
 /**
  * The set of in-flight project deploys changed (PAN-3751).
@@ -1586,6 +1602,7 @@ export const DomainEvent = Schema.Union([
   ProjectCiHeadObservedEvent,
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
+  PlanUsageChangedEvent,
   ProjectDeployChangedEvent,
   SystemShutdownChangedEvent,
   ConversationSearchActivityChangedEvent,
