@@ -282,6 +282,14 @@ await groups.register('computer');
 
 await groups.register('review');
 
+// pan usage — plan usage for Claude and Codex accounts (PAN-6054)
+program
+  .command('usage')
+  .description('Show plan usage (5-hour, weekly and model limits) for Claude and Codex accounts')
+  .option('--json', 'Print the usage snapshot as JSON')
+  .option('--refresh', 'Ask the dashboard to refresh before printing')
+  .action(lazyAction(() => import('./commands/usage.js'), 'usageCommand'));
+
 program.command('staffing <id>').description('Show the work model and swarm policy in effect for an issue').action(lazyAction(() => import('./commands/staffing.js'), 'staffingCommand'));
 
 // pan backlog — sequence writer surface
