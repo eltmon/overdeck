@@ -27,6 +27,8 @@ import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import { conversationMetaParts } from './conversationMeta';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
+import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
+import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
 
 function formatStalledTime(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -199,7 +201,8 @@ export function ConversationRow({
   const confirm = useConfirm();
   const now = useNow(60_000);
   const { display } = useMoneyFormat();
-  const meta = conversationMetaParts(conv, now, display);
+  const limitEntry = useHeldSession(conv.tmuxSession); // PAN-6057: published by the hold poll; no request per row
+  const meta = conversationMetaParts({ ...conv, usageLimited: limitEntry !== null }, now, display);
 
   const openMenu = useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -562,6 +565,8 @@ export function ConversationRow({
             aria-label={`Waiting for permission in ${conv.name}`}
           />
         </span>
+      ) : limitEntry ? (
+        <UsageLimitMark entry={limitEntry} size={spinnerSize} />
       ) : (conv.pendingInputCount ?? 0) > 0 ? (
         // PAN-1520 — conv has an open AskUserQuestion/plan-mode/etc. Pulses so
         // the row is spottable from a distance, and clicking it re-opens the

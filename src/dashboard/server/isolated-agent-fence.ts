@@ -224,10 +224,11 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Path prefixes whose writes change state every session reads (order books, shared skills), or start
- * work on a chosen machine (the fleet and linked-machine work doors).
+ * Path prefixes whose writes change state every session reads (order books, shared skills), start
+ * work on a chosen machine (the fleet and linked-machine work doors), or act on any held session
+ * (the per-entry usage-limit hold writes, PAN-6057).
  */
-const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/', '/api/fleet/', '/api/machines/work/'];
+const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/', '/api/fleet/', '/api/machines/work/', '/api/usage-limit-hold/'];
 
 const CONVERSATION_PREFIX = '/api/conversations/';
 /** `/api/agents/<id>/…` messages and `/api/workers/<id>/stop`: the third segment names an agent. */

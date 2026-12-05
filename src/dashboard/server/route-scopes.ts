@@ -272,6 +272,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },
   { method: 'POST', path: '/api/usage-limit-hold/stop', scope: 'operate' },
+  { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
   // PAN-5342: safe shutdown
   { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
   { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },

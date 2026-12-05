@@ -8,6 +8,7 @@ import { AssistantMessageRow, UserMessageRow } from './messageRows';
 import { WorkLogGroup } from './workLogRows';
 import { CommandResultRow } from './CommandResultRow';
 import { PaneChoiceAnsweredRow, PaneChoiceCard } from './PaneChoiceCard';
+import { UsageLimitReachedCard } from './UsageLimitReachedCard';
 import {
   CompactBoundaryDivider,
   CompactingIndicator,
@@ -68,6 +69,9 @@ export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isSt
   }
   if (row.kind === 'answered-choice') {
     return <PaneChoiceAnsweredRow answered={row.answered} />;
+  }
+  if (row.kind === 'usage-limit') {
+    return <UsageLimitReachedCard entry={row.entry} />;
   }
   if (row.kind === 'compact-boundary') {
     return <CompactBoundaryDivider boundary={row.boundary} />;

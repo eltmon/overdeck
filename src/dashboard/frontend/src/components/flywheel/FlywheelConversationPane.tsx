@@ -72,7 +72,12 @@ function useRunAction(action: FlywheelAction, onError?: (error: Error) => void) 
     pending: mutation.isPending,
     pendingFresh: mutation.isPending && (mutation.variables as { fresh?: boolean } | undefined)?.fresh === true,
     run: (body?: unknown) => mutation.mutate(body, {
-      onSuccess: () => toast.success(ACTION_TOAST[action]),
+      onSuccess: (data: unknown) => {
+        toast.success(ACTION_TOAST[action]);
+        // PAN-6057: near-limit lines for the providers the run routes to; the run started anyway.
+        const lines = (data as { headroomWarnings?: unknown } | null)?.headroomWarnings;
+        if (Array.isArray(lines)) for (const line of lines) if (typeof line === 'string') toast.warning(line);
+      },
       onError: (error: Error) => {
         toast.error(`Flywheel ${action} failed: ${error.message}`);
         onError?.(error);

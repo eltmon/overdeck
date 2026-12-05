@@ -142,6 +142,7 @@ import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
+import { conversationCompactSendRouteLayer } from './routes/conversation-compact-send.js'; // PAN-6057
 import { conversationMessageCancelRouteLayer } from './routes/conversation-message-cancel.js';
 import { sendNowRouteLayer } from './routes/send-now.js';
 import { conversationSchedulesRouteLayer } from './routes/conversation-schedules.js';
@@ -490,6 +491,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationBookmarksRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
+  conversationCompactSendRouteLayer,
   conversationMessageCancelRouteLayer,
   sendNowRouteLayer,
   conversationSchedulesRouteLayer,

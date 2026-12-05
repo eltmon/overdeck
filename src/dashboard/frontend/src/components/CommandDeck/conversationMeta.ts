@@ -53,6 +53,8 @@ export interface ConversationMeta {
  * does not import ConversationList (ConversationRow imports this module).
  */
 export interface MetaConversation {
+  /** PAN-6057: the usage-limit hold holds this conversation's session. */
+  usageLimited?: boolean;
   pendingInputCount?: number;
   isWorking?: boolean;
   sessionAlive: boolean;
@@ -68,6 +70,7 @@ export interface MetaConversation {
 }
 
 function stateWord(conv: MetaConversation, now: Date): string {
+  if (conv.usageLimited) return 'Limited';
   if ((conv.pendingInputCount ?? 0) > 0) return 'Needs you';
   if (conv.isWorking) return 'Working';
   const since = formatRelativeTime(conv.lastActivityAt ?? conv.lastAttachedAt ?? conv.createdAt, now);

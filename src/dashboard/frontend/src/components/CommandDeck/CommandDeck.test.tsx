@@ -233,7 +233,9 @@ vi.mock('../chat/ModelPicker', () => ({
 }));
 
 vi.mock('../../lib/store', () => ({
-  useDashboardStore: vi.fn(() => []),
+  // PAN-6057: quick create reads the plan-usage snapshot through getState for the fallback model.
+  useDashboardStore: Object.assign(vi.fn(() => []), { getState: () => ({ planUsage: null }) }),
+  selectPlanUsage: vi.fn(() => null),
   selectAgents: vi.fn(() => []),
   selectIssues: vi.fn(() => []),
   selectDashboardLifecycle: vi.fn(() => ({ active: false })),

@@ -14,12 +14,13 @@
  * Everything that shows the operator a decision reads this hook, so a question
  * cannot be visible in one surface and missing from another.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useDashboardStore,
   selectIssues,
   selectPendingInputSubjects,
+  selectPlanUsage,
   type PendingInputSubject,
   type PendingInputSource,
 } from './store';
@@ -28,6 +29,9 @@ import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
 import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
+import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
+import { planUsageAlertDecisions, useDismissedPlanUsageAlerts, type PlanUsageAlert } from './planUsageAlerts';
+import type { SettingsConfig } from '../components/Settings/types';
 import type {
   BackendRestartRecoverySnapshot,
   DiskAlertSnapshot,
@@ -177,6 +181,8 @@ export interface Decision {
   backendRestart?: BackendRestartRecoverySnapshot;
   /** PAN-5856: set on the one usage-limit hold decision; UsageLimitHoldCard renders it. */
   usageLimitHold?: UsageLimitHoldSnapshot;
+  /** PAN-6057: a plan window at or above usage.warn_percent; PlanUsageAlertCard renders it. */
+  planUsageAlert?: PlanUsageAlert;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
   /** PAN-5686 — set on a bot's access request waiting for root's decision. */
@@ -705,6 +711,12 @@ export function useDecisions(): Decision[] {
     refetchInterval: 5000,
     retry: false,
   });
+  useEffect(() => publishUsageLimitHold(usageLimitHold), [usageLimitHold]); // PAN-6057: rows' Limited marks
+  // PAN-6057 D-9: near-limit rows from the snapshot; warn_percent from the cached settings (no fetch here).
+  const planUsage = useDashboardStore(selectPlanUsage);
+  const { data: settingsData } = useQuery<SettingsConfig>({ queryKey: ['settings'], enabled: false });
+  const warnPercent = settingsData?.usage?.warn_percent ?? 80;
+  const dismissedAlerts = useDismissedPlanUsageAlerts();
 
   // PAN-4946 — only a root viewer (this machine's own session or the internal
   // token) can decide an MCP sign-in; a paired device never polls for one.
@@ -797,6 +809,7 @@ export function useDecisions(): Decision[] {
     out.push(...harnessUpdateDecisions(harnessAutoUpdate ?? null));
     out.push(...backendRestartDecisions(backendRestart ?? null));
     out.push(...usageLimitHoldDecisions(usageLimitHold ?? null));
+    out.push(...planUsageAlertDecisions(planUsage, warnPercent, dismissedAlerts));
     // PAN-4946 review — a disabled query still returns its last cached rows
     // (`enabled: false` only stops refetching), so a viewer that just dropped
     // from root to device could otherwise still see a stale approval's detail.
@@ -814,5 +827,5 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
 }

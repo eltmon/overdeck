@@ -13,7 +13,7 @@ describe('usePlanUsagePrefs', () => {
   it('defaults, writes localStorage and updates every subscriber', () => {
     const first = renderHook(() => usePlanUsagePrefs());
     const second = renderHook(() => usePlanUsagePrefs());
-    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [], emptyDismissed: false, dismissedNotices: [], template: '', confirmResetCredit: true });
+    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [], emptyDismissed: false, dismissedNotices: [], template: '', composerReadout: true, confirmResetCredit: true });
 
     act(() => first.result.current[1]({ unit: 'left', hidden: ['codex'] }));
 

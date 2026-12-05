@@ -6,6 +6,7 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
@@ -98,8 +99,12 @@ export function BookHeader({ book, project, onBookChange, onError, activeBookNam
   const startFlywheel = async () => {
     setBusy(true);
     try {
-      const result = await orderBookRequest<{ runId: string }>(bookPath(book.id, '/start'), project, { method: 'POST' });
+      const result = await orderBookRequest<{ runId: string; warnings?: Array<{ message?: unknown }> }>(
+        bookPath(book.id, '/start'), project, { method: 'POST' },
+      );
       onStarted?.(result.runId);
+      // PAN-6057: the start's warnings (headroom lines included) were ignored before; the run started anyway.
+      for (const warning of result.warnings ?? []) if (typeof warning.message === 'string') toast.warning(warning.message);
     } catch (cause) {
       onError?.(errorMessage(cause));
     }

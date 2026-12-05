@@ -1,6 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { classifyCodexTurnFailure, codexThreadStatus, readCodexLastTurn } from '../codex-thread-status.js';
 
@@ -148,5 +149,50 @@ describe('codex-thread-status (PAN-5633)', () => {
     const onlyOld = join(dir, 'only-old.jsonl');
     await writeFile(onlyOld, `${old}\n${filler}`);
     await expect(readCodexLastTurn(onlyOld)).resolves.toEqual({ status: 'running', failure: null });
+  });
+
+  // PAN-6057 WI-5: usage limits.
+  const FIXTURE = fileURLToPath(new URL('../../overdeck/__tests__/fixtures/codex-usage-limit-rollout.jsonl', import.meta.url));
+
+  it('classifies usage_limit_exceeded as usage-limit and returns the rollout rate limits', async () => {
+    const file = await rollout((await readFile(FIXTURE, 'utf8')).trim().split('\n'));
+    const turn = await readCodexLastTurn(file);
+    expect(turn.status).toBe('done');
+    expect(turn.failure).toMatchObject({ code: 'usage_limit_exceeded', kind: 'usage-limit', at: '2026-09-02T13:58:53.815Z' });
+    expect(turn.rateLimits).toEqual({
+      primary: { usedPercent: 100, windowMinutes: 300, resetsAt: 1788374899 },
+      secondary: { usedPercent: 45, windowMinutes: 10080, resetsAt: 1788961699 },
+      rateLimitReachedType: null,
+    });
+    expect(classifyCodexTurnFailure('usageLimitExceeded', '')).toBe('usage-limit');
+  });
+
+  it('classifies a failure as usage-limit when the newest token_count names a reached limit type', async () => {
+    const file = await rollout([
+      eventMsg('2026-11-23T17:40:00.000Z', { type: 'task_started' }),
+      eventMsg('2026-11-23T17:40:04.000Z', {
+        type: 'token_count',
+        rate_limits: { primary: { used_percent: 12, window_minutes: 300, resets_at: 1 }, rate_limit_reached_type: 'workspace_member_usage_limit_reached' },
+      }),
+      eventMsg('2026-11-23T17:40:05.000Z', { type: 'task_complete', error: { message: 'Usage limit reached for your workspace.' } }),
+    ]);
+    const turn = await readCodexLastTurn(file);
+    expect(turn.failure?.kind).toBe('usage-limit');
+    expect(turn.rateLimits?.rateLimitReachedType).toBe('workspace_member_usage_limit_reached');
+  });
+
+  it('does not take rate limits from an older turn for a failed turn without a token_count', async () => {
+    const file = await rollout([
+      eventMsg('2026-11-23T17:30:00.000Z', {
+        type: 'token_count',
+        rate_limits: { primary: { used_percent: 100, window_minutes: 300, resets_at: 1 }, rate_limit_reached_type: 'x' },
+      }),
+      eventMsg('2026-11-23T17:30:01.000Z', { type: 'task_complete', turn_id: 'old' }),
+      eventMsg('2026-11-23T17:40:00.000Z', { type: 'task_started' }),
+      eventMsg('2026-11-23T17:40:05.000Z', { type: 'task_complete', error: { message: 'boom', codex_error_info: 'internal_server_error' } }),
+    ]);
+    const turn = await readCodexLastTurn(file);
+    expect(turn.failure?.kind).toBe('other');
+    expect(turn.rateLimits).toBeUndefined();
   });
 });

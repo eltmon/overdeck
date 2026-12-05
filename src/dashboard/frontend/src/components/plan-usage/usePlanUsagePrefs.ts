@@ -24,6 +24,8 @@ export interface PlanUsagePrefs {
   template: string;
   /** Ask before using a Codex reset credit (PAN-6058); default true. */
   confirmResetCredit: boolean;
+  /** PAN-6057: the limits readout beside the composer's context meter. */
+  composerReadout: boolean;
 }
 
 export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
@@ -34,6 +36,7 @@ export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
   dismissedNotices: [],
   template: '',
   confirmResetCredit: true,
+  composerReadout: true,
 };
 
 function strings(value: unknown): string[] {
@@ -64,6 +67,7 @@ function parse(raw: string | null): PlanUsagePrefs {
       dismissedNotices: strings(value.dismissedNotices),
       template: typeof value.template === 'string' ? value.template : '',
       confirmResetCredit: value.confirmResetCredit !== false,
+      composerReadout: value.composerReadout !== false,
     };
   } catch {
     return DEFAULT_PLAN_USAGE_PREFS;

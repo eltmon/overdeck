@@ -349,6 +349,16 @@ lanes, and for everything on **Resume all now**; a conversation with a queued
 scheduled message gets it through `deliverScheduledHeadNow` in the tick module.
 Routes `GET /api/usage-limit-hold`, `POST /api/usage-limit-hold/resume-all|stop`;
 the frontend shows one Needs-you row (`UsageLimitHoldCard`).
+PAN-6057: the hold covers every harness with a detection kind
+(`usage-limit-hold-sources.ts`: `pane-menu`, `transcript`, `pane-text`), keys
+entries by `limitKey`, continues conversations too when `usage.auto_continue`
+is on (per-entry `POST /api/usage-limit-hold/:id/auto-continue|resume`, cancels
+persisted by `usage-limit-hold-store.ts`), and notifies once per new hold.
+`services/plan-usage-alerts.ts` turns `plan_usage.changed` into near-limit and
+used-up activity entries; `services/idle-compaction.ts` is the opt-in
+before-cache-expiry `/compact` patrol; `routes/conversation-compact-send.ts` is
+the compact-and-send door. The frontend reads the hold for the limit card,
+Limited row marks and toasts (`lib/useUsageLimitHoldEntry.ts`).
 
 ## Conversation triage: settle and snooze (PAN-4639)
 

@@ -4,6 +4,7 @@ import type { TurnChanges } from './turnChanges';
 import type { FailedMessage } from '../ConversationPanel';
 import type { RoundVerdict } from '../../CommandDeck/RoundCard';
 import type { AnsweredPaneChoice, PendingPaneChoice } from '../../../lib/paneChoice';
+import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 
 /**
  * Visual divider injected into the timeline between review rounds.
@@ -34,6 +35,8 @@ export interface MessagesTimelineProps {
   proposedPlan?: ProposedPlan;
   /** PAN-3113 — live blocking choice menu parsed from this conversation's pane. */
   paneChoice?: PendingPaneChoice | null;
+  /** PAN-6057 — a transcript or pane-text usage-limit hold of this session (pane-menu holds use paneChoice). */
+  usageLimitEntry?: UsageLimitHoldEntry | null;
   /** PAN-3113 — choices the operator answered from the dashboard this mount. */
   answeredPaneChoices?: ReadonlyArray<AnsweredPaneChoice>;
   /** PAN-3113 — record a dashboard-answered pane choice (signature + label). */

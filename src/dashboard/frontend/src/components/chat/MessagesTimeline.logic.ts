@@ -10,6 +10,7 @@
 
 import type { ChatMessage, CompactBoundary, ProposedPlan, WorkLogEntry } from './chat-types';
 import type { AnsweredPaneChoice, PendingPaneChoice } from '../../lib/paneChoice';
+import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 
 // ─── Timeline entry types ─────────────────────────────────────────────────────
 
@@ -64,6 +65,13 @@ export type MessagesTimelineRow =
       kind: 'compacting';
       id: string;
       createdAt: string;
+    }
+  | {
+      /** PAN-6057 — the session is held on a usage limit found in its transcript or pane text. */
+      kind: 'usage-limit';
+      id: string;
+      createdAt: string;
+      entry: UsageLimitHoldEntry;
     }
   | {
       kind: 'working';
@@ -258,6 +266,7 @@ export function estimateMessagesTimelineRowHeight(
   if (row.kind === 'compact-boundary') return 40;
   if (row.kind === 'compacting') return 40;
   if (row.kind === 'answered-choice') return 48;
+  if (row.kind === 'usage-limit') return 150;
   if (row.kind === 'pending-choice') {
     const contextLines = Math.min(row.choice.contextLines.length, 4);
     const optionLines = row.choice.options.length;

@@ -16,6 +16,14 @@ const STATIC_SLASH_COMMANDS: SlashCommand[] = [
     insert: '/handoff ',
     category: 'Conversation',
   },
+  {
+    // PAN-6057: answered by the dashboard (an inline banner), never sent to the agent.
+    id: 'usage-limits',
+    label: '/usage-limits',
+    description: 'Show plan usage limits for this conversation',
+    insert: '/usage-limits',
+    category: 'Conversation',
+  },
 ];
 
 /** Dashboard-owned `/pan` help entry (PAN-5348): the CLI registry excludes `help`. */

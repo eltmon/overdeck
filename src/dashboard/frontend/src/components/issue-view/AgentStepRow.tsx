@@ -58,6 +58,8 @@ import { AGENT_ROW_SECTIONS } from './inventory';
 import { AwaitingInputIndicator } from '../AwaitingInputIndicator';
 import railStyles from '../CommandDeck/styles/command-deck.module.css';
 import cockpitStyles from '../Stage/cockpit/agentsLane.module.css';
+import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
+import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
 
 const SECTIONS = {
   caret: AGENT_ROW_SECTIONS[0],
@@ -566,6 +568,7 @@ export function AgentStepRow({
   const costOf = useSessionCost(issueId);
   const runtime = useDashboardStore((s) => s.agentRuntimeById[session.sessionId]);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
+  const limitEntry = useHeldSession(session.tmuxSession ?? session.sessionId); // PAN-6057
   const lastActivity = runtime?.lastActivity;
   const [isStopping, setIsStopping] = useState(false);
 
@@ -820,6 +823,7 @@ export function AgentStepRow({
             <span className={railStyles.sessionSubtitle}>{subtitle}</span>
           )}
           <LiveLastHeard lastActivity={lastActivity} />
+          {limitEntry && <UsageLimitMark entry={limitEntry} size={12} />}
           {session.awaitingInput === true && (
             <AwaitingInputIndicator
               kinds={session.pendingInputKinds}
