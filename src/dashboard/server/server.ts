@@ -73,6 +73,7 @@ import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
 import { specialistsRouteLayer } from './routes/specialists.js'
 import { costsRouteLayer } from './routes/costs.js'
+import { usageRouteLayer } from './routes/usage.js'
 import { cloisterRouteLayer } from './routes/cloister.js'
 import { resourcesRouteLayer } from './routes/resources.js'
 import { commandDeckRouteLayer } from './routes/command-deck.js'
@@ -447,6 +448,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   workspaceRegistryRouteLayer,
   specialistsRouteLayer,
   costsRouteLayer,
+  usageRouteLayer,
   cloisterRouteLayer,
   resourcesRouteLayer,
   commandDeckRouteLayer,

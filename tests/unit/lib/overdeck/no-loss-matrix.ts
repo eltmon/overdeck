@@ -328,6 +328,10 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/costs/experiments',                kind: 'http', disposition: 'DELETE',      door: 'dead caveman A/B experiment PAN-611; column dropped from locked schema' },
   { surface: 'GET /api/costs/background',                 kind: 'http', disposition: 'READ',        door: 'CostResolver.byBackgroundSource' },
 
+  // ── usage.ts ──────────────────────────────────────────────────────────────
+  { surface: 'GET /api/usage/spend',                      kind: 'http', disposition: 'READ',        door: 'usage-ledger rows + usage-rollup folds (PAN-6056)' },
+  { surface: 'GET /api/usage/window-issues',              kind: 'http', disposition: 'READ',        door: 'usage-ledger rows + usage-rollup folds (PAN-6056)' },
+
   // ── diffs.ts ──────────────────────────────────────────────────────────────
   { surface: 'GET /api/diffs/:sessionName',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs domain' },
   { surface: 'GET /api/diffs/:sessionName/full',          kind: 'http', disposition: 'RELOCATE',    door: 'Diffs domain' },
