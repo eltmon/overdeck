@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T21:58:25Z · model: claude-opus-5-5 · open: 706_
+_Last sequenced: 2026-12-05T00:31:44Z · model: claude-opus-5-5 · open: 707_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -350,6 +350,7 @@ _Last sequenced: 2026-12-04T21:58:25Z · model: claude-opus-5-5 · open: 706_
 | 405 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
 | 406 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
 | 406 | PAN-5976 | S | medium | ok |  |  | Home composer shrinks to ~120 px beside the project chip and the mode button clips to "Simpl" at 390 px phone width. |
+| 407 | PAN-6032 | L | medium | needs-refinement |  |  | Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands. |
 | 408 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 409 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 410 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -1041,10 +1042,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T21:58:25Z",
+  "generatedAt": "2026-12-05T00:31:44Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 706,
+  "openCount": 707,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -5442,6 +5443,19 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "dependsOn": [],
       "why": "Home composer shrinks to ~120 px beside the project chip and the mode button clips to \"Simpl\" at 390 px phone width.",
       "rationale": "New UI layout bug on phone-width screens with a clear fix and test; useful for mobile use and the tutorial, but cosmetic, so it sits with other medium UI work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6032",
+      "rank": 407,
+      "size": "L",
+      "importance": "medium",
+      "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Home redesign (compact composer, one-sheet Simple/Advanced layout); body is a placeholder until its PRD lands.",
+      "rationale": "New issue: ranked beside PAN-5976 (Home composer shrinks at phone width), which this redesign likely subsumes; needs-refinement until the PRD is committed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10939,6 +10953,13 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6032",
+      "to": "PAN-5976",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
