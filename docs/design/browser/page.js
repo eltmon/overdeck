@@ -17,7 +17,7 @@
   var esc = ui.esc;
 
   var CSS = [
-    '.site { min-height: 100%; background: var(--site-bg); color: var(--site-ink); font-family: var(--site-font); font-size: 14px; line-height: 1.5; }',
+    '.site { min-height: 100%; container-type: inline-size; background: var(--site-bg); color: var(--site-ink); font-family: var(--site-font); font-size: 14px; line-height: 1.5; }',
     '.site a { color: inherit; text-decoration: none; }',
     '.site-nav { display: flex; align-items: center; gap: 18px; height: 48px; padding: 0 20px; background: var(--site-nav-bg); color: var(--site-nav-ink); }',
     '.site-brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: 0.01em; }',
@@ -64,6 +64,9 @@
     '.signin-submit { width: 100%; justify-content: center; height: 38px; margin-top: 4px; }',
     '.signin-or { margin: 14px 0; text-align: center; color: var(--site-muted); font-size: 12px; }',
     '.signin-passkey { width: 100%; justify-content: center; height: 38px; }',
+    '.site-foot { display: flex; gap: 14px; padding: 14px 20px 20px; color: var(--site-muted); font-size: 12.5px; }',
+    /* Phone-width layout (the device toolbar frames the page at 375 px). */
+    '@container (max-width: 640px) { .site-nav-links, .site-nav-user { display: none; } .orders-grid, .checkout-form { grid-template-columns: minmax(0, 1fr); } .orders-table th:nth-child(3), .orders-table td:nth-child(3) { display: none; } .checkout-btn { margin: 12px 0 0; align-self: stretch; } }',
   ].join('\n');
 
   function isDesign(root) {
@@ -116,7 +119,7 @@
       siteNav(fx, 'orders', design) +
       '<main class="site-main">' +
         '<h1 class="site-title">Orders</h1>' +
-        '<p class="site-sub">' + fx.orders.length + ' orders this week</p>' +
+        '<p class="site-sub">' + fx.orders.length + ' orders this week · 1 waiting at checkout</p>' +
         '<div class="orders-toolbar">' +
           '<button type="button" class="status-select" data-el="status-select" aria-haspopup="listbox"' + nav(design, 'pane.prompt-select') + '>Status: All <span class="caret" aria-hidden="true">▼</span></button>' +
           '<button type="button" class="site-btn scan-barcode" data-el="scan-barcode"' + nav(design, 'pane.permission') + '>Scan barcode</button>' +
@@ -137,7 +140,8 @@
             '<button type="button" class="checkout-btn" data-el="checkout-btn"' + nav(design, null, 'Sample page: Checkout opens the Checkout tab') + '>Checkout</button>' +
           '</div>' +
         '</div>' +
-      '</main>'
+      '</main>' +
+      '<footer class="site-foot"><span>Acme Shop admin</span><a href="#"' + nav(design, null, 'Sample page: not part of the mockup') + '>Checkout settings</a><a href="#"' + nav(design, null, 'Sample page: not part of the mockup') + '>Checkout help</a></footer>'
     );
   }
 
