@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5986",
+  "created": "2026-12-05T10:36:19.853Z",
+  "updated": "2026-12-05T10:36:19.853Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "request-records-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:36:19.853Z"
+    }
+  }
+}
