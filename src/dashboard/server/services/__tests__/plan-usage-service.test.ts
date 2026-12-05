@@ -573,6 +573,15 @@ describe('fixture mode and redaction', () => {
     expect(account(h.emitted[0]!, 'claude:native')).toMatchObject({ source: 'fixture', windows: fixture.providers[0]!.accounts[0]!.windows });
   });
 
+  it.each(['mixed.json', 'exhausted.json'])('publishes the committed UAT fixture %s', async (name) => {
+    const text = readFileSync(join(__dirname, '../../../../../tests/fixtures/plan-usage', name), 'utf8');
+    const h = harness({ fixturePath: () => `/fixtures/${name}`, readFile: async () => text });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.emitted).toHaveLength(1);
+    expect(h.emitted[0]!.providers.map((p) => p.id)).toEqual(['claude', 'codex']);
+  });
+
   it('redactSnapshotEmails nulls every email and leaves the input alone', () => {
     const redacted = redactSnapshotEmails(fixture);
     expect(redacted.providers.flatMap((p) => p.accounts).every((a) => a.email === null)).toBe(true);
