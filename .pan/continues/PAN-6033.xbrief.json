@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:10:34.358Z",
+  "updated": "2026-12-05T02:10:54.001Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -578,6 +578,11 @@
     "wi22b-docs-quickstart.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T02:10:34.357Z"
+    },
+    "wi22c-docs-architecture": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T02:10:54.001Z"
     }
   }
 }
