@@ -39,12 +39,9 @@ import { readFlywheelReportFile, readFlywheelStateFile } from '../../../lib/flyw
 import { deriveFlywheelHealth, type FlywheelHealthResult } from '../../../lib/flywheel/health.js';
 import { computeSubstrateStats } from '../../../lib/flywheel/substrate-stats.js';
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
-import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
-import { headroomWarnings, routedModels } from '../../../lib/plan-usage/headroom.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
-import { getPlanUsageSnapshot } from '../services/plan-usage-service.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -204,6 +201,13 @@ export function parseStartBody(body: Record<string, unknown>): { ok: true; optio
  * no snapshot means no lines. Also used by the orders start route.
  */
 export async function flywheelHeadroomWarnings(model?: string): Promise<string[]> {
+  // Loaded on demand: the plan-usage service's module graph is large, and this
+  // route module is imported on every dashboard boot and by the CLI no-loss tests.
+  const [{ getPlanUsageSnapshot }, { headroomWarnings, routedModels }, { readPlanUsageConfig }] = await Promise.all([
+    import('../services/plan-usage-service.js'),
+    import('../../../lib/plan-usage/headroom.js'),
+    import('../../../lib/plan-usage/config.js'),
+  ]);
   const snapshot = getPlanUsageSnapshot();
   if (!snapshot) return [];
   const models = await routedModels('flywheel');
