@@ -9,10 +9,21 @@
  * message pasted at `sentAtMs` land": the newest main-chain assistant record
  * after the paste decides. Both reuse `providerErrorFromTranscriptTail` so the
  * classification of a limit record lives in one place.
+ *
+ * PAN-6057: usage limits are read for every harness with a detection kind
+ * (`USAGE_LIMIT_READER`); scheduled messages stay Claude-only, because
+ * `deliveryOutcomeFromTranscriptTail` reads Claude records only (D-4).
  */
 import type { HarnessTranscriptKind } from '@overdeck/contracts';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
-import { providerErrorFromTranscriptTail, readTranscriptTail, type ConversationUsageLimit } from './conversation-provider-error.js';
+import { acpProviderErrorFromTail } from './acp-usage-limit.js';
+import { readCodexConversationProviderError } from './codex-provider-error.js';
+import {
+  providerErrorFromTranscriptTail,
+  readTranscriptTail,
+  type ConversationProviderError,
+  type ConversationUsageLimit,
+} from './conversation-provider-error.js';
 import { isVaultBrowseConversation } from './conversation-vault-rows.js';
 import type { LegacyConversation as Conversation } from './conversations.js';
 
@@ -21,7 +32,7 @@ export interface ConversationLimitState {
   limited: boolean;
   resetsAt: string | null;
   window: string | null;
-  source: 'quota-limits' | 'message-text' | null;
+  source: ConversationUsageLimit['source'];
   /** The error record's timestamp. */
   errorAt: string;
 }
@@ -40,29 +51,67 @@ export type DeliveryOutcome =
 type JsonRecord = { [key: string]: unknown };
 
 /**
- * Transcript formats Overdeck reads usage-limit records from (D2). Only Claude
- * Code writes `quotaLimits` / `resets …` on its limit records today; a new
- * transcript kind must decide here.
+ * How a harness's usage limit is found (PAN-6057 WI-8, D-3): from its
+ * transcript (`claude`, `codex`, `acp`) or, for Kimi Code, which writes no
+ * error record, from its pane. Null: no detection (NonGoal for Pi, Muse,
+ * prime-agent). A new transcript kind must decide here.
  */
-const USAGE_LIMIT_READER: Record<HarnessTranscriptKind, boolean> = {
-  'claude-jsonl': true,
-  'ohmypi-jsonl': false,
-  'codex-rollout-jsonl': false,
-  'acp-jsonl': false,
-  'kimi-wire-jsonl': false,
-  'muse-jsonl': false,
-  'prime-agent-jsonl': false,
+export type UsageLimitDetection = 'claude' | 'codex' | 'acp' | 'kimi-pane';
+export type TranscriptUsageLimitDetection = Exclude<UsageLimitDetection, 'kimi-pane'>;
+
+const USAGE_LIMIT_READER: Record<HarnessTranscriptKind, UsageLimitDetection | null> = {
+  'claude-jsonl': 'claude',
+  'codex-rollout-jsonl': 'codex',
+  'acp-jsonl': 'acp',
+  'kimi-wire-jsonl': 'kimi-pane',
+  'ohmypi-jsonl': null,
+  'muse-jsonl': null,
+  'prime-agent-jsonl': null,
 };
 
-/** Whether a harness's transcript has a usage-limit reader (D2); PAN-5856 also uses it to pick the panes it scans. */
-export function harnessHasUsageLimitReader(harness: Parameters<typeof getHarnessBehavior>[0]): boolean {
+type HarnessArg = Parameters<typeof getHarnessBehavior>[0];
+
+export function usageLimitDetectionFor(harness: HarnessArg): UsageLimitDetection | null {
   return USAGE_LIMIT_READER[getHarnessBehavior(harness).transcriptKind];
 }
 
-/** Whether `conv` can have scheduled messages: its transcript has a usage-limit reader and it is not a vault browse copy. */
+/** Whether a harness has usage-limit detection; the usage-limit hold scans only these sessions. */
+export function harnessHasUsageLimitReader(harness: HarnessArg): boolean {
+  return usageLimitDetectionFor(harness) !== null;
+}
+
+/** Whether `conv` can have scheduled messages: a Claude Code transcript (D-4) and not a vault browse copy. */
 export function conversationSupportsScheduledMessages(conv: Conversation): boolean {
   if (isVaultBrowseConversation(conv)) return false;
-  return harnessHasUsageLimitReader(conv.harness);
+  return getHarnessBehavior(conv.harness).transcriptKind === 'claude-jsonl';
+}
+
+export type TranscriptUsageLimit = ConversationUsageLimit & {
+  /** The limit record's timestamp: the entry's identity in the usage-limit hold. */
+  errorAt: string;
+  message: string;
+};
+
+type TailReader = (path: string) => Promise<{ text: string; cutFirstLine: boolean } | null>;
+
+/** The usage limit at the end of a transcript, or null when its last settled turn is not one. */
+export async function readUsageLimitFromTranscript(
+  path: string,
+  detection: TranscriptUsageLimitDetection,
+  readTail: TailReader = readTranscriptTail,
+): Promise<TranscriptUsageLimit | null> {
+  let error: ConversationProviderError | null;
+  if (detection === 'codex') {
+    error = await readCodexConversationProviderError(path, null);
+  } else {
+    const tail = await readTail(path);
+    if (!tail) return null;
+    error = detection === 'claude'
+      ? providerErrorFromTranscriptTail(tail.text, tail.cutFirstLine)
+      : acpProviderErrorFromTail(tail.text, tail.cutFirstLine);
+  }
+  if (!error?.usageLimit) return null;
+  return { ...error.usageLimit, errorAt: error.at, message: error.message };
 }
 
 async function defaultResolveSessionFile(conv: Conversation): Promise<string | null> {
@@ -78,19 +127,22 @@ async function readConversationTail(conv: Conversation, deps: UsageLimitDeps): P
 }
 
 export async function readConversationUsageLimit(conv: Conversation, deps: UsageLimitDeps = {}): Promise<ConversationLimitState | null> {
-  if (!conversationSupportsScheduledMessages(conv)) return null;
-  const tail = await readConversationTail(conv, deps);
-  if (!tail) return null;
-  const error = providerErrorFromTranscriptTail(tail.text, tail.cutFirstLine);
-  if (!error?.usageLimit) return null;
-  const { resetsAt, window, source } = error.usageLimit;
+  if (isVaultBrowseConversation(conv)) return null;
+  const detection = usageLimitDetectionFor(conv.harness);
+  // Kimi Code has no transcript limit record; the usage-limit hold reads its pane.
+  if (detection === null || detection === 'kimi-pane') return null;
+  const path = await (deps.resolveSessionFile ?? defaultResolveSessionFile)(conv);
+  if (!path) return null;
+  const limit = await readUsageLimitFromTranscript(path, detection, deps.readTail ?? readTranscriptTail);
+  if (!limit) return null;
+  const { resetsAt, window, source } = limit;
   const now = (deps.now ?? Date.now)();
   return {
     limited: resetsAt === null || Date.parse(resetsAt) > now,
     resetsAt,
     window,
     source,
-    errorAt: error.at,
+    errorAt: limit.errorAt,
   };
 }
 
