@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home redesign · mockups</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { padding: 40px 24px 80px; }
+  .doc { max-width: 820px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+  h2 { margin: 36px 0 8px; font-size: 15px; font-weight: 600; }
+  p, li { color: var(--body-foreground); max-width: 72ch; }
+  ul, ol { padding-left: 20px; }
+  li { margin: 4px 0; }
+  .links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+  .links a.card { display: block; padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); box-shadow: var(--shadow-card); }
+  .links a.card:hover { border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+  .links b { font-weight: 600; font-size: 14px; display: block; }
+  .links span { color: var(--muted-foreground); font-size: 12.5px; }
+  .states { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .states a { font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; color: var(--body-foreground); }
+  .states a:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-top: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 500; color: var(--muted-foreground); font-size: 12px; }
+  td:first-child { color: var(--foreground); font-weight: 500; width: 30%; }
+  td { color: var(--body-foreground); }
+  @media (max-width: 640px) { .links { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>Home redesign: mockups</h1>
+  <p>Home starts with the compact "How can I help you?" composer from an empty conversation. Under it is one list, ordered by what each item needs from you. Direction A ("One sheet") was chosen from <a class="linkish" href="directions.html">three directions</a>.</p>
+
+  <div class="links">
+    <div>
+      <a class="card" href="simple.html#busy"><b>Simple</b><span>Plain words, one action per row, nothing destructive.</span></a>
+      <div class="states"><a href="simple.html#busy">Busy day</a><a href="simple.html#fresh">Fresh install</a><a href="simple.html#composer">Picking a project</a><a href="simple.html#typed">Typing</a><a href="simple.html?theme=dark#busy">Dark</a></div>
+    </div>
+    <div>
+      <a class="card" href="advanced.html#busy"><b>Advanced</b><span>The same sheet, denser: IDs, agents, models, cost, projects, memory.</span></a>
+      <div class="states"><a href="advanced.html#busy">Busy day</a><a href="advanced.html#fresh">Fresh install</a><a href="advanced.html#composer">Picking a project</a><a href="advanced.html#typed">Typing</a><a href="advanced.html?theme=dark#busy">Dark</a></div>
+    </div>
+  </div>
+
+  <p class="muted" style="font-size:12px">Issue titles are realistic but illustrative. IDs in the PAN-9xxx range are made up.</p>
+  <h2>Main decisions</h2>
+  <ol>
+    <li><b>The composer is the conversation composer, made for Home.</b> It keeps the card, the <span class="code">+</span> attach button, the model picker with its cost warning, Thinking, the mic and send. Home adds a project chip in the toolbar. The chip decides where the work runs and which files <span class="code">@</span> can find, so the placeholder drops "@ files" when no project is chosen.</li>
+    <li><b>Send has a menu instead of the old type-ahead dropdown.</b> Enter starts a conversation. The arrow next to send lists the other routes: Talk it through first (Simple only), Run in a terminal (<span class="keycap">⌃↵</span>) and Ask Codex (<span class="keycap">⌘⇧↵</span>, shown only when Codex is installed). The line under the composer always says what Enter will do and where.</li>
+    <li><b>One heading for the whole page.</b> "How can I help you?" replaces both "5 things need you." and "System briefing". The counts move to one status line under it, and each count jumps to its section.</li>
+    <li><b>One list, ordered by what each item needs from you.</b> Needs you comes first, then items waiting for a go-ahead, then running work, then finished work. Simple's seven sections become four. Ready to merge, Ready to start and Just filed share one "Ready when you are" group, because each one waits for a single click from you and blocks nothing.</li>
+    <li><b>Setup gets out of the way once it passes.</b> On a fresh install, Get set up is the main block under the composer. Once every row passes, it shrinks to one line at the bottom of the page. As today, you can't hide it while a required row fails.</li>
+    <li><b>Advanced is the same sheet, made denser.</b> It drops the stat tiles: the counts, Paused and today's cost move into the status line. The Workspaces rollup cards become expandable rows under Working now, and Advanced now gets a Needs-you list, which it never had.</li>
+  </ol>
+
+  <h2>What moved where</h2>
+  <table>
+    <tr><th>Today</th><th>In the redesign</th></tr>
+    <tr><td>"5 things need you." headline and stats line (Simple)</td><td>Status line under "How can I help you?". Each count links to its section.</td></tr>
+    <tr><td>"System briefing" header (Advanced)</td><td>Removed. Both modes use the same heading.</td></tr>
+    <tr><td>Wide input, In: chip, model, Thinking (both)</td><td>The new composer card. The project chip now has search, "Show all" and a hint for "Not in a project".</td></tr>
+    <tr><td>Launcher dropdown routes</td><td>Send menu plus keyboard shortcuts. The hint line names the route.</td></tr>
+    <tr><td>Get set up card</td><td>Fresh install: main block under the composer. Once every required row passes, it becomes one line at the bottom of the page with Re-check, so the Hide button goes away. If an optional row (Docker, Anywhere) fails, that line names it with a Set up link.</td></tr>
+    <tr><td>Anywhere row (Advanced only today)</td><td>A "Set up Anywhere" link in the bottom line, in both modes. On a fresh install in Advanced, it is a row in Get set up.</td></tr>
+    <tr><td>Free memory row</td><td>Simple: the bottom line. Advanced: the status line.</td></tr>
+    <tr><td>Needs you cards (Simple)</td><td>Rows in one list, with the same single action each. A question can still be answered inline.</td></tr>
+    <tr><td>Ready to start, Just filed, Ready to merge</td><td>Sub-groups of "Ready when you are" (Advanced: "Ready for a go-ahead"). Long groups show two rows and "Show more".</td></tr>
+    <tr><td>Having trouble (Simple)</td><td>Rows in Working now, with a red state word ("Hit a problem") and the same nudge button as today (Get it unstuck, or Tell it to fix them). They stay out of Needs you, so the top-bar count doesn't change.</td></tr>
+    <tr><td>Working now, Finished</td><td>Same sections. Paused rows join Working now with Resume or Unpause.</td></tr>
+    <tr><td>Stat tiles: Agents working, Paused, Ready to merge, Needs you, Cost today (Advanced)</td><td>Status line. The cost uses the money color. The agents-by-role breakdown (6 building · 1 review …) moves to the Working now heading.</td></tr>
+    <tr><td>Activity Feed and its memory-failure alert (Advanced)</td><td>The alert moves to the top of the sheet, because it breaks memory for every agent. Recent observations go in "Memory activity".</td></tr>
+    <tr><td>Workspaces rollup cards (Advanced)</td><td>Expandable rows under Working now: the status headline plus the latest observations.</td></tr>
+    <tr><td>Knowledge Registry table (Advanced)</td><td>A link from Memory activity, plus a one-line count. The full table moves to its own page.</td></tr>
+    <tr><td>Projects list and + New project (Advanced)</td><td>The Projects grid at the bottom, busiest first, with New project. On a fresh install it comes right after setup.</td></tr>
+    <tr><td>Simple | Advanced toggle</td><td>Same place, top right of the heading row.</td></tr>
+  </table>
+
+  <h2>New on Home (not there today)</h2>
+  <ul>
+    <li>Row actions that Home doesn't have today: "Allow once" on a permission prompt (today it only has Open), Resume or Unpause on paused work, and Advanced's Recover, Terminal, Diff and Merge buttons. Each one calls an action that already exists elsewhere in the dashboard.</li>
+    <li>A Needs-you list on Advanced Home, plus search and "Show all" in the project chip.</li>
+  </ul>
+
+  <h2>Not carried over from the conversation composer</h2>
+  <ul>
+    <li>"Send: normally / interrupt / after this turn" and the context ring. Both describe a conversation that is already running, and on Home none exists yet.</li>
+    <li><span class="code">$ skills</span> in the placeholder. Skill mentions need a conversation to exist first (see the open decisions).</li>
+  </ul>
+
+  <h2>Decisions (approved 2026-12-04)</h2>
+  <ul>
+    <li><span class="code">$ skills</span> stays off Home for now; a follow-up looks skills up by project (PAN-6032, D-2).</li>
+    <li>The Feature registry table moves to the Knowledge page (PAN-6033, D-2).</li>
+    <li>"Talk it through first" is in the send menu in both modes (PAN-6032, D-3).</li>
+    <li>"Allow once" appears only for structured permission requests; pane-detected prompts open the terminal view, as PAN-6014 decided (PAN-6033, D-1).</li>
+  </ul>
+</div>
+<script>if (new URLSearchParams(location.search).get('theme') === 'dark') document.documentElement.classList.add('dark');</script>
+</body>
+</html>
