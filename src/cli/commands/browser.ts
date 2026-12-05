@@ -7,6 +7,7 @@
 import type { Command } from 'commander';
 
 import { registerBrowserProfileCommands } from './browser-profiles.js';
+import { registerBrowserSiteCommands } from './browser-sites.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
 
 export { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot };
@@ -204,6 +205,7 @@ export function registerBrowserCommands(program: Command): void {
       tabVerb(tabPath(tabId, 'load'), options.force ? { force: true } : {}),
     );
 
-  // PAN-6044: profiles, bindings, reopen.
+  // PAN-6044: profiles, bindings, reopen; identity, site settings, certificates, permissions.
   registerBrowserProfileCommands(browser);
+  registerBrowserSiteCommands(browser);
 }

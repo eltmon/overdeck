@@ -188,6 +188,11 @@ describe('pan browser tab verbs (PAN-6037)', () => {
       'profiles',
       'profile',
       'reopen',
+      'identity',
+      'sites',
+      'site',
+      'cert',
+      'permission',
     ]);
   });
 });
