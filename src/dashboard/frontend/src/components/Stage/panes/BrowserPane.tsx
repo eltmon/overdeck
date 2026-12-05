@@ -17,6 +17,7 @@ import type { BrowserStreamControl } from '../../../lib/browserStream'
 import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
 import styles from './browser/BrowserPane.module.css'
+import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
 import { BrowserStreamView, type BrowserStreamHandle } from './browser/BrowserStreamView'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { browserPaneOwner, useBrowserTab } from './browser/useBrowserTab'
@@ -35,6 +36,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   // The latest snapshot for event handlers: a popup can arrive before the snapshot renders.
   const latestSnapshotRef = useRef<BrowserTabSnapshot | null>(null)
   const [control, setControl] = useState<BrowserStreamControl | null>(null)
+  const [latencyMs, setLatencyMs] = useState<number | null>(null)
   const [popup, setPopup] = useState<{ readonly tabId: string; readonly openerTitle: string } | null>(null)
   const [closed, setClosed] = useState(false)
   const shownTabId = popup?.tabId ?? binding.tabId
@@ -44,6 +46,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     latestSnapshotRef.current = null
     setSnapshot(null)
     setControl(null)
+    setLatencyMs(null)
     setPopup(next)
   }
 
@@ -52,6 +55,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
       latestSnapshotRef.current = output.snapshot
       setSnapshot(output.snapshot)
     } else if (output.type === 'popup') showTab({ tabId: output.tabId, openerTitle: titleOf(latestSnapshotRef.current) })
+    else if (output.type === 'stats') setLatencyMs(output.latencyMs)
   }
 
   return (
@@ -80,6 +84,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         onNavigate={(url) => send({ type: 'navigate', url })}
         returnTo={popup ? { title: popup.openerTitle, onReturn: () => showTab(null) } : null}
       />
+      <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
       <div className={styles.body}>
         {shownTabId && !closed ? (
           <BrowserStreamView
@@ -106,6 +111,12 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           </div>
         )}
       </div>
+      <BrowserControlStrip
+        control={control}
+        latencyMs={latencyMs}
+        onTake={() => send({ type: 'takeControl' })}
+        onRelease={() => send({ type: 'releaseControl' })}
+      />
     </div>
   )
 }

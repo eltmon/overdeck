@@ -142,8 +142,8 @@ describe('BrowserPane', () => {
   it('shows why no tab opened when the tab limit is reached', async () => {
     routes = (call) => (call.method === 'POST' ? { status: 409, body: { error: 'tab_limit_reached', maxTabs: 32, message: 'Too many' } } : { status: 404, body: {} })
     const pane = addPane({})
-    const { findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
-    expect((await findByRole('status')).textContent).toMatch(/could not open a tab/i)
+    const { findByText } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    expect(await findByText(/could not open a tab/i)).toBeTruthy()
   })
 })
 
