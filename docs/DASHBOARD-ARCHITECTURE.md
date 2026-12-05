@@ -163,6 +163,17 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   kept, and an agent the snapshot omits keeps its entry.
   The God View's idle age therefore comes from the agent's last runtime event, not
   from the spawn-time `state.json` `lastActivity`.
+- Per-agent spend and last activity (PAN-832) are never stored: the enrichment poller
+  checks each live agent's resolved figures every poll and publishes
+  `agent.live_figures_changed` through `emitOnly` (never persisted, never replayed) only
+  when they moved — the cost crossed a cent, activity advanced 30 s, presence changed, or
+  60 s passed since the last emission for that agent — carrying its resolved
+  `costSoFar`/`lastActivity`. The
+  shared resolver, `src/lib/agents/agent-live-figures.ts`, derives those figures at read
+  time from the cost ledger's run cost plus the runtime mirror; `GET /api/agents`,
+  `pan status` and the live issue cost (`issue-cost-resolver.ts`) all read through that
+  same resolver, never a stored `state.json` `costSoFar` — the one exception is Codex,
+  whose host writes a real measurement there.
 - Snapshot delivery cost (PAN-5178): one `getSnapshot` with 1,450 issues and 1,662
   agents is about 5.5 MB. The handler takes 3 to 11 ms. The schema encode plus
   `JSON.stringify` plus `TextEncoder` take about 45 to 65 ms warm, and about 90 to
