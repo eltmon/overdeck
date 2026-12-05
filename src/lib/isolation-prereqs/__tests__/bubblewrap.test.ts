@@ -6,6 +6,7 @@ import {
   canPromptForSudo,
   ensureBubblewrap,
   formatBubblewrapOutcome,
+  INTERRUPTED_EXIT_CODE,
   type BubblewrapDeps,
 } from '../bubblewrap.js';
 
@@ -31,20 +32,20 @@ describe('ensureBubblewrap (PAN-6073)', () => {
   it('needs nothing off Linux', async () => {
     const which = vi.fn(() => null);
     const { deps, runInTerminal } = fakes({ platform: 'darwin', which });
-    expect(await ensureBubblewrap({ mode: 'install' }, deps)).toEqual({ status: 'not-needed' });
+    expect(await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps)).toEqual({ status: 'not-needed' });
     expect(which).not.toHaveBeenCalled();
     expect(runInTerminal).not.toHaveBeenCalled();
   });
 
   it('reports a bwrap already on PATH', async () => {
     const { deps, runInTerminal } = fakes({ which: () => '/usr/bin/bwrap' });
-    expect(await ensureBubblewrap({ mode: 'install' }, deps)).toEqual({ status: 'present', path: '/usr/bin/bwrap' });
+    expect(await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps)).toEqual({ status: 'present', path: '/usr/bin/bwrap' });
     expect(runInTerminal).not.toHaveBeenCalled();
   });
 
   it('pan sync never prompts: it reports the one remaining step with the exact command', async () => {
     const { deps, runInTerminal, beforePrompt } = fakes();
-    const outcome = await ensureBubblewrap({ mode: 'sync' }, deps);
+    const outcome = await ensureBubblewrap({ mode: 'sync', isolationInUse: true }, deps);
     expect(outcome).toMatchObject({ status: 'action-needed', command: APT });
     expect(runInTerminal).not.toHaveBeenCalled();
     expect(beforePrompt).not.toHaveBeenCalled();
@@ -53,7 +54,7 @@ describe('ensureBubblewrap (PAN-6073)', () => {
 
   it('pan install without a terminal reports the step instead of prompting', async () => {
     const { deps, runInTerminal } = fakes({ isInteractive: () => false });
-    const outcome = await ensureBubblewrap({ mode: 'install' }, deps);
+    const outcome = await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps);
     expect(outcome).toMatchObject({ status: 'action-needed', command: APT });
     expect(runInTerminal).not.toHaveBeenCalled();
   });
@@ -65,7 +66,7 @@ describe('ensureBubblewrap (PAN-6073)', () => {
       return 0;
     });
     const { deps, beforePrompt } = fakes({ which: () => (installed ? '/usr/bin/bwrap' : null), runInTerminal });
-    expect(await ensureBubblewrap({ mode: 'install' }, deps)).toEqual({ status: 'installed', command: APT });
+    expect(await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps)).toEqual({ status: 'installed', command: APT });
     expect(runInTerminal).toHaveBeenCalledTimes(1);
     expect(runInTerminal).toHaveBeenCalledWith(APT);
     expect(beforePrompt).toHaveBeenCalledWith(APT);
@@ -73,16 +74,35 @@ describe('ensureBubblewrap (PAN-6073)', () => {
 
   it('a declined or failed sudo reports the command and does not throw', async () => {
     const { deps } = fakes({ runInTerminal: async () => 1 });
-    expect(await ensureBubblewrap({ mode: 'install' }, deps)).toEqual({
+    expect(await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps)).toEqual({
       status: 'action-needed',
       command: APT,
       reason: 'the install command exited 1',
     });
   });
 
+  it('never prompts while agent isolation will not be used: it defers and reports the command', async () => {
+    const { deps, runInTerminal, beforePrompt } = fakes();
+    const outcome = await ensureBubblewrap({ mode: 'install', isolationInUse: false }, deps);
+    expect(outcome).toEqual({ status: 'deferred', command: APT });
+    expect(runInTerminal).not.toHaveBeenCalled();
+    expect(beforePrompt).not.toHaveBeenCalled();
+    expect(formatBubblewrapOutcome(outcome)).toMatchObject({ level: 'info' });
+    expect(formatBubblewrapOutcome(outcome)?.text).toContain(APT);
+  });
+
+  it('an interrupted sudo (Ctrl-C) reports the command and does not throw', async () => {
+    const { deps } = fakes({ runInTerminal: async () => INTERRUPTED_EXIT_CODE });
+    expect(await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps)).toEqual({
+      status: 'action-needed',
+      command: APT,
+      reason: 'the install command was interrupted',
+    });
+  });
+
   it('without a supported package manager it reports the generic step and runs nothing', async () => {
     const { deps, runInTerminal } = fakes({ detectPackageManager: async () => null });
-    expect(await ensureBubblewrap({ mode: 'install' }, deps)).toMatchObject({ status: 'action-needed', command: BUBBLEWRAP_GENERIC_STEP });
+    expect(await ensureBubblewrap({ mode: 'install', isolationInUse: true }, deps)).toMatchObject({ status: 'action-needed', command: BUBBLEWRAP_GENERIC_STEP });
     expect(runInTerminal).not.toHaveBeenCalled();
   });
 });

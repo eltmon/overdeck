@@ -479,9 +479,6 @@ async function installCommand(options: InstallOptions): Promise<void> {
     spinner[level](text);
   }
 
-  // Step 5d2: agent-isolation prerequisites on Linux (PAN-6073): socat, bubblewrap.
-  await installIsolationPrerequisites('install', spinner);
-
   // Step 5e: Herdr — the default terminal backend (PAN-3956). Binary from
   // herdr.dev, resume_agents_on_restore = false, the session server, and the
   // pilot integrations. Never restarts a running session server.
@@ -694,6 +691,10 @@ async function installCommand(options: InstallOptions): Promise<void> {
       spinner.warn(`Could not add DNS entry for ${domain}. You may need to add it manually.`);
     }
   }
+
+  // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
+  // after everything else; a declined or interrupted sudo leaves the rest of the install done.
+  await installIsolationPrerequisites('install', spinner);
 
   // Done!
   console.log('');

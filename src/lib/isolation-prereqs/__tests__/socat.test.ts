@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -59,7 +59,8 @@ describe('managed socat (PAN-6073)', () => {
     expect(new Uint8Array(await readFile(path))).toEqual(GOOD);
     expect((await stat(path)).mode & 0o777).toBe(0o755);
     expect(await verifyManagedSocat(deps(home, fetch.impl))).toEqual({ state: 'verified', path, sha256: PINS.x86_64 });
-    expect(await readdir(join(home, 'bin'))).toEqual(['socat']);
+    // The PATH entry holds only socat, so prepending it shadows nothing else.
+    expect(await readdir(socatPathEntry(home))).toEqual(['socat']);
   });
 
   it('refuses a download whose checksum does not match: nothing is installed or put on PATH', async () => {
@@ -71,14 +72,14 @@ describe('managed socat (PAN-6073)', () => {
     expect(outcome.message).toContain(sha256Hex(tampered));
     expect(outcome.message).toContain(PINS.x86_64);
     expect(outcome.message).toContain('nothing was installed');
-    const bin = await readdir(join(home, 'bin')).catch(() => []);
+    const bin = await readdir(socatPathEntry(home)).catch(() => []);
     expect(bin).toEqual([]);
     expect(await resolveManagedSocat(deps(home, fakeFetch(tampered).impl))).toBeNull();
   });
 
   it('leaves an existing copy that matches the pin alone, without downloading', async () => {
     const home = await makeHome();
-    await mkdir(join(home, 'bin'), { recursive: true });
+    await mkdir(socatPathEntry(home), { recursive: true });
     await writeFile(managedSocatPath(home), GOOD, { mode: 0o755 });
     const before = await stat(managedSocatPath(home));
     const fetch = fakeFetch(GOOD);
@@ -92,7 +93,7 @@ describe('managed socat (PAN-6073)', () => {
 
   it('replaces a copy that does not match the pin with the verified download', async () => {
     const home = await makeHome();
-    await mkdir(join(home, 'bin'), { recursive: true });
+    await mkdir(socatPathEntry(home), { recursive: true });
     await writeFile(managedSocatPath(home), 'an older or altered socat', { mode: 0o755 });
 
     const outcome = await ensureSocatInstalled(deps(home, fakeFetch(GOOD).impl));
@@ -103,7 +104,7 @@ describe('managed socat (PAN-6073)', () => {
 
   it('keeps a mismatched existing copy when the download is refused too, and never resolves it', async () => {
     const home = await makeHome();
-    await mkdir(join(home, 'bin'), { recursive: true });
+    await mkdir(socatPathEntry(home), { recursive: true });
     await writeFile(managedSocatPath(home), 'altered', { mode: 0o755 });
 
     const outcome = await ensureSocatInstalled(deps(home, fakeFetch(new TextEncoder().encode('also wrong')).impl));
@@ -113,13 +114,29 @@ describe('managed socat (PAN-6073)', () => {
     expect(await resolveManagedSocat(deps(home, fakeFetch(GOOD).impl))).toBeNull();
   });
 
+  it('never trusts a symlink at the managed path, and replaces it with a verified regular file', async () => {
+    const home = await makeHome();
+    const elsewhere = join(home, 'elsewhere-socat');
+    await writeFile(elsewhere, GOOD, { mode: 0o755 });
+    await mkdir(socatPathEntry(home), { recursive: true });
+    await symlink(elsewhere, managedSocatPath(home));
+
+    expect((await verifyManagedSocat(deps(home, fakeFetch(GOOD).impl))).state).toBe('not-a-file');
+    expect(await resolveManagedSocat(deps(home, fakeFetch(GOOD).impl))).toBeNull();
+
+    const outcome = await ensureSocatInstalled(deps(home, fakeFetch(GOOD).impl));
+    expect(outcome.status).toBe('replaced');
+    expect((await lstat(managedSocatPath(home))).isFile()).toBe(true);
+    expect(await resolveManagedSocat(deps(home, fakeFetch(GOOD).impl))).toBe(managedSocatPath(home));
+  });
+
   it('reports an HTTP failure and writes nothing', async () => {
     const home = await makeHome();
     const outcome = await ensureSocatInstalled(deps(home, fakeFetch(GOOD, 404).impl));
     expect(outcome.status).toBe('failed');
     expect(outcome.message).toContain('HTTP 404');
     expect(outcome.fix).toContain('pan sync');
-    expect(await readdir(join(home, 'bin')).catch(() => [])).toEqual([]);
+    expect(await readdir(socatPathEntry(home)).catch(() => [])).toEqual([]);
   });
 
   it('gives up on a download that hangs after 20 seconds', async () => {
@@ -169,7 +186,7 @@ describe('managed socat (PAN-6073)', () => {
 describe('the isolated launcher seam (PAN-6073)', () => {
   it('returns ~/.overdeck/bin as the PATH entry and the managed path once it verifies', async () => {
     const home = await makeHome();
-    expect(socatPathEntry(home)).toBe(join(home, 'bin'));
+    expect(socatPathEntry(home)).toBe(join(home, 'bin', 'isolation'));
     expect(managedSocatPath(home)).toBe(join(socatPathEntry(home), 'socat'));
     expect(socatPathEntry(home)).not.toContain(join(home, 'tmp'));
 

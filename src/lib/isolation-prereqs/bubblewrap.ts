@@ -5,12 +5,13 @@
  * Unlike socat it cannot live in user space: on Ubuntu its right to create user namespaces comes
  * from the AppArmor profile the distribution package installs as root. So when `bwrap` is missing:
  *
- * - `pan install` in a terminal runs the distribution's package manager through sudo itself; sudo
- *   asks for the password once. A declined or failed sudo reports the command and does not fail
- *   the install.
- * - Every other run never prompts: `pan sync`, `pan install` without a terminal, and any run in an
- *   Overdeck agent or conversation pane (a terminal nobody types a password into). Each reports the
- *   one remaining step with the exact command.
+ * - `pan install` in a terminal, when agent isolation will be used, runs the distribution's
+ *   package manager through sudo itself; sudo asks for the password once. It is the last step of
+ *   `pan install`, and `pan` ignores Ctrl-C while sudo runs, so a declined, failed or interrupted
+ *   sudo leaves the rest of the install done and reports the command.
+ * - Every other run never prompts: `pan sync`, `pan install` without a terminal, any run in an
+ *   Overdeck agent or conversation pane (a terminal nobody types a password into), and any run
+ *   while agent isolation will not be used. Each reports the remaining step with the exact command.
  *
  * macOS and other platforms need neither binary: Claude Code sandboxes with Seatbelt there.
  */
@@ -39,16 +40,29 @@ export interface BubblewrapDeps {
 
 export type BubblewrapOutcome =
   | { status: 'not-needed' }
+  /** Missing, but agent isolation will not be used: reported, never prompted for. */
+  | { status: 'deferred'; command: string }
   | { status: 'present'; path: string }
   | { status: 'installed'; command: string }
   /** Not installed: `command` is the one remaining step. `reason` says why it did not run. */
   | { status: 'action-needed'; command: string; reason: string };
 
+/** Exit code `runInTerminal` reports when the command was interrupted (Ctrl-C). */
+export const INTERRUPTED_EXIT_CODE = 130;
+
+/**
+ * Runs the command attached to the terminal. Ctrl-C reaches the whole foreground process group,
+ * so `pan` ignores SIGINT until the child exits: the child stops, and `pan` goes on to report.
+ */
 function defaultRunInTerminal(command: string): Promise<number> {
-  return new Promise((resolve) => {
+  const ignoreInterrupt = (): void => {};
+  process.on('SIGINT', ignoreInterrupt);
+  return new Promise<number>((resolve) => {
     const child = spawn('sh', ['-c', command], { stdio: 'inherit' });
     child.on('error', () => resolve(127));
-    child.on('exit', (code, signal) => resolve(code ?? (signal ? 130 : 1)));
+    child.on('exit', (code, signal) => resolve(code ?? (signal ? INTERRUPTED_EXIT_CODE : 1)));
+  }).finally(() => {
+    process.off('SIGINT', ignoreInterrupt);
   });
 }
 
@@ -72,10 +86,11 @@ export async function bubblewrapInstallCommand(deps: Pick<BubblewrapDeps, 'detec
 
 /**
  * Make sure `bwrap` is on PATH. `mode: 'install'` may run the package manager through sudo, but
- * only in an interactive terminal; `mode: 'sync'` only reports. Never throws.
+ * only when agent isolation will be used and a person is at the terminal; otherwise it only
+ * reports. `mode: 'sync'` only reports. Never throws.
  */
 export async function ensureBubblewrap(
-  options: { mode: 'install' | 'sync' },
+  options: { mode: 'install' | 'sync'; isolationInUse: boolean },
   deps: BubblewrapDeps = {},
 ): Promise<BubblewrapOutcome> {
   if ((deps.platform ?? process.platform) !== 'linux') return { status: 'not-needed' };
@@ -84,6 +99,7 @@ export async function ensureBubblewrap(
   if (found) return { status: 'present', path: found };
 
   const command = await bubblewrapInstallCommand(deps).catch(() => BUBBLEWRAP_GENERIC_STEP);
+  if (!options.isolationInUse) return { status: 'deferred', command };
   if (command === BUBBLEWRAP_GENERIC_STEP) {
     return { status: 'action-needed', command, reason: 'no supported package manager (apt-get, dnf, pacman, zypper, apk) was found' };
   }
@@ -100,7 +116,9 @@ export async function ensureBubblewrap(
   return {
     status: 'action-needed',
     command,
-    reason: exitCode === 0 ? 'the package manager finished, but bwrap is still not on PATH' : `the install command exited ${exitCode}`,
+    reason: exitCode === 0
+      ? 'the package manager finished, but bwrap is still not on PATH'
+      : exitCode === INTERRUPTED_EXIT_CODE ? 'the install command was interrupted' : `the install command exited ${exitCode}`,
   };
 }
 
@@ -111,6 +129,8 @@ export function formatBubblewrapOutcome(outcome: BubblewrapOutcome): { level: 's
       return null;
     case 'present':
       return { level: 'info', text: `bubblewrap already installed (${outcome.path})` };
+    case 'deferred':
+      return { level: 'info', text: `bubblewrap is not installed; agent isolation will need it once it is on. To install it: ${outcome.command}` };
     case 'installed':
       return { level: 'succeed', text: 'Installed bubblewrap for agent isolation' };
     case 'action-needed':

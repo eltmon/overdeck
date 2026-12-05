@@ -208,7 +208,7 @@ See [Harnesses](https://docs.overdeck.ai/configuration/harnesses) for the full l
 
 ### Installed by `pan install`
 - Herdr (the default terminal backend), ttyd, jq
-- On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin`, also kept current by `pan sync`) and bubblewrap (through your package manager; sudo asks for your password once)
+- On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin/isolation`, also kept current by `pan sync`) and, when agent isolation is on, bubblewrap (through your package manager; sudo asks for your password once)
 
 ### Optional
 - Docker (workspace containers and Traefik)
