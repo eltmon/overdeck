@@ -1,0 +1,1316 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T01:24:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6036: Browser P0: clickable mockup of the browser pane, Design Mode, send popover, cookie import and Settings → Browser",
+    "updated": "2026-12-05T01:32:23.250Z"
+  },
+  "plan": {
+    "id": "pan-6036",
+    "title": "Browser P0: clickable mockup of the browser pane, Design Mode, send popover, cookie import and Settings → Browser",
+    "status": "proposed",
+    "uid": "1ba67506-db18-4a3e-85df-39e0aa8f3ba1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T01:24:42Z",
+    "updated": "2026-12-05T01:32:23.250Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6036",
+        "label": "PAN-6036",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6036.md",
+        "label": "PRD draft (.pan/drafts/PAN-6036.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "Epic PRD PAN-6035",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "browser",
+      "mockup",
+      "design",
+      "dashboard",
+      "pan-6035"
+    ],
+    "narratives": {
+      "Problem": "Epic #6035 rebuilds Overdeck's 37-line iframe browser pane into a server-owned, streamed browser with tabs, omnibox, Design Mode, a Send-to popover, profiles, cookie import, passwords and a Settings → Browser page. Seven pillars (P2-P5, P8-P10) build UI for it. Without one approved design each pillar would invent its own layout, and the operator's top UI complaint is that features exist but are hard to reach; UI reworks need a clickable mockup the operator approves first.",
+      "Proposal": "Build a clickable plain-HTML mockup under tracked docs/design/browser/ (copied to .tmp/design/browser/ for the operator's preview), following the PAN-5857 Resources-page precedent: a shell with the dashboard frame, a Mock API with hash-addressable states and data-go links, a fixed 50-state catalog, one scene file per surface group so scenes build in parallel, a sample 'Acme Shop admin' page, smoke and shoot tools that prove every state is reachable by clicks and meets the style and shortcut rules, a SPEC.md that maps states to pillars, and an AskUserQuestion approval loop that records the decision on #6036 and every gated pillar issue.",
+      "NonGoals": "- No change under src/: no component, route, type, test or setting is built.\n- No wiring: nothing streams, navigates, imports cookies or saves passwords.\n- No mobile (P15) or desktop-native (P14) screens; no extensions UI (P12); DevTools only as a disabled menu item (P13).\n- No agent-facing tools or verbs (browser_* MCP tools, pan browser); only what a human sees of agents.\n- No screen-recording or screenshot-capture UI (P16) beyond the Settings retention rows.\n- No edits to .pan/drafts/pan-6035.md or any other pillar's draft; pillars learn through issue comments.\n- No changelog entry and no Mintlify page.\n- No /impeccable skill pack.\n- No code or UI copy copied from Orca or t3code.\n- No more than 20 committed screenshots; the full per-state set stays in the gitignored preview copy."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Author the mockup in tracked docs/design/browser/ and copy it to .tmp/design/browser/ for the operator's preview.",
+        "rationale": "The issue names .tmp/, but slot worktrees, the review/test roles and the closed-issue reaper cannot see or would delete .tmp/, and pan task done needs pushed commits. PAN-5857 made the same call and merged."
+      },
+      {
+        "summary": "Cover every gated pillar's surfaces (P2-P5, P8-P10) plus the P1 engine and load-failure states and the P6/P16 Settings rows.",
+        "rationale": "Approval gates those pillars' UI work, so each needs its screens in the approved design; Settings → Browser is one page and needs all its rows."
+      },
+      {
+        "summary": "Render the browser-tab placement both ways and recommend tabs inside the browser pane.",
+        "rationale": "It is the one real layout fork; both reference products keep a tab strip in the browser surface and the browser host owns tabs per owner scope. The operator decides in the approval item."
+      },
+      {
+        "summary": "Tools fall back to the system Chrome (channel: 'chrome') when Playwright's bundled Chromium is missing.",
+        "rationale": "Verified during planning: the bundled browser is not installed on this host, and the Chrome channel launches and loads file:// pages."
+      },
+      {
+        "summary": "Use an explicit critique checklist instead of the impeccable skill pack.",
+        "rationale": "Keeps the plan independent of a per-issue pack override; the checklist encodes the style-guide and discoverability rules directly."
+      },
+      {
+        "summary": "Commit 19 curated screenshots; write every state's screenshot only to the preview copy.",
+        "rationale": "49+ PNGs would bloat the repository; the curated set covers each pillar and both variants for durable reference."
+      },
+      {
+        "summary": "Tell the gated pillars about the approved design through issue comments, not draft edits.",
+        "rationale": "Their planners read trusted issue comments; editing another issue's draft from this work agent risks the draft write door."
+      }
+    ],
+    "items": [
+      {
+        "id": "mockup-shell",
+        "title": "Mockup shell: frame, tokens, fonts, Mock API, state catalog, fixtures and smoke tool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/index.html",
+            "docs/design/browser/fonts.css",
+            "docs/design/browser/tokens.css",
+            "docs/design/browser/base.css",
+            "docs/design/browser/app.js",
+            "docs/design/browser/fixtures.js",
+            "docs/design/browser/page.js",
+            "docs/design/browser/tools/*.mjs",
+            "docs/design/browser/OFL-Geist.txt",
+            "docs/design/browser/OFL-GeistMono.txt",
+            "docs/design/browser/scenes/entry.js",
+            "docs/design/browser/scenes/pane.js",
+            "docs/design/browser/scenes/pane-states.js",
+            "docs/design/browser/scenes/design-mode.js",
+            "docs/design/browser/scenes/send.js",
+            "docs/design/browser/scenes/profiles.js",
+            "docs/design/browser/scenes/cookie-import.js",
+            "docs/design/browser/scenes/settings.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node docs/design/browser/tools/build-fonts.mjs",
+            "node --check docs/design/browser/app.js",
+            "node --check docs/design/browser/fixtures.js",
+            "node docs/design/browser/tools/smoke.mjs"
+          ],
+          "expected_outputs": [
+            "build-fonts prints 'fonts.css written' and fonts.css contains two data:font/woff2;base64 @font-face rules",
+            "both node --check commands exit 0",
+            "smoke prints 50 state lines and exits 0 (states of unbuilt scenes render a [data-pending] marker element, which smoke accepts without --scene)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-12",
+            "NFR-2",
+            "NFR-5",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "sample-page",
+            "scene-entry",
+            "scene-pane",
+            "scene-pane-states",
+            "scene-design-mode",
+            "scene-send",
+            "scene-profiles",
+            "scene-cookie-import",
+            "scene-settings",
+            "screenshots"
+          ],
+          "parallelSafeReason": "It is the first item and the only one in its wave; every other item is blocked on it."
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (read .pan/drafts/PAN-6036.md sections 5, 6 and 10 first). Create docs/design/browser/ with: tokens.css copied from docs/design/resources-page/tokens.css plus the D-8 'Mockup additions (PAN-6036)' block; tools/build-fonts.mjs (the resources-page tool pointed at docs/design/browser/) and run it to write fonts.css and the two OFL files; tools/launch.mjs (chromium.launch(), falling back to { channel: 'chrome' } when the bundled browser is missing); index.html with the mockup-controls bar (theme, tabs, pane width, OS, engine), the data-jump list and the script tags in WI-1 step 4 order; fixtures.js with every D-7 value; app.js with STATE_CATALOG (the 50 ids of PRD section 6, each { id, scene, pillar, title, variant }), the D-5 Mock API (registerScene, go, back, state, fixtures, renderState, frame.render, openModal, toast), hash routing, control wiring, the data-go/data-jump click handler and Escape handling; Mock.frame.render mirrors frame/LeftNav.tsx, Stage/PaneBar.tsx, chat/header/ and chat/ComposerFooter.tsx; base.css with the shared primitives; one-line stubs for page.js and the eight scene files; tools/smoke.mjs [--scene <scene>]. Nothing under src/ changes."
+        },
+        "items": [
+          {
+            "id": "mockup-shell.ac1",
+            "title": "Given index.html opened from file:// in a fresh headless browser, when smoke.mjs loads each of the 50 catalog states, then no console error, page error or failed request occurs and document.fonts.check returns true for both '500 13px \"Geist Variable\"' and '500 13px \"Geist Mono Variable\"'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac2",
+            "title": "When Mock.go('pane.page') runs, then location.hash becomes '#s=pane.page&theme=light&tabs=inpane&width=wide&os=linux&engine=ready', and reloading that URL renders the same state; a control-bar click on Theme 'Dark' adds the class dark to <html>.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac3",
+            "title": "Given engine=missing in the hash, when the conversation header's 'Browser' button is clicked, then the state becomes pane.engine-missing; with engine=ready it becomes pane.newtab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac4",
+            "title": "When a state id has no registered renderer, then the page renders a [data-pending=\"<id>\"] marker element reading 'State pending: <id>' with a data-go link to entry.conversation; smoke --scene <scene> fails only on marker elements whose id belongs to that scene; and Mock.go with an unknown id logs a console error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac5",
+            "title": "git ls-files docs/design/browser lists the eight scenes/*.js stubs and page.js, and git diff --name-only origin/main...HEAD -- src/ prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sample-page",
+        "title": "Sample page: the Acme Shop admin pages with Design Mode targets and page-triggered prompts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/page.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/page.js",
+            "node docs/design/browser/tools/smoke.mjs"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and D-6. Replace the page.js stub: register Mock.page.render(root, pageId) for 'orders', 'checkout' and 'signin', styled only with --site-* variables from tokens.css and an injected <style data-scene=\"page\">. Add the eleven data-el targets listed in WI-2 and the six data-go controls (Delete order, Admin, Status, Scan barcode, Sign in, Sign in with a passkey). When root.dataset.design is 'on', page links must not navigate."
+        },
+        "items": [
+          {
+            "id": "sample-page.ac1",
+            "title": "When Mock.page.render(root, 'orders') runs, then the root contains elements with data-el checkout-btn, cart-summary, orders-table, orders-header, status-select, delete-order and scan-barcode; 'signin' contains signin-email, signin-password, signin-submit and signin-passkey.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sample-page.ac2",
+            "title": "Given the orders page, when 'Delete order', 'Admin', 'Status' or 'Scan barcode' is clicked, then the state becomes pane.prompt-dialog, pane.prompt-auth, pane.prompt-select or pane.permission respectively; on signin, 'Sign in' goes to pane.password-save and 'Sign in with a passkey' to pane.passkey-banner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sample-page.ac3",
+            "title": "Given root.dataset.design is 'on', when a page control is clicked, then the state does not change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sample-page.ac4",
+            "title": "When the WI-11 color grep (color values in CSS declarations or quoted strings) runs on docs/design/browser/page.js, then it prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-entry",
+        "title": "Entry points: Browser button in the conversation header, Stage More menu, project Home card and command palette",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/entry.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/entry.js",
+            "node docs/design/browser/tools/smoke.mjs --scene entry"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene entry prints four entry.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-11. Replace scenes/entry.js: render entry.conversation, entry.stage-more, entry.project-home and entry.palette with Mock.frame.render, per PRD section 6 rows 1-4. Home structure follows Stage/ProjectHome.tsx and Stage/HomePane/HomeActions.tsx; the palette follows components/CommandPalette.tsx."
+        },
+        "items": [
+          {
+            "id": "scene-entry.ac1",
+            "title": "Given entry.conversation, when the page renders, then the conversation header shows a 'Browser' button whose data-go is pane.newtab, and the Stage More button's data-go is entry.stage-more.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-entry.ac2",
+            "title": "Given entry.stage-more, when it renders, then the menu shows an item labelled 'Browser' and no item labelled 'Web page'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-entry.ac3",
+            "title": "Given entry.project-home, when it renders, then a 'Browser' card lists web :5173, storybook :6006 and laptop web :3000 as data-go links to pane.page and the stopped api :8080 as a data-go link to pane.load-failed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-entry.ac4",
+            "title": "Given entry.palette, when it renders, then it shows the rows 'Open browser' (data-go pane.newtab), 'Open web (:5173)', 'Open storybook (:6006)' and 'Import cookies…' (data-go import.source).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-pane",
+        "title": "Browser pane chrome: new-tab page, tabs, omnibox, toolbar menu, device toolbar, find, history and downloads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/pane.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/pane.js",
+            "node docs/design/browser/tools/smoke.mjs --scene pane"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene pane prints nine pane.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-12"
+          ],
+          "foundationFor": [
+            "scene-pane-states",
+            "scene-design-mode",
+            "scene-profiles"
+          ],
+          "parallelSafeReason": "It writes only scenes/pane.js; the items that run beside it (other scenes) each write their own scene file, per PRD D-2."
+        },
+        "narrative": {
+          "Action": "PRD WI-4, D-9 and section 6 rows 5-12. Replace scenes/pane.js: register Mock.pane.render(root, { tab, overlay }) and the states pane.newtab, pane.page, pane.omnibox, pane.menu, pane.device, pane.find, pane.history, pane.downloads and pane.signin. Implement both tabs variants (inpane: a .browser-tabstrip with Orders, Checkout (agent badge) and Sign in (loading); stage: no inner strip, one Stage pane tab per browser tab), the owner-scope header, the toolbar with section 8 shortcut tooltips, the profile chip (data-go profiles.menu), the Design Mode button (data-go design.palette) and the narrow-width folding."
+        },
+        "items": [
+          {
+            "id": "scene-pane.ac1",
+            "title": "Given pane.page with tabs=inpane, when it renders, then .browser-tabstrip contains three tabs (Orders active, Checkout with an agent badge, Sign in with a loading indicator), and clicking the Checkout tab goes to pane.agent-control while clicking the Sign in tab goes to pane.signin.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane.ac2",
+            "title": "Given pane.page with tabs=stage, when it renders, then no .browser-tabstrip exists and the Stage pane bar shows three browser tabs with a globe icon.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane.ac3",
+            "title": "Given pane.page with width=narrow, when it renders, then the pane element's scrollWidth is less than or equal to its clientWidth and the zoom, device and Design Mode controls appear inside the ⋯ menu.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane.ac4",
+            "title": "Given pane.menu, when it renders, then it contains data-go links to pane.find, pane.history, pane.device, pane.downloads and settings.browser, and 'Open DevTools' renders disabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane.ac5",
+            "title": "Given pane.newtab, when it renders, then the cookie-import hint goes to import.source, the 'api :8080 (stopped)' card goes to pane.load-failed, the 'web :5173' card goes to pane.page and the recent page 'staging.acme.test' goes to pane.cert-error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-pane-states",
+        "title": "Pane overlay and error states: agent control, page prompts, engine missing, load failure, certificate, permission, password and passkey",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/pane-states.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/pane-states.js",
+            "node docs/design/browser/tools/smoke.mjs --scene pane-states"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene pane-states prints ten pane.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-10 and section 6 rows 13-22. Replace scenes/pane-states.js: render each state as Mock.pane.render(root, { tab, overlay }) plus its overlay, with the D-10 colors (agent presence blue via --info, waiting-for-a-person banners amber via --warning, one --destructive line on failures). Every state has a data-go back as PRD WI-5 lists."
+        },
+        "items": [
+          {
+            "id": "scene-pane-states.ac1",
+            "title": "Given pane.agent-control, when it renders, then a strip using var(--info) names the work agent ACME-42, an agent cursor labelled 'ACME-42 · work' is drawn on the page, and 'Take control' goes to pane.page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane-states.ac2",
+            "title": "Given pane.engine-missing, when it renders, then the text 'pan browser setup' appears in a mono code block with a Copy button that shows a toast, and 'Check again' goes to pane.newtab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane-states.ac3",
+            "title": "Given each of pane.prompt-dialog, pane.prompt-auth, pane.prompt-select, pane.permission, pane.password-save and pane.passkey-banner, when it renders, then its buttons go back to pane.page, and the password value renders as '••••••••'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-pane-states.ac4",
+            "title": "Given pane.load-failed and pane.cert-error, when they render, then each shows exactly one line styled with var(--destructive), and 'Retry' / 'Go back' go to pane.newtab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-design-mode",
+        "title": "Design Mode: palette, selection and note editor, style-tweak panel, region, draw, notes tray and grab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/design-mode.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/design-mode.js",
+            "node docs/design/browser/tools/smoke.mjs --scene design-mode"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene design-mode prints seven design.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "parallelSafeReason": "It writes only scenes/design-mode.js; sibling scene items each write their own scene file, per PRD D-2."
+        },
+        "narrative": {
+          "Action": "PRD WI-6, D-10, D-12 and section 6 rows 23-29. Replace scenes/design-mode.js: draw the pane with the page in Design Mode (root.dataset.design = 'on'), outlines and tag.class labels positioned from getBoundingClientRect() of [data-el] targets in --ring, the floating palette with keycaps V/G/R/D/E and Done, the note editor (comment, intent, priority, 'Add note' and 'Send now' with section 8 key hints, 'Style ▸'), transparent data-go hit boxes over each outlined target, the style-tweak panel, region marquee, draw tools with the seven --markup-* swatches, the notes tray with numbered pins, and the grab toast. Narrow width folds Region/Draw/Erase into a ⋯ menu."
+        },
+        "items": [
+          {
+            "id": "scene-design-mode.ac1",
+            "title": "Given design.palette, when it renders, then the palette shows Select, Grab, Region, Draw, Erase and Style tools with keycaps V, G, R, D, E, a 'Notes (0)' count and a 'Done' link to pane.page, and the Checkout button carries an outline labelled 'button.checkout-btn'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-design-mode.ac2",
+            "title": "Given design.selected, when it renders, then two labelled outlines appear and the editor offers intents Fix, Change, Question, Approve (Change selected) and priorities Blocking, Important, Suggestion; 'Add note' goes to design.tray, 'Send now' to send.popover and 'Style ▸' to design.style; with os=linux the hints read Enter and Ctrl+Enter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-design-mode.ac3",
+            "title": "Given design.style, when it renders, then the panel contains controls for font family, size, weight, line height, text color, background color, opacity, radius, border, width and height with aspect lock, padding, margin and gap, and shows the change 'margin-top: 0 → 12px'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-design-mode.ac4",
+            "title": "Given design.tray, when it renders, then the tray lists three notes, the page shows pins numbered 1-3, and the tray has 'Include page details', 'Copy all', 'Clear' and 'Send all (3)' (data-go send.popover).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-design-mode.ac5",
+            "title": "Given design.draw, when it renders, then the tool row shows Pen, Highlighter, Arrow, Rectangle, Ellipse, Text and Eraser with seven color swatches, and 'Add as note' goes to design.tray.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-send",
+        "title": "Send-to popover, composer note chip and sent confirmation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/send.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/send.js",
+            "node docs/design/browser/tools/smoke.mjs --scene send"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene send prints three send.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-12 and section 6 rows 30-32. Replace scenes/send.js: send.popover over Mock.renderState('design.tray'); send.composer-chip with Mock.frame.render(root, { stage: 'conversation' }), the note chip modelled on chat/citations/CitationChips.tsx, a screenshot thumbnail and the envelope-preview popover; send.sent with the collapsed '3 notes from the browser' block and the toast."
+        },
+        "items": [
+          {
+            "id": "scene-send.ac1",
+            "title": "Given send.popover, when it renders, then the popover titled 'Send 3 notes to' lists 'Fix checkout layout' with a blue running dot, 'Orders page polish' with a neutral dot, 'ACME-42 · work' and 'New conversation', and its footer link 'Attach to the composer instead' goes to send.composer-chip.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-send.ac2",
+            "title": "Given send.popover, when 'Fix checkout layout' is clicked, then the state becomes send.sent, which shows a collapsed '3 notes from the browser' block and the toast 'Sent to Fix checkout layout'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-send.ac3",
+            "title": "Given send.composer-chip, when the chip '3 notes · feature-acme-42.acme.localhost/orders' is clicked, then a popover renders the envelope text containing the page URL, each note's comment, intent and selector, and 'screenshot: attached'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-profiles",
+        "title": "Profile chip menu and new-profile dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/profiles.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/profiles.js",
+            "node docs/design/browser/tools/smoke.mjs --scene profiles"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene profiles prints two profiles.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and section 6 rows 33-34. Replace scenes/profiles.js: profiles.menu over pane.page anchored to the profile chip, and the profiles.new dialog, with the data-go targets listed in WI-8."
+        },
+        "items": [
+          {
+            "id": "scene-profiles.ac1",
+            "title": "Given profiles.menu, when it renders, then it lists Default (checked), Incognito, ACME staging and feature-acme-42 marked managed, and its items go to profiles.new, import.source, settings.clear-confirm and settings.profiles.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-profiles.ac2",
+            "title": "Given profiles.menu, when another profile is clicked, then a toast says new tabs open in that profile and this tab keeps Default.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-profiles.ac3",
+            "title": "Given profiles.new, when it renders, then it shows a name field, 'Start from' (Empty / Import cookies from a browser) and 'Use for' (this tab only / new tabs in acme-shop / new tabs in feature-acme-42), and 'Create' with the import option selected goes to import.source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-cookie-import",
+        "title": "Cookie-import wizard with per-OS source detection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/cookie-import.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/cookie-import.js",
+            "node docs/design/browser/tools/smoke.mjs --scene cookie-import"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene cookie-import prints eight import.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, D-10 and section 6 rows 35-42. Replace scenes/cookie-import.js: one wizard modal with the step indicator Source · Configure · Import · Done over ctx.from (default settings.cookies); sources from MOCK_FIXTURES.browsers[Mock.state.os]; amber waiting steps (quit, keychain, Full Disk Access on macOS); configure with target profile, machine line and domain preview; progress; emerald done summary; blocked explanation for Windows Chrome/Edge. Every step has Cancel back to ctx.from."
+        },
+        "items": [
+          {
+            "id": "scene-cookie-import.ac1",
+            "title": "Given import.source with os=linux, when it renders, then it lists Chrome (Default 1,204 and Work 388 cookies), Brave and Firefox as selectable rows, a JSON-file option and the notice that Google sign-ins are never imported.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-cookie-import.ac2",
+            "title": "Given import.source with os=win, when it renders, then Chrome and Edge rows are not selectable and each has a 'Why?' link to import.blocked, while Firefox is selectable; with os=mac the list contains Safari, whose Continue goes to import.fda.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-cookie-import.ac3",
+            "title": "Given the click path import.source → import.quit → import.keychain → import.configure → import.progress → import.done, when each step's primary button is clicked, then the next state renders, and import.done shows 'Imported 1,187 cookies' with 'Open a tab with this profile' going to pane.page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-cookie-import.ac4",
+            "title": "Given any import.* state, when Cancel is clicked, then the state becomes the state the wizard was opened from, or settings.cookies when it was loaded directly.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scene-settings",
+        "title": "Settings → Browser page with its seven sections and the clear-cookies confirmation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/scenes/settings.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/browser/scenes/settings.js",
+            "node docs/design/browser/tools/smoke.mjs --scene settings"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke --scene settings prints seven settings.* lines and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, section 7 and section 6 rows 43-49. Replace scenes/settings.js: Mock.frame.render(root, { stage: 'settings' }) with the Settings nav labels of SETTINGS_NAV_ITEMS (src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts) plus 'Browser' between 'Terminal' and 'TTS', the in-page section nav, and the section 7 rows using the row structure of Settings/sections/TerminalSection.tsx and ComputerUseSection.tsx."
+        },
+        "items": [
+          {
+            "id": "scene-settings.ac1",
+            "title": "Given settings.browser, when it renders, then the Settings nav shows 'Browser' selected directly after 'Terminal' and before 'TTS', and the in-page nav lists Engine, General, Profiles, Session & cookies, Site settings, Passwords & passkeys and Agents & memory.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-settings.ac2",
+            "title": "Given settings.profiles, when it renders, then the profiles table lists Default, Incognito, ACME staging and feature-acme-42 with kind and cookie count, and 'New tabs use' offers Shared Default, One per project and One per workspace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-settings.ac3",
+            "title": "Given settings.cookies, when 'Clear cookies…' is clicked, then settings.clear-confirm renders a role=dialog naming the Default profile, and Cancel returns to settings.cookies.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene-settings.ac4",
+            "title": "Given settings.passwords with os=linux, when it renders, then saved passwords show masked values and the passkey line says USB security keys work and platform passkeys open in the system browser; with os=win the line mentions Windows Hello.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "critique-pass",
+        "title": "Checklist critique of the whole mockup and fixes, recorded in notes/critique.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/notes/critique.md",
+            "docs/design/browser/base.css",
+            "docs/design/browser/app.js",
+            "docs/design/browser/page.js",
+            "docs/design/browser/scenes/entry.js",
+            "docs/design/browser/scenes/pane.js",
+            "docs/design/browser/scenes/pane-states.js",
+            "docs/design/browser/scenes/design-mode.js",
+            "docs/design/browser/scenes/send.js",
+            "docs/design/browser/scenes/profiles.js",
+            "docs/design/browser/scenes/cookie-import.js",
+            "docs/design/browser/scenes/settings.js"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "! grep -nE 'font-weight:\\s*(700|800|900|bold)' docs/design/browser/base.css docs/design/browser/app.js docs/design/browser/page.js docs/design/browser/scenes/*.js",
+            "! grep -nE \"(color|background|border|fill|stroke|shadow|outline)[^;]*#[0-9a-fA-F]{3,8}\\\\b|[\\\"'\\`]#[0-9a-fA-F]{3,8}[\\\"'\\`]\" docs/design/browser/base.css docs/design/browser/app.js docs/design/browser/fixtures.js docs/design/browser/page.js docs/design/browser/scenes/*.js",
+            "node docs/design/browser/tools/smoke.mjs"
+          ],
+          "expected_outputs": [
+            "both negated greps exit 0 and print nothing",
+            "smoke exits 0 and no state renders a [data-pending] marker element"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-3",
+            "NFR-4",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and D-13. With smoke passing, review every state against the eight-point checklist of WI-11 (forbidden-pattern greps, D-10 signal colors, terminology, a way back from every state, reworded copy with no Orca or t3code names, narrow width, dark theme, discoverability), fix findings in any mockup file, and write notes/critique.md with each finding's state id and disposition."
+        },
+        "items": [
+          {
+            "id": "critique-pass.ac1",
+            "title": "docs/design/browser/notes/critique.md contains one heading per checklist point 1-8 of PRD WI-11, and each finding under it records a state id and a disposition of fixed or kept with a reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critique-pass.ac2",
+            "title": "When the four forbidden-pattern greps of WI-11 point 1 run, then each prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critique-pass.ac3",
+            "title": "When smoke.mjs runs without --scene, then it exits 0 and no state renders a [data-pending] marker element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critique-pass.ac4",
+            "title": "Given any state, when its rendered text is searched, then it contains no 'annotation', 'Orca' or 't3code'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "screenshots",
+        "title": "Click crawl, per-state screenshots and checks in tools/shoot.mjs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/tools/*.mjs",
+            "docs/design/browser/screenshots/*.png",
+            "docs/design/browser/app.js",
+            "docs/design/browser/page.js",
+            "docs/design/browser/scenes/*.js"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node docs/design/browser/tools/shoot.mjs",
+            "ls docs/design/browser/screenshots/*.png | wc -l"
+          ],
+          "expected_outputs": [
+            "shoot prints 'REACH 50/50', PASS for every check and exits 0",
+            "the ls count prints 19"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-13",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "It runs after critique-pass and beside spec-doc only; spec-doc writes only SPEC.md, which screenshots never touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Write tools/shoot.mjs (uses tools/launch.mjs): breadth-first click crawl from entry.conversation under the default, engine=missing, os=mac and os=win configurations; link-integrity, font, console, shortcut-hint and variant checks; a screenshot of every state to .tmp/design/browser/screenshots/all/ and the 19 curated PNGs to docs/design/browser/screenshots/. Run it, read every curated PNG and at least ten of the all/ PNGs, and fix what is wrong, including cross-scene link bugs in app.js, page.js or scenes/*.js."
+        },
+        "items": [
+          {
+            "id": "screenshots.ac1",
+            "title": "When shoot.mjs runs, then it prints 'REACH 50/50' and every state is reached by clicking data-go links from entry.conversation in one of the four configurations.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac2",
+            "title": "When shoot.mjs checks each reached state, then every data-go value is a STATE_CATALOG id, at least one data-go exists, no [data-pending] element exists, and no text, title or aria-label matches the WI-12 forbidden-shortcut regex; any failure exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac3",
+            "title": "When shoot.mjs finishes, then docs/design/browser/screenshots/ contains exactly the 19 curated PNG files named in WI-12 step 6, and .tmp/design/browser/screenshots/all/ contains one PNG per reached state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac4",
+            "title": "Given tabs=stage, tabs=inpane, width=narrow and theme=dark, when shoot.mjs checks pane.page, then the variant checks of WI-12 step 5 print PASS.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spec-doc",
+        "title": "SPEC.md: the written spec of the browser design",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/SPEC.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c -E '^\\| [0-9]+ \\| `(entry|pane|design|send|profiles|import|settings)\\.' docs/design/browser/SPEC.md",
+            "grep -n -E '^Status: ' docs/design/browser/SPEC.md"
+          ],
+          "expected_outputs": [
+            "the state-row grep prints 50",
+            "the status grep prints 'Status: awaiting operator approval'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 and D-14. Write docs/design/browser/SPEC.md: status line, how to open the mockup, the state catalog, the pillar map (P1, P2, P3, P4, P5, P6, P8, P9, P10), entry points (D-11), the tabs variant and recommendation (D-9), color rules (D-10), Settings → Browser content (section 7), the shortcut table (section 8, including the desktop-app column that is never rendered) with the P3 verification note, terminology, style-guide deltas, and an empty 'Approval record' section. Keep the PRD section 6 row format '| <n> | `<id>` | ...' for the state catalog table."
+        },
+        "items": [
+          {
+            "id": "spec-doc.ac1",
+            "title": "Given SPEC.md, when grep counts state-catalog table rows, then it prints 50, one per STATE_CATALOG id, each with its pillar and click path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-doc.ac2",
+            "title": "Given SPEC.md, when it is read, then it has one pillar-map subsection each for P1, P2, P3, P4, P5, P6, P8, P9 and P10 listing that pillar's state ids.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-doc.ac3",
+            "title": "Given SPEC.md, when it is read, then it contains the section 8 shortcut table with the statement that P3 verifies every binding with real key events, and the tabs-variant recommendation 'inpane' with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-doc.ac4",
+            "title": "When grep -n '^Status: ' runs on SPEC.md, then it prints 'Status: awaiting operator approval', and SPEC.md contains an empty 'Approval record' section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-approval",
+        "title": "Operator approval: preview copy, AskUserQuestion loop, approval record and pillar pointer comments",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:24:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/browser/SPEC.md",
+            "docs/design/browser/app.js",
+            "docs/design/browser/screenshots/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "gh issue view 6036 --comments | grep -c 'docs/design/browser'",
+            "rsync -a docs/design/browser/ .tmp/design/browser/ && diff -r --exclude=all docs/design/browser .tmp/design/browser && echo PREVIEW-OK",
+            "git diff --name-only origin/main...HEAD -- src/ | wc -l"
+          ],
+          "expected_outputs": [
+            "the gh grep count is at least 1",
+            "diff prints nothing and PREVIEW-OK prints",
+            "the src/ diff count prints 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-15",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. From the workspace root run node docs/design/browser/tools/shoot.mjs, rsync docs/design/browser/ to .tmp/design/browser/, pan tell conv-flywheel (or comment on #6036 if that fails), then ask Q1 (approve the design) and Q2 (tabs variant, recommend inpane) in one AskUserQuestion with the absolute .tmp paths. Apply requested changes, re-run shoot.mjs and ask again until approved; record every exchange in SPEC.md's Approval record. On approval set the status line, record the tabs decision (switch the default in app.js and re-shoot if 'stage'), comment on #6036 and post pointer comments on #6035, #6038, #6039, #6040, #6041, #6044, #6045 and #6046. This item waits on the operator."
+        },
+        "items": [
+          {
+            "id": "operator-approval.ac1",
+            "title": "Given an operator answer other than 'Approve as is', when it arrives, then the mockup changes, shoot.mjs is re-run and the question is asked again, and SPEC.md's Approval record records each exchange.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac2",
+            "title": "When the operator approves, then SPEC.md's status line reads 'Status: approved by the operator on <date>' and names the chosen tabs variant, and Mock.state.tabs defaults to that variant in app.js.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac3",
+            "title": "When gh issue view 6036 --comments runs, then it shows a comment naming docs/design/browser/ and the tabs decision, and gh issue view on #6035, #6038, #6039, #6040, #6041, #6044, #6045 and #6046 each shows a pointer comment naming SPEC.md and that pillar's state ids.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac4",
+            "title": "After the final rsync, diff -r --exclude=all docs/design/browser .tmp/design/browser prints nothing and git diff --name-only origin/main...HEAD -- src/ prints 0 lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "mockup-shell",
+        "to": "sample-page",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-pane-states",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-design-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-send",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-profiles",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-cookie-import",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "scene-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "sample-page",
+        "to": "scene-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "sample-page",
+        "to": "scene-pane-states",
+        "type": "blocks"
+      },
+      {
+        "from": "sample-page",
+        "to": "scene-design-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane",
+        "to": "scene-pane-states",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane",
+        "to": "scene-design-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane",
+        "to": "scene-profiles",
+        "type": "blocks"
+      },
+      {
+        "from": "sample-page",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-entry",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane-states",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-design-mode",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-send",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-profiles",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-cookie-import",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-settings",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "critique-pass",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "critique-pass",
+        "to": "spec-doc",
+        "type": "blocks"
+      },
+      {
+        "from": "screenshots",
+        "to": "operator-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "critique-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "operator-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "sample-page",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-entry",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-pane-states",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-design-mode",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-send",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-profiles",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-cookie-import",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "scene-settings",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "critique-pass",
+        "to": "operator-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "spec-doc",
+        "to": "operator-approval",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6036-browser-p0-clickable-mockup-of-the-browser-pane-design-mode-send-popover-cookie-import-and-settings-browser.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
