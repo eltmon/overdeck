@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:31:30.148Z",
+  "updated": "2026-12-05T01:36:14.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,6 +294,11 @@
     "wi10e-simple-fresh-install.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T01:31:30.148Z"
+    },
+    "wi11-simple-assembly": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:36:14.087Z"
     }
   }
 }
