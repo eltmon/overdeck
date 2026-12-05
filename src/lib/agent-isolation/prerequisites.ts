@@ -1,97 +1,138 @@
 /**
  * PAN-5754 D-12: Claude Code's Linux sandbox needs `bwrap` (package `bubblewrap`) and `socat`.
- * An isolated Claude Code launch without them is refused, so every surface that reports it — the
- * launch refusal, `pan doctor`, and the up-front warning in `pan install` / `pan sync` — names the
- * missing binaries, the exact install command for this distribution, and the escape hatch.
+ * `pan install` sets both up (PAN-6073): socat is Overdeck's own checksum-verified copy in
+ * `~/.overdeck/bin/isolation/`, and bubblewrap comes from the package manager. An isolated Claude
+ * Code launch without them is refused, and the refusal and `pan doctor` point at `pan install`.
+ *
+ * Claude Code runs outside the sandbox and finds both binaries on PATH. Directories an isolated
+ * agent can write may come early on PATH, so a launch never trusts PATH order as it stands: it uses
+ * only binaries the agent cannot change, and puts a directory holding nothing but them at the front
+ * of PATH (`LaunchIsolation.pathPrepend`). Nothing is ever appended.
+ * - socat: Overdeck's directory, once `resolveManagedSocat()` has verified the file against its pin.
+ *   Where that copy is unavailable (no build for this CPU), a socat on PATH is used under the rule below.
+ * - bwrap (and that fallback socat): the first one on PATH whose real file is not in or under a
+ *   directory the agent can write and is not writable by other users. The launch links it into
+ *   `<owner isolation dir>/sandbox-bin`, which the sandbox cannot write either.
  */
-import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, realpath, rename, stat, symlink, unlink } from 'node:fs/promises';
+import { delimiter, dirname, isAbsolute, join, sep } from 'node:path';
 
-import type { YamlConfig } from '../config-yaml/schema.js';
-import { resolveHostTool } from '../host-tools.js';
-import { readAgentIsolationConfig } from './config.js';
+import { ensureSocatInstalled, resolveManagedSocat, type SocatDeps } from '../isolation-prereqs/socat.js';
 
 export const CLAUDE_SANDBOX_PREREQUISITES = ['bwrap', 'socat'] as const;
 export type SandboxPrerequisite = (typeof CLAUDE_SANDBOX_PREREQUISITES)[number];
 
-/** The package that provides each binary (the same name on every supported distribution). */
-const PACKAGE_OF: Record<SandboxPrerequisite, string> = { bwrap: 'bubblewrap', socat: 'socat' };
-
 export const ISOLATION_ESCAPE_HATCH = 'or set agents.isolation.enabled: false in ~/.overdeck/config.yaml to run agents unisolated';
+export const SANDBOX_PREREQUISITE_FIX = `Run pan install to set it up, ${ISOLATION_ESCAPE_HATCH}`;
 
 export interface SandboxPrerequisiteDeps {
   platform?: NodeJS.Platform;
-  /** Resolves a binary on PATH, or null. Defaults to the cached `resolveHostTool` lookup. */
-  which?: (binary: SandboxPrerequisite) => Promise<string | null>;
-  /** The text of /etc/os-release; defaults to reading it (null when unreadable). */
-  osRelease?: () => Promise<string | null>;
+  /** The PATH searched for bwrap, and for socat when Overdeck's copy is unavailable. Defaults to `process.env.PATH`. */
+  searchPath?: string;
+  /** Seams for Overdeck's socat (home, pins, download). */
+  socat?: SocatDeps;
 }
 
-/** The binaries Claude Code's sandbox needs that are missing (always `[]` off Linux). */
-export async function missingClaudeSandboxPrerequisites(deps: SandboxPrerequisiteDeps = {}): Promise<SandboxPrerequisite[]> {
-  if ((deps.platform ?? process.platform) !== 'linux') return [];
-  const which = deps.which ?? (async (binary: SandboxPrerequisite) => resolveHostTool(binary));
-  const found = await Promise.all(CLAUDE_SANDBOX_PREREQUISITES.map(async (binary) => ((await which(binary)) ? null : binary)));
-  return found.filter((binary): binary is SandboxPrerequisite => binary !== null);
-}
-
-/** The distribution family from /etc/os-release (`ID` then `ID_LIKE`), lower case. */
-export function osReleaseFamilies(text: string | null): string[] {
-  if (!text) return [];
-  const field = (name: string) => /^(\w+)=(.*)$/m.exec(text.split('\n').find((line) => line.startsWith(`${name}=`)) ?? '')?.[2]?.replace(/^["']|["']$/g, '') ?? '';
-  return [field('ID'), ...field('ID_LIKE').split(/\s+/)].map((id) => id.toLowerCase()).filter(Boolean);
-}
-
-/** The exact command that installs `missing` on this distribution, or a generic instruction. */
-export function sandboxInstallCommand(missing: readonly SandboxPrerequisite[], osRelease: string | null): string {
-  const packages = (missing.length > 0 ? missing : CLAUDE_SANDBOX_PREREQUISITES).map((binary) => PACKAGE_OF[binary]).join(' ');
-  const families = osReleaseFamilies(osRelease);
-  const has = (...ids: string[]) => ids.some((id) => families.includes(id));
-  if (has('debian', 'ubuntu')) return `sudo apt-get install ${packages}`;
-  if (has('fedora', 'rhel', 'centos')) return `sudo dnf install ${packages}`;
-  if (has('arch', 'manjaro')) return `sudo pacman -S ${packages}`;
-  if (has('suse', 'opensuse', 'opensuse-leap', 'opensuse-tumbleweed', 'sles')) return `sudo zypper install ${packages}`;
-  if (has('alpine')) return `sudo apk add ${packages}`;
-  return `install ${packages} with your distribution's package manager`;
-}
-
-async function readOsRelease(): Promise<string | null> {
-  return readFile('/etc/os-release', 'utf8').catch(() => null);
-}
-
-export interface SandboxPrerequisiteReport {
+export interface ClaudeSandboxBinaries {
+  /** Overdeck's verified socat directory, when that copy is used. */
+  managedSocatDir: string | null;
+  /** Real paths of binaries taken from PATH; the launch links each into its `sandbox-bin`. */
+  linked: Partial<Record<SandboxPrerequisite, string>>;
   missing: SandboxPrerequisite[];
-  /** The install command for the missing binaries; null when nothing is missing. */
-  installCommand: string | null;
+  /** Why a binary that exists was not used, or why Overdeck's socat could not be installed. */
+  notes: string[];
 }
 
-export async function checkClaudeSandboxPrerequisites(deps: SandboxPrerequisiteDeps = {}): Promise<SandboxPrerequisiteReport> {
-  const missing = await missingClaudeSandboxPrerequisites(deps);
-  if (missing.length === 0) return { missing, installCommand: null };
-  return { missing, installCommand: sandboxInstallCommand(missing, await (deps.osRelease ?? readOsRelease)()) };
-}
-
-/** The launch refusal: the missing binaries, the install command and the escape hatch. */
-export function claudeSandboxUnavailableMessage(report: SandboxPrerequisiteReport): string {
-  return `agent isolation: Claude Code sandbox unavailable (missing: ${report.missing.join(', ')}). `
-    + `Install with: ${report.installCommand ?? sandboxInstallCommand(report.missing, null)}, ${ISOLATION_ESCAPE_HATCH}`;
+function isUnder(path: string, roots: readonly string[]): boolean {
+  return roots.some((root) => path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`));
 }
 
 /**
- * The up-front warning `pan install` and `pan sync` print when agent isolation is on and Claude
- * Code's sandbox prerequisites are missing, or null. Without them every isolated Claude Code agent
- * is refused at launch, so this says so before any agent is started.
+ * The real path of the first `name` on `searchPath` the agent cannot change: a regular executable
+ * file whose real path is outside every root in `writableRoots`, and which neither it nor its
+ * directory lets other users write. Candidates refused for those reasons are described in `notes`.
  */
-export async function isolationPrerequisiteWarning(deps: SandboxPrerequisiteDeps & { config?: YamlConfig | null } = {}): Promise<string | null> {
-  let enabled: boolean;
-  try {
-    enabled = readAgentIsolationConfig(deps.config === undefined ? undefined : deps.config, () => undefined).enabled;
-  } catch {
-    enabled = true;
+async function usableOnPath(name: string, searchPath: string, writableRoots: readonly string[], notes: string[]): Promise<string | null> {
+  for (const dir of searchPath.split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const real = await realpath(join(dir, name)).catch(() => null);
+    if (real === null) continue;
+    const file = await stat(real).catch(() => null);
+    if (!file?.isFile() || (file.mode & 0o111) === 0) continue;
+    const parent = await stat(dirname(real)).catch(() => null);
+    if ((file.mode & 0o022) !== 0 || parent === null || (parent.mode & 0o022) !== 0) {
+      notes.push(`${name} at ${real} is writable by other users`);
+    } else if (isUnder(real, writableRoots)) {
+      notes.push(`${name} at ${real} is in a directory an isolated agent can write`);
+    } else {
+      return real;
+    }
   }
-  if (!enabled) return null;
-  const report = await checkClaudeSandboxPrerequisites(deps);
-  if (report.missing.length === 0) return null;
-  return `Agent isolation is on, but Claude Code's sandbox needs ${report.missing.join(' and ')}, which ${report.missing.length === 1 ? 'is' : 'are'} not installed. `
-    + `Every isolated Claude Code agent (work, review, test, plan and the other pipeline roles) will be refused at launch until you run: ${report.installCommand}. `
-    + `To run agents unisolated instead, set agents.isolation.enabled: false in ~/.overdeck/config.yaml.`;
+  return null;
+}
+
+/**
+ * The sandbox binaries a launch would use. `install: true` (a launch) installs Overdeck's socat
+ * first when it is missing or does not match its pin; `pan doctor` only looks. `writableRoots` are
+ * the directories the agent can write (its policy's `allowWrite`).
+ */
+export async function findClaudeSandboxBinaries(
+  options: { install: boolean; writableRoots: readonly string[] },
+  deps: SandboxPrerequisiteDeps = {},
+): Promise<ClaudeSandboxBinaries> {
+  const result: ClaudeSandboxBinaries = { managedSocatDir: null, linked: {}, missing: [], notes: [] };
+  const platform = deps.platform ?? process.platform;
+  if (platform !== 'linux') return result;
+  const socatDeps: SocatDeps = { platform, ...deps.socat };
+  const searchPath = deps.searchPath ?? process.env.PATH ?? '';
+  const roots = await Promise.all(options.writableRoots.map(async (root) => realpath(root).catch(() => root)));
+
+  let managed = await resolveManagedSocat(socatDeps);
+  if (managed === null && options.install) {
+    const outcome = await ensureSocatInstalled(socatDeps);
+    managed = await resolveManagedSocat(socatDeps);
+    if (managed === null) result.notes.push(outcome.message);
+  }
+  if (managed !== null) result.managedSocatDir = dirname(managed);
+  else {
+    const socat = await usableOnPath('socat', searchPath, roots, result.notes);
+    if (socat === null) result.missing.push('socat');
+    else result.linked.socat = socat;
+  }
+
+  const bwrap = await usableOnPath('bwrap', searchPath, roots, result.notes);
+  if (bwrap === null) result.missing.unshift('bwrap');
+  else result.linked.bwrap = bwrap;
+  return result;
+}
+
+/** The launch refusal: what is missing, why, `pan install`, and the escape hatch. */
+export function claudeSandboxUnavailableMessage(binaries: ClaudeSandboxBinaries): string {
+  const why = binaries.notes.length > 0 ? `; ${binaries.notes.join('; ')}` : '';
+  return `agent isolation: Claude Code sandbox unavailable (missing: ${binaries.missing.join(', ')}${why}). ${SANDBOX_PREREQUISITE_FIX}`;
+}
+
+/**
+ * Link each binary taken from PATH into `dir` (removing a link this launch no longer uses) and
+ * return the PATH entries to prepend, in order: `dir` when it holds a link, then Overdeck's socat
+ * directory. Each link is made under a fresh name and renamed into place.
+ */
+export async function sandboxPathEntries(binaries: ClaudeSandboxBinaries, dir: string): Promise<string[]> {
+  const linked = CLAUDE_SANDBOX_PREREQUISITES.filter((name) => binaries.linked[name] !== undefined);
+  if (linked.length > 0) await mkdir(dir, { recursive: true, mode: 0o700 });
+  for (const name of CLAUDE_SANDBOX_PREREQUISITES) {
+    const target = binaries.linked[name];
+    if (target === undefined) {
+      await unlink(join(dir, name)).catch(() => undefined);
+      continue;
+    }
+    const temp = join(dir, `.${name}.${randomBytes(6).toString('hex')}`);
+    await symlink(target, temp);
+    await rename(temp, join(dir, name)).catch(async (error: unknown) => {
+      await unlink(temp).catch(() => undefined);
+      throw error;
+    });
+  }
+  return [...(linked.length > 0 ? [dir] : []), ...(binaries.managedSocatDir ? [binaries.managedSocatDir] : [])];
 }

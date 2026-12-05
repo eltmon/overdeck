@@ -108,11 +108,6 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     console.log(chalk.dim(`[sync-timing] ${summary}`));
   }
 
-  // PAN-5754 D-12: without bwrap/socat every isolated Claude Code agent is refused; say so first.
-  const isolationWarning = await import('../../lib/agent-isolation/prerequisites.js')
-    .then((m) => m.isolationPrerequisiteWarning()).catch(() => null);
-  if (isolationWarning) console.log(chalk.yellow(`⚠ ${isolationWarning}`));
-
   // PAN-3327: the global `pan` symlink resolves into a `pan reload` deployment
   // generation, which is a detached worktree frozen at the commit it was built
   // from. Every path resolved relative to the CLI bundle inherits that freeze,

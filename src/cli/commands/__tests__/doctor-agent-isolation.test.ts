@@ -1,17 +1,32 @@
 /**
- * PAN-5754 WI-24: `pan doctor` agent isolation rows, with injected platform, PATH lookup,
- * config and configured harnesses.
+ * PAN-5754 WI-24: `pan doctor` agent isolation rows, with injected platform, PATH, Overdeck's
+ * socat, config and configured harnesses.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { installManagedSocat, removeDir, socatDeps, trustedBinDir } from '../../../lib/agent-isolation/__tests__/sandbox-fixtures.js';
 import { checkAgentIsolation, configuredHarnesses } from '../doctor-agent-isolation.js';
 
-const present = async (binary: string) => `/usr/bin/${binary}`;
+let bin: string;
+let home: string;
+beforeEach(() => {
+  bin = trustedBinDir(['bwrap', 'socat']);
+  home = mkdtempSync(join(tmpdir(), 'pan-5754-doctor-home-'));
+});
+afterEach(() => {
+  removeDir(bin);
+  removeDir(home);
+});
+/** bwrap on PATH and Overdeck's verified socat. */
+const present = () => {
+  installManagedSocat(home);
+  return { searchPath: bin, socat: socatDeps(home) };
+};
 /** The registered projects are this host's; each case states the push credentials it reads. */
 const noPushCredentials = async () => [];
 const noProjects = async () => [];
@@ -19,29 +34,34 @@ const paths = { home: '/home/op', overdeckHome: '/home/op/.overdeck' };
 
 describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   it('reports isolation on and the Claude Code sandbox ready on Linux', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform: 'linux', which: present, harnesses: ['claude-code'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform: 'linux', ...present(), harnesses: ['claude-code'] });
     expect(checks).toEqual([
       { name: 'Agent isolation', status: 'ok', message: 'on' },
-      { name: 'Claude Code sandbox', status: 'ok', message: 'bwrap and socat found' },
+      { name: 'Claude Code sandbox', status: 'ok', message: `bwrap (${join(bin, 'bwrap')}) and Overdeck's verified socat found` },
     ]);
   });
 
-  it('errors naming socat when it is missing on Linux', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects,
-      config: {},
-      platform: 'linux',
-      which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap'),
-      osRelease: async () => 'ID=fedora\n',
-      harnesses: ['claude-code'],
-    });
-    const sandbox = checks.find((check) => check.name === 'Claude Code sandbox');
-    expect(sandbox?.status).toBe('error');
-    expect(sandbox?.message).toContain('socat');
-    expect(sandbox?.fix).toBe('sudo dnf install socat, or set agents.isolation.enabled: false in ~/.overdeck/config.yaml to run agents unisolated');
+  it('errors naming socat when it is missing on Linux, points at pan install, and installs nothing', async () => {
+    const bwrapOnly = trustedBinDir(['bwrap']);
+    try {
+      const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects,
+        config: {},
+        platform: 'linux',
+        searchPath: bwrapOnly,
+        socat: socatDeps(home, new TextEncoder().encode('never fetched')),
+        harnesses: ['claude-code'],
+      });
+      const sandbox = checks.find((check) => check.name === 'Claude Code sandbox');
+      expect(sandbox?.status).toBe('error');
+      expect(sandbox?.message).toBe('missing socat: every isolated Claude Code agent is refused at launch');
+      expect(sandbox?.fix).toBe('Run pan install to set it up, or set agents.isolation.enabled: false in ~/.overdeck/config.yaml to run agents unisolated');
+    } finally {
+      removeDir(bwrapOnly);
+    }
   });
 
   it('warns once per configured harness that cannot fully isolate', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform: 'linux', which: present, harnesses: ['claude-code', 'codex', 'pi', 'muse', 'grok'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform: 'linux', ...present(), harnesses: ['claude-code', 'codex', 'pi', 'muse', 'grok'] });
     const rows = checks.filter((check) => check.name.startsWith('Agent isolation: '));
     expect(rows.map((row) => row.name)).toEqual(['Agent isolation: codex', 'Agent isolation: pi', 'Agent isolation: muse', 'Agent isolation: grok']);
     expect(rows.every((row) => row.status === 'warn')).toBe(true);
@@ -58,7 +78,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns and reports nothing else when isolation is switched off', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: { agents: { isolation: { enabled: false } } }, platform: 'linux', which: async () => null });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: { agents: { isolation: { enabled: false } } }, platform: 'linux', searchPath: '' });
     expect(checks).toHaveLength(1);
     expect(checks[0]).toMatchObject({ name: 'Agent isolation', status: 'warn' });
     expect(checks[0]!.message).toContain('agents.isolation.enabled: false');
@@ -75,7 +95,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
     const checks = await checkAgentIsolation({
       config: {},
       platform: 'linux',
-      which: present,
+      ...present(),
       harnesses: ['claude-code'],
       pushCredentialPaths: paths,
       pushCredentials: async () => [

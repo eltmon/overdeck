@@ -3,7 +3,7 @@
  * registration, D-15 post-exit prefix) and prepareAgentIsolation's fail-closed paths.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,12 +22,17 @@ import { buildIsolationPolicy } from '../policy.js';
 import { resolveIsolationPolicyInput } from '../policy-input.js';
 import { isolationLauncherLines, isolationSettingsArg, type LaunchIsolation } from '../launcher-lines.js';
 import { wrapCommandWithIsolation } from '../runtime-launch.js';
+import { socatPathEntry } from '../../isolation-prereqs/socat.js';
+import { installManagedSocat, removeDir, SOCAT_BYTES, socatDeps, trustedBinDir, writeBinaries } from './sandbox-fixtures.js';
 
 let home: string;
+/** bwrap and socat stand-ins in a directory the agent cannot write (see sandbox-fixtures.ts). */
+let trusted: string;
 const originalHome = process.env.OVERDECK_HOME;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'pan-5754-launch-'));
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5754-launch-')));
+  trusted = realpathSync(trustedBinDir(['bwrap', 'socat']));
   process.env.OVERDECK_HOME = home;
 });
 
@@ -36,6 +41,7 @@ afterEach(() => {
   if (originalHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = originalHome;
   rmSync(home, { recursive: true, force: true });
+  removeDir(trusted);
 });
 
 const ISOLATION: LaunchIsolation = {
@@ -193,32 +199,35 @@ function owner(overrides: Partial<OverdeckMcpLaunchOwner> = {}): OverdeckMcpLaun
   return { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', harness: 'claude-code', cwd: home, ...overrides };
 }
 
-const allPresent = { platform: 'linux' as const, which: async (binary: string) => `/usr/bin/${binary}`, config: {} };
+/** bwrap and socat on PATH; Overdeck's socat cannot be downloaded, so the PATH socat is used. */
+const present = () => ({ platform: 'linux' as const, searchPath: trusted, socat: socatDeps(home), config: {} });
 
 describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
   it('returns {} for a conversation, the Flywheel, and when the switch is off', async () => {
-    expect(await prepareAgentIsolation(owner({ role: 'conversation', agentKind: 'conversation', agentId: 'c1' }), allPresent)).toEqual({});
-    expect(await prepareAgentIsolation(owner({ role: 'flywheel' }), allPresent)).toEqual({});
-    expect(await prepareAgentIsolation(owner(), { ...allPresent, config: { agents: { isolation: { enabled: false } } } })).toEqual({});
+    expect(await prepareAgentIsolation(owner({ role: 'conversation', agentKind: 'conversation', agentId: 'c1' }), present())).toEqual({});
+    expect(await prepareAgentIsolation(owner({ role: 'flywheel' }), present())).toEqual({});
+    expect(await prepareAgentIsolation(owner(), { ...present(), config: { agents: { isolation: { enabled: false } } } })).toEqual({});
   });
 
-  it('refuses a Linux claude-code launch when socat is missing, before any mint', async () => {
-    await expect(prepareAgentIsolation(owner(), {
-      ...allPresent,
-      which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap'),
-      osRelease: async () => 'ID=ubuntu\nID_LIKE=debian\n',
-    })).rejects.toThrow(/missing: socat\)\. Install with: sudo apt-get install socat, or set agents\.isolation\.enabled: false/);
-    expect(ensureIsolationToken).not.toHaveBeenCalled();
+  it('refuses a Linux claude-code launch when socat is missing, before any mint, and points at pan install', async () => {
+    const bwrapOnly = realpathSync(trustedBinDir(['bwrap']));
+    try {
+      await expect(prepareAgentIsolation(owner(), { ...present(), searchPath: bwrapOnly }))
+        .rejects.toThrow(/missing: socat; Could not download socat .*\)\. Run pan install to set it up, or set agents\.isolation\.enabled: false/);
+      expect(ensureIsolationToken).not.toHaveBeenCalled();
+    } finally {
+      removeDir(bwrapOnly);
+    }
   });
 
   it('rejects when the token mint fails and writes no settings file', async () => {
     vi.mocked(ensureIsolationToken).mockRejectedValueOnce(new Error('agent isolation: token mint failed for agent-pan-1: boom'));
-    await expect(prepareAgentIsolation(owner(), allPresent)).rejects.toThrow('agent isolation: token mint failed for agent-pan-1');
+    await expect(prepareAgentIsolation(owner(), present())).rejects.toThrow('agent isolation: token mint failed for agent-pan-1');
     expect(existsSync(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'))).toBe(false);
   });
 
   it('builds the launch isolation for a work agent', async () => {
-    const { isolation } = await prepareAgentIsolation(owner(), allPresent);
+    const { isolation } = await prepareAgentIsolation(owner(), present());
     expect(isolation?.settingsFile).toBe(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'));
     expect(existsSync(isolation!.settingsFile!)).toBe(true);
     const cache = join(home, 'agent-caches', 'agent', 'agent-pan-1');
@@ -275,14 +284,14 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     ]) {
       rmSync(commondir, { recursive: true, force: true });
       plant();
-      await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).rejects.toThrow(/launch refused: .*commondir/);
+      await expect(prepareAgentIsolation(owner({ cwd: wt }), present())).rejects.toThrow(/launch refused: .*commondir/);
       expect(ensureIsolationToken).not.toHaveBeenCalled();
     }
 
     for (const placeholder of ['.', '.\n']) {
       rmSync(commondir, { recursive: true, force: true });
       writeFileSync(commondir, placeholder);
-      await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).resolves.toHaveProperty('isolation');
+      await expect(prepareAgentIsolation(owner({ cwd: wt }), present())).resolves.toHaveProperty('isolation');
     }
   });
 
@@ -301,10 +310,63 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
   });
 
   it('writes no settings file for a codex launch and skips the sandbox check', async () => {
-    const { isolation } = await prepareAgentIsolation(owner({ harness: 'codex' }), { ...allPresent, which: async () => null });
+    const { isolation } = await prepareAgentIsolation(owner({ harness: 'codex' }), { ...present(), searchPath: '' });
     expect(isolation?.settingsFile).toBeUndefined();
+    expect(isolation?.pathPrepend).toBeUndefined();
     expect(isolation?.env.OVERDECK_ISOLATED).toBe('1');
     expect(isolation?.env.CLAUDE_ENV_FILE).toBeUndefined();
     expect(isolation?.touchFiles).toBeUndefined();
+  });
+});
+
+describe('the sandbox binaries an isolated Claude Code launch runs (PAN-6073)', () => {
+  /** Run the launcher's isolation lines in bash with `path`, then report where socat and bwrap resolve. */
+  function resolvedAfterLauncher(isolation: LaunchIsolation, path: string): { socat: string; bwrap: string } {
+    const script = [...isolationLauncherLines(isolation), 'command -v socat', 'command -v bwrap', 'readlink -f "$(command -v bwrap)"'].join('\n');
+    const result = spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { PATH: path, HOME: home } });
+    expect(result.status, result.stderr).toBe(0);
+    const [socat, , bwrap] = result.stdout.trim().split('\n');
+    return { socat: socat!, bwrap: bwrap! };
+  }
+
+  it("puts Overdeck's verified socat and the usable bwrap ahead of copies the agent could plant earlier on PATH", async () => {
+    const managed = installManagedSocat(home);
+    // A package-manager bin dir the agent can write, early on PATH, holding its own socat and bwrap.
+    const planted = join(home, 'pnpm-home');
+    writeBinaries(planted, ['socat', 'bwrap'], 'planted');
+    const { isolation } = await prepareAgentIsolation(owner(), { ...present(), searchPath: `${planted}:${trusted}` });
+    const sandboxBin = join(home, 'isolation', 'agent', 'agent-pan-1', 'sandbox-bin');
+    expect(isolation?.pathPrepend).toEqual([sandboxBin, socatPathEntry(home)]);
+    expect(resolvedAfterLauncher(isolation!, `${planted}:${trusted}:/usr/bin:/bin`)).toEqual({ socat: managed, bwrap: join(trusted, 'bwrap') });
+  });
+
+  it("prepends no socat directory when Overdeck's copy is not verified, and uses a usable socat from PATH instead", async () => {
+    // A file at the managed path that does not match its pin is never used.
+    mkdirSync(socatPathEntry(home), { recursive: true });
+    writeFileSync(join(socatPathEntry(home), 'socat'), '#!/bin/sh\necho tampered\n', { mode: 0o755 });
+    const { isolation } = await prepareAgentIsolation(owner(), present());
+    const sandboxBin = join(home, 'isolation', 'agent', 'agent-pan-1', 'sandbox-bin');
+    expect(isolation?.pathPrepend).toEqual([sandboxBin]);
+    const resolved = resolvedAfterLauncher(isolation!, `${socatPathEntry(home)}:/usr/bin:/bin`);
+    expect(resolved.socat).toBe(join(sandboxBin, 'socat'));
+    expect(realpathSync(resolved.socat)).toBe(join(trusted, 'socat'));
+  });
+
+  it("installs Overdeck's socat at launch when it is missing, then uses it", async () => {
+    const { isolation } = await prepareAgentIsolation(owner(), { ...present(), socat: socatDeps(home, SOCAT_BYTES) });
+    expect(readFileSync(join(socatPathEntry(home), 'socat'))).toEqual(Buffer.from(SOCAT_BYTES));
+    expect(isolation?.pathPrepend?.at(-1)).toBe(socatPathEntry(home));
+  });
+
+  it("keeps Overdeck's socat directory outside every directory an isolated agent can write", async () => {
+    const workspace = realpathSync(trustedBinDir([]));
+    try {
+      const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, workspace, {}));
+      const entry = socatPathEntry(home);
+      // This test's Overdeck home is itself under /tmp, so that one root is set aside.
+      expect(policy.allowWrite.filter((root) => root !== '/tmp' && (entry === root || entry.startsWith(`${root}/`)))).toEqual([]);
+    } finally {
+      removeDir(workspace);
+    }
   });
 });

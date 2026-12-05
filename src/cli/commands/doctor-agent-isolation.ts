@@ -10,7 +10,7 @@ import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contra
 
 import type { AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
 import { COMMONDIR_FIX, commondirProblem, mainGitDirOf } from '../../lib/agent-isolation/commondir-check.js';
-import { checkClaudeSandboxPrerequisites, ISOLATION_ESCAPE_HATCH } from '../../lib/agent-isolation/prerequisites.js';
+import { findClaudeSandboxBinaries, SANDBOX_PREREQUISITE_FIX } from '../../lib/agent-isolation/prerequisites.js';
 import { defaultPushCredentialPaths, judgePushCredential, readPushCredential, type PushCredentialPaths } from '../../lib/agent-isolation/push-credential.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
 import { loadGlobalConfig } from '../../lib/config-yaml/load.js';
@@ -128,14 +128,16 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
   const harnesses = deps.harnesses ?? configuredHarnesses(config);
 
   if (platform === 'linux' && harnesses.includes('claude-code')) {
-    const report = await checkClaudeSandboxPrerequisites({ ...deps, platform });
-    checks.push(report.installCommand === null
-      ? { name: 'Claude Code sandbox', status: 'ok', message: 'bwrap and socat found' }
+    // Looks only (a launch also installs Overdeck's socat), without any one agent's writable dirs.
+    const binaries = await findClaudeSandboxBinaries({ install: false, writableRoots: [] }, { ...deps, platform });
+    const socat = binaries.managedSocatDir ? "Overdeck's verified socat" : `socat (${binaries.linked.socat})`;
+    checks.push(binaries.missing.length === 0
+      ? { name: 'Claude Code sandbox', status: 'ok', message: `bwrap (${binaries.linked.bwrap}) and ${socat} found` }
       : {
           name: 'Claude Code sandbox',
           status: 'error',
-          message: `missing ${report.missing.join(' and ')}: every isolated Claude Code agent is refused at launch`,
-          fix: `${report.installCommand}, ${ISOLATION_ESCAPE_HATCH}`,
+          message: `missing ${binaries.missing.join(' and ')}${binaries.notes.length > 0 ? ` (${binaries.notes.join('; ')})` : ''}: every isolated Claude Code agent is refused at launch`,
+          fix: SANDBOX_PREREQUISITE_FIX,
         });
     // An isolated agent pushes its own branch; warn where the only credential is one the sandbox denies.
     const paths = deps.pushCredentialPaths ?? defaultPushCredentialPaths();

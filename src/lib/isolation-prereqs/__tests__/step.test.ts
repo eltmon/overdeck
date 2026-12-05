@@ -89,14 +89,18 @@ describe('installIsolationPrerequisites (PAN-6073)', () => {
     expect(lines).toContainEqual(['succeed', 'Installed bubblewrap for agent isolation']);
   });
 
-  it('on a build without agent isolation, pan install in a terminal reports bubblewrap and never prompts', async () => {
-    expect(AGENT_ISOLATION_IN_BUILD).toBe(false);
+  it('this build has agent isolation', () => {
+    expect(AGENT_ISOLATION_IN_BUILD).toBe(true);
+  });
+
+  it('when agent isolation will not be used, pan install in a terminal reports bubblewrap and never prompts', async () => {
     const home = await mkdtemp(join(tmpdir(), 'isolation-step-test-'));
     const { spinner, lines } = recordingSpinner();
     const runInTerminal = vi.fn(async () => 0);
     await installIsolationPrerequisites('install', spinner, {
       platform: 'linux',
       log: vi.fn(),
+      isolationInUse: async () => false,
       socat: { home, arch: 'x64', pins: { x86_64: sha256Hex(GOOD), aarch64: 'x' }, fetchImpl: (async () => new Response(GOOD)) as typeof fetch },
       bubblewrap: { which: () => null, detectPackageManager: async () => 'apk', isInteractive: () => true, runInTerminal },
     });

@@ -15,6 +15,11 @@ export interface LaunchIsolation {
   env: Record<string, string>;
   /** Unset before the harness starts (a long-lived terminal server may carry a stale value). */
   unsetEnv: string[];
+  /**
+   * Directories put at the front of PATH, in this order: each holds only sandbox binaries the agent
+   * cannot change, so no directory the agent can write shadows them (`prerequisites.ts`).
+   */
+  pathPrepend?: string[];
   /** Directories to create (0700) so a later server lands under its mask, or a deny can apply. */
   mkdirs: string[];
   /** Placeholder files to create when missing (never overwritten), so a write deny on them is enforced. */
@@ -64,13 +69,14 @@ function settingsMergeLines(settingsFile: string): string[] {
   ];
 }
 
-/** The mkdir, export, unset, settings-merge and root-registration lines, in that order. */
+/** The mkdir, export, PATH, unset, settings-merge and root-registration lines, in that order. */
 export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
   const lines: string[] = [];
   if (isolation.mkdirs.length > 0) lines.push(`mkdir -p -m 700 ${isolation.mkdirs.map(shellQuote).join(' ')} 2>/dev/null || true`);
   // noclobber opens with O_EXCL: an existing file, or a symlink planted at the path, is left alone.
   for (const file of isolation.touchFiles ?? []) lines.push(`( set -C; printf '%s' ${shellQuote(file.content)} > ${shellQuote(file.path)} ) 2>/dev/null || true`);
   for (const [key, value] of Object.entries(isolation.env)) lines.push(`export ${key}=${shellQuote(value)}`);
+  if (isolation.pathPrepend?.length) lines.push(`export PATH=${isolation.pathPrepend.map(shellQuote).join(':')}:"$PATH"`);
   if (isolation.unsetEnv.length > 0) lines.push(`unset ${isolation.unsetEnv.join(' ')}`);
   if (isolation.settingsFile) lines.push(...settingsMergeLines(isolation.settingsFile));
   lines.push(rootRegistrationLauncherLine(isolation.rootFile));
