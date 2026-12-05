@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
+_Last sequenced: 2026-12-05T02:33:15Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 1 | PAN-6034 | L | medium | ok |  | PAN-6032 | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6036 | S | medium | ok |  |  | In pipeline: clickable mockup of browser pane, Design Mode, send popover and cookie import; gates all browser UI. |
 | 1 | PAN-6037 | L | medium | ok |  |  | In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on. |
+| 1 | PAN-6054 | L | medium | ok |  |  | In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -197,7 +198,6 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
 | 184 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
 | 185 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
-| 186 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
 | 189 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 190 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
 | 193 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
@@ -275,12 +275,17 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 277 | PAN-4926 | XS | medium | ok |  |  | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
 | 278 | PAN-2243 | S | high | ok |  |  | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
 | 279 | PAN-2202 | S | high | ok |  |  | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
+| 280 | PAN-2065 | XL | medium | ok | ✓ |  | Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 already in pipeline. |
 | 280 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
+| 282 | PAN-6057 | L | high | ok |  | PAN-6054 | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 284 | PAN-6056 | L | medium | ok |  | PAN-6054 | Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 286 | PAN-6055 | L | medium | ok |  | PAN-6054 | Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
+| 287 | PAN-570 | XS | medium | ok |  | PAN-2642, PAN-6056 | PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
@@ -304,7 +309,9 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
 | 315 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
 | 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
+| 316 | PAN-6058 | L | medium | ok |  | PAN-6054 | Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray. |
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
+| 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 320 | PAN-6049 | M | low | ok |  | PAN-6038 | DevTools docked in the browser pane; needs P2 stream. |
@@ -503,10 +510,8 @@ _Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 | 550 | PAN-3767 | S | medium | ok |  |  | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
 | 551 | PAN-3615 | S | medium | needs-refinement |  |  | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
 | 552 | PAN-3558 | S | medium | ok |  |  | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 554 | PAN-3333 | M | medium | ok |  |  | Model pickers show $/1M, which says nothing under a subscription; show relative plan-quota drain among sibling models. |
 | 555 | PAN-3058 | M | medium | ok |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
 | 556 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 557 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
 | 561 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
 | 562 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 563 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
@@ -751,6 +756,10 @@ New in-pipeline pillar pinned at rank 1; the operator approves this mockup befor
 ### PAN-6037 (rank 1)
 
 New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.
+
+### PAN-6054 (rank 1)
+
+New in-pipeline slice S1 of the re-scoped PAN-2065 epic; pinned at rank 1 like other in-pipeline work. It is the foundation every other plan-usage slice reads, so it ships first.
 
 ### PAN-5567 (rank 5)
 
@@ -1048,10 +1057,6 @@ New this pass. computeWorkspaceRepoRoots builds its fallback candidate by joinin
 
 New substrate bug placed in a freed critical-tier slot. One transient fetch failure leaves a merged issue in_review with a live agent and needs manual kill plus pan close --force, the same failure class as PAN-4675.
 
-### PAN-3085 (rank 50)
-
-New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1059,10 +1064,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T01:33:20Z",
+  "generatedAt": "2026-12-05T02:33:15Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 724,
+  "openCount": 729,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1128,6 +1133,19 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on.",
       "rationale": "New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6054",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it.",
+      "rationale": "New in-pipeline slice S1 of the re-scoped PAN-2065 epic; pinned at rank 1 like other in-pipeline work. It is the foundation every other plan-usage slice reads, so it ships first.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3554,21 +3572,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
-      "issue": "PAN-570",
-      "rank": 186,
-      "size": "XS",
-      "importance": "high",
-      "score": 77,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-2642"
-      ],
-      "why": "Show PLAN badge on costs when under a subscription/plan",
-      "rationale": "Show PLAN badge on costs under a subscription — folds into the billing-mode work that makes headline spend honest.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3775",
       "rank": 189,
       "size": "S",
@@ -4530,6 +4533,20 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-2065",
+      "rank": 280,
+      "size": "XL",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 already in pipeline.",
+      "rationale": "Re-scoped on 2026-12-05 from a single headroom panel into an epic with an approved PRD and mockup; ranked by its children, led by S4 (limit warnings that would have caught the 10-hour z.ai outage) and S3 (Usage page).",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-2237",
       "rank": 280,
       "size": "S",
@@ -4551,6 +4568,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked.",
       "rationale": "Moved up from rank 277 into the vacated PAN-4743 slot: its only dependency PAN-4743 closed as completed on 2026-11-02, so startFlyTarget exists and lane provisioning can start.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6057",
+      "rank": 282,
+      "size": "L",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls.",
+      "rationale": "New slice. Near-limit warnings and auto-continue address the motivating incident (the fleet stalled 10 hours on an exhausted z.ai plan), so it leads the post-S1 slices and is high importance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4581,6 +4613,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-6056",
+      "rank": 284,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570.",
+      "rationale": "New slice. Operator decision D-3 replaces the Costs page with it, and it absorbs the PLAN badge (#570), so it ranks right after S4.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -4594,6 +4641,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-6055",
+      "rank": 286,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent.",
+      "rationale": "New slice. Covers z.ai and Kimi, which the fleet routes to, so most chips go live here; depends only on S1.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2211",
       "rank": 287,
       "size": "M",
@@ -4603,6 +4665,22 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11).",
       "rationale": "Rank held at 280; triage sharpened the fix to one missing caller; siblings PAN-2212/2213 closed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-570",
+      "rank": 287,
+      "size": "XS",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-2642",
+        "PAN-6056"
+      ],
+      "why": "PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it.",
+      "rationale": "PAN-2065's re-scope states the PLAN badge is delivered in S3 (PAN-6056); moved next to S3 and given a dependency so it is not built twice.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4923,6 +5001,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
+      "issue": "PAN-6058",
+      "rank": 316,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6054"
+      ],
+      "why": "Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray.",
+      "rationale": "New slice. Polishes accounts and secondary surfaces after the core widget, page and warnings, so it ranks last among the plan-usage slices.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1915",
       "rank": 317,
       "size": "M",
@@ -4931,6 +5024,21 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "condition": "ok",
       "dependsOn": [],
       "why": "enhancement(security): API key at-rest hardening",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-3333",
+      "rank": 318,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6056"
+      ],
+      "why": "Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table.",
+      "rationale": "The plan-usage epic names it as related and S3 (PAN-6056) adds the plan-capacity table it reads, so it now has a concrete prerequisite and moves up behind S3.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7433,18 +7541,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "planning": "auto"
     },
     {
-      "issue": "PAN-3333",
-      "rank": 554,
-      "size": "M",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Model pickers show $/1M, which says nothing under a subscription; show relative plan-quota drain among sibling models.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3058",
       "rank": 555,
       "size": "M",
@@ -7465,18 +7561,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "condition": "ok",
       "dependsOn": [],
       "why": "tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-2065",
-      "rank": 557,
-      "size": "M",
-      "importance": "medium",
-      "score": 43,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter)",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10271,6 +10355,41 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "confidence": 0.4
     },
     {
+      "from": "PAN-2065",
+      "to": "PAN-6054",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6055",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6056",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6057",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2065",
+      "to": "PAN-6058",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-2079",
       "to": "PAN-2080",
       "type": "unblocks",
@@ -11543,6 +11662,48 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6055",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6056",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6057",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6054",
+      "to": "PAN-6058",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6056",
+      "to": "PAN-3333",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6056",
+      "to": "PAN-570",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
