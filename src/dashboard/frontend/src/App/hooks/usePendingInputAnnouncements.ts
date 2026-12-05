@@ -8,7 +8,7 @@
  * dismissed (FR-5).
  */
 import { useEffect, useRef } from 'react';
-import type { AgentSnapshot } from '@overdeck/contracts';
+import { issueRefWithTitle, type AgentSnapshot } from '@overdeck/contracts';
 import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDialog';
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
 import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
@@ -51,7 +51,7 @@ export function usePendingInputAnnouncements(args: {
       const toolUseId = a.pendingAskUserQuestion?.toolUseId;
       if (!toolUseId) continue;
       const body = a.pendingAskUserQuestion?.questions?.[0]?.question ?? 'AskUserQuestion is open.';
-      const label = (a.issueId ? issueTitleById[a.issueId] : undefined) ?? a.issueId ?? a.id;
+      const label = a.issueId ? issueRefWithTitle(a.issueId, issueTitleById[a.issueId.toUpperCase()]) : a.id;
       announce(`agent::${a.id}::${toolUseId}`, a.id, `${label} is waiting on you`, body);
     }
     for (const c of convRows) {
@@ -68,7 +68,7 @@ export function usePendingInputAnnouncements(args: {
     for (const p of agentsWithProposedPlan) {
       const toolUseId = p.pendingProposedPlan?.toolUseId;
       if (!toolUseId) continue;
-      const label = (p.issueId ? issueTitleById[p.issueId] : undefined) ?? p.issueId ?? p.id;
+      const label = p.issueId ? issueRefWithTitle(p.issueId, issueTitleById[p.issueId.toUpperCase()]) : p.id;
       announce(`agent-plan::${p.id}::${toolUseId}`, p.id, `${label} has a plan awaiting approval`, 'Review and approve the plan to start implementation.');
     }
     for (const c of convRows) {
