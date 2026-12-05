@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6044",
   "created": "2026-12-05T12:57:21.498Z",
-  "updated": "2026-12-05T15:36:09.959Z",
+  "updated": "2026-12-05T15:36:11.378Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "navigation-gate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:36:09.959Z"
+    },
+    "permissions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T15:36:11.378Z"
     }
   }
 }
