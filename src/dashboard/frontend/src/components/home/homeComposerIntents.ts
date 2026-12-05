@@ -47,17 +47,21 @@ export function homeEditorHint(hasProject: boolean): string {
 }
 
 /** The "When you send" routes in menu order: conversation, talk, terminal, then codex when offered. */
+export const TERMINAL_ATTACHMENTS_SUB = "A terminal can't read attachments, so they are left out";
+
 export function homeSendRoutes(opts: {
   where: string;
   codexAvailable: boolean;
   harness?: Harness;
   platform?: Platform;
+  /** PAN-6034 FR-4: attachments in the draft; the terminal route leaves them out. */
+  attachments?: number;
 }): HomeRoute[] {
-  const { where, codexAvailable, harness, platform = currentPlatform() } = opts;
+  const { where, codexAvailable, harness, platform = currentPlatform(), attachments = 0 } = opts;
   const routes: HomeRoute[] = [
     { id: 'conversation', label: 'Start a conversation', sub: `Answers ${where}` },
     { id: 'talk', label: 'Talk it through first', sub: 'Discuss the idea. It files an issue only when you say so.' },
-    { id: 'terminal', label: 'Run in a terminal', sub: `Runs the text as a command ${where}` },
+    { id: 'terminal', label: 'Run in a terminal', sub: attachments > 0 ? TERMINAL_ATTACHMENTS_SUB : `Runs the text as a command ${where}` },
   ];
   if (codexAvailable && harness !== 'codex') {
     routes.push({ id: 'codex', label: 'Ask Codex', sub: 'Starts a Codex conversation instead' });

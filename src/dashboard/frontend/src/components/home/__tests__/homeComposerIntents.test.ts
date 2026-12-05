@@ -112,3 +112,12 @@ describe('Home composer copy (PAN-6032)', () => {
     expect(HOME_TALK_LINK).toBe('Not sure yet? Talk it through first');
   });
 });
+
+// PAN-6034 FR-4: a terminal can't read attachments.
+describe('homeSendRoutes with attachments', () => {
+  it('sets the terminal subtitle while attachments are attached', () => {
+    const terminal = (attachments: number) => homeSendRoutes({ where: 'in overdeck', codexAvailable: false, attachments }).find((r) => r.id === 'terminal');
+    expect(terminal(1)?.sub).toBe("A terminal can't read attachments, so they are left out");
+    expect(terminal(0)?.sub).toBe('Runs the text as a command in overdeck');
+  });
+});
