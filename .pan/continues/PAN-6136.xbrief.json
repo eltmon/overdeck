@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:21:33.910Z",
+  "updated": "2026-12-05T22:21:36.039Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "wi2-free-surfaces.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi3-bounded-inodes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:21:36.039Z"
     }
   }
 }
