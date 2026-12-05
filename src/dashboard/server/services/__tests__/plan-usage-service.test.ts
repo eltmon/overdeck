@@ -536,7 +536,7 @@ describe('sources', () => {
     const h = harness({ fetchClaude: vi.fn(async () => ok(body)), writeClaudeCache });
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(0);
-    expect(writeClaudeCache).toHaveBeenCalledWith(body);
+    expect(writeClaudeCache).toHaveBeenCalledWith(body, 5 * 60 + 60);
   });
 
   it('merges codex-primary.json into codex:native and routes the same-tick reading', async () => {
@@ -609,7 +609,8 @@ describe('file-backed defaults (real timers)', () => {
   it('writes claude-native.json atomically with the upstream body and no token', async () => {
     const body = claudeBody();
     const dir = join(home, 'cache', 'plan-usage');
-    await writeClaudeNativeCache(dir, body);
+    await writeClaudeNativeCache(dir, body, 960);
+    expect(readFileSync(join(dir, 'claude-native.ttl'), 'utf8').trim()).toBe('960');
     const text = readFileSync(join(dir, 'claude-native.json'), 'utf8');
     expect(JSON.parse(text)).toEqual(body);
     expect(text).not.toContain('Bearer');

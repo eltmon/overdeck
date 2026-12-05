@@ -20,6 +20,20 @@ eval "$(echo "$input" | jq -r '
   @sh "rate_limits_json=\(.rate_limits // null | tojson)"
 ' 2>/dev/null)"
 
+# Every value below reaches bash arithmetic or printf %f. Anything that is not
+# a plain non-negative number becomes empty (or 0), so text in the JSON can
+# never be evaluated as an arithmetic expression.
+num_or() {
+  if [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi
+}
+cost=$(num_or "$cost" 0)
+lines_added=$(num_or "$lines_added" 0); lines_added=${lines_added%.*}
+lines_removed=$(num_or "$lines_removed" 0); lines_removed=${lines_removed%.*}
+ctx_used_pct=$(num_or "$ctx_used_pct" 0)
+ctx_size=$(num_or "$ctx_size" 0); ctx_size=${ctx_size%.*}
+ctx_in=$(num_or "$ctx_in" 0); ctx_in=${ctx_in%.*}
+ctx_out=$(num_or "$ctx_out" 0); ctx_out=${ctx_out%.*}
+
 # ANSI colors
 RST='\033[0m'; DIM='\033[2m'
 CYN='\033[36m'; GRN='\033[32m'; YLW='\033[33m'
@@ -65,13 +79,19 @@ PU_DIR="${OVERDECK_HOME:-$HOME/.overdeck}/cache/plan-usage"
 SERVER_CACHE="$PU_DIR/claude-native.json"
 FALLBACK_CACHE="$PU_DIR/statusline-fetch.json"
 LIVE_DROP="$PU_DIR/live/claude-statusline.json"
-SERVER_TTL=300
+# How long the dashboard's copy counts as fresh: the dashboard writes its refresh
+# interval plus a margin to claude-native.ttl; 360 s when it has not.
+SERVER_TTL=$(num_or "$(cat "$PU_DIR/claude-native.ttl" 2>/dev/null)" 360)
+SERVER_TTL=${SERVER_TTL%.*}
 FALLBACK_TTL=60
 LIVE_DROP_MIN_AGE=15
 usage_5h="" usage_7d="" reset_5h="" reset_7d=""
 
 file_age() {
-  echo $(( $(date +%s) - $(stat -c %Y "$1" 2>/dev/null || echo 0) ))
+  # GNU stat first, then BSD/macOS stat.
+  local mtime
+  mtime=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0)
+  echo $(( $(date +%s) - $(num_or "$mtime" 0) ))
 }
 
 # Live drop: Claude Code's own rate_limits for the dashboard, at most every
@@ -93,10 +113,12 @@ fetch_usage() {
   token=$(jq -r '.claudeAiOauth.accessToken // empty' "$creds_file" 2>/dev/null)
   [ -z "$token" ] && return
   local response
-  response=$(curl -sf --max-time 3 \
+  # The token goes in on stdin (-H @-), never on the command line where other
+  # users could read it from the process list.
+  response=$(printf 'Authorization: Bearer %s\n' "$token" | curl -sf --max-time 3 \
+    -H @- \
     -H "Accept: application/json" \
     -H "Content-Type: application/json" \
-    -H "Authorization: Bearer $token" \
     -H "anthropic-beta: oauth-2025-04-20" \
     "https://api.anthropic.com/api/oauth/usage" 2>/dev/null) || return
   mkdir -p "$PU_DIR" 2>/dev/null || return
@@ -129,6 +151,8 @@ if [ -n "$USAGE_FILE" ]; then
     @sh "reset_7d=\(.seven_day.resets_at // ([.limits[]? | select(.kind=="weekly_all") | .resets_at][0]) // "")"
   ' "$USAGE_FILE" 2>/dev/null)"
 fi
+usage_5h=$(num_or "$usage_5h" "")
+usage_7d=$(num_or "$usage_7d" "")
 
 # Git branch (fast — reads file directly, no subprocess)
 git_branch=""

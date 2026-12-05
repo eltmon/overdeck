@@ -82,6 +82,37 @@ describe('statusline.sh plan usage (PAN-6054)', () => {
     expect(existsSync(join(cacheDir(), 'statusline-fetch.json'))).toBe(true);
   });
 
+  it('keeps the token off the curl command line', async () => {
+    writeServerCache(600);
+    await run({});
+    const args = readFileSync(join(home, 'curl.log'), 'utf8');
+    expect(args).toContain('-H @-');
+    expect(args).not.toContain('test-token');
+  });
+
+  it('trusts the server copy for as long as claude-native.ttl says', async () => {
+    writeServerCache(600);
+    writeFileSync(join(cacheDir(), 'claude-native.ttl'), '960\n');
+    const { code, stdout } = await run({});
+    expect(code).toBe(0);
+    expect(stdout.replace(ANSI, '').split('\n')[2]).toContain('7d 20%');
+    expect(existsSync(join(home, 'curl.log'))).toBe(false);
+  });
+
+  it('never evaluates non-numeric usage or context values as arithmetic', async () => {
+    mkdirSync(cacheDir(), { recursive: true });
+    const marker = join(home, 'pwned');
+    // A literal $HOME keeps the payload free of "." (the script strips decimals with ${x%.*}).
+    const payload = (name: string) => `${name}[$(touch $HOME/pwned)]`;
+    writeFileSync(join(cacheDir(), 'claude-native.json'), JSON.stringify({
+      five_hour: { utilization: payload('x'), resets_at: null },
+      seven_day: { utilization: payload('a'), resets_at: null },
+    }));
+    const { code } = await run({ context_window: { used_percentage: payload('y') }, cost: { total_lines_added: payload('z') } });
+    expect(code).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('writes the stdin rate_limits as a live drop for a direct login', async () => {
     const { code } = await run({ rate_limits: { five_hour: { used_percentage: 61, resets_at: 1783091462 } } });
     expect(code).toBe(0);

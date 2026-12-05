@@ -90,6 +90,10 @@ export const PLAN_USAGE_ROLLOUT_SCAN_MS = 60_000;
 export const CLAUDE_STATUSLINE_DROP = 'claude-statusline.json';
 /** The cache file statusline.sh reads instead of polling Anthropic itself (FR-9). */
 export const CLAUDE_NATIVE_CACHE_FILE = 'claude-native.json';
+/** How many seconds statusline.sh may treat claude-native.json as fresh (refresh interval + margin). */
+export const CLAUDE_NATIVE_TTL_FILE = 'claude-native.ttl';
+/** Margin past the refresh interval: a tick (15 s) plus the request and some slack. */
+export const CLAUDE_NATIVE_TTL_MARGIN_SECONDS = 60;
 /** The CLIProxy pool copy of the native Codex login; merged into codex:native, never listed. */
 export const CODEX_PRIMARY_POOL_FILE = 'codex-primary.json';
 
@@ -136,17 +140,29 @@ export async function listLiveDropsIn(dir: string): Promise<LiveDrop[]> {
   return drops;
 }
 
-/** Write the raw OAuth usage body to `<dir>/claude-native.json` atomically. Best-effort. */
-export async function writeClaudeNativeCache(dir: string, body: unknown): Promise<void> {
-  const target = join(dir, CLAUDE_NATIVE_CACHE_FILE);
+async function writeAtomic(target: string, text: string): Promise<void> {
   const tmp = `${target}.tmp`;
   try {
-    await mkdir(dir, { recursive: true });
-    await writeFile(tmp, JSON.stringify(body), 'utf8');
+    await writeFile(tmp, text, 'utf8');
     await rename(tmp, target);
   } catch {
     await rm(tmp, { force: true }).catch(() => undefined);
   }
+}
+
+/**
+ * Write the raw OAuth usage body to `<dir>/claude-native.json`, and to
+ * `<dir>/claude-native.ttl` how many seconds statusline.sh may treat it as
+ * fresh, both atomically. Best-effort.
+ */
+export async function writeClaudeNativeCache(dir: string, body: unknown, ttlSeconds: number): Promise<void> {
+  try {
+    await mkdir(dir, { recursive: true });
+  } catch {
+    return;
+  }
+  await writeAtomic(join(dir, CLAUDE_NATIVE_TTL_FILE), `${Math.round(ttlSeconds)}\n`);
+  await writeAtomic(join(dir, CLAUDE_NATIVE_CACHE_FILE), JSON.stringify(body));
 }
 
 async function liveCodexRolloutPaths(): Promise<string[]> {
@@ -176,7 +192,7 @@ export interface PlanUsageServiceDeps {
   /** The files in the live-drop directory. */
   listLiveDrops: () => Promise<LiveDrop[]>;
   /** Write the raw Claude OAuth usage body to claude-native.json for statusline.sh. */
-  writeClaudeCache: (body: unknown) => Promise<void>;
+  writeClaudeCache: (body: unknown, ttlSeconds: number) => Promise<void>;
   /** Absolute path of the fixture snapshot, when fixture mode is on (D-9). */
   fixturePath: () => string | undefined;
   readFile: (path: string) => Promise<string>;
@@ -208,7 +224,7 @@ const defaultDeps: PlanUsageServiceDeps = {
   },
   readLiveRollouts: async () => readNewestRolloutRateLimits(await liveCodexRolloutPaths()),
   listLiveDrops: () => listLiveDropsIn(liveDropDir()),
-  writeClaudeCache: (body) => writeClaudeNativeCache(join(getOverdeckHome(), 'cache', 'plan-usage'), body),
+  writeClaudeCache: (body, ttlSeconds) => writeClaudeNativeCache(join(getOverdeckHome(), 'cache', 'plan-usage'), body, ttlSeconds),
   fixturePath: () => process.env[PLAN_USAGE_FIXTURE_ENV] || undefined,
   readFile: (path) => readFile(path, 'utf8'),
 };
@@ -553,7 +569,7 @@ async function pollClaude(): Promise<UnitOutcome> {
     const outcome = applyResponse(record, response, (body) => parseClaudeOAuthUsage(body, nowMs), nowMs);
     if (outcome.ok) {
       record.email = await deps.readClaudeEmail();
-      await deps.writeClaudeCache(response.body);
+      await deps.writeClaudeCache(response.body, deps.readConfig().refreshMinutes * 60 + CLAUDE_NATIVE_TTL_MARGIN_SECONDS);
     }
     return outcome;
   } catch (err) {
