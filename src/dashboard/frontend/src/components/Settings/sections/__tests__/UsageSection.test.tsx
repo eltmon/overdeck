@@ -12,9 +12,10 @@ import { UsageSection } from '../UsageSection';
 // PAN-6054 WI-17: Settings → Usage.
 
 // PAN-6057: the fallback model picker loads models over the network; a stub keeps these tests offline.
-vi.mock('../../../chat/ModelPicker', () => ({
-  ModelPicker: ({ value, onChange }: { value: string; onChange: (id: string, effort: readonly string[]) => void }) => (
-    <button type="button" data-testid="model-picker-stub" onClick={() => onChange('claude-sonnet-5-5', [])}>{value || 'Choose'}</button>
+vi.mock('../../../shared/ModelPicker', () => ({
+  useAvailableModels: () => ({ groups: [] }),
+  ModelSelect: ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+    <button type="button" data-testid="model-picker-stub" onClick={() => onChange('claude-sonnet-5-5')}>{value || 'Choose'}</button>
   ),
 }));
 

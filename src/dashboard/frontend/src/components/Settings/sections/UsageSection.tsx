@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
-import { ModelPicker } from '../../chat/ModelPicker';
+import { ModelSelect, useAvailableModels } from '../../shared/ModelPicker';
 import { usageSettingsFrom } from '../../plan-usage/useUsageSettings';
 import { usePlanUsagePrefs } from '../../plan-usage/usePlanUsagePrefs';
 import { Toggle } from '../Shared/Toggle';
@@ -14,11 +14,11 @@ interface UsageSectionProps {
 const ROW = 'list-row flex items-center justify-between gap-4 px-4 py-3 rounded-lg';
 const PROVIDERS = [{ id: 'claude', name: 'Claude' }, { id: 'codex', name: 'Codex' }];
 
-function SettingRow({ title, detail, children }: { title: string; detail: string; children: React.ReactNode }) {
+function SettingRow({ title, detail, titleId, children }: { title: string; detail: string; titleId?: string; children: React.ReactNode }) {
   return (
     <div className={ROW}>
       <div className="min-w-0">
-        <span className="text-sm font-medium text-foreground">{title}</span>
+        <span id={titleId} className="text-sm font-medium text-foreground">{title}</span>
         <p className="text-xs text-muted-foreground mt-0.5">{detail}</p>
       </div>
       {children}
@@ -33,6 +33,10 @@ function LimitSettingsCard({ formData, setUsage }: {
 }) {
   const usage = usageSettingsFrom(formData);
   const [warnDraft, setWarnDraft] = useState(String(usage.warnPercent));
+  // The shared select, not the composer's ModelPicker: that one re-selects the stored default
+  // model after it loads, which here would overwrite the saved fallback model.
+  const { groups } = useAvailableModels();
+  const fallbackLabelId = useId();
   return (
     <div className="mt-6" data-testid="usage-limit-settings">
       <h3 className="px-4 text-sm font-semibold text-foreground mb-2">When a limit is near or reached</h3>
@@ -64,10 +68,10 @@ function LimitSettingsCard({ formData, setUsage }: {
         <SettingRow title="Snooze limited conversations until reset" detail="A conversation that stops on a limit leaves your list until the limit resets.">
           <Toggle checked={usage.snoozeLimited} ariaLabel="Snooze limited conversations until reset" onChange={(checked) => setUsage({ snooze_limited: checked })} />
         </SettingRow>
-        <SettingRow title="Fallback model" detail="Used for new conversations when the default model's plan is out of usage. Off: never substituted.">
+        <SettingRow titleId={fallbackLabelId} title="Fallback model" detail="Used for new conversations when the default model's plan is out of usage. Off: never substituted.">
           <div className="flex shrink-0 items-center gap-2" data-testid="fallback-model-setting">
             {usage.fallbackModel === null && <span className="text-xs text-muted-foreground">Off ·</span>}
-            <ModelPicker value={usage.fallbackModel ?? ''} onChange={(modelId) => setUsage({ fallback_model: modelId })} />
+            <ModelSelect label="Fallback model" labelId={fallbackLabelId} value={usage.fallbackModel ?? ''} groups={groups} onChange={(modelId) => setUsage({ fallback_model: modelId })} />
             <button
               type="button"
               aria-pressed={usage.fallbackModel === null}
