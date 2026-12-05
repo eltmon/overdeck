@@ -3,14 +3,15 @@
  * (PAN-6054 FR-7, WI-16). Every window of the active account with a
  * health-coloured bar (the only place health colour appears, FR-6), its
  * reset countdown and clock time, the pace line, credits with the provider's
- * Manage usage link, Claude's weekly breakdown by surface, and a read-only
- * accounts list. The snapshot carries no emails (D-16): clicking the account
+ * Manage usage link, Claude's weekly breakdown by surface, and the accounts
+ * list (`AccountsSection`, PAN-6058: switching, sign-in, groups). The snapshot carries no emails (D-16): clicking the account
  * fetches its email from the admin-only `GET /api/plan-usage/emails`.
  */
-import type { PlanUsageAccount, PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
-import { Check, ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import type { PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
+import { ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
+import { AccountsSection } from './AccountsSection';
 import { minutesSince, PlanUsageLogo, PopoverFooter, UnitToggle } from './planUsageShared';
 import {
   activeAccount,
@@ -19,14 +20,13 @@ import {
   formatDuration,
   formatMoney,
   health,
-  initials,
+  healthFill,
   minutesToReset,
   pace,
   paceTick,
   shownPercent,
   unitWord,
   type PaceKey,
-  type UsageHealth,
   type UsageUnit,
 } from './usageFormat';
 
@@ -36,16 +36,11 @@ export interface ProviderUsageDetailProps {
   unit: UsageUnit;
   onToggleUnit: () => void;
   onBack: () => void;
+  /** Another machine's snapshot or the phone view: no account action (PAN-6058). */
+  readOnly?: boolean;
 }
 
 const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
-
-/** Health colour of a bar fill: neutral when ok, warning at 80, destructive at 90 and beyond. */
-export function healthFill(level: UsageHealth): string {
-  if (level === 'warn') return 'bg-warning';
-  if (level === 'crit' || level === 'exhausted') return 'bg-destructive';
-  return 'bg-muted-foreground';
-}
 
 function windowName(window: PlanUsageWindow): string {
   if (window.kind === 'session') return '5h';
@@ -126,41 +121,7 @@ function CreditsBlock({ provider, credits }: { provider: PlanUsageProvider; cred
   );
 }
 
-function tightest(account: PlanUsageAccount): PlanUsageWindow | null {
-  return account.windows.reduce<PlanUsageWindow | null>((best, window) => (!best || window.usedPercent > best.usedPercent ? window : best), null);
-}
-
-function AccountRow({ account, active, unit }: { account: PlanUsageAccount; active: boolean; unit: UsageUnit }) {
-  const top = tightest(account);
-  const detail = account.isNative
-    ? `${account.label} · this machine`
-    : `CLIProxy pool · ${account.label}.json${account.routingRank === null ? '' : ` · routing rank ${account.routingRank}`}`;
-  return (
-    <div className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px]" data-testid={`plan-usage-account-${account.key}`}>
-      <span className="inline-flex w-3.5 text-foreground">{active && <Check className="h-3.5 w-3.5" aria-label="Active account" />}</span>
-      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-medium text-muted-foreground">
-        {initials(account.label)}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col leading-snug">
-        <span className="truncate">
-          {account.label}
-          {account.plan && <span className="text-muted-foreground"> · {account.plan}</span>}
-        </span>
-        <span className="truncate text-[11.5px] text-muted-foreground">{detail}</span>
-      </span>
-      {top && (
-        <span className="flex shrink-0 items-center gap-1.5">
-          <span className="relative h-1.5 w-10 overflow-hidden rounded-sm bg-muted">
-            <i className={`absolute inset-y-0 left-0 ${healthFill(health(top.usedPercent, top.limitReached))}`} style={{ width: `${shownPercent(top.usedPercent, unit)}%` }} />
-          </span>
-          <span className="font-mono-ui text-xs">{shownPercent(top.usedPercent, unit)}%</span>
-        </span>
-      )}
-    </div>
-  );
-}
-
-export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBack }: ProviderUsageDetailProps) {
+export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBack, readOnly = false }: ProviderUsageDetailProps) {
   /** undefined: not asked yet; null: none on record or not readable. */
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [emailError, setEmailError] = useState(false);
@@ -245,15 +206,7 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
           ))}
         </div>
       )}
-      <div className="mx-1 mb-1 mt-2.5">
-        <div className="flex items-center justify-between px-2 pb-1">
-          <span className="eyebrow">Accounts</span>
-          <span className="text-[11.5px] text-muted-foreground">{unit === 'left' ? 'Left' : 'Used'}</span>
-        </div>
-        {provider.accounts.filter((entry) => entry.status !== 'not_configured' || entry.key === provider.activeAccountKey).map((entry) => (
-          <AccountRow key={entry.key} account={entry} active={entry.key === provider.activeAccountKey} unit={unit} />
-        ))}
-      </div>
+      <AccountsSection provider={provider} unit={unit} readOnly={readOnly} />
       <PopoverFooter settingsLink={false} />
     </div>
   );
