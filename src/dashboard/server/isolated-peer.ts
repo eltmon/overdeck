@@ -11,11 +11,15 @@
  *
  * The answer is computed once per connection and cached on the socket. With no live roots the
  * rule does nothing beyond listing the roots directory; without /proc/net/tcp (macOS) it is off.
+ * The peer-rule-free surfaces (`PEER_RULE_FREE_SURFACES`, PAN-6136: the health probe, the
+ * environment probe and the GitHub webhook) make no peer-trust decision, so the gate does not
+ * resolve the rule for them and records no verdict on their socket.
  * Async file I/O only.
  */
 import { join } from 'node:path';
 
 import { descendantPids, pidsHoldSocket, readLiveRoots, realProcFs, type ProcFs } from '../../lib/agent-isolation/roots.js';
+import { gatePathnameCased } from './route-scopes.js';
 
 export interface PeerSocket {
   remoteAddress?: string;
@@ -34,6 +38,22 @@ export const ISOLATED_PEER_SELF_AUTH_ROUTES: ReadonlyArray<{ method: string; pat
 
 export function isIsolatedPeerSelfAuthRoute(method: string, pathname: string, headers: Record<string, string | string[] | undefined>): boolean {
   return ISOLATED_PEER_SELF_AUTH_ROUTES.some((route) => route.method === method && route.path.test(pathname) && headers[route.header] !== undefined);
+}
+
+/**
+ * PAN-6136 D-3: the `REMOTE_GATE_ALLOWLIST` entries whose handlers make no peer-trust decision, so the peer
+ * rule is not resolved for them. The session mint and the pairing exchange read the mark and stay out.
+ */
+export const PEER_RULE_FREE_SURFACES: ReadonlySet<string> = new Set([
+  'GET /api/health',
+  'GET /api/environment',
+  'POST /api/webhooks/github',
+]);
+
+/** True when `METHOD url` is a peer-rule-free surface, matched on the gate's cased path (D-4). */
+export function isPeerRuleFreeSurface(method: string, url: string): boolean {
+  const path = gatePathnameCased(url);
+  return path !== null && PEER_RULE_FREE_SURFACES.has(`${method} ${path}`);
 }
 
 /** A /proc/net/tcp address (`0100007F:1F90`, or 32 hex digits for tcp6) as `ip`/`port`. */
