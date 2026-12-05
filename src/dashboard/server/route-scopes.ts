@@ -321,6 +321,16 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/skills/packs/preview', scope: 'operate' },
   { method: 'POST', path: '/api/skills/packs', scope: 'operate' },
   { method: 'PUT', path: '/api/skills/overrides', scope: 'operate' },
+  // PAN-6037: browser host (P1). admin until P6 adds agent browser access.
+  { method: 'GET', path: '/api/browser/status', scope: 'read:state' },
+  { method: 'GET', path: '/api/browser/tabs', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/navigate', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.

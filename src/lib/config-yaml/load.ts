@@ -79,12 +79,12 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
  * can commit a .pan.yaml to the branch it is on, so the project layer never sets them.
  * PAN-4947 D-2: the same holds for `mcp.public` (public MCP through Tailscale Funnel).
  * PAN-5108 D13: and for `harnesses` (harness CLI auto-update is machine-wide).
- * PAN-5452: and for computer_use (desktop control is the operator's call).
+ * PAN-5452: and for computer_use (desktop control is the operator's call), PAN-6037: and browser.
  */
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
   // PAN-5108: harness CLI auto-update is machine-wide; a project file never sets it.
-  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, ...stripped } = config;
+  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
   // PAN-5754 D-2: agent isolation is the operator's switch; an agent can commit a .pan.yaml.
   const rest = stripAgentIsolation(stripped);
   // PAN-4947 D-2: public MCP (Tailscale Funnel) is operator-only too.

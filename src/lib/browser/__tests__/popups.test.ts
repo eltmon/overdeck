@@ -1,0 +1,119 @@
+import type { BrowserTabEvent } from '@overdeck/contracts';
+import { Effect, Fiber, Stream } from 'effect';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { isDeniedPopupUrl } from '../popups.js';
+import { ServerBrowser } from '../server-browser.js';
+import { FakePage, hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
+
+afterEach(async () => {
+  await stopServerBrowser();
+});
+
+async function openerTab(harness: HostHarness) {
+  const opened = await harness.run(
+    Effect.gen(function* () {
+      return yield* (yield* ServerBrowser).openTab({ owner: { kind: 'issue', issueId: 'PAN-1' } });
+    }),
+  );
+  return { opened, page: harness.context.pagesOpened[0]! };
+}
+
+function emitPopup(harness: HostHarness, opener: FakePage, url: string): FakePage {
+  const popup = new FakePage(harness.context);
+  popup.currentUrl = url;
+  harness.context.pagesOpened.push(popup);
+  opener.emit('popup', popup);
+  return popup;
+}
+
+const listAll = (harness: HostHarness) =>
+  harness.run(
+    Effect.gen(function* () {
+      return (yield* (yield* ServerBrowser).listTabs({ includeHidden: true })).tabs;
+    }),
+  );
+
+/** Collects tab events published while `work` runs. */
+async function eventsDuring(harness: HostHarness, work: () => Promise<void>): Promise<BrowserTabEvent[]> {
+  const service = await harness.host();
+  const collected: BrowserTabEvent[] = [];
+  const fiber = Effect.runFork(Stream.runForEach(service.events, (event) => Effect.sync(() => void collected.push(event))));
+  await settle();
+  await work();
+  await settle();
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  return collected;
+}
+
+describe('popup adoption (PAN-6037, T3-10)', () => {
+  it('adopts a popup as a tab of the opener owner with openerTabId', async () => {
+    const harness = hostHarness();
+    const { opened, page } = await openerTab(harness);
+    emitPopup(harness, page, 'https://example.com/');
+    await settle();
+    const tabs = await listAll(harness);
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1]).toMatchObject({
+      owner: { kind: 'issue', issueId: 'PAN-1' },
+      openerTabId: opened.tabId,
+      profileId: 'default',
+      // The fake popup has already loaded when it is adopted, so its load is reported at once.
+      navStatus: { _tag: 'Success', url: 'https://example.com/' },
+    });
+  });
+
+  it('closes a popup that opens a denied scheme and creates no tab', async () => {
+    const harness = hostHarness();
+    const { page } = await openerTab(harness);
+    const popup = emitPopup(harness, page, 'data:text/html,x');
+    await settle();
+    expect(popup.closed).toBe(true);
+    expect(await listAll(harness)).toHaveLength(1);
+  });
+
+  it('closes an adopted popup whose first committed URL is denied', async () => {
+    const harness = hostHarness();
+    const { page } = await openerTab(harness);
+    const popup = emitPopup(harness, page, 'about:blank');
+    await settle();
+    expect(await listAll(harness)).toHaveLength(2);
+    popup.currentUrl = 'file:///etc/passwd';
+    popup.emit('framenavigated', popup.mainFrameRef);
+    await settle();
+    expect(popup.closed).toBe(true);
+    expect(await listAll(harness)).toHaveLength(1);
+  });
+
+  it('closes a popup past the tab cap and tells the opener', async () => {
+    const harness = hostHarness({ config: { maxTabs: 1 } });
+    const { opened, page } = await openerTab(harness);
+    let popup: FakePage | undefined;
+    const events = await eventsDuring(harness, async () => {
+      popup = emitPopup(harness, page, 'https://example.com/');
+    });
+    expect(popup!.closed).toBe(true);
+    expect(await listAll(harness)).toHaveLength(1);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'popupBlocked', tabId: opened.tabId, reason: 'tab_limit_reached' }),
+    );
+  });
+});
+
+describe('isDeniedPopupUrl', () => {
+  it.each([
+    ['about:blank', false],
+    ['', false],
+    ['https://example.com', false],
+    ['about:srcdoc', true],
+    ['chrome://settings', true],
+    ['data:text/html,x', true],
+    ['devtools://devtools', true],
+    ['file:///etc/passwd', true],
+    ['filesystem:https://x/y', true],
+    ['javascript:alert(1)', true],
+    ['view-source:https://example.com', true],
+  ])('%s → %s', (url, denied) => {
+    expect(isDeniedPopupUrl(url)).toBe(denied);
+  });
+});

@@ -279,6 +279,8 @@ await groups.register('integrate');
 await groups.register('semgrep');
 // pan computer — desktop computer use (PAN-5452)
 await groups.register('computer');
+// pan browser — Overdeck's server-owned browser (PAN-6037)
+await groups.register('browser');
 
 await groups.register('review');
 

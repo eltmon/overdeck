@@ -115,3 +115,15 @@ describe('VoiceWidget edit vs direct mode', () => {
     });
   });
 });
+
+describe('VoiceWidget header label (PAN-6032)', () => {
+  it('shows "New conversation" without a conversation', () => {
+    renderWidget({}, { conversation: undefined });
+    expect(screen.getByText('New conversation')).toBeInTheDocument();
+  });
+
+  it('shows the conversation name when given', () => {
+    renderWidget({}, { conversation: { name: 'abc' } });
+    expect(screen.getByText('abc')).toBeInTheDocument();
+  });
+});

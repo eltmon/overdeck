@@ -1,0 +1,167 @@
+/** PAN-6033 WI-5 — NeedsYouRow keeps one action per row in both densities. */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { DialogProvider } from '../../../DialogProvider';
+import { useDashboardStore, type PendingInputSubject } from '../../../../lib/store';
+import { simpleNeedsYouCards, type SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
+import type { SimpleIssueDerivation } from '../../../../lib/simple/derive';
+import type { NeedsYouItem } from '../../../../lib/selectors/needsYou';
+import { NeedsYouRow } from '../NeedsYouRow';
+
+const api = vi.hoisted(() => ({ respondToChannelPermission: vi.fn(async () => {}) }));
+vi.mock('../../../../App/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../App/api')>()),
+  respondToChannelPermission: api.respondToChannelPermission,
+}));
+vi.mock('../../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+vi.mock('../../../../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
+}));
+
+function derivation(over: Partial<SimpleIssueDerivation> = {}): SimpleIssueDerivation {
+  return {
+    issue: { identifier: 'PAN-1', title: 'Wire up analytics' },
+    display: { state: 'needs-you', title: 'Waiting on you', sentence: 'It needs you.', primaryAction: null },
+    primaryAgent: { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' },
+    pendingInputAgent: undefined,
+    ...over,
+  } as unknown as SimpleIssueDerivation;
+}
+
+function subject(over: Partial<PendingInputSubject> = {}): PendingInputSubject {
+  return { agentId: 'agent-pan-1', source: 'agent', kinds: ['permission'], permissionRequestIds: ['req-1'], since: '2026-12-04T00:00:00Z', ...over };
+}
+
+function item(over: Partial<NeedsYouItem> = {}): NeedsYouItem {
+  return { key: 'issue:PAN-1', kind: 'pending-input', title: 'Wire up analytics', ask: 'Run npm install', open: vi.fn(), issueId: 'PAN-1', ...over };
+}
+
+function card(over: Partial<SimpleNeedsYouCard> = {}): SimpleNeedsYouCard {
+  return { item: item(), derivation: derivation(), card: 'item', title: 'Wire up analytics', ...over };
+}
+
+function renderRow(ui: ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <DialogProvider>{ui}</DialogProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json({ ok: true }));
+
+beforeEach(() => {
+  useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE, agentsById: { 'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' } } } as never);
+  fetchMock.mockImplementation(async () => Response.json({ ok: true }));
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('NeedsYouRow', () => {
+  it('a question row answers inline', async () => {
+    const c = card({
+      card: 'question',
+      item: item({ subject: subject({ kinds: ['askUserQuestion'], permissionRequestIds: [], pendingAskUserQuestion: { toolUseId: 't', askedAt: '2026-12-04T00:00:00Z', questions: [{ question: 'Which project?', options: [] }] } }) }),
+    });
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('Which project?')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'The main one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/agents/agent-pan-1/answer-question',
+      expect.objectContaining({ body: JSON.stringify({ answers: ['The main one'] }) }),
+    ));
+  });
+
+  it('Enter does not send a second answer while the first is pending', async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const c = card({
+      card: 'question',
+      item: item({ subject: subject({ kinds: ['askUserQuestion'], permissionRequestIds: [], pendingAskUserQuestion: { toolUseId: 't', askedAt: '2026-12-04T00:00:00Z', questions: [{ question: 'Which project?', options: [] }] } }) }),
+    });
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    const input = screen.getByLabelText('Your answer');
+    fireEvent.change(input, { target: { value: 'The main one' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Answer' })).toBeDisabled());
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const answers = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/answer-question'));
+    expect(answers).toHaveLength(1);
+  });
+
+  it('offers Allow once for one Channels request and allows it', async () => {
+    renderRow(<NeedsYouRow card={card({ item: item({ subject: subject() }) })} variant="simple" onOpenIssue={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    await waitFor(() => expect(api.respondToChannelPermission).toHaveBeenCalledWith('agent-pan-1', 'req-1', 'allow'));
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+  });
+
+  it('offers no Allow once for a terminal prompt or for two requests', () => {
+    const { unmount } = renderRow(
+      <NeedsYouRow card={card({ item: item({ subject: subject({ permissionView: 'terminal', permissionRequestIds: [] }) }) })} variant="simple" onOpenIssue={vi.fn()} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    unmount();
+    renderRow(<NeedsYouRow card={card({ item: item({ subject: subject({ permissionRequestIds: ['a', 'b'] }) }) })} variant="advanced" onOpenIssue={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+  });
+
+  it('the stuck row recovers the primary agent', async () => {
+    renderRow(<NeedsYouRow card={card({ card: 'stuck' })} variant="simple" onOpenIssue={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Get it unstuck' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/recover', expect.anything()));
+  });
+
+  it('a Flywheel item is Open only and opens the item', () => {
+    const open = vi.fn();
+    const onOpenIssue = vi.fn();
+    const c = card({ derivation: undefined, item: item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined, open }), title: 'Accept the epic' });
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={onOpenIssue} />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Accept the epic', 'Open']);
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(onOpenIssue).not.toHaveBeenCalled();
+  });
+
+  it('carries the item key and the test id of each variant', () => {
+    const { unmount } = renderRow(<NeedsYouRow card={card()} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(screen.getByTestId('simple-needs-you-card')).toHaveAttribute('data-needs-you-key', 'issue:PAN-1');
+    unmount();
+    renderRow(<NeedsYouRow card={card()} variant="advanced" onOpenIssue={vi.fn()} agentLabel="work · claude-code" waiting="8m" />);
+    const row = screen.getByTestId('advanced-needs-you-row');
+    expect(row).toHaveAttribute('data-needs-you-key', 'issue:PAN-1');
+    expect(row).toHaveTextContent('work · claude-code');
+    expect(row).toHaveTextContent('8m');
+  });
+});
+
+describe('NeedsYouRow with cards built by simpleNeedsYouCards (FR-7)', () => {
+  const waiting = derivation({ display: { state: 'needs-you', title: 'Waiting on you', sentence: 'It needs you.', primaryAction: null, needsYouReason: 'question' } } as never);
+  const byIdentifier = new Map([['pan-1', waiting]]);
+
+  it('offers Allow once for an issue agent waiting on one Channels request', async () => {
+    const [c] = simpleNeedsYouCards([item({ subject: subject() })], byIdentifier);
+    expect(c.card).toBe('question');
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(screen.queryByLabelText('Your answer')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    await waitFor(() => expect(api.respondToChannelPermission).toHaveBeenCalledWith('agent-pan-1', 'req-1', 'allow'));
+  });
+
+  it('keeps the inline answer when an AskUserQuestion is also pending', () => {
+    const pendingAskUserQuestion = { toolUseId: 't', askedAt: '2026-12-04T00:00:00Z', questions: [{ question: 'Which project?', options: [] }] };
+    const [c] = simpleNeedsYouCards([item({ subject: subject({ kinds: ['askUserQuestion', 'permission'], pendingAskUserQuestion }) })], byIdentifier);
+    renderRow(<NeedsYouRow card={c} variant="advanced" onOpenIssue={vi.fn()} />);
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+  });
+});

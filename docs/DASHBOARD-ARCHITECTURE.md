@@ -205,21 +205,61 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   another HTTP error is a settled answer and shows the alert with its Retry
   button. The membership query also joins the reconnect refetch above.
 
-**Home composer** (PAN-4280): `components/home/HomeComposer.tsx`, mounted on
-both Simple and Advanced Home. It wraps the existing Launcher with the Home
-intent order from `buildHomeIntents` (agent, terminal, optional codex,
-Simple-only "Talk it through first:"), a project chip, and type-to-focus.
-Enter posts the raw typed text to `POST /api/conversations` (no `projectKey`
-when no project is chosen) and opens `/conv/:name`; the Simple discuss-first
-flow sends `seedDiscussPrompt(text)` instead. Ctrl+Enter (or the terminal row)
-writes a terminal hand-off through `components/home/pendingTerminal.ts` — a
-sessionStorage record plus a same-tab `CustomEvent` — then navigates to the
-deck; `Stage` peeks it (non-consuming) to open the drawer, and
-`TerminalDrawer` consumes it to run the command in a fresh shell, so it runs
-exactly once.
-Launch errors appear below the input; the draft stays available for retry.
-Browser coverage lives in `src/dashboard/frontend/tests/home-type-and-go.spec.ts`
-and `tests/talk-it-through.spec.ts`.
+**Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
+mounted on both Simple and Advanced Home. It is the conversation composer's
+card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with
+draft key `home-composer` (so the draft survives a reload) and
+`slashCommandsEnabled={false}`, over a toolbar with the project chip, the
+model and Thinking pickers, a mic and `HomeSendButton`. The `@` file menu
+works only with a project (`fileRootId` is `project:<key>`); no `skillContext`
+is passed, so the `$` menu is off. Four routes, all no-ops on blank text:
+Enter starts a conversation (`POST /api/conversations`, no `projectKey` when
+no project is chosen, then `/conv/:name`); Ctrl/Cmd+Enter runs the text in a
+terminal; Ctrl/Cmd+Shift+Enter asks Codex (`harness: 'codex'`) when Codex is
+installed; "Talk it through first" in `HomeSendButton`'s "When you send" menu
+sends `seedDiscussPrompt(text)`. The menu lists every route with its keycap
+(`homeSendRoutes` in `homeComposerIntents.ts`). A hint line under the card
+names the Enter route and the project; Advanced adds the terminal and Codex
+chords, Simple adds a "Not sure yet? Talk it through first" link. The project
+chip's menu has a search field and a Recent group ordered by working agents
+from one `useAgentsWorking()` call. The mic opens `VoiceWidget` in the card
+with no conversation. A successful send empties the editor and removes the
+draft before leaving Home; a launch error shows in a `role="alert"` line and
+the text stays. File attachments, skills and the full `/` menu are not on Home
+yet: [PAN-6034](https://github.com/eltmon/overdeck/issues/6034) adds them.
+The terminal route writes a hand-off through
+`components/home/pendingTerminal.ts` — a sessionStorage record plus a
+same-tab `CustomEvent` — then navigates to the deck; `Stage` peeks it
+(non-consuming) to open the drawer, and `TerminalDrawer` consumes it to run
+the command in a fresh shell, so it runs exactly once. Type-to-focus
+(`useTypeToFocus`) hands a printable key typed on the page body to the
+editor. Browser coverage lives in
+`src/dashboard/frontend/tests/home-type-and-go.spec.ts` (including a
+390 px menu check) and `tests/talk-it-through.spec.ts`. Home's "Things to try" starters put text in
+the composer through `components/home/homeComposerSeed.ts` (a zustand store with
+a nonce; the one consumer in `HomeComposer` writes the text into the editor and
+focuses it).
+
+**Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
+order — heading and status line, composer, Get set up while a required check
+fails, then Needs you, the work waiting for a go-ahead, Working now and Finished
+this week, and the quiet `components/home/SetupStrip.tsx` once setup passes. The
+shared primitives live in `components/home/sheet/` (`HomeSheetHeader`,
+`StatusLine` — counts that scroll to their section without touching the URL —
+`HomeSection`, `HomeRow`, `TableRow`, `HomeSubgroup`, `ShowMore`, `NeedsYouRow`
+and the group limits in `sheetLimits.ts`). Simple's sections are
+`components/simple/Simple{NeedsYou,Ready,Working,Finished}Section.tsx` and
+`SimpleFreshInstall.tsx`; Advanced's are in `components/home/advanced/`
+(Needs you table, Ready, Working now with the workspace rollups in
+`workspaceRollups.ts`, Finished, `MemoryFailureAlert`, `MemoryActivity`,
+`ProjectsGrid`). Both pages take their rows from one hook,
+`lib/simple/useHomeDerivations.ts`, so the Simple cards and the Advanced table
+are the same list in two densities, and their paused rows from
+`selectActivePauses` (`lib/selectors/activePauses.ts`). Section components are
+presentational: they take rows through props and never read the store; the two
+pages (`SimpleHomePage.tsx`, `pages/HomePage.tsx`) own all data wiring. The
+Feature registry table moved to the Knowledge page
+(`components/knowledge/FeatureRegistrySection.tsx`).
 
 `POST /api/terminals` also accepts an optional `command` (a single line, at
 most 2000 characters): once the tmux session exists, it is typed in with
@@ -1733,7 +1773,7 @@ experimental-features gate.
 2. it is a native agent with a pause gate (`pause`, below) and its issue has a derived state that
    is not `merged` or `closed` (an agent with no issue is kept). `state.json` keeps a pause after
    its issue finishes, and an old closed issue has no derived state, so such a pause is dropped
-   (PAN-5466). The Home page Paused card applies the same rule and also leaves out the post-merge
+   (PAN-5466). Home's paused count (`selectActivePauses`) applies the same rule and also leaves out the post-merge
    `awaiting close-out (verify on main)` pause;
 3. it is the newest (by `startedAt`, then id) `work`/`strike` agent of an issue whose derived
    state is `in-review`, `changes-requested` or `ready`.
@@ -2586,8 +2626,8 @@ bar, with `left-2 right-2` insets replacing a fixed width. The Agents and
 Needs-you menus are unchanged here: `MenuSurface`'s own viewport constraint
 (D-7) already keeps them inside the viewport.
 
-The Home page's "Needs you" and "Agents working" cards read the same two
-selectors, so the top bar and Home always show the same numbers
+Home's status line reads the same two selectors for its "need you" and
+"agents working" counts, so the top bar and Home always show the same numbers
 (`App/__tests__/countAgreement.test.tsx` pins it). `AppChrome` itself calls no
 store selector: each count lives in its own leaf component.
 

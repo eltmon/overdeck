@@ -71,6 +71,8 @@ vi.mock('../components/home/HomeComposer', () => ({
 // test-setup.ts fails any unmocked request.
 vi.mock('../components/home/GetSetUpCard', () => ({
   GetSetUpCard: () => null,
+  // PAN-6033: Simple Home reads the report to place the card or the strip.
+  useGetSetUpReport: () => ({ report: undefined, valid: false, requiredFailing: false, dockerMissing: false, recheck: async () => {}, isRefreshing: false }),
 }));
 
 // Now import after all mocks are in place
@@ -129,6 +131,10 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       unstick: { mutate: vi.fn(), isPending: false },
       answer: { mutate: vi.fn(), isPending: false },
       startWork: { mutate: vi.fn(), isPending: false },
+      startPlanning: { mutate: vi.fn(), isPending: false },
+      merge: { mutate: vi.fn(), isPending: false },
+      unpause: { mutate: vi.fn(), isPending: false },
+      allowOnce: { mutate: vi.fn(), isPending: false },
     } as any);
 
     // Default: no agent-backed needs-you items, just an empty derivation
@@ -533,6 +539,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       const subject = {
         agentId: 'conv-simple-001',
         issueId: 'PAN-1',
+        permissionRequestIds: [],
         since: new Date().toISOString(),
         pendingAskUserQuestion: {
           questions: [{ question: 'SimpleHomePage conversation question' }],
@@ -562,6 +569,13 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           subject,
         } as any,
       ]);
+
+      // SimpleHomePage reads the project list (PAN-6033 fresh-install layout).
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/issues/resource-allocated' || url === '/api/registered-projects') return Response.json([]);
+        return new Response('not found', { status: 404 });
+      }));
 
       // Wrap with QueryClientProvider because SimpleHomePage calls useQuery
       const queryClient = new QueryClient();

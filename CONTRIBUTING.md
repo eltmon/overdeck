@@ -46,6 +46,8 @@ npm run build
 npm link
 ```
 
+`bun install` here also refreshes the hook scripts in `~/.overdeck/bin`, but only from the primary checkout, a `pan reload` generation, a linked worktree on `main`, or an installed npm package; a feature workspace or other unmerged worktree leaves them unchanged (see `docs/BUILD.md`). This does not sandbox `bun install` itself — a branch that edits the installer, `package.json`, or a dependency's install script still runs that code unsandboxed (tracked in #6004).
+
 ### Environment
 
 Copy the example env and fill in secrets:

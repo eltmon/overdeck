@@ -1,0 +1,107 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../overdeck/infra.js';
+import { RESTORE_SAVE_DEBOUNCE_MS } from '../server-browser.js';
+import type { StoredTabRow } from '../stored-tabs.js';
+import { createSqliteTabStore } from '../tab-store.js';
+import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
+
+const rows = () => getOverdeckDatabase().prepare('SELECT * FROM browser_tabs ORDER BY position').all() as StoredTabRow[];
+
+describe('browser restore list (PAN-6037, §5.9)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-6037-browser-tabs-'));
+    process.env.OVERDECK_HOME = home;
+    closeOverdeckDatabase();
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await stopServerBrowser();
+    closeOverdeckDatabase();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const harnessWithStore = () => hostHarness({ deps: { store: createSqliteTabStore() } });
+  const openTab = async (harness: HostHarness, url: string) =>
+    Effect.runPromise((await harness.host()).openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, url }));
+
+  it('inserts a row when a tab opens', async () => {
+    const harness = harnessWithStore();
+    const opened = await openTab(harness, 'https://a.test');
+    await settle();
+    expect(rows()).toEqual([
+      expect.objectContaining({ tab_id: opened.tabId, owner_kind: 'issue', owner_ref: 'PAN-1', url: 'https://a.test/', hidden: 0 }),
+    ]);
+  });
+
+  it('writes the new URL, title and history 1 s after a navigation', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const harness = harnessWithStore();
+    const opened = await openTab(harness, 'https://a.test');
+    await settle();
+    const page = harness.context.pagesOpened[0]!;
+    harness.context.cdps.get(page)!.history = {
+      currentIndex: 1,
+      entries: [{ url: 'https://a.test/' }, { url: 'https://b.test/' }],
+    };
+    page.load('https://b.test/', 'Page B');
+    await settle();
+    await vi.advanceTimersByTimeAsync(RESTORE_SAVE_DEBOUNCE_MS - 1);
+    expect(rows()[0]).toMatchObject({ url: 'https://a.test/', title: '' });
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(rows()[0]).toMatchObject({ tab_id: opened.tabId, url: 'https://b.test/', title: 'Page B' });
+    expect(JSON.parse(rows()[0]!.history_json!)).toEqual({ entries: ['https://a.test/', 'https://b.test/'], index: 1 });
+  });
+
+  it('deletes the row when the tab closes', async () => {
+    const harness = harnessWithStore();
+    const opened = await openTab(harness, 'https://a.test');
+    await settle();
+    await Effect.runPromise((await harness.host()).closeTab(opened.tabId));
+    await settle();
+    expect(rows()).toEqual([]);
+  });
+
+  it('restores saved tabs as Unloaded{restored} with their URL and title in a new host', async () => {
+    const first = harnessWithStore();
+    const opened = await openTab(first, 'https://a.test');
+    await settle();
+    const page = first.context.pagesOpened[0]!;
+    first.context.cdps.get(page)!.history = {
+      currentIndex: 1,
+      entries: [{ url: 'https://a.test/' }, { url: 'https://a.test/page' }],
+    };
+    page.load('https://a.test/page', 'Page A');
+    await settle();
+    // A graceful stop saves each live tab's URL, title, history and scroll.
+    await stopServerBrowser();
+
+    const second = harnessWithStore();
+    const listed = await Effect.runPromise((await second.host()).listTabs({ includeHidden: true }));
+    expect(listed.tabs).toEqual([
+      expect.objectContaining({
+        tabId: opened.tabId,
+        owner: { kind: 'issue', issueId: 'PAN-1' },
+        lifecycle: { _tag: 'Unloaded', reason: 'restored' },
+        navStatus: { _tag: 'Success', url: 'https://a.test/page', title: 'Page A' },
+        canGoBack: true,
+      }),
+    ]);
+    expect(second.createContexts).not.toHaveBeenCalled();
+
+    await Effect.runPromise((await second.host()).loadTab(opened.tabId));
+    expect(second.context.pagesOpened[0]!.gotos).toEqual(['https://a.test/page']);
+  });
+});

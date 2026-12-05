@@ -30,7 +30,10 @@ import { useUiMode } from '../../lib/simple/uiMode';
 import type { Issue } from '../../types';
 
 vi.mock('../../components/home/HomeComposer', () => ({ HomeComposer: () => null }));
-vi.mock('../../components/home/GetSetUpCard', () => ({ GetSetUpCard: () => null }));
+vi.mock('../../components/home/GetSetUpCard', () => ({
+  GetSetUpCard: () => null,
+  useGetSetUpReport: () => ({ report: undefined, valid: false, requiredFailing: false, dockerMissing: false, recheck: async () => {}, isRefreshing: false }),
+}));
 
 const NOW = '2026-11-14T12:00:00.000Z';
 
@@ -111,12 +114,6 @@ const ROUTES: Record<string, unknown> = {
   '/api/issues/resource-allocated': [],
 };
 
-function summaryCardValue(label: string): string {
-  const card = screen.getByText(label).closest('div');
-  if (!card) throw new Error(`Missing summary card: ${label}`);
-  return card.textContent ?? '';
-}
-
 describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -174,21 +171,23 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <NeedsYouIndicator />
-        <AgentsMenu />
-        <HomePage />
+        <DialogProvider>
+          <NeedsYouIndicator />
+          <AgentsMenu />
+          <HomePage />
+        </DialogProvider>
       </QueryClientProvider>,
     );
 
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent(`Needs you · ${N}`));
     await waitFor(() => expect(screen.getByTestId('agents-menu-trigger')).toHaveTextContent(`${M} agents working`));
-    expect(summaryCardValue('Needs you')).toContain(String(N));
-    expect(summaryCardValue('Needs you')).toMatch(new RegExp(`^Needs you${N}`));
-    expect(summaryCardValue('Agents working')).toMatch(new RegExp(`^Agents working${M}`));
+    // PAN-6033: Home's status line replaced the tiles.
+    expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(new RegExp(`^${N}need you$`));
+    expect(screen.getByTestId('home-status-working')).toHaveTextContent(new RegExp(`^${M}agents working$`));
   });
 });
 
-// PAN-5371 — Simple Home's headline and Needs-you cards must agree with the
+// PAN-5371 — Simple Home's status line and Needs-you cards must agree with the
 // top bar, using the SAME shared selector, and the displaced Simple reasons
 // (start-work, stuck, problems) must render outside the count.
 function issueRow(identifier: string, title: string): Issue {
@@ -338,7 +337,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent(`Needs you · ${N}`));
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`${N} things need you.`));
+    await waitFor(() => expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(new RegExp(`^${N}need you$`)));
 
     const cards = screen.getAllByTestId('simple-needs-you-card');
     expect(cards).toHaveLength(N);
@@ -350,9 +349,11 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
     // PAN-12 is a Needs-you card — it must not also appear under Working now.
     expect(screen.getAllByText(/Dashboard flakiness investigation/)).toHaveLength(1);
 
-    const havingTrouble = screen.getByTestId('simple-having-trouble');
-    expect(within(havingTrouble).getByText(/Flaky E2E test investigation/)).toBeInTheDocument();
-    expect(within(havingTrouble).getByText(/Review findings on the ingest job/)).toBeInTheDocument();
+    // PAN-6033: the displaced stuck/problems reasons are Working now rows, not Needs-you cards.
+    const troubleRows = screen.getAllByTestId('simple-trouble-row');
+    expect(troubleRows).toHaveLength(2);
+    expect(troubleRows.some((row) => within(row).queryByText(/Flaky E2E test investigation/))).toBe(true);
+    expect(troubleRows.some((row) => within(row).queryByText(/Review findings on the ingest job/))).toBe(true);
 
     const flywheelKey = [...expectedKeys].find((k) => k.startsWith('flywheel:'))!;
     const flywheelCard = cards.find((c) => c.getAttribute('data-needs-you-key') === flywheelKey)!;

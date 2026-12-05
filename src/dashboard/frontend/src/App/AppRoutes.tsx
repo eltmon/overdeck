@@ -60,7 +60,6 @@ interface AppRoutesProps {
   onWorkspaceCreated: (workspaceId: string) => void;
   onProjectCreated: (project: { key: string; name: string; path: string }) => void;
   initialSessionKey: string | null;
-  onOpenWorkspaceHome: (issueId: string) => void;
   onNewProject: () => void;
   onSelectProject: SelectProjectHandler;
   onOpenSettings: () => void;
@@ -93,7 +92,6 @@ export function AppRoutes({
   onWorkspaceCreated,
   onProjectCreated,
   initialSessionKey,
-  onOpenWorkspaceHome,
   onNewProject,
   onSelectProject,
   onOpenSettings,
@@ -116,7 +114,7 @@ export function AppRoutes({
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">
           <HomeSwitch
-            advanced={<HomePage onOpenWorkspaceHome={onOpenWorkspaceHome} onNewProject={onNewProject} onSelectProject={onSelectProject} onOpenSettings={onOpenSettings} />}
+            advanced={<HomePage onNewProject={onNewProject} onSelectProject={onSelectProject} onOpenSettings={onOpenSettings} />}
           />
         </div>
       )}

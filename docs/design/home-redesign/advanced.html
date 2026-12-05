@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Advanced · mockup</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  .page { max-width: 920px; }
+  .status-line .cost b { color: var(--signal-cost-foreground); }
+  .status-line .sep { color: var(--faint-foreground); }
+  /* Dense rows: ID · what · who · when · actions */
+  .t-row { display: grid; grid-template-columns: 14px 72px minmax(0, 1fr) 168px 64px auto; column-gap: 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--border); font-size: 13px; }
+  .t-row:first-child { border-top: 0; }
+  .t-row:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+  .t-head { padding: 6px 14px; font-size: 11.5px; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted) 55%, transparent); }
+  .t-head:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+  .t-id { font-family: var(--font-mono-ui); font-size: 11.5px; color: var(--muted-foreground); }
+  .t-what { min-width: 0; }
+  .t-what > b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-what > span { display: block; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-who { font-family: var(--font-mono-ui); font-size: 11.5px; color: var(--body-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-when { font-family: var(--font-mono-ui); font-size: 11.5px; color: var(--muted-foreground); text-align: right; }
+  .t-act { display: flex; gap: 6px; justify-content: flex-end; }
+  .t-row .needs-word { color: var(--state-needs-you-foreground); }
+  .t-row .stuck-word { color: var(--state-stuck-foreground); }
+  .t-row .live-word { color: var(--state-live-foreground); }
+  .t-row .answer { margin-top: 6px; }
+  .phase { font-size: 12px; }
+  details.t-detail summary { list-style: none; cursor: pointer; }
+  details.t-detail summary::-webkit-details-marker { display: none; }
+  details.t-detail[open] summary .t-row { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+  details.t-detail .t-row { border-top: 1px solid var(--border); }
+  .detail-body { padding: 4px 14px 14px 124px; font-size: 12.5px; color: var(--body-foreground); background: color-mix(in srgb, var(--muted) 30%, transparent); }
+  .detail-body .obs { margin-top: 8px; padding-left: 10px; border-left: 1px solid var(--border); }
+  .detail-body .obs .row-meta { margin: 0; }
+  .alert { margin-top: 20px; display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; padding: 12px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--state-stuck) 32%, transparent); background: color-mix(in srgb, var(--state-stuck) 6%, var(--surface-raised)); }
+  .alert .i { color: var(--state-stuck-foreground); margin-top: 2px; }
+  .alert b { font-weight: 500; color: var(--state-stuck-foreground); }
+  .alert p { margin: 2px 0 0; color: var(--body-foreground); font-size: 12.5px; }
+  .projects { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .proj { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); font-size: 13px; }
+  .proj:hover { border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+  .proj .n { margin-left: auto; font-family: var(--font-mono-ui); font-size: 11px; color: var(--muted-foreground); }
+  .proj.add { border-style: dashed; color: var(--muted-foreground); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .obs-list { margin-top: 12px; }
+  .obs-item { padding: 10px 14px; border-top: 1px solid var(--border); }
+  .obs-item:first-child { border-top: 0; }
+  .obs-item b { font-weight: 500; }
+  .setup-rows .t-row { grid-template-columns: 16px minmax(0, 1fr) auto; }
+  .cmd { margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--foreground) 5%, transparent); font-family: var(--font-mono); font-size: 12px; }
+  @media (max-width: 900px) {
+    .t-row { grid-template-columns: 12px 64px minmax(0, 1fr) auto; }
+    .t-who, .t-when, .t-head .t-who, .t-head .t-when { display: none; }
+    .two { grid-template-columns: 1fr; }
+    .detail-body { padding-left: 14px; }
+  }
+  @media (max-width: 640px) {
+    .t-row { grid-template-columns: 12px minmax(0, 1fr); row-gap: 6px; }
+    .t-id { display: none; }
+    .t-act { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
+    .t-head { display: none; }
+    .alert { grid-template-columns: 16px 1fr; }
+    .alert .btn { grid-column: 2; justify-self: start; }
+  }
+</style>
+</head>
+<body>
+<main class="main">
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">How can I help you?</h1>
+        <div class="status-line" data-hide="fresh">
+          <a href="#needs"><span><span class="dot needs"></span><b>5</b> need you</span></a>
+          <a href="#working"><span><span class="dot live pulse"></span><b>9</b> agents working</span></a>
+          <a href="#working"><span><b>4</b> paused</span></a>
+          <a href="#ready"><span><b>1</b> ready to merge</span></a>
+          <span class="cost"><b class="mono">$10.77</b> today</span>
+          <span><b class="mono">38.9 GB</b> free</span>
+        </div>
+        <div class="status-line" data-show="fresh"><span>No agents yet · Claude Code is not signed in · 0 projects</span></div>
+      </div>
+      <nav class="mode-toggle" aria-label="Home mode"><a data-mode-link="simple">Simple</a><a data-mode-link="advanced" aria-current="page">Advanced</a></nav>
+    </div>
+
+    <div data-composer></div>
+
+    <!-- ── Fresh install ─────────────────────────────── -->
+    <div data-show="fresh">
+      <section class="section" aria-labelledby="setup-h">
+        <div class="section-head"><h2 id="setup-h">Get set up</h2><span class="count">1 required step left</span><span class="act"><button class="btn"><i data-icon="refresh"></i>Re-check</button></span></div>
+        <div class="section-sub">Agents can't start until the required rows pass, so this list stays until they do.</div>
+        <div class="list setup-rows">
+          <div class="t-row" style="align-items:start"><span style="color:var(--state-needs-you-foreground);padding-top:2px"><i data-icon="warn"></i></span>
+            <div class="t-what"><b>Log in to Claude Code</b><span>Required. Run in a terminal, then Re-check:</span>
+              <div><span class="cmd">claude<button class="icon-btn" aria-label="Copy" data-act><i data-icon="copy" data-cls="i-12"></i></button></span> <span class="cmd">/login<button class="icon-btn" aria-label="Copy" data-act><i data-icon="copy" data-cls="i-12"></i></button></span></div></div><span></span></div>
+          <div class="t-row"><span class="muted"><i data-icon="check"></i></span><div class="t-what"><b>GitHub CLI (gh) is logged in</b></div><span></span></div>
+          <div class="t-row"><span class="muted"><i data-icon="check"></i></span><div class="t-what"><b>Herdr is ready</b><span>Terminal backend for agents</span></div><span></span></div>
+          <div class="t-row"><span class="muted"><i data-icon="check"></i></span><div class="t-what"><b>tmux is installed</b></div><span></span></div>
+          <div class="t-row"><span class="muted"><i data-icon="check"></i></span><div class="t-what"><b>Docker is installed</b><span>Optional</span></div><span></span></div>
+          <div class="t-row"><span class="muted"><i data-icon="globe"></i></span><div class="t-what"><b>Reach this machine from anywhere</b><span>No machine linked and Tailscale is not ready</span></div><span class="t-act"><button class="btn">Set up</button></span></div>
+          <div class="t-row"><span></span><div class="t-what"><b>Free memory: 31.2 GB</b></div><span></span></div>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="proj0-h">
+        <div class="section-head"><h2 id="proj0-h">Projects</h2><span class="count">0</span></div>
+        <div class="section-sub">Register a repo so agents can work in it on their own branches.</div>
+        <div class="projects"><button class="proj add" data-act><i data-icon="folderPlus"></i>New project</button><button class="proj add" data-act><i data-icon="folder"></i>Clone from GitHub</button></div>
+      </section>
+      <section class="section" aria-labelledby="empty-h">
+        <div class="section-head"><h2 id="empty-h">Pipeline</h2><span class="count">empty</span></div>
+        <div class="empty-line" style="margin-top:12px;padding:14px 16px;border:1px dashed var(--border);border-radius:10px;color:var(--muted-foreground);font-size:12.5px">Needs you, Ready, Working and Finished appear here once an issue is planned or an agent starts. <span class="mono">pan start &lt;issue&gt;</span> works from any terminal.</div>
+      </section>
+    </div>
+
+    <!-- ── Busy day ─────────────────────────────────── -->
+    <div data-hide="fresh">
+      <div class="alert" role="alert">
+        <i data-icon="warn"></i>
+        <div><b>Memory extraction is failing</b>
+          <p>The extraction provider rejected its credentials. The ChatGPT subscription token used by cliproxy may have expired. Agents get no memory until this is fixed.</p></div>
+        <button class="btn">Open Settings › Memory</button>
+      </div>
+
+      <section class="section" id="needs" aria-labelledby="needs-h" style="margin-top:28px">
+        <div class="section-head"><h2 id="needs-h">Needs you</h2><span class="count">5</span><span class="act"><button class="linkish">Open the Needs-you list</button></span></div>
+        <div class="list">
+          <div class="t-row t-head"><span></span><span>Issue</span><span>What it needs</span><span class="t-who">Agent</span><span class="t-when">Waiting</span><span></span></div>
+          <div class="t-row" style="align-items:start"><span class="lead" style="padding-top:6px"><span class="dot needs"></span></span><span class="t-id" style="padding-top:2px">PAN-9131</span>
+            <div class="t-what"><b>Release notes for v0.94</b><span><span class="needs-word">Question:</span> group the 14 fixes by area, or list them by date?</span>
+              <div class="answer"><input placeholder="Type your answer…" aria-label="Your answer"><button class="btn primary">Answer</button></div></div>
+            <span class="t-who" style="padding-top:2px">work · claude-code · fable-5</span><span class="t-when" style="padding-top:2px">8m</span><span class="t-act"><button class="btn quiet">Open</button></span></div>
+          <div class="t-row"><span><span class="dot needs"></span></span><span class="t-id">PAN-9118</span><div class="t-what"><b>Settings search: show nested sections</b><span><span class="needs-word">Permission:</span> run <span class="code">npm install @tanstack/react-virtual</span></span></div><span class="t-who">work · codex · gpt-5.5</span><span class="t-when">3m</span><span class="t-act"><button class="btn">Allow once</button><button class="btn quiet">Terminal</button></span></div>
+          <div class="t-row"><span><span class="dot stuck"></span></span><span class="t-id">PAN-9190</span><div class="t-what"><b>Agents page: sort by last activity</b><span><span class="stuck-word">Stuck:</span> no work activity for 40 min, pane is idle</span></div><span class="t-who">work · claude-code · opus-5.5</span><span class="t-when">40m</span><span class="t-act"><button class="btn">Recover</button><button class="btn quiet">Terminal</button></span></div>
+          <div class="t-row"><span><span class="dot needs"></span></span><span class="t-id">PAN-9102</span><div class="t-what"><b>Settings search misses nested sections</b><span><span class="needs-word">Review:</span> 2 blocking findings (missing test, wrong tab opens)</span></div><span class="t-who">review · 3 reviewers</span><span class="t-when">22m</span><span class="t-act"><button class="btn">Send findings to agent</button></span></div>
+          <div class="t-row"><span><span class="dot needs"></span></span><span class="t-id">PAN-5848</span><div class="t-what"><b>Accept and close the Resources overhaul epic</b><span><span class="needs-word">Decision:</span> all 10 items shipped</span></div><span class="t-who">flywheel</span><span class="t-when">1h</span><span class="t-act"><button class="btn quiet">Open</button></span></div>
+        </div>
+      </section>
+
+      <section class="section" id="ready" aria-labelledby="ready-h">
+        <div class="section-head"><h2 id="ready-h">Ready for a go-ahead</h2><span class="count">22</span><span class="act"><button class="linkish">Open the pipeline</button></span></div>
+        <div class="list">
+          <div class="subgroup"><b>Ready to merge</b><span>1</span></div>
+          <div class="t-row"><span class="muted"><i data-icon="merge" data-cls="i-12"></i></span><span class="t-id">PAN-5754</span><div class="t-what"><b>Design: isolate agents from the operator credential</b><span>PR <span class="mono">#9011</span> · approved · CI green · mergeable</span></div><span class="t-who">+412 −96 · 14 files</span><span class="t-when">2h</span><span class="t-act"><button class="btn quiet">Diff</button><button class="btn">Merge</button></span></div>
+          <div class="subgroup"><b>Planned, not started</b><span>17 · sorted by backlog sequence</span></div>
+          <div class="t-row"><span><span class="dot"></span></span><span class="t-id">PAN-9178</span><div class="t-what"><b>Command palette: add "Open last conversation"</b><span>4 tasks · xBRIEF ready</span></div><span class="t-who">rank 1</span><span class="t-when">1d</span><span class="t-act"><button class="btn">Start work</button></span></div>
+          <div class="t-row"><span><span class="dot"></span></span><span class="t-id">PAN-9161</span><div class="t-what"><b>Flywheel page: explain order books in place</b><span>3 tasks · xBRIEF ready</span></div><span class="t-who">rank 2</span><span class="t-when">2d</span><span class="t-act"><button class="btn">Start work</button></span></div>
+          <div class="t-row" data-group="plans" hidden><span><span class="dot"></span></span><span class="t-id">PAN-9144</span><div class="t-what"><b>Terminal panel: remember font size per project</b><span>2 tasks · xBRIEF ready</span></div><span class="t-who">rank 3</span><span class="t-when">3d</span><span class="t-act"><button class="btn">Start work</button></span></div>
+          <button class="show-more" data-expand="plans" data-label="Show 15 more">Show 15 more</button>
+          <div class="subgroup"><b>Filed today, unplanned</b><span>4</span></div>
+          <div class="t-row"><span><span class="dot"></span></span><span class="t-id">PAN-6030</span><div class="t-what"><b>Costs page shows a large total under an issue named "null"</b><span>from conversation 2817</span></div><span class="t-who">bug</span><span class="t-when">4h</span><span class="t-act"><button class="btn">Plan</button></span></div>
+          <div class="t-row"><span><span class="dot"></span></span><span class="t-id">PAN-6026</span><div class="t-what"><b>Hand off doesn't open the new conversation</b><span>from conversation 2809</span></div><span class="t-who">bug</span><span class="t-when">6h</span><span class="t-act"><button class="btn">Plan</button></span></div>
+          <div class="t-row" data-group="filed" hidden><span><span class="dot"></span></span><span class="t-id">PAN-6027</span><div class="t-what"><b>Handoff notes record the wrong working folder</b><span>from conversation 2809</span></div><span class="t-who">bug</span><span class="t-when">6h</span><span class="t-act"><button class="btn">Plan</button></span></div>
+          <div class="t-row" data-group="filed" hidden><span><span class="dot"></span></span><span class="t-id">PAN-6024</span><div class="t-what"><b>Archive from the CLI fails with "Missing origin"</b><span>from conversation 2809</span></div><span class="t-who">bug</span><span class="t-when">6h</span><span class="t-act"><button class="btn">Plan</button></span></div>
+          <button class="show-more" data-expand="filed" data-label="Show 2 more">Show 2 more</button>
+        </div>
+      </section>
+
+      <section class="section" id="working" aria-labelledby="working-h">
+        <div class="section-head"><h2 id="working-h">Working now</h2><span class="count">9 agents · 6 building, 1 review, 1 conversation, 1 test · 4 paused</span><span class="act"><button class="linkish">Open Agents</button></span></div>
+        <div class="list">
+          <div class="t-row t-head"><span></span><span>Issue</span><span>Doing</span><span class="t-who">Agent</span><span class="t-when">Running</span><span></span></div>
+          <details class="t-detail" open><summary><div class="t-row" style="border-top:0"><span><span class="dot live pulse"></span></span><span class="t-id">PAN-9112</span><div class="t-what"><b>Pending secret requests survive a dashboard restart</b><span><span class="live-word">Building</span> · task 3 of 6 · 7 commits</span></div><span class="t-who">claude-code · fable-5</span><span class="t-when">2h 04m</span><span class="t-act"><button class="btn quiet">Terminal</button></span></div></summary>
+            <div class="detail-body">
+              <div><b style="font-weight:500">Status:</b> Persisting pending requests in <span class="mono">overdeck.db</span>; reload path wired, tests next.</div>
+              <div class="obs"><div>Moved request_secret state out of memory into the event store.</div><div class="row-meta"><span class="mono">src/lib/secrets/pending.ts</span> · 18 min ago</div></div>
+              <div class="obs"><div>Chose replay on boot over a TTL sweep; documented why in the PR.</div><div class="row-meta">decision · 41 min ago</div></div>
+            </div></details>
+          <details class="t-detail"><summary><div class="t-row"><span><span class="dot live pulse"></span></span><span class="t-id">PAN-9119</span><div class="t-what"><b>Create summary fork opens the new conversation</b><span><span class="live-word">In review</span> · 3 reviewers · all tasks done</span></div><span class="t-who">review convoy</span><span class="t-when">14m</span><span class="t-act"><button class="btn quiet">Terminal</button></span></div></summary><div class="detail-body">No memory status yet.</div></details>
+          <details class="t-detail"><summary><div class="t-row"><span><span class="dot live pulse"></span></span><span class="t-id">PAN-6025</span><div class="t-what"><b>Fresh install shows a Linear error when GitHub is the tracker</b><span><span class="live-word">Planning</span> · writing the xBRIEF</span></div><span class="t-who">claude-code · opus-5.5</span><span class="t-when">12m</span><span class="t-act"><button class="btn quiet">Terminal</button></span></div></summary><div class="detail-body">No memory status yet.</div></details>
+          <details class="t-detail"><summary><div class="t-row"><span><span class="dot live pulse"></span></span><span class="t-id">conv</span><div class="t-what"><b>Bots Together launch copy</b><span><span class="live-word">Conversation</span> · in botstogether</span></div><span class="t-who">claude-code · fable-5</span><span class="t-when">48m</span><span class="t-act"><button class="btn quiet">Open</button></span></div></summary><div class="detail-body">Conversation 2821.</div></details>
+          <div class="t-row" data-group="work" hidden><span><span class="dot live pulse"></span></span><span class="t-id">PAN-9133</span><div class="t-what"><b>Settings search: show nested sections</b><span><span class="live-word">Building</span> · task 2 of 5</span></div><span class="t-who">codex · gpt-5.5</span><span class="t-when">41m</span><span class="t-act"><button class="btn quiet">Terminal</button></span></div>
+          <div class="t-row" data-group="work" hidden><span><span class="dot live pulse"></span></span><span class="t-id">PAN-9102</span><div class="t-what"><b>Settings search misses nested sections</b><span><span class="live-word">Testing</span> · test agent running</span></div><span class="t-who">test · claude-code</span><span class="t-when">6m</span><span class="t-act"><button class="btn quiet">Terminal</button></span></div>
+          <div class="t-row" data-group="work" hidden><span><span class="dot stuck"></span></span><span class="t-id">PAN-9135</span><div class="t-what"><b>Order books: show which issue runs next</b><span><span class="stuck-word">CI failed twice</span> · not in Needs you</span></div><span class="t-who">claude-code · sonnet-5.5</span><span class="t-when">1h 12m</span><span class="t-act"><button class="btn">Recover</button></span></div>
+          <button class="show-more" data-expand="work" data-label="Show 3 more working">Show 3 more working</button>
+          <div class="subgroup"><b>Paused</b><span>4 · held on open issues</span></div>
+          <div class="t-row"><span><i data-icon="pause" data-cls="i-12" ></i></span><span class="t-id">PAN-6024</span><div class="t-what"><b>Archive from the CLI fails with "Missing origin"</b><span>Paused by you · task 0 of 4</span></div><span class="t-who">claude-code · sonnet-5.5</span><span class="t-when">1d</span><span class="t-act"><button class="btn">Unpause</button></span></div>
+          <div class="t-row" data-group="paused" hidden><span><i data-icon="pause" data-cls="i-12"></i></span><span class="t-id">PAN-9231</span><div class="t-what"><b>Docs: cost page explains cache reads</b><span>Paused by you</span></div><span class="t-who">claude-code · sonnet-5.5</span><span class="t-when">2d</span><span class="t-act"><button class="btn">Unpause</button></span></div>
+          <div class="t-row" data-group="paused" hidden><span><i data-icon="pause" data-cls="i-12"></i></span><span class="t-id">PAN-9218</span><div class="t-what"><b>Board: keyboard moves between columns</b><span>Paused by you</span></div><span class="t-who">claude-code · sonnet-5.5</span><span class="t-when">3d</span><span class="t-act"><button class="btn">Unpause</button></span></div>
+          <div class="t-row" data-group="paused" hidden><span><i data-icon="pause" data-cls="i-12"></i></span><span class="t-id">PAN-9202</span><div class="t-what"><b>Doctor: check the Herdr socket</b><span>Paused by you</span></div><span class="t-who">claude-code · sonnet-5.5</span><span class="t-when">4d</span><span class="t-act"><button class="btn">Unpause</button></span></div>
+          <button class="show-more" data-expand="paused" data-label="Show 3 more paused">Show 3 more paused</button>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="fin-h">
+        <div class="section-head"><h2 id="fin-h">Finished this week</h2><span class="count">4 merged</span><span class="act"><button class="linkish">See all</button></span></div>
+        <div class="list">
+          <div class="t-row"><span><i data-icon="check" data-cls="done-check"></i></span><span class="t-id">PAN-9001</span><div class="t-what"><b>Docs: move the public API docs into their own repo</b></div><span class="t-who">PR #9028</span><span class="t-when">Mon</span><span></span></div>
+          <div class="t-row"><span><i data-icon="check" data-cls="done-check"></i></span><span class="t-id">PAN-9002</span><div class="t-what"><b>Resources page: show memory per agent</b></div><span class="t-who">PR #9031</span><span class="t-when">Tue</span><span></span></div>
+        </div>
+      </section>
+
+      <div class="two">
+        <section class="section" aria-labelledby="proj-h">
+          <div class="section-head"><h2 id="proj-h">Projects</h2><span class="count">14</span><span class="act"><button class="linkish">New project</button></span></div>
+          <div class="projects" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+            <a class="proj" href="#"><i data-icon="folder"></i>mind-your-now<span class="n">23</span></a>
+            <a class="proj" href="#"><i data-icon="folder"></i>overdeck<span class="n">3</span></a>
+            <a class="proj" href="#"><i data-icon="folder"></i>botland<span class="n">1</span></a>
+            <a class="proj" href="#"><i data-icon="folder"></i>myn-cli<span class="n">1</span></a>
+            <a class="proj" href="#"><i data-icon="folder"></i>tindra<span class="n">1</span></a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>okf</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>krux</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>auricle</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>botstogether</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>DFAI</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>eltmon-video</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>lexerra</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>orca</a>
+            <a class="proj" href="#" data-group="proj" hidden><i data-icon="folder"></i>tally</a>
+            <button class="proj add" data-expand="proj" data-label="Show 9 more">Show 9 more</button>
+          </div>
+        </section>
+        <section class="section" aria-labelledby="mem-h">
+          <div class="section-head"><h2 id="mem-h">Memory activity</h2><span class="count">last 24h</span><span class="act"><button class="linkish">Knowledge registry</button></span></div>
+          <div class="list obs-list">
+            <div class="obs-item"><b>Persist pending secret requests across restarts</b><div class="row-meta"><span class="mono">PAN-9112</span> · decision · 41m ago</div></div>
+            <div class="obs-item"><b>Review convoy flagged a missing test for nested search</b><div class="row-meta"><span class="mono">PAN-9102</span> · finding · 22m ago</div></div>
+            <div class="obs-item"><b>Registry: 0 features tagged</b><div class="row-meta">Tag one with <span class="mono">pan registry tag &lt;issue&gt; &lt;feature&gt;</span></div></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="quiet-strip" aria-label="Setup">
+        <span class="ok"><i data-icon="check" data-cls="i-14"></i>claude · gh · herdr · tmux · docker</span>
+        <button class="linkish">Re-check</button>
+        <span style="margin-left:auto">No machine linked <button class="linkish">Set up Anywhere</button></span>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="shared.js"></script>
+<script>mountHome({ mode: 'advanced', file: 'advanced' });</script>
+</body>
+</html>

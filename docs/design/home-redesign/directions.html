@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home redesign · three directions</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { padding: 32px 32px 64px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
+  .lede { margin: 6px 0 0; color: var(--body-foreground); max-width: 80ch; }
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 28px; }
+  .card { display: flex; flex-direction: column; gap: 12px; }
+  .frame { position: relative; width: 100%; aspect-ratio: 1440 / 900; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--background); box-shadow: var(--shadow-card); }
+  .frame iframe { position: absolute; top: 0; left: 0; width: 1440px; height: 900px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .frame a { position: absolute; inset: 0; }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+  .card h2 small { font-weight: 500; font-size: 11px; color: var(--primary-ink); }
+  .card p { margin: 0; color: var(--body-foreground); }
+  .card dl { margin: 0; display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; font-size: 12.5px; }
+  .card dt { color: var(--muted-foreground); }
+  .card dd { margin: 0; }
+  .note { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12.5px; max-width: 90ch; }
+  @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <h1>Home: three directions for the page around the new composer</h1>
+  <p class="lede">The composer is the same in all three: the compact conversation composer, with a project chip added. What differs is how Home arranges everything else. Each frame is Simple mode on a busy day. Click a frame to open it full size. <a class="linkish" href="index.html">Back to all mockups</a></p>
+  <div class="cols">
+    <div class="card">
+      <div class="frame"><iframe src="simple.html#busy" title="Direction A" loading="lazy"></iframe><a href="simple.html#busy" aria-label="Open direction A"></a></div>
+      <h2>A · One sheet <small>Recommended</small></h2>
+      <p>One column the width of the composer. Below it, one list ordered by what each item asks of you: needs you, then ready for a go-ahead, then working, then finished.</p>
+      <dl><dt>Good at</dt><dd>Reads top to bottom like a to-do list. Same shape at every width. Feels like the conversation page, so moving between them is calm.</dd>
+        <dt>Costs</dt><dd>Long on a busy day. Long groups collapse to their first items with "Show more".</dd></dl>
+    </div>
+    <div class="card">
+      <div class="frame"><iframe src="dir-b-desk.html" title="Direction B" loading="lazy"></iframe><a href="dir-b-desk.html" aria-label="Open direction B"></a></div>
+      <h2>B · Desk</h2>
+      <p>The composer and Needs you share a wide left column. A right rail summarises the rest: ready to merge, plans, working, finished.</p>
+      <dl><dt>Good at</dt><dd>Everything on one screen at 1440. Needs you gets the most room.</dd>
+        <dt>Costs</dt><dd>The rail turns 17 plans into a count, so starting one takes a click more. Below 1180 px the rail drops under the list.</dd></dl>
+    </div>
+    <div class="card">
+      <div class="frame"><iframe src="dir-c-spotlight.html" title="Direction C" loading="lazy"></iframe><a href="dir-c-spotlight.html" aria-label="Open direction C"></a></div>
+      <h2>C · Spotlight</h2>
+      <p>Home is only for starting work and answering. The composer sits high and centered, with the five waiting items attached under it. Everything else becomes one line of links to the pages that already show it.</p>
+      <dl><dt>Good at</dt><dd>The calmest page and the closest to the empty conversation. Nothing to scroll.</dd>
+        <dt>Costs</dt><dd>Working, ready-to-merge and plans move off Home, so Simple users need the Pipeline page for them.</dd></dl>
+    </div>
+  </div>
+  <p class="note">A swim-lane board (Needs you, Ready, Working, Done side by side) was also on the list. It was dropped because it redraws the existing Board page.</p>
+<script>
+  function fit() { document.querySelectorAll('.frame').forEach((f) => { f.querySelector('iframe').style.transform = `scale(${f.clientWidth / 1440})`; }); }
+  addEventListener('resize', fit); fit();
+  if (new URLSearchParams(location.search).get('theme') === 'dark') document.documentElement.classList.add('dark');
+</script>
+</body>
+</html>
