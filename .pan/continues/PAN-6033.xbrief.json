@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:11:28.475Z",
+  "updated": "2026-12-05T02:11:53.107Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -594,9 +594,18 @@
       "doneAt": "2026-12-05T02:11:18.230Z"
     },
     "wi22d-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T02:11:28.474Z"
+      "claimedAt": "2026-12-05T02:11:28.474Z",
+      "doneAt": "2026-12-05T02:11:53.107Z"
+    },
+    "wi22d-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:11:53.107Z"
+    },
+    "wi22d-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:11:53.107Z"
     }
   }
 }
