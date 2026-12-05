@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T03:13:42.795Z",
+  "updated": "2026-12-05T03:40:43.681Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -482,6 +482,10 @@
     "upstream-ledger.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T03:13:42.794Z"
+    },
+    "real-chromium-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T03:40:43.680Z"
     }
   }
 }
