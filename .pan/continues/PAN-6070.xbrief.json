@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6070",
   "created": "2026-12-05T12:42:29.380Z",
-  "updated": "2026-12-05T17:28:54.393Z",
+  "updated": "2026-12-05T18:43:07.623Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
       "reason": "feedback",
       "note": "[2026-12-05T17:28Z] coderabbit → FINDINGS — seq 2",
       "timestamp": "2026-12-05T17:28:54.393Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T18:43Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-05T18:43:07.622Z"
     }
   ],
   "items": {
@@ -233,6 +238,13 @@
       "outcome": "findings",
       "timestamp": "2026-12-05T17:28:54Z",
       "markdownBody": "# CodeRabbit findings for PAN-6070 (PR #6097)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4812282257 · docs/MERGE-TRAIN.md:182 [Minor]: Limit the `ci: none` exception to pipeline status.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282257\n- Thread 4812282272 · features/specialists.mdx:16 [Minor]: Describe readiness for every active member.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282272\n- Thread 4812282279 · src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts:91 [Minor]: Use polyrepo identity instead of repository count.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282279\n- Thread 4812282291 · src/dashboard/server/routes/workspaces/merge-ops.ts:593 [Major]: Fail the automatic merge when cleanup detects a landed member.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282291\n- Thread 4812282294 · src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts:79 [Major]: A required member can be skipped while its change is unmerged.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282294\n- Thread 4812282304 · src/dashboard/server/services/merge-set-gate.ts:171 [Major]: Automatic merge never completes for `ci: none` GitLab members with a `manual` or `skipped` head pipeline.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282304\n- Thread 4812282313 · src/dashboard/server/services/merge-set-gate.ts:196 [Major]: Failed browser UAT does not block polyrepo automatic merges.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282313\n- Thread 4812282319 · src/lib/forge-gitlab-merge.ts:85 [Major]: GitLab automatic merges can land a head pipeline that did not run.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812282319\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6097/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6070 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6097 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T18:43:07Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6070 (PR #6097)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4812740277 · .pan/drafts/pan-6070.md:228 [Minor]: The WI-7 example drops the polyrepo opt-in.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740277\n- Thread 4812740289 · docs/MERGE-TRAIN.md:200 [Minor]: Recovery from a failed automatic merge needs changed commits, not just a new review.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740289\n- Thread 4812740305 · src/dashboard/server/routes/workspaces/merge-ops.ts:594 [Major]: Confirm GitHub merge state before allowing deferral.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740305\n- Thread 4812740315 · src/dashboard/server/services/merge-set-gate.ts:291 [Major]: Apply the containment check to the door's final preflight.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740315\n- Thread 4812740322 · src/lib/forge-gitlab-merge.ts:198 [Major]: Keep a missing pipeline pending in strict mode.\n  https://github.com/eltmon/overdeck/pull/6097#discussion_r4812740322\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6097/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6070 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6097 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
     }
   ]
 }
