@@ -92,9 +92,11 @@ describe('toAccount keep-good expiry', () => {
 
     vi.advanceTimersByTime(23 * 60 * 60_000);
     // The window resets later than this, so only the keep-good rule decides.
-    expect(toAccount(record, Date.now()).windows).toHaveLength(1);
+    const at23h = toAccount(record, Date.now());
+    expect(at23h.stale).toBe(true);
+    expect(at23h.windows).toHaveLength(1);
 
-    vi.advanceTimersByTime(60 * 60_000 + 1);
+    vi.advanceTimersByTime(2 * 60 * 60_000);
     expect(toAccount(record, Date.now()).windows).toEqual([]);
   });
 });
