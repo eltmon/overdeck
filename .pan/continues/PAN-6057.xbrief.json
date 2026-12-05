@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6057",
   "created": "2026-12-05T11:10:14.428Z",
-  "updated": "2026-12-05T11:36:33.593Z",
+  "updated": "2026-12-05T11:36:35.011Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "kimi-pane.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T11:36:33.592Z"
+    },
+    "reader-registry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:36:35.010Z"
     }
   }
 }
