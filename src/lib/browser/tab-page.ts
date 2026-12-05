@@ -17,7 +17,7 @@ import type { Page } from 'playwright-core';
 
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { parseNetError } from './net-errors.js';
-import { canGoBack, canGoForward, truncateOnNavigation } from './restored-history.js';
+import { canGoBack, canGoForward, truncateOnNavigation, type RestoredHistory } from './restored-history.js';
 
 export const NAVIGATION_TIMEOUT_MS = 15_000;
 
@@ -123,4 +123,46 @@ export function wirePage(
   page.on('popup', (popup) => hooks.onPopup(tab, popup));
   page.on('close', () => hooks.onPageClosed(tab));
   page.on('crash', () => hooks.onCrash(tab));
+}
+
+export interface TabState {
+  readonly url: string;
+  readonly title: string;
+  readonly history: RestoredHistory | null;
+  readonly scroll: { readonly x: number; readonly y: number } | null;
+}
+
+/**
+ * The tab's URL, title, back/forward list and (optionally) scroll position, for the restore
+ * list (§5.9) and Memory Saver (§5.7). Saved entries from an earlier free come first: after a
+ * restore Chromium's own history starts at the restored entry.
+ */
+export async function readTabState(tab: ServerTab, options: { readonly scroll: boolean }): Promise<TabState> {
+  const url = tab.page.url();
+  const title = await tab.page.title().catch(() => '');
+  const nav = (await tab.cdp.send('Page.getNavigationHistory').catch(() => null)) as {
+    currentIndex: number;
+    entries: Array<{ url: string }>;
+  } | null;
+  let history: RestoredHistory | null = null;
+  if (nav && nav.entries.length > 0) {
+    const restored = tab.restoredHistory;
+    if (restored && nav.entries.length === 1) history = restored;
+    else if (restored) {
+      history = {
+        entries: [...restored.entries.slice(0, restored.index), ...nav.entries.map((entry) => entry.url)],
+        index: restored.index + nav.currentIndex,
+      };
+    } else {
+      history = { entries: nav.entries.map((entry) => entry.url), index: nav.currentIndex };
+    }
+    if (history.entries.every((entry) => entry === 'about:blank')) history = null;
+  }
+  const scroll = options.scroll
+    ? await tab.page
+        .evaluate(() => ({ x: window.scrollX, y: window.scrollY }))
+        .then((value) => (typeof value?.x === 'number' && typeof value.y === 'number' ? value : null))
+        .catch(() => null)
+    : null;
+  return { url, title, history, scroll };
 }

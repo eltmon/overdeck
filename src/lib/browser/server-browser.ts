@@ -41,7 +41,7 @@ import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
-import { EMPTY_TAB_STORE, readStoredTabs, type StoredTab, type StoredTabPatch, type TabStore } from './stored-tabs.js';
+import { readStoredTabs, type StoredTab, type StoredTabPatch, type TabStore } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
   BrowserTabManager,
@@ -51,7 +51,8 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
-import { NAVIGATION_TIMEOUT_MS, report, wirePage } from './tab-page.js';
+import { createSqliteTabStore } from './tab-store.js';
+import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 
 export { BrowserInvalidUrlError, BrowserTabNotFoundError };
 
@@ -199,7 +200,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     lockDeps: () => defaultHostLockDeps(),
     profilesDir: browserProfilesDir,
     createContexts: (options) => new ServerBrowserContexts(options),
-    store: EMPTY_TAB_STORE,
+    store: createSqliteTabStore(),
     conversationExists: defaultConversationExists,
     sandboxBlocked: () => Effect.runPromise(sandboxBlocked.pipe(Effect.provide(NodeServicesLayer))),
     now: Date.now,
@@ -234,6 +235,8 @@ const navStatusUrl = (snapshot: BrowserTabSnapshot): string | null => {
 };
 
 const COMMIT = { waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS } as const;
+export const RESTORE_SAVE_DEBOUNCE_MS = 1_000;
+const STOP_SAVE_BUDGET_MS = 2_000;
 
 /** A dispose closure for the one live host; `stopServerBrowser` runs it (§5.11). */
 let disposeActiveHost: (() => Promise<void>) | null = null;
@@ -433,13 +436,31 @@ export const make = (deps: ServerBrowserDeps) =>
       onPageClosed: recovery.onPageClosed,
       onTabLive: (tab) => recovery.onTabLive(tab),
       onTabGone: (tab) => recovery.onTabGone(tab),
-      onNavigated: (tab) => recovery.onNavigated(tab),
+      onNavigated: (tab) => {
+        recovery.onNavigated(tab);
+        scheduleSave(tab);
+      },
       onViewed: () => undefined,
       onViewersChanged: () => undefined,
       onEngineLost: recovery.onEngineLost,
       onEngineStartFailed: recovery.onEngineStartFailed,
       onEngineStarted: recovery.onEngineStarted,
     };
+    // §5.9: a navigation reaches the restore list after 1 s of quiet, one write per tab.
+    const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const scheduleSave = (tab: ServerTab) => {
+      clearTimeout(saveTimers.get(tab.tabId));
+      const timer = setTimeout(() => {
+        saveTimers.delete(tab.tabId);
+        if (tabs.get(tab.tabId) !== tab) return;
+        void readTabState(tab, { scroll: false }).then(({ url, title, history }) => {
+          if (tabs.get(tab.tabId) === tab) updateStored(tab.tabId, { url, title, history });
+        });
+      }, RESTORE_SAVE_DEBOUNCE_MS);
+      timer.unref?.();
+      saveTimers.set(tab.tabId, timer);
+    };
+
     /** The engine went away (crash, kill): the next operation relaunches it. */
     const onContextClosed = (context: BrowserContext) => {
       if (stopping) return;
@@ -578,6 +599,16 @@ export const make = (deps: ServerBrowserDeps) =>
     disposeActiveHost = async () => {
       stopping = true;
       recovery.dispose();
+      for (const timer of saveTimers.values()) clearTimeout(timer);
+      saveTimers.clear();
+      // Live tabs keep their history and scroll for the next start (2 s budget).
+      const saving = Promise.all(
+        [...tabs.values()].map(async (tab) => {
+          const { url, title, history, scroll } = await readTabState(tab, { scroll: true });
+          await deps.store.update(tab.tabId, { url, title, history, scroll });
+        }),
+      ).catch((error: unknown) => deps.warn('[browser] could not save open tabs:', error));
+      await Promise.race([saving, new Promise((resolve) => setTimeout(resolve, STOP_SAVE_BUDGET_MS).unref?.())]);
       const contexts = pool ?? (await starting?.catch(() => null)) ?? null;
       pool = null;
       engine = null;
