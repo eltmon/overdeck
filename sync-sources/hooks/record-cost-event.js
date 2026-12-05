@@ -20118,8 +20118,8 @@ Struct({
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
 const NonEmptyString$1 = String$1.check(isMinLength(1));
-const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
+const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
 const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
@@ -20188,7 +20188,7 @@ const BrowserTabLifecycle = Union([
 	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
 	TaggedStruct("Crashed", {
 		url: Url,
-		crashCount: PositiveInt$1
+		crashCount: PositiveInt$2
 	}),
 	TaggedStruct("Unavailable", {
 		reason: BrowserEngineFailureReason,
@@ -20217,14 +20217,14 @@ Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
 	serverEpoch: NonEmptyString$1,
-	revision: NonNegativeInt$1
+	revision: NonNegativeInt$2
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
 	serverEpoch: NonEmptyString$1,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt$1
+	revision: PositiveInt$2
 });
 Union([
 	Struct({
@@ -20279,14 +20279,341 @@ Struct({
 	})]),
 	warnings: ArraySchema(Literals(["no_fonts"])),
 	tabs: Struct({
-		total: NonNegativeInt$1,
-		live: NonNegativeInt$1,
-		maxTabs: PositiveInt$1
+		total: NonNegativeInt$2,
+		live: NonNegativeInt$2,
+		maxTabs: PositiveInt$2
 	}),
 	memorySaver: Struct({
 		enabled: Boolean$1,
-		idleHours: PositiveInt$1
+		idleHours: PositiveInt$2
 	})
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-design.ts
+const BROWSER_DESIGN_LIMITS = {
+	commentMaxLength: 2e3,
+	notesMaxPerPage: 20,
+	maxSelectedElements: 32,
+	maxRegionElements: 20,
+	maxRegions: 20,
+	maxStyleChanges: 64,
+	maxNoteImages: 8,
+	noteImageMaxBytes: 10 * 1024 * 1024,
+	screenshotMaxBytes: 2 * 1024 * 1024,
+	markupMaxBytes: 8 * 1024 * 1024,
+	labelMaxLength: 80,
+	grabTextMaxLength: 64 * 1024,
+	maxAnchors: 200
+};
+/** Most characters of one style value (`designStyle.value`, change records). */
+const STYLE_VALUE_MAX_LENGTH = 200;
+/** Most characters of an overlay element or region id (`<prefix>_<nonce>_<seq>`). */
+const DESIGN_ID_MAX_LENGTH = 128;
+const NEARBY_TEXT_MAX = 10;
+const ANCESTOR_PATH_MAX = 10;
+const STACK_MAX = 20;
+const maxString = (n) => String$1.check(isMaxLength(n));
+const DesignId = String$1.check(isMinLength(1), isMaxLength(DESIGN_ID_MAX_LENGTH));
+const Label = maxString(BROWSER_DESIGN_LIMITS.labelMaxLength);
+const StyleValue = maxString(STYLE_VALUE_MAX_LENGTH);
+const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
+const maxItems = (item, n) => ArraySchema(item).check(isMaxLength(n));
+const BrowserDesignTool = Literals([
+	"select",
+	"grab",
+	"region",
+	"erase",
+	"draw"
+]);
+const BrowserDesignNavDirection = Literals([
+	"parent",
+	"child",
+	"previous",
+	"next"
+]);
+/** The CSS properties the Style panel can change (t3code style tweaks). */
+const BrowserDesignStyleProperty = Literals([
+	"font-family",
+	"font-size",
+	"font-weight",
+	"line-height",
+	"color",
+	"background-color",
+	"opacity",
+	"border-radius",
+	"border-color",
+	"border-width",
+	"width",
+	"height",
+	"padding",
+	"margin",
+	"gap"
+]);
+const BrowserDesignRect = Struct({
+	x: Finite,
+	y: Finite,
+	width: Finite,
+	height: Finite
+});
+/** The dashboard theme values the overlay paints with (`--ring`, `--primary-foreground`, `--font-mono`). */
+const BrowserDesignTheme = Struct({
+	ring: maxString(64),
+	ringForeground: maxString(64),
+	labelFont: maxString(200)
+});
+/** One element the overlay outlines: its id, `tag#id.class` label and viewport rect. */
+const BrowserDesignTarget = Struct({
+	id: DesignId,
+	label: Label,
+	rect: BrowserDesignRect
+});
+const BrowserDesignUnsupportedReason = Literals([
+	"no-control",
+	"not-live",
+	"blank",
+	"pdf",
+	"error-page",
+	"injection-failed"
+]);
+const BrowserDesignEndReason = Literals([
+	"stopped",
+	"released",
+	"control-lost-viewer",
+	"control-lost-agent",
+	"disconnected",
+	"page-replaced"
+]);
+/** The Design Mode members of `BrowserStreamInput`. */
+const BROWSER_DESIGN_STREAM_INPUTS = [
+	Struct({
+		type: Literal("designStart"),
+		tool: BrowserDesignTool,
+		theme: BrowserDesignTheme
+	}),
+	Struct({ type: Literal("designStop") }),
+	Struct({
+		type: Literal("designTool"),
+		tool: BrowserDesignTool
+	}),
+	Struct({
+		type: Literal("designTheme"),
+		theme: BrowserDesignTheme
+	}),
+	Struct({
+		type: Literal("designNav"),
+		direction: BrowserDesignNavDirection
+	}),
+	Struct({ type: Literal("designClear") }),
+	Struct({
+		type: Literal("designDeselect"),
+		id: DesignId
+	}),
+	Struct({
+		type: Literal("designStyle"),
+		property: BrowserDesignStyleProperty,
+		value: NullOr(StyleValue)
+	}),
+	Struct({ type: Literal("designStyleReset") }),
+	Struct({
+		type: Literal("designGrab"),
+		ids: ArraySchema(DesignId).check(isMinLength(1), isMaxLength(BROWSER_DESIGN_LIMITS.maxSelectedElements))
+	})
+];
+const BrowserDesignRegion = Struct({
+	id: DesignId,
+	rect: BrowserDesignRect
+});
+/** A note's pin position; `rect` is null when its element is gone. */
+const BrowserDesignAnchor = Struct({
+	noteId: String$1,
+	rect: NullOr(BrowserDesignRect)
+});
+const BrowserDesignStyleChange = Struct({
+	property: BrowserDesignStyleProperty,
+	previousValue: StyleValue,
+	value: StyleValue
+});
+/** The first selected element's computed value of every Style panel property. */
+const BrowserDesignStyleSeed = Record(BrowserDesignStyleProperty, StyleValue);
+const BrowserDesignUnsupported = Struct({
+	reason: BrowserDesignUnsupportedReason,
+	message: String$1
+});
+const BrowserDesignEnded = Struct({
+	reason: BrowserDesignEndReason,
+	message: String$1
+});
+/** The Design Mode members of `BrowserViewerOutput`. */
+const BROWSER_DESIGN_VIEWER_OUTPUTS = [
+	Struct({
+		type: Literal("designState"),
+		active: Boolean$1,
+		tool: BrowserDesignTool,
+		documentId: String$1,
+		hover: NullOr(BrowserDesignTarget),
+		selection: maxItems(BrowserDesignTarget, BROWSER_DESIGN_LIMITS.maxSelectedElements),
+		/** The marquee being dragged. */
+		region: NullOr(BrowserDesignRect),
+		regions: maxItems(BrowserDesignRegion, BROWSER_DESIGN_LIMITS.maxRegions),
+		held: NullOr(BrowserDesignTarget),
+		anchors: maxItems(BrowserDesignAnchor, BROWSER_DESIGN_LIMITS.maxAnchors),
+		styleChanges: maxItems(BrowserDesignStyleChange, BROWSER_DESIGN_LIMITS.maxStyleChanges),
+		styleSeed: NullOr(BrowserDesignStyleSeed),
+		unsupported: NullOr(BrowserDesignUnsupported),
+		ended: NullOr(BrowserDesignEnded)
+	}),
+	Struct({
+		type: Literal("designGrab"),
+		ids: ArraySchema(DesignId).check(isMinLength(1), isMaxLength(BROWSER_DESIGN_LIMITS.maxSelectedElements)),
+		label: Label,
+		text: maxString(BROWSER_DESIGN_LIMITS.grabTextMaxLength)
+	}),
+	Struct({
+		type: Literal("designMenu"),
+		id: DesignId,
+		label: Label,
+		x: Finite,
+		y: Finite
+	}),
+	Struct({
+		type: Literal("designPicked"),
+		id: DesignId,
+		label: Label
+	})
+];
+/** Page metadata captured with a note or grab (Orca `BrowserGrabPageContext`). */
+const BrowserGrabPage = Struct({
+	sanitizedUrl: String$1,
+	title: String$1,
+	viewportWidth: Finite,
+	viewportHeight: Finite,
+	scrollX: Finite,
+	scrollY: Finite,
+	devicePixelRatio: Finite,
+	capturedAt: String$1
+});
+/** One React stack frame (t3code `PickedElementPayload`). */
+const BrowserStackFrame = Struct({
+	functionName: NullOr(String$1),
+	fileName: NullOr(String$1),
+	lineNumber: NullOr(Finite),
+	columnNumber: NullOr(Finite)
+});
+const BrowserGrabAccessibility = Struct({
+	role: NullOr(String$1),
+	accessibleName: NullOr(String$1),
+	ariaLabel: NullOr(String$1),
+	ariaLabelledBy: NullOr(String$1)
+});
+const BrowserGrabComputedStyles = Struct({
+	display: String$1,
+	position: String$1,
+	width: String$1,
+	height: String$1,
+	margin: String$1,
+	padding: String$1,
+	color: String$1,
+	backgroundColor: String$1,
+	border: String$1,
+	borderRadius: String$1,
+	fontFamily: String$1,
+	fontSize: String$1,
+	fontWeight: String$1,
+	lineHeight: String$1,
+	textAlign: String$1,
+	zIndex: String$1
+});
+/** `BrowserGrabTarget` plus nearby text, ancestors and the page-world React data. */
+const BrowserElementContext = Struct({
+	...Struct({
+		tagName: String$1,
+		selector: String$1,
+		elementPath: optional(String$1),
+		fullPath: optional(String$1),
+		cssClasses: optional(String$1),
+		nearbyElements: optional(ArraySchema(String$1)),
+		selectedText: optional(NullOr(String$1)),
+		isFixed: optional(Boolean$1),
+		reactComponents: optional(NullOr(String$1)),
+		sourceFile: optional(NullOr(String$1)),
+		textSnippet: String$1,
+		htmlSnippet: String$1,
+		attributes: Record(String$1, String$1),
+		accessibility: BrowserGrabAccessibility,
+		rectViewport: BrowserDesignRect,
+		rectPage: BrowserDesignRect,
+		computedStyles: BrowserGrabComputedStyles
+	}).fields,
+	nearbyText: maxItems(String$1, NEARBY_TEXT_MAX),
+	ancestorPath: maxItems(String$1, ANCESTOR_PATH_MAX),
+	componentName: NullOr(String$1),
+	source: NullOr(BrowserStackFrame),
+	stack: maxItems(BrowserStackFrame, STACK_MAX)
+});
+const BrowserNoteIntent = Literals([
+	"fix",
+	"change",
+	"question",
+	"approve"
+]);
+const BrowserNotePriority = Literals([
+	"blocking",
+	"important",
+	"suggestion"
+]);
+const BrowserNoteKind = Literals([
+	"elements",
+	"region",
+	"markup"
+]);
+const BrowserNoteElement = Struct({
+	label: Label,
+	context: BrowserElementContext
+});
+/** A requested style change; `selector` is the element's selector when known. */
+const BrowserNoteStyleChange = Struct({
+	selector: NullOr(String$1),
+	property: BrowserDesignStyleProperty,
+	previousValue: StyleValue,
+	value: StyleValue
+});
+const BrowserNoteScreenshot = Struct({
+	path: String$1,
+	width: PositiveInt$1,
+	height: PositiveInt$1,
+	bytes: NonNegativeInt$1
+});
+const BrowserNoteImage = Struct({
+	id: String$1,
+	path: String$1,
+	name: String$1,
+	mimeType: String$1
+});
+const Comment = maxString(BROWSER_DESIGN_LIMITS.commentMaxLength);
+Struct({
+	id: String$1,
+	tabId: BrowserTabId,
+	kind: BrowserNoteKind,
+	page: BrowserGrabPage,
+	comment: Comment,
+	intent: BrowserNoteIntent,
+	priority: BrowserNotePriority,
+	elements: maxItems(BrowserNoteElement, BROWSER_DESIGN_LIMITS.maxSelectedElements),
+	regions: maxItems(BrowserDesignRect, BROWSER_DESIGN_LIMITS.maxRegions),
+	styleChanges: maxItems(BrowserNoteStyleChange, BROWSER_DESIGN_LIMITS.maxStyleChanges),
+	screenshot: NullOr(BrowserNoteScreenshot),
+	screenshotFailed: Boolean$1,
+	images: maxItems(BrowserNoteImage, BROWSER_DESIGN_LIMITS.maxNoteImages),
+	createdAt: String$1
+});
+Struct({
+	comment: Comment,
+	intent: BrowserNoteIntent,
+	priority: BrowserNotePriority,
+	selection: maxItems(DesignId, BROWSER_DESIGN_LIMITS.maxSelectedElements),
+	regionIds: maxItems(DesignId, BROWSER_DESIGN_LIMITS.maxRegions),
+	imageIds: maxItems(String$1, BROWSER_DESIGN_LIMITS.maxNoteImages)
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-stream.ts
@@ -20399,7 +20726,8 @@ Union([
 		type: Literal("externalApp"),
 		id: String$1,
 		open: Boolean$1
-	})
+	}),
+	...BROWSER_DESIGN_STREAM_INPUTS
 ]);
 /** The one pending modal page prompt of a tab. */
 const BrowserStreamDialog = Struct({
@@ -20503,7 +20831,8 @@ Union([
 		message: String$1,
 		fixCommand: NullOr(String$1),
 		libraries: optional(ArraySchema(String$1))
-	})
+	}),
+	...BROWSER_DESIGN_VIEWER_OUTPUTS
 ]);
 //#endregion
 //#region ../../node_modules/.bun/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs
