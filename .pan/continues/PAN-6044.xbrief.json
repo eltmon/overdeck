@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "issueId": "PAN-6044",
+  "created": "2026-12-05T12:57:21.498Z",
+  "updated": "2026-12-05T12:57:21.499Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    }
+  }
+}
