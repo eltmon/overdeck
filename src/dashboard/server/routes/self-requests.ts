@@ -20,9 +20,11 @@
  * the other kind is 404 `unknown-request` at once (W-LINK1 D-5). The wait
  * blocks until the request leaves `pending`, it expires, or `timeoutMs`
  * (1..50,000, default 50,000) passes. A delivered request answers the file
- * path, never the value. Requests live in dashboard memory
- * (`services/agent-requests.ts`); after a restart a wait answers 404
- * `unknown-request` (D-8).
+ * path, never the value. Requests survive a dashboard restart
+ * (`services/agent-requests.ts` writes them through to `overdeck.db`,
+ * PAN-5986); a wait on a request that expired while the dashboard was down,
+ * ended over an hour ago, or is not the caller's answers 404
+ * `unknown-request`.
  */
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -65,11 +67,11 @@ const BAD_HINT = {
 const BAD_WAIT_TIMEOUT = { error: 'timeoutMs must be an integer from 1 to 50000', code: 'bad-timeout' } as const;
 const TOO_MANY = { error: `this agent already has ${AGENT_REQUEST_PENDING_LIMIT} pending requests`, code: 'too-many-requests' } as const;
 export const UNKNOWN_REQUEST = {
-  error: 'no such request; a dashboard restart forgets requests, so call request_secret again',
+  error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call request_secret again',
   code: 'unknown-request',
 } as const;
 export const UNKNOWN_MACHINE_LINK_REQUEST = {
-  error: 'no such request; a dashboard restart forgets requests, so call link_machine again',
+  error: 'no such request; it expired while the dashboard was down or ended over an hour ago, so call link_machine again',
   code: 'unknown-request',
 } as const;
 
