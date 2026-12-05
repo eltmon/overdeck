@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T11:12:34.973Z",
+  "updated": "2026-12-05T11:18:11.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,10 @@
       "doneAt": "2026-12-05T11:12:07.385Z"
     },
     "service-extract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6055",
-      "claimedAt": "2026-12-05T11:12:34.972Z"
+      "claimedAt": "2026-12-05T11:12:34.972Z",
+      "doneAt": "2026-12-05T11:18:11.137Z"
     }
   }
 }
