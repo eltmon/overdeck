@@ -10,10 +10,24 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanUsageAccount, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
 
+const { setAccountPriority } = vi.hoisted(() => ({ setAccountPriority: vi.fn() }));
+vi.mock('../../../../lib/cliproxy-pool.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/cliproxy-pool.js')>()),
+  setAccountPriority,
+}));
+
+import type { PoolAccount, PoolSnapshot, ReadPoolOptions } from '../../../../lib/cliproxy-pool.js';
+
 import { notConfigured, type CollectedAccount, type PlanUsageCollector } from '../../../../lib/plan-usage/collector.js';
 import type { PlanUsageConfig } from '../../../../lib/plan-usage/config.js';
 import { PLAN_USAGE_PROVIDER_TABLE, providerInfo, type UsageProviderId } from '../../../../lib/plan-usage/providers.js';
-import { CLAUDE_ACCESS_OFF_MARKER, defaultCollectorDeps, type SourceAccount } from '../plan-usage-collectors.js';
+import {
+  CLAUDE_ACCESS_OFF_MARKER,
+  createHubPoller,
+  defaultCollectorDeps,
+  getPlanUsageSourceStatus,
+  type SourceAccount,
+} from '../plan-usage-collectors.js';
 import {
   PLAN_USAGE_TICK_MS,
   getPlanUsageSnapshot,
@@ -236,6 +250,92 @@ describe('HTTP sources', () => {
     const kimi = getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'kimi')!;
     expect(kimi.accounts.map((entry) => entry.key)).toContain('http:0a1b2c3d:kimi');
     expect(getPlanUsageSnapshot()!.providers.some((entry) => entry.id === 'http:0a1b2c3d')).toBe(false);
+  });
+});
+
+describe('hubs', () => {
+  const HUB_ID = '3f9c2a1b';
+  const hubSource = { id: HUB_ID, kind: 'hub' as const, url: 'https://hub.example.ts.net:8318', label: 'Home hub' };
+
+  function poolAccount(overrides: Partial<PoolAccount>): PoolAccount {
+    return {
+      name: 'codex-a.json', authIndex: 'a1', provider: 'codex', email: null, plan: 'pro', disabled: false, priority: 5,
+      windows: [], weeklyResetsAt: null, exhausted: false, error: null, usageRead: true,
+      usage: { windows: [WINDOW], credits: null, breakdown: [] },
+      ...overrides,
+    };
+  }
+
+  function hubHarness(read: (options: ReadPoolOptions) => Promise<PoolSnapshot>, key: string | null = 'hub-key') {
+    const readHub = vi.fn(read);
+    const applyPoolRouting = vi.fn(async (snapshot: PoolSnapshot) => snapshot);
+    const setPoolSnapshot = vi.fn();
+    const h = harness({ sourcePollers: { hub: createHubPoller(readHub) }, applyPoolRouting, setPoolSnapshot });
+    h.readCredential.mockImplementation(async (id: string) => (id === `source-${HUB_ID}` ? key : null));
+    h.config.sources = [hubSource];
+    return { h, readHub, applyPoolRouting, setPoolSnapshot };
+  }
+
+  const snapshotOf = (accounts: PoolAccount[]): PoolSnapshot => ({ checkedAt: new Date(T0).toISOString(), managementAvailable: true, accounts });
+
+  it('lists a hub codex account under Codex, unranked and masked, without touching routing', async () => {
+    const { h, readHub, applyPoolRouting, setPoolSnapshot } = hubHarness(async () =>
+      snapshotOf([poolAccount({ name: 'codex-dana@example.com.json', email: 'dana@example.com' })]));
+    await start(h);
+    expect(readHub).toHaveBeenCalledWith({ baseUrl: 'https://hub.example.ts.net:8318', managementKey: 'hub-key', readGrok: true });
+    const codex = getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'codex')!;
+    const hubAccount = codex.accounts.find((entry) => entry.key.startsWith(`codex:hub:${HUB_ID}:`))!;
+    expect(hubAccount).toMatchObject({ routingRank: null, isNative: false, status: 'ok', source: 'hub', email: null });
+    expect(hubAccount.key).not.toContain('@');
+    expect(hubAccount.label.startsWith('Home hub · ')).toBe(true);
+    expect(hubAccount.label).not.toContain('@');
+    // The local pool unit publishes its own (empty) snapshot; the hub's accounts never reach routing.
+    expect(applyPoolRouting).not.toHaveBeenCalled();
+    expect(setPoolSnapshot.mock.calls.every(([snapshot]) => (snapshot as PoolSnapshot).accounts.length === 0)).toBe(true);
+    expect(setAccountPriority).not.toHaveBeenCalled();
+    expect(getPlanUsageSourceStatus(HUB_ID)).toEqual({ status: 'ok', error: null, accounts: 1 });
+  });
+
+  it('keys an unmasked hub account by provider, source and file, and lists Grok and other providers', async () => {
+    const { h } = hubHarness(async () => snapshotOf([
+      poolAccount({ name: 'codex-a.json' }),
+      poolAccount({ name: 'xai-a.json', provider: 'xai', plan: null }),
+      poolAccount({ name: 'gemini-a.json', provider: 'gemini', usageRead: false, usage: null }),
+    ]));
+    await start(h);
+    const snapshot = getPlanUsageSnapshot()!;
+    expect(account(snapshot, `codex:hub:${HUB_ID}:codex-a.json`).label).toBe('Home hub · codex-a');
+    expect(snapshot.providers.find((entry) => entry.id === 'grok')!.accounts.map((entry) => entry.key)).toContain(`grok:hub:${HUB_ID}:xai-a.json`);
+    expect(account(snapshot, `gemini:hub:${HUB_ID}:gemini-a.json`)).toMatchObject({
+      status: 'unavailable', error: 'Usage is not read for this account type',
+    });
+    expect(snapshot.providers.find((entry) => entry.id === `hub:${HUB_ID}`)!.name).toBe('Home hub');
+    expect(JSON.stringify(snapshot)).not.toContain('hub.example.ts.net');
+  });
+
+  it('reports a rejected management key', async () => {
+    const { h } = hubHarness(async () => ({ checkedAt: new Date(T0).toISOString(), managementAvailable: false, accounts: [], managementError: 'rejected' }));
+    await start(h);
+    expect(getPlanUsageSourceStatus(HUB_ID)).toEqual({ status: 'error', error: 'Hub management key rejected', accounts: 0 });
+  });
+
+  it('reads nothing without a stored key', async () => {
+    const { h, readHub } = hubHarness(async () => snapshotOf([]), null);
+    await start(h);
+    expect(readHub).not.toHaveBeenCalled();
+    expect(getPlanUsageSourceStatus(HUB_ID)).toMatchObject({ status: 'error', error: 'Hub management key rejected' });
+  });
+
+  it('keeps the last good readings when the hub becomes unreachable', async () => {
+    let up = true;
+    const { h } = hubHarness(async () => (up
+      ? snapshotOf([poolAccount({ name: 'codex-a.json' })])
+      : { checkedAt: new Date(T0).toISOString(), managementAvailable: false, accounts: [], managementError: 'unreachable' }));
+    await start(h);
+    up = false;
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(getPlanUsageSourceStatus(HUB_ID)).toMatchObject({ status: 'error', error: 'Hub unreachable' });
+    expect(account(getPlanUsageSnapshot(), `codex:hub:${HUB_ID}:codex-a.json`)).toMatchObject({ stale: true, error: 'Hub unreachable' });
   });
 });
 

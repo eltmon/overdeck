@@ -15,6 +15,14 @@
  * `key` (a failed read keeps the last good reading per
  * `plan-usage-records.ts`); accounts not returned are dropped.
  *
+ * Hubs (D-8) are external CLIProxy servers read read-only with their own
+ * management key (`source-<sourceId>` in the usage credential store): the
+ * read never touches the local pool's routing. Each hub account is keyed
+ * `<provider>:hub:<sourceId>:<file>` and labelled `<hub label> · <file>`;
+ * Grok/xAI accounts are read for their credits, and accounts of any other
+ * provider are listed with no usage. A source's own status (a rejected key,
+ * an unreachable hub) is `getPlanUsageSourceStatus`.
+ *
  * Snapshot assembly lives here too: every provider in the table, routed
  * providers first (D-9), each collector provider's accounts plus any source
  * accounts attributed to it, then one provider per source whose accounts
@@ -28,12 +36,14 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { PlanUsageAccountStatus, PlanUsageProvider } from '@overdeck/contracts';
 
+import { readPool, type PoolAccount, type ReadPoolOptions, type PoolSnapshot } from '../../../lib/cliproxy-pool.js';
 import { loadConfigSync } from '../../../lib/config-yaml/load.js';
 import { resolveExecutable, resolveHarnessBinary } from '../../../lib/harness-binary.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { accessGate } from '../../../lib/plan-usage/access.js';
 import type { CollectedAccount, CollectorContext, PlanUsageCollector } from '../../../lib/plan-usage/collector.js';
 import { PLAN_USAGE_COLLECTORS } from '../../../lib/plan-usage/collectors.js';
+import { codexPlanLabel } from '../../../lib/plan-usage/codex.js';
 import type { PlanUsageConfig, PlanUsageSourceConfig, PlanUsageSourceKind } from '../../../lib/plan-usage/config.js';
 import { readUsageCredential } from '../../../lib/plan-usage/credentials.js';
 import { orderUsageProviders, routedUsageProviders } from '../../../lib/plan-usage/provider-order.js';
@@ -53,6 +63,19 @@ import {
 export const USAGE_ACCESS_OFF = 'Usage access is off';
 export const USAGE_ACCESS_ASK = "Allow usage access to show this agent's limits.";
 export const CLAUDE_ACCESS_OFF_MARKER = 'claude-access-off';
+export const HUB_KEY_REJECTED = 'Hub management key rejected';
+export const HUB_UNREACHABLE = 'Hub unreachable';
+/** A whole hub read (list plus up to 4 usage reads at a time) gives up after this, like the local pool. */
+const HUB_READ_TIMEOUT_MS = 60_000;
+
+/** A source read failed as a whole; the message is the source's fixed status error. */
+export class SourceReadError extends Error {}
+
+export interface PlanUsageSourceStatus {
+  status: 'ok' | 'error' | 'pending';
+  error: string | null;
+  accounts: number;
+}
 
 /** The I/O a collector reaches, besides `now`, `signal` and `config`. */
 export type CollectorIo = Pick<CollectorContext, 'fetch' | 'readCredential' | 'execFile' | 'resolveBinary' | 'home'>;
@@ -110,7 +133,7 @@ export const defaultCollectorIo: CollectorIo = {
 export const defaultCollectorDeps = {
   collectors: PLAN_USAGE_COLLECTORS,
   collectorIo: defaultCollectorIo,
-  sourcePollers: {} as SourcePollers,
+  sourcePollers: { hub: createHubPoller(readPool) } as SourcePollers,
   routedProviders: (): readonly UsageProviderId[] => {
     try {
       return routedUsageProviders(loadConfigSync().config);
@@ -137,9 +160,17 @@ export const defaultCollectorDeps = {
 
 /** Records by unit id, each keyed by account key. */
 const unitRecordMaps = new Map<string, Map<string, AccountRecord>>();
+/** Each source's own status by source id. */
+const sourceStatuses = new Map<string, PlanUsageSourceStatus>();
 
 export function resetCollectorRuntime(): void {
   unitRecordMaps.clear();
+  sourceStatuses.clear();
+}
+
+/** A hub's or HTTP source's own status: `pending` before its first read. */
+export function getPlanUsageSourceStatus(sourceId: string): PlanUsageSourceStatus {
+  return sourceStatuses.get(sourceId) ?? { status: 'pending', error: null, accounts: 0 };
 }
 
 /** Every runtime unit id for the current collectors and config sources. */
@@ -156,6 +187,10 @@ export function reconcileRuntimeUnits(ids: readonly string[]): void {
   const keep = new Set(ids);
   for (const id of [...unitRecordMaps.keys()]) {
     if (!keep.has(id)) unitRecordMaps.delete(id);
+  }
+  const sourceIds = new Set(ids.map((id) => id.slice(id.indexOf(':') + 1)));
+  for (const id of [...sourceStatuses.keys()]) {
+    if (!sourceIds.has(id)) sourceStatuses.delete(id);
   }
 }
 
@@ -203,6 +238,7 @@ function mergeAccounts(
   accounts: readonly (CollectedAccount & { provider?: string | null })[],
   providerOf: (account: CollectedAccount & { provider?: string | null }) => string,
   nowMs: number,
+  isNative: boolean,
 ): Map<string, AccountRecord> {
   const next = new Map<string, AccountRecord>();
   for (const account of accounts) {
@@ -210,6 +246,7 @@ function mergeAccounts(
     record.key = account.key;
     record.provider = providerOf(account);
     record.label = account.label;
+    record.isNative = isNative;
     record.fetching = false;
     if (account.email !== null) record.email = account.email;
     if (account.plan !== null) record.plan = account.plan;
@@ -253,10 +290,10 @@ function contextFor(rt: CollectorRuntimeDeps, signal: AbortSignal, config: PlanU
 }
 
 /** Fail every record of a unit whose read threw or timed out; their good readings follow keep-good. */
-function failUnit(unitId: string, err: unknown): UnitOutcome {
+function failUnit(unitId: string, error: string): UnitOutcome {
   for (const record of runtimeUnitRecords(unitId)) {
     record.fetching = false;
-    failAccount(record, requestError(err));
+    failAccount(record, error);
   }
   return { ok: false, retryAfterSec: null };
 }
@@ -272,9 +309,9 @@ async function runCollector(rt: CollectorRuntimeDeps, unitId: string, collector:
   try {
     accounts = await withTimeout((signal) => collector.collect(contextFor(rt, signal, config)));
   } catch (err) {
-    return failUnit(unitId, err);
+    return failUnit(unitId, requestError(err));
   }
-  unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, () => collector.id, rt.now()));
+  unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, () => collector.id, rt.now(), true));
   return outcomeOf(accounts);
 }
 
@@ -282,13 +319,17 @@ async function runSource(rt: CollectorRuntimeDeps, unitId: string, source: PlanU
   const config = rt.readConfig();
   let accounts: SourceAccount[];
   try {
-    accounts = await withTimeout((signal) => poller(source, contextFor(rt, signal, config)));
+    const timeoutMs = source.kind === 'hub' ? HUB_READ_TIMEOUT_MS : undefined;
+    accounts = await withTimeout((signal) => poller(source, contextFor(rt, signal, config)), timeoutMs);
   } catch (err) {
-    return failUnit(unitId, err);
+    const error = err instanceof SourceReadError ? err.message : requestError(err);
+    sourceStatuses.set(source.id, { status: 'error', error, accounts: runtimeUnitRecords(unitId).length });
+    return failUnit(unitId, error);
   }
   const providerOf = (account: CollectedAccount & { provider?: string | null }) =>
     sourceProviderId(source.kind, source.id, account.provider ?? null);
-  unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, providerOf, rt.now()));
+  unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, providerOf, rt.now(), false));
+  sourceStatuses.set(source.id, { status: 'ok', error: null, accounts: accounts.length });
   return outcomeOf(accounts);
 }
 
@@ -312,6 +353,59 @@ export function unitIdFor(target: { provider: string } | { sourceId: string }, c
   }
   const source = config.sources.find((entry) => entry.id === target.sourceId);
   return source ? `${source.kind}:${source.id}` : null;
+}
+
+// ─── Hubs (D-8) ──────────────────────────────────────────────────────────────
+
+/** "<label>" or "Hub <n>" by 1-based hub order; never the URL or host. */
+function hubName(source: PlanUsageSourceConfig, config: PlanUsageConfig): string {
+  if (source.label) return source.label;
+  const index = config.sources.filter((entry) => entry.kind === 'hub').findIndex((entry) => entry.id === source.id);
+  return `Hub ${index + 1}`;
+}
+
+function hubProvider(provider: string): string {
+  return provider === 'xai' ? 'grok' : provider;
+}
+
+function hubAccount(source: PlanUsageSourceConfig, name: string, account: PoolAccount): SourceAccount {
+  const provider = hubProvider(account.provider);
+  const base = {
+    key: `${provider}:hub:${source.id}:${account.name}`,
+    label: `${name} · ${account.name.replace(/\.json$/, '')}`,
+    email: account.email,
+    plan: provider === 'codex' ? codexPlanLabel(account.plan).plan : account.plan,
+    source: 'hub' as const,
+    provider,
+    windows: [],
+    credits: null,
+  };
+  if (account.disabled) return { ...base, status: 'unavailable', error: 'Disabled in CLIProxy', source: null };
+  if (account.error !== null) {
+    // The pool's own fixed strings, as for local pool accounts; a 429 keeps the last good reading 24 h.
+    return { ...base, status: 'error', error: account.error, ...(account.error.startsWith('HTTP 429') ? { httpStatus: 429 } : {}) };
+  }
+  if (!account.usageRead) return { ...base, status: 'unavailable', error: 'Usage is not read for this account type', source: null };
+  if (!account.usage) return { ...base, status: 'error', error: 'unreadable usage response' };
+  return { ...base, status: 'ok', error: null, windows: [...account.usage.windows], credits: account.usage.credits };
+}
+
+/**
+ * The hub poller: reads the hub's pool with its stored management key,
+ * read-only (no routing). No key, or a 401/403, is "Hub management key
+ * rejected"; no answer (including a refused redirect) is "Hub unreachable".
+ */
+export function createHubPoller(read: (options: ReadPoolOptions) => Promise<PoolSnapshot>): SourcePoller {
+  return async (source, ctx) => {
+    const key = await ctx.readCredential(`source-${source.id}`);
+    if (key === null) throw new SourceReadError(HUB_KEY_REJECTED);
+    const snapshot = await read({ baseUrl: source.url, managementKey: key, readGrok: true });
+    if (!snapshot.managementAvailable) {
+      throw new SourceReadError(snapshot.managementError === 'rejected' ? HUB_KEY_REJECTED : HUB_UNREACHABLE);
+    }
+    const name = hubName(source, ctx.config);
+    return snapshot.accounts.map((account) => hubAccount(source, name, account));
+  };
 }
 
 // ─── Snapshot assembly ───────────────────────────────────────────────────────

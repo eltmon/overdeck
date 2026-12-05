@@ -17,6 +17,12 @@
  * Every request has a 15-second timeout (AbortController + setTimeout, so
  * Vitest fake timers drive it). A failed usage read marks only that account.
  *
+ * PAN-6055 (D-8): `readPool({ baseUrl, managementKey, readGrok })` reads an
+ * external CLIProxy hub instead, read-only: the given key is used (the local
+ * key is never read), every request refuses redirects (a redirect would
+ * bypass the source URL rule), Grok/xAI accounts are read through the Grok
+ * billing request, and a refused list says whether the key was rejected.
+ *
  * Imports `./cliproxy.js`, the per-provider usage parsers in
  * `./plan-usage/claude.js` and `./plan-usage/codex.js` (PAN-6054: one parser
  * per provider, shared with the native readers), contract types and built-ins.
@@ -26,6 +32,7 @@ import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageWindow } from '@
 import { CLIPROXY_BASE_URL, CliproxyError, readManagementKey } from './cliproxy.js';
 import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage } from './plan-usage/claude.js';
 import { CODEX_WHAM_USAGE_URL, parseCodexWhamUsage } from './plan-usage/codex.js';
+import { GROK_BILLING_URL, parseGrokBilling } from './plan-usage/grok.js';
 
 export type PoolProvider = 'codex' | 'claude' | string;
 
@@ -68,6 +75,8 @@ export interface PoolSnapshot {
   checkedAt: string;
   managementAvailable: boolean;
   accounts: PoolAccount[];
+  /** Hub reads only (PAN-6055): why the management API was unavailable. */
+  managementError?: 'rejected' | 'unreachable';
 }
 
 export interface PoolAccountList {
@@ -78,11 +87,18 @@ export interface PoolAccountList {
 export const POOL_REQUEST_TIMEOUT_MS = 15_000;
 const USAGE_READ_CONCURRENCY = 4;
 
-function managementUrl(path: string): string {
-  return `${CLIPROXY_BASE_URL}/v0/management/${path}`;
+/** Where and how one pool read talks to a management API: the local CLIProxy, or a hub (PAN-6055). */
+interface ManagementTarget {
+  baseUrl: string;
+  /** Hubs refuse redirects, so a redirect cannot carry the key elsewhere. */
+  hub: boolean;
 }
 
-/** fetch with a 15-second abort. Resolves null on a network error or timeout. */
+function managementUrl(path: string, baseUrl: string = CLIPROXY_BASE_URL): string {
+  return `${baseUrl}/v0/management/${path}`;
+}
+
+/** fetch with a 15-second abort. Resolves null on a network error, a refused redirect or a timeout. */
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), POOL_REQUEST_TIMEOUT_MS);
@@ -144,12 +160,20 @@ function decodeAuthFile(row: unknown): ListedAccount | null {
   };
 }
 
-async function listAccounts(managementKey: string): Promise<ListedAccount[] | null> {
-  const response = await fetchWithTimeout(managementUrl('auth-files'), {
+async function listAccounts(
+  managementKey: string,
+  target?: ManagementTarget,
+  onRefused?: (status: number | null) => void,
+): Promise<ListedAccount[] | null> {
+  const response = await fetchWithTimeout(managementUrl('auth-files', target?.baseUrl), {
     method: 'GET',
     headers: { Authorization: `Bearer ${managementKey}` },
+    ...(target?.hub ? { redirect: 'error' as const } : {}),
   });
-  if (!response || !response.ok) return null;
+  if (!response || !response.ok) {
+    onRefused?.(response ? response.status : null);
+    return null;
+  }
   let body: unknown;
   try {
     body = await response.json();
@@ -162,8 +186,13 @@ async function listAccounts(managementKey: string): Promise<ListedAccount[] | nu
     .filter((entry): entry is ListedAccount => entry !== null);
 }
 
-function usageReadable(account: PoolAccount): boolean {
-  return !account.disabled && (account.provider === 'codex' || account.provider === 'claude');
+function isGrokProvider(provider: string): boolean {
+  return provider === 'xai' || provider === 'grok';
+}
+
+function usageReadable(account: PoolAccount, readGrok = false): boolean {
+  if (account.disabled) return false;
+  return account.provider === 'codex' || account.provider === 'claude' || (readGrok && isGrokProvider(account.provider));
 }
 
 /**
@@ -188,6 +217,9 @@ function usageRequest(entry: ListedAccount): { url: string; header: Record<strin
     };
     if (entry.chatgptAccountId) header['Chatgpt-Account-Id'] = entry.chatgptAccountId;
     return { url: CODEX_WHAM_USAGE_URL, header };
+  }
+  if (isGrokProvider(entry.account.provider)) {
+    return { url: GROK_BILLING_URL, header: { Authorization: 'Bearer $TOKEN$' } };
   }
   return {
     url: CLAUDE_OAUTH_USAGE_URL,
@@ -232,13 +264,20 @@ export function toPoolWindows(
   };
 }
 
-async function readUsage(managementKey: string, entry: ListedAccount): Promise<PoolAccount> {
+/** A Grok billing body as a usage reading (no credits, breakdown or provider limit flag). */
+function grokReading(body: unknown) {
+  const reading = parseGrokBilling(body);
+  return reading ? { windows: reading.windows, credits: null, limitReached: false } : null;
+}
+
+async function readUsage(managementKey: string, entry: ListedAccount, target?: ManagementTarget): Promise<PoolAccount> {
   const account: PoolAccount = { ...entry.account, usageRead: true };
   const { url, header } = usageRequest(entry);
-  const response = await fetchWithTimeout(managementUrl('api-call'), {
+  const response = await fetchWithTimeout(managementUrl('api-call', target?.baseUrl), {
     method: 'POST',
     headers: { Authorization: `Bearer ${managementKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ auth_index: entry.account.authIndex, method: 'GET', url, header }),
+    ...(target?.hub ? { redirect: 'error' as const } : {}),
   });
   if (!response) return { ...account, error: 'usage request failed or timed out' };
   if (!response.ok) return { ...account, error: `HTTP ${response.status} from management API` };
@@ -262,7 +301,11 @@ async function readUsage(managementKey: string, entry: ListedAccount): Promise<P
   } catch {
     return { ...account, error: 'unreadable usage response' };
   }
-  const reading = account.provider === 'codex' ? parseCodexWhamUsage(body) : parseClaudeOAuthUsage(body, Date.now());
+  const reading = account.provider === 'codex'
+    ? parseCodexWhamUsage(body)
+    : isGrokProvider(account.provider)
+      ? grokReading(body)
+      : parseClaudeOAuthUsage(body, Date.now());
   if (!reading) return { ...account, error: 'unreadable usage response' };
   const breakdown = 'breakdown' in reading ? reading.breakdown : [];
   // Codex keeps the raw plan_type the panel already shows; Claude rows carry no plan.
@@ -300,18 +343,32 @@ async function mapWithConcurrency<T, R>(
 export interface ReadPoolOptions {
   /** PAN-6054: accounts whose usage is not read upstream (they duplicate a login read elsewhere). */
   skipUsage?: (account: PoolAccount) => boolean;
+  /** PAN-6055: an external hub's base URL; its requests refuse redirects. */
+  baseUrl?: string;
+  /** PAN-6055: the hub's management key; when given, the local key is not read. */
+  managementKey?: string;
+  /** PAN-6055: also read Grok/xAI accounts (hubs only). */
+  readGrok?: boolean;
 }
 
 export async function readPool(options: ReadPoolOptions = {}): Promise<PoolSnapshot> {
   const checkedAt = new Date().toISOString();
-  const managementKey = await readManagementKey();
+  const managementKey = options.managementKey ?? await readManagementKey();
   if (!managementKey) return { checkedAt, managementAvailable: false, accounts: [] };
-  const listed = await listAccounts(managementKey);
-  if (!listed) return { checkedAt, managementAvailable: false, accounts: [] };
+  const target: ManagementTarget | undefined = options.baseUrl === undefined
+    ? undefined
+    : { baseUrl: options.baseUrl, hub: true };
+  let refusedStatus: number | null = null;
+  const listed = await listAccounts(managementKey, target, (status) => { refusedStatus = status; });
+  if (!listed) {
+    if (!target) return { checkedAt, managementAvailable: false, accounts: [] };
+    const rejected = refusedStatus === 401 || refusedStatus === 403;
+    return { checkedAt, managementAvailable: false, accounts: [], managementError: rejected ? 'rejected' : 'unreachable' };
+  }
 
   const accounts = await mapWithConcurrency(listed, USAGE_READ_CONCURRENCY, (entry) =>
-    usageReadable(entry.account) && !options.skipUsage?.(entry.account)
-      ? readUsage(managementKey, entry)
+    usageReadable(entry.account, options.readGrok === true) && !options.skipUsage?.(entry.account)
+      ? readUsage(managementKey, entry, target)
       : Promise.resolve(entry.account),
   );
   return { checkedAt, managementAvailable: true, accounts };
