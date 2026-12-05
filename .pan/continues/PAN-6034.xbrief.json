@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T20:32:40.220Z",
+  "updated": "2026-12-05T20:32:58.879Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "draft-routes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-sweep": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T20:32:58.878Z"
     }
   }
 }
