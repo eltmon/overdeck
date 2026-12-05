@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T04:39:46.712Z",
+  "updated": "2026-12-05T04:39:52.674Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "config.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T04:39:46.712Z"
+    },
+    "codex-live": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:39:52.674Z"
     }
   }
 }
