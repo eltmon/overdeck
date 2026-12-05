@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:08:35.937Z",
+  "updated": "2026-12-05T02:09:07.028Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -551,6 +551,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6033",
       "claimedAt": "2026-12-05T02:08:35.936Z"
+    },
+    "wi22b-docs-quickstart": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T02:09:07.027Z"
     }
   }
 }
