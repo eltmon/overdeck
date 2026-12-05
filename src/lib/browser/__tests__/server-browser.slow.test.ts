@@ -21,6 +21,8 @@ import { DEFAULT_NORMALIZED_BROWSER } from '../../config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { defaultEngineDeps } from '../engine.js';
 import { defaultHostLockDeps } from '../host-lock.js';
+import type { ServerTab } from '../host-types.js';
+import { installDiscardProtectionTracking, probeDiscardProtection } from '../memory-saver.js';
 import { make, ServerBrowser, stopServerBrowser, type ServerBrowserDeps } from '../server-browser.js';
 import { ServerBrowserContexts } from '../server-browser-contexts.js';
 import { createSqliteTabStore } from '../tab-store.js';
@@ -30,6 +32,8 @@ const PAGES: Record<string, string> = {
   '/': '<!doctype html><title>Overdeck test page</title><p>hello</p>',
   '/opener': '<!doctype html><title>Opener</title><a id="out" target="_blank" href="/popup">out</a><script>addEventListener("load", () => document.getElementById("out").click())</script>',
   '/popup': '<!doctype html><title>Popup page</title><p>popped</p>',
+  '/form': '<!doctype html><title>Form</title><input id="name"><script>document.getElementById("name").value = "prefilled"</script>',
+  '/rich': '<!doctype html><title>Rich</title><div id="rich" contenteditable="true"></div>',
 };
 
 describe('ServerBrowser against real Chromium (PAN-6037)', () => {
@@ -153,4 +157,28 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
     for (const tab of listed) expect(tab.lifecycle).toEqual({ _tag: 'Unloaded', reason: 'restored' });
     expect(listed.find((tab) => tab.tabId === opener.tabId)?.navStatus).toMatchObject({ _tag: 'Success', url: `${base}/opener` });
   }, 120_000);
+
+  it('tracks trusted input for discard protection, and ignores script-set values (D-15)', async () => {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ headless: true, channel: 'chromium', chromiumSandbox: false });
+    try {
+      const page = await browser.newPage();
+      const cdp = await page.context().newCDPSession(page);
+      await installDiscardProtectionTracking(cdp);
+      const tab = { cdp, protections: new Map(), mainFramePost: false } as unknown as ServerTab;
+      // Real navigations: setContent reuses the document (document.open drops its listeners).
+      await page.goto(`${base}/form`);
+      expect(await probeDiscardProtection(tab)).toBe('clean');
+      await page.fill('#name', 'typed');
+      expect(await probeDiscardProtection(tab)).toBe('edits');
+      await page.goto(`${base}/rich`);
+      expect(await probeDiscardProtection(tab)).toBe('clean');
+      await page.click('#rich');
+      await page.keyboard.type('note');
+      expect(await probeDiscardProtection(tab)).toBe('edits');
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 });
+

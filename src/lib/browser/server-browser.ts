@@ -36,7 +36,13 @@ import {
 import { acquireHostLock, browserProfilesDir, defaultHostLockDeps, releaseHostLock, type HostLockDeps } from './host-lock.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { browserSetupCommand, NO_SANDBOX_SIGNATURE, sandboxBlocked } from './preview-browser-host.js';
-import { createMemorySaver, defaultMemorySaverOptions, memorySaverPolicyFrom, type MemorySaverOptions } from './memory-saver.js';
+import {
+  createMemorySaver,
+  defaultMemorySaverOptions,
+  installDiscardProtectionTracking,
+  memorySaverPolicyFrom,
+  type MemorySaverOptions,
+} from './memory-saver.js';
 import { createPopupAdopter } from './popups.js';
 import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { hostHasFonts } from './setup.js';
@@ -351,6 +357,8 @@ export const make = (deps: ServerBrowserDeps) =>
         page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
         page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
         await presentAsChrome(cdp, deps.host);
+        // D-15: edit tracking for Memory Saver's discard protection, in every document of the page.
+        await installDiscardProtectionTracking(cdp).catch((error: unknown) => deps.warn('[browser] edit tracking failed:', error));
         await page.setViewportSize(snapshot.viewport);
         const previous = options.previous;
         const tab: ServerTab = {
@@ -569,6 +577,7 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const goHistory = async (tabId: string, delta: -1 | 1): Promise<BrowserTabSnapshot> => {
       const tab = await loadTab(tabId, false);
+      markViewed(tab);
       const history = await tab.cdp.send('Page.getNavigationHistory').catch(() => null);
       const live = { navIndex: history?.currentIndex ?? 0, navLength: history?.entries.length ?? 1 };
       const step = stepHistory(tab.restoredHistory, live, delta);
@@ -595,10 +604,10 @@ export const make = (deps: ServerBrowserDeps) =>
     // Restore list: saved tabs come back as Unloaded{restored} and load on first use (D-2).
     const stored = yield* Effect.promise(() => readStoredTabs(deps.store, (message) => deps.warn(message)));
     for (const saved of stored) {
-      dormant.set(saved.tabId, { history: saved.history, scroll: saved.scroll });
-      const restoredUrl = saved.history ? saved.history.entries[saved.history.index]! : saved.url;
-      yield* manager
-        .open({
+      const restore = Effect.suspend(() => {
+        dormant.set(saved.tabId, { history: saved.history, scroll: saved.scroll });
+        const restoredUrl = saved.history ? saved.history.entries[saved.history.index]! : saved.url;
+        return manager.open({
           tabId: saved.tabId,
           owner: saved.owner,
           profileId: saved.profileId,
@@ -610,8 +619,12 @@ export const make = (deps: ServerBrowserDeps) =>
           canGoBack: saved.history !== null && saved.history.index > 0,
           canGoForward: saved.history !== null && saved.history.index < saved.history.entries.length - 1,
           createdAt: new Date(saved.createdAt).toISOString(),
-        })
-        .pipe(Effect.catch((error) => Effect.sync(() => deps.warn(`[browser] could not restore tab ${saved.tabId}:`, error))));
+        });
+      });
+      // One bad row is skipped; building the host never fails (it is in the boot layer graph).
+      yield* restore.pipe(
+        Effect.catchCause((cause) => Effect.sync(() => deps.warn(`[browser] could not restore tab ${saved.tabId}:`, cause))),
+      );
     }
 
     disposeActiveHost = async () => {

@@ -112,8 +112,16 @@ const isViewport = (value: unknown): value is BrowserViewportSize =>
   Number.isInteger((value as BrowserViewportSize).width) &&
   Number.isInteger((value as BrowserViewportSize).height);
 
+const finiteNumber = (value: unknown, column: string): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${column} is not a number`);
+  return value;
+};
+
 /** Decodes one row; throws with the reason when it is damaged. */
 export function decodeStoredTabRow(row: StoredTabRow): StoredTab {
+  if (typeof row.tab_id !== 'string' || row.tab_id === '') throw new Error('tab_id is empty');
+  const createdAt = finiteNumber(row.created_at, 'created_at');
+  if (Number.isNaN(new Date(createdAt).getTime())) throw new Error('created_at is out of range');
   return {
     tabId: row.tab_id,
     owner: ownerOf(row),
@@ -125,9 +133,9 @@ export function decodeStoredTabRow(row: StoredTabRow): StoredTab {
     viewport: parseJson(row.viewport_json, isViewport, 'viewport_json') ?? { width: 1280, height: 800 },
     hidden: row.hidden !== 0,
     openerTabId: row.opener_tab_id,
-    position: row.position,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    position: finiteNumber(row.position, 'position'),
+    createdAt,
+    updatedAt: finiteNumber(row.updated_at, 'updated_at'),
   };
 }
 

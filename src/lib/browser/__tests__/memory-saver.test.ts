@@ -150,4 +150,34 @@ describe('Memory Saver on the host (PAN-6037, ORCA-55)', () => {
     });
     expect(snapshot.lifecycle).toEqual({ _tag: 'Live' });
   });
+
+  it('still frees a tab that was viewed many times, 4 h after the last view', async () => {
+    const h = harness();
+    const tab = await open(h);
+    const host = await h.host();
+    // Twenty views a minute apart; the last one is at 19 min.
+    for (let view = 0; view < 20; view++) {
+      await Effect.runPromise(host.getTab(tab.tabId));
+      await advance(MIN);
+    }
+    // 20 min now: 4 h after the last view is 4 h 19 min.
+    await advance(4 * HOUR - 2 * MIN);
+    expect(await lifecycle(h, tab.tabId)).toEqual({ _tag: 'Live' });
+    await advance(2 * MIN);
+    expect(await lifecycle(h, tab.tabId)).toEqual({ _tag: 'Unloaded', reason: 'freed' });
+  });
+
+  it('frees a tab again after it was freed and loaded, and keeps freeing after many frees', async () => {
+    const h = harness();
+    const host = await h.host();
+    const tabs = [await open(h), await open(h), await open(h), await open(h), await open(h)];
+    await advance(4 * HOUR + MIN);
+    for (const tab of tabs) expect(await lifecycle(h, tab.tabId)).toEqual({ _tag: 'Unloaded', reason: 'freed' });
+    await Effect.runPromise(host.loadTab(tabs[0]!.tabId));
+    await settle();
+    expect(await lifecycle(h, tabs[0]!.tabId)).toEqual({ _tag: 'Live' });
+    await advance(4 * HOUR + MIN);
+    expect(await lifecycle(h, tabs[0]!.tabId)).toEqual({ _tag: 'Unloaded', reason: 'freed' });
+  });
 });
+
