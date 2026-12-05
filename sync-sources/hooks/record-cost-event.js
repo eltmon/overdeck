@@ -13323,6 +13323,35 @@ const makeFilter = makeFilter$1;
 */
 const isPattern = isPattern$1;
 /**
+* Validates that a number is finite (not `Infinity`, `-Infinity`, or `NaN`).
+*
+* **Details**
+*
+* JSON Schema:
+*
+* This check does not have a direct JSON Schema equivalent, but ensures the
+* number is valid and finite.
+*
+* Arbitrary:
+*
+* When generating test data with fast-check, this applies `noDefaultInfinity`
+* and `noNaN` constraints to ensure generated numbers are finite.
+*
+* @category Number checks
+* @since 4.0.0
+*/
+function isFinite$1(annotations) {
+	return makeFilter((n) => globalThis.Number.isFinite(n), {
+		expected: "a finite number",
+		meta: { _tag: "isFinite" },
+		toArbitraryConstraint: { number: {
+			noDefaultInfinity: true,
+			noNaN: true
+		} },
+		...annotations
+	});
+}
+/**
 * Creates a greater-than-or-equal-to (`>=`) check for any ordered type from an
 * `Order.Order` instance.
 *
@@ -13593,6 +13622,13 @@ globalThis.URL;
 globalThis.File;
 globalThis.FormData;
 globalThis.URLSearchParams;
+/**
+* Schema for finite numbers, rejecting `NaN`, `Infinity`, and `-Infinity`.
+*
+* @category Number
+* @since 3.10.0
+*/
+const Finite = /* @__PURE__ */ Number$1.check(/* @__PURE__ */ isFinite$1());
 /**
 * Schema for integers, rejecting `NaN`, `Infinity`, and `-Infinity`.
 *
@@ -20081,12 +20117,13 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString = String$1.check(isMinLength(1));
-const NonNegativeInt = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString.check(isMaxLength(2048));
+const NonEmptyString$1 = String$1.check(isMinLength(1));
+const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
+const BROWSER_URL_MAX_LENGTH = 2048;
+const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$1.check(isMaxLength(128));
 const BrowserViewportDimension = Int.check(isBetween({
 	minimum: 240,
 	maximum: 3840
@@ -20138,11 +20175,11 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString
+		name: NonEmptyString$1
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString
+		issueId: NonEmptyString$1
 	}),
 	Struct({ kind: Literal("floating") })
 ]);
@@ -20151,7 +20188,7 @@ const BrowserTabLifecycle = Union([
 	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
 	TaggedStruct("Crashed", {
 		url: Url,
-		crashCount: PositiveInt
+		crashCount: PositiveInt$1
 	}),
 	TaggedStruct("Unavailable", {
 		reason: BrowserEngineFailureReason,
@@ -20163,7 +20200,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString,
+	profileId: NonEmptyString$1,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -20179,15 +20216,15 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString,
-	revision: NonNegativeInt
+	serverEpoch: NonEmptyString$1,
+	revision: NonNegativeInt$1
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString,
+	serverEpoch: NonEmptyString$1,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt
+	revision: PositiveInt$1
 });
 Union([
 	Struct({
@@ -20225,7 +20262,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString,
+	serverEpoch: NonEmptyString$1,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -20242,15 +20279,232 @@ Struct({
 	})]),
 	warnings: ArraySchema(Literals(["no_fonts"])),
 	tabs: Struct({
-		total: NonNegativeInt,
-		live: NonNegativeInt,
-		maxTabs: PositiveInt
+		total: NonNegativeInt$1,
+		live: NonNegativeInt$1,
+		maxTabs: PositiveInt$1
 	}),
 	memorySaver: Struct({
 		enabled: Boolean$1,
-		idleHours: PositiveInt
+		idleHours: PositiveInt$1
 	})
 });
+//#endregion
+//#region ../../packages/contracts/src/browser-stream.ts
+/** Most characters one `text` input may carry (IME commit or paste). */
+const BROWSER_STREAM_TEXT_LIMIT = 1e4;
+/** Most characters of a dialog message, default value or prompt answer. */
+const BROWSER_STREAM_DIALOG_TEXT_LIMIT = 4e3;
+/** Most options one `<select>` menu offers. */
+const BROWSER_SELECT_MENU_OPTION_LIMIT = 1e4;
+/** Most characters of a file chooser `accept` list. */
+const BROWSER_FILE_CHOOSER_ACCEPT_LIMIT = 1024;
+const NonEmptyString = String$1.check(isMinLength(1));
+const NonNegativeInt = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt = Int.check(isGreaterThanOrEqualTo(1));
+const Modifiers = Int.check(isBetween({
+	minimum: 0,
+	maximum: 15
+}));
+const DialogText = String$1.check(isMaxLength(BROWSER_STREAM_DIALOG_TEXT_LIMIT));
+const BrowserStreamMouseButton = Literals([
+	"none",
+	"left",
+	"middle",
+	"right",
+	"back",
+	"forward"
+]);
+/** Releases the frame window; sent for every binary message. */
+const AckInput = Struct({ type: Literal("ack") });
+const TakeControlInput = Struct({ type: Literal("takeControl") });
+const ReleaseControlInput = Struct({ type: Literal("releaseControl") });
+const StopLoadingInput = Struct({ type: Literal("stopLoading") });
+Union([
+	AckInput,
+	TakeControlInput,
+	ReleaseControlInput,
+	Struct({
+		type: Literal("dialog"),
+		accept: Boolean$1,
+		promptText: optional(DialogText),
+		authChallengeId: optional(String$1),
+		username: optional(String$1),
+		password: optional(String$1)
+	}),
+	Struct({
+		type: Literal("mouse"),
+		action: Literals([
+			"move",
+			"down",
+			"up"
+		]),
+		x: Finite,
+		y: Finite,
+		button: BrowserStreamMouseButton,
+		/** Pressed buttons: left 1, right 2, middle 4, back 8, forward 16. */
+		buttons: NonNegativeInt,
+		clickCount: Int.check(isBetween({
+			minimum: 0,
+			maximum: 3
+		})),
+		modifiers: Modifiers
+	}),
+	Struct({
+		type: Literal("wheel"),
+		x: Finite,
+		y: Finite,
+		deltaX: Finite,
+		deltaY: Finite,
+		modifiers: Modifiers
+	}),
+	Struct({
+		type: Literal("key"),
+		action: Literals(["down", "up"]),
+		key: String$1,
+		code: String$1,
+		/** Windows virtual key code (DOM `keyCode`); Enter, Backspace and arrows need it. */
+		keyCode: optional(NonNegativeInt),
+		/** Only for printable keys without Ctrl or Meta. */
+		text: optional(String$1),
+		modifiers: Modifiers
+	}),
+	Struct({
+		type: Literal("text"),
+		text: String$1.check(isMinLength(1), isMaxLength(BROWSER_STREAM_TEXT_LIMIT))
+	}),
+	Struct({
+		type: Literal("resize"),
+		width: Int,
+		height: Int
+	}),
+	Struct({
+		type: Literal("navigate"),
+		url: NonEmptyString.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
+	}),
+	Struct({
+		type: Literal("history"),
+		delta: Literals([-1, 1])
+	}),
+	Struct({
+		type: Literal("reload"),
+		ignoreCache: optional(Boolean$1)
+	}),
+	StopLoadingInput,
+	Struct({
+		type: Literal("selectMenu"),
+		id: String$1,
+		index: NonNegativeInt
+	}),
+	Struct({
+		type: Literal("externalApp"),
+		id: String$1,
+		open: Boolean$1
+	})
+]);
+/** The one pending modal page prompt of a tab. */
+const BrowserStreamDialog = Struct({
+	type: Literals([
+		"alert",
+		"confirm",
+		"prompt",
+		"beforeunload",
+		"auth"
+	]),
+	message: DialogText,
+	defaultValue: DialogText,
+	/** The page origin, or `''` for `about:` pages, so the UI can write "<origin> says". */
+	origin: String$1,
+	authChallengeId: optional(String$1)
+});
+const BrowserStreamController = Literals([
+	"you",
+	"another-viewer",
+	"agent",
+	"unclaimed"
+]);
+const BrowserStreamAgent = Struct({
+	id: String$1,
+	label: String$1
+});
+const TabOutput = Struct({
+	type: Literal("tab"),
+	snapshot: BrowserTabSnapshot
+});
+const ViewportOutput = Struct({
+	type: Literal("viewport"),
+	width: PositiveInt,
+	height: PositiveInt
+});
+const ControlOutput = Struct({
+	type: Literal("control"),
+	canOperate: Boolean$1,
+	controller: BrowserStreamController,
+	agent: NullOr(BrowserStreamAgent),
+	generation: NonNegativeInt,
+	dialog: NullOr(BrowserStreamDialog)
+});
+const FileChooserOutput = Struct({
+	type: Literal("fileChooser"),
+	id: String$1,
+	multiple: Boolean$1,
+	accept: String$1.check(isMaxLength(BROWSER_FILE_CHOOSER_ACCEPT_LIMIT))
+});
+const FileChooserClosedOutput = Struct({
+	type: Literal("fileChooserClosed"),
+	id: String$1
+});
+const BrowserSelectMenuOption = Struct({
+	label: String$1.check(isMaxLength(150)),
+	disabled: Boolean$1
+});
+Union([
+	TabOutput,
+	ViewportOutput,
+	ControlOutput,
+	FileChooserOutput,
+	FileChooserClosedOutput,
+	Struct({
+		type: Literal("selectMenu"),
+		id: String$1,
+		options: ArraySchema(BrowserSelectMenuOption).check(isMaxLength(BROWSER_SELECT_MENU_OPTION_LIMIT)),
+		selectedIndex: Int.check(isGreaterThanOrEqualTo(-1)),
+		x: Finite,
+		y: Finite,
+		width: Finite,
+		height: Finite
+	}),
+	Struct({
+		type: Literal("selectMenuClosed"),
+		id: String$1
+	}),
+	Struct({
+		type: Literal("externalApp"),
+		id: String$1,
+		url: String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)),
+		/** Without the trailing colon, e.g. `mailto`. */
+		scheme: String$1,
+		origin: String$1
+	}),
+	Struct({
+		type: Literal("externalAppClosed"),
+		id: String$1
+	}),
+	Struct({
+		type: Literal("popup"),
+		tabId: BrowserTabId
+	}),
+	Struct({
+		type: Literal("stats"),
+		latencyMs: NonNegativeInt
+	}),
+	Struct({
+		type: Literal("unavailable"),
+		reason: BrowserEngineFailureReason,
+		message: String$1,
+		fixCommand: NullOr(String$1),
+		libraries: optional(ArraySchema(String$1))
+	})
+]);
 //#endregion
 //#region ../../node_modules/.bun/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {

@@ -232,7 +232,7 @@ does not list needs `admin` (D-6):
 | `tell` | `POST /api/agents/:id/message`, `POST /api/agents/:id/tell`, `POST /api/conversations/:name/message`, `POST /api/conversations/:name/delete-image` (the undo of `upload-image`, PAN-4835), `PUT /api/phones/self/push-key`, `PUT /api/phones/self/notification-preferences` (PAN-5019), `DELETE /api/phones/self` (PAN-4835), `POST /api/conversations/:name/pull-requests`, `DELETE /api/conversations/:name/pull-requests`, `POST /api/conversations/:name/pull-requests/sync` (PAN-4943 W-PR1), `POST /api/self/lanes/report` (PAN-4938) |
 | `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here), `POST /api/plan-usage/refresh` (PAN-6054) |
 | `approve` | `POST /api/conversations/:id/permission`, `POST /api/conversations/:id/pane-choice`, `POST /api/conversations/:id/pi-ask-answer`, `POST /api/conversations/:id/codex-approval`, `POST /api/conversations/:name/plan-action`, `POST /api/agents/:id/answer-question`, `POST /api/agents/:id/plan-action`, `POST /api/agents/:id/permissions/:requestId/respond` |
-| `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso`; explicit rows for `POST /api/shutdown`, `POST /api/shutdown/cancel`, `POST /api/shutdown/force-stop`, `POST /api/shutdown/force-all` (PAN-5342) |
+| `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso`, `/ws/browser` (PAN-6038); explicit rows for `POST /api/shutdown`, `POST /api/shutdown/cancel`, `POST /api/shutdown/force-stop`, `POST /api/shutdown/force-all` (PAN-5342) |
 
 The rows PAN-4835 added are not phone-exclusive (D-8): they widen the same
 scope for a linked machine's operator token and any API token holding that
@@ -621,7 +621,7 @@ each host needs its own mint.
 `authorizeDashboardUpgrade(headers, method, requiredScope = 'admin')`
 (`src/dashboard/server/ws-auth.ts`) is the single chokepoint all four raw
 upgrades route through — `/ws/terminal`, `/ws/rpc`, `/ws/voice`,
-`/ws/autopreso`. The one upgrade that happens **before** any credential is
+`/ws/autopreso`, `/ws/browser`. The one upgrade that happens **before** any credential is
 `/ws/link` (PAN-4645): it only carries the secure channel's own handshake, which
 is the authentication, and the raw-TCP channel on the dashboard port is the
 same thing without HTTP (`channel-listener.ts` reads the first byte; `0x00` is
@@ -649,7 +649,8 @@ checks in order:
 4. **Scope** — the credential's scopes must satisfy `requiredScope`, or the
    upgrade is rejected with **403** (`Forbidden: missing scope <scope>`).
    `/ws/terminal` passes `operate`; `/ws/rpc` (it carries `terminalWrite` and
-   `writeFileAtPath`), `/ws/voice` and `/ws/autopreso` keep `admin`.
+   `writeFileAtPath`), `/ws/voice`, `/ws/autopreso` and `/ws/browser` (it drives a
+   browser tab, PAN-6038) keep `admin`.
 
 On success `authorizeDashboardUpgrade` returns the credential, so the handler
 can close a device's or token's socket when it is revoked.
@@ -727,6 +728,9 @@ revoking:
 - `/ws/rpc` runs inside Effect's RPC server, which owns the socket: revocation
   interrupts the handler, and Effect's release closes the socket without a
   close code. The client's reconnect then gets 401.
+- `/ws/browser` is an Effect route wrapped in `withRpcRevocation`: revocation
+  closes the socket with code `4401`, and the client stops after three refused
+  reconnects.
 - `/events/stream` ends through `Stream.interruptWhen`
   (`endStreamOnDeviceRevocation`).
 

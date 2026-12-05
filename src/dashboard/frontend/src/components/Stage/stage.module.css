@@ -607,13 +607,6 @@
   flex-direction: column;
 }
 
-.browserFrame {
-  width: 100%;
-  height: 100%;
-  border: none;
-  background: var(--background);
-}
-
 /* Sub-toggle panes (e.g. PlanPane, DocsPane) */
 .subPane {
   height: 100%;

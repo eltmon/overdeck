@@ -13,8 +13,11 @@ vi.mock('../../explorer/search/QuickOpen', () => ({
   QuickOpen: ({ open, rootId }: { open: boolean; rootId: string }) => (open ? <div data-testid="quick-open">{rootId}</div> : null),
 }))
 
+// The opened browser pane would open a server tab (PAN-6038); only its pane record matters here.
+vi.mock('../panes/BrowserPane', () => ({ BrowserPane: () => null }))
+
 import { Stage } from '../index'
-import { usePanesStore, selectActivePaneId } from '../../../lib/panesStore'
+import { usePanesStore, selectActivePaneId, selectPanesForWorkspace } from '../../../lib/panesStore'
 import { useTerminalStateStore } from '../../terminal/terminalStateStore'
 import { useWorkDockStore } from '../../dock/workDockStore'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
@@ -90,8 +93,18 @@ describe('Stage + menu dock entries (PAN-5289)', () => {
   })
 })
 
+describe('Stage + menu Browser (PAN-6038 D-13)', () => {
+  it('opens a floating browser pane labeled Browser', async () => {
+    renderStage()
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Browser' }))
+    const browser = selectPanesForWorkspace(DECK)(usePanesStore.getState()).find((pane) => pane.paneType === 'browser')
+    expect(browser).toMatchObject({ label: 'Browser', browserOwner: { kind: 'floating' } })
+  })
+})
+
 describe('Stage + menu order and keycaps (PAN-5295)', () => {
-  it('lists New conversation, Files, Changes in <project>, Go to file…, Terminal, Web page in order', async () => {
+  it('lists New conversation, Files, Changes in <project>, Go to file…, Terminal, Browser in order', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={qc}>
@@ -105,7 +118,7 @@ describe('Stage + menu order and keycaps (PAN-5295)', () => {
     )
     await openMenu()
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.replace(/\s*(Ctrl|⌘).*$/, ''))).toEqual([
-      'New conversation', 'Files', 'Changes in Workflow fixture', 'Go to file…', 'Terminal', 'Web page',
+      'New conversation', 'Files', 'Changes in Workflow fixture', 'Go to file…', 'Terminal', 'Browser',
     ])
     expect(screen.getAllByRole('separator')).toHaveLength(1)
   })
