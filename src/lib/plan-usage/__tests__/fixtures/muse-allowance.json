@@ -1,0 +1,10 @@
+{
+  "allowance": {
+    "tier": "Muse Pro",
+    "session": { "usedPercent": 18, "resetsAt": "2026-12-05T13:00:00Z" },
+    "weekly": { "used_percent": 42.5, "resets_at": "2026-12-09T00:00:00Z" }
+  },
+  "hint": null,
+  "reason": null,
+  "schemaVersion": 1
+}
