@@ -38,6 +38,23 @@ test('typing without clicking lands in the composer', async ({ page }) => {
   await expect(home.getByTestId('home-composer-input')).toHaveText('hello');
 });
 
+// PAN-6032 (FR-9): with focus on the page body, not the editor, a typed key
+// still lands in the composer (the type-to-focus path, not autofocus).
+test('typing after the composer loses focus lands in it', async ({ page }) => {
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  const home = page.locator('[data-component="simple-home-page"]');
+  const input = home.getByTestId('home-composer-input');
+  await expect(input).toBeVisible({ timeout: 15_000 });
+
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press('h');
+  await page.keyboard.press('i');
+
+  await expect(input).toHaveText('hi');
+  await expect(input).toBeFocused();
+});
+
 test('Enter starts a conversation with the raw text and no project', async ({ page }) => {
   await page.route('**/api/registered-projects', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
