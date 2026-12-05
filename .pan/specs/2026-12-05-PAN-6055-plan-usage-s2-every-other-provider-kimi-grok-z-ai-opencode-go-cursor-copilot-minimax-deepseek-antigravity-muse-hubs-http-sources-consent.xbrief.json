@@ -1,0 +1,2435 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T11:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6055: Plan usage S2: every other provider (Kimi, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), hubs, HTTP sources, consent",
+    "updated": "2026-12-05T11:05:00.353Z"
+  },
+  "plan": {
+    "id": "pan-6055",
+    "title": "Plan usage S2: every other provider (Kimi, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), hubs, HTTP sources, consent",
+    "status": "proposed",
+    "uid": "684c3b14-5d08-4d24-99fe-74aa1a4d2506",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T11:30:00Z",
+    "updated": "2026-12-05T11:05:00.353Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6055",
+        "label": "PAN-6055",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6055.md",
+        "label": "PRD draft (.pan/drafts/pan-6055.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065.md",
+        "label": "Epic PRD PAN-2065",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065-mockup/index.html",
+        "label": "Approved mockup",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "plan-usage",
+      "dashboard",
+      "collectors",
+      "consent",
+      "credentials",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator pre-sliced epic PAN-2065 into S1-S5 sibling issues on 2026-12-05 and defined S2 as one issue whose acceptance criteria are properties over all ten providers at once (every provider shows windows or an explicit row; every credential lands in one store; every non-launched provider asks consent). Those properties hang on one shared provider table, one consent gate, one credential store and one collector runtime, so splitting by provider would ship providers that bypass the gate or the store. Inside the issue the work is already 28 small items, and the ten collectors run in parallel with no shared files.",
+      "canonicalFilename": "2026-12-05-PAN-6055-plan-usage-s2-every-other-provider-kimi-grok-z-ai-opencode-go-cursor-copilot-minimax-deepseek-antigravity-muse-hubs-http-sources-consent.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "S1 shows plan usage for Claude and Codex only. The other providers Overdeck launches (Kimi Code, Grok, z.ai, OpenCode Go, MiniMax, Muse, Antigravity) and common external ones (Cursor, Copilot, DeepSeek) are silently missing from the widget, there is no way to add external CLIProxy hubs or custom quota sources, no store for the keys some providers need, and no consent before Overdeck reads another agent's sign-in.",
+      "Proposal": "Add a twelve-provider table and a collector interface, one collector per provider (Copilot and Muse through their CLIs, the rest through HTTP; Antigravity is an explicit no-plan row because its plan quota needs a Google sign-in Overdeck must not use), a generic collector runtime in the dashboard service with a per-provider consent gate, a 0600 usage credential store, hub and HTTP quota sources, admin-only setup routes, and the widget/Settings additions from the approved mockup (empty-state CTA, notices, chip template, access list, provider keys, sources). Full detail: .pan/drafts/pan-6055.md.",
+      "NonGoals": "- No Usage page, Cost/Tokens views or transcript cost reading for new harnesses (S3, PAN-6056)\n- No limit detection, auto-continue, fallback model or near-limit alerts (S4, PAN-6057)\n- No account switching, credit redemption, per-machine snapshots, /m view or tray (S5, PAN-6058)\n- No read of Antigravity's Google sign-in or ~/.gemini/oauth_creds.json and no agy execution\n- No token refresh and no write to any provider credential file, keychain, api_keys or a hub's routing priorities\n- No 1-minute refresh profile\n- No per-provider template overrides and no Pi row in usage access\n- No new ROUTE_SCOPES row, no file-size allowlist raise, no edit to src/lib/config-yaml/schema.ts or src/dashboard/server/main.ts\n- No code copied from Orca or T3 Code"
+    },
+    "autoDecisions": [
+      {
+        "summary": "'The vault' becomes a new 0600 usage credential store at ~/.overdeck/secrets/plan-usage/<id>",
+        "rationale": "src/lib/vault/ is the Session Vault for transcripts and request_secret is an agent-only delivery tool; neither stores credentials the dashboard can read. The store copies writeAgentSecretFile's 0700/0600 temp-then-rename pattern and keeps every value out of config.yaml, which is what the issue's AC requires (PRD D-1)."
+      },
+      {
+        "summary": "Antigravity shows an explicit 'no plan limits' row and is never executed",
+        "rationale": "Both reference products read Antigravity pools through its Google sign-in, which configuration/harnesses.mdx forbids (terms clause 6). The issue's AC accepts an explicit no-usage-API row; grouped-pool rendering is still built and exercised by hubs, HTTP sources and fixtures (PRD D-5)."
+      },
+      {
+        "summary": "Consent gates local reads only; default allowed for providers Overdeck launches, ask for Copilot, Cursor and DeepSeek; typing a key is consent",
+        "rationale": "Matches epic NFR-5 and the issue AC ('a provider not yet launched asks before its sign-in or session files are read'); Cursor and DeepSeek read only what the operator types, so only Copilot (gh login) needs an explicit Allow (PRD D-4)."
+      },
+      {
+        "summary": "Claude and Codex appear in the usage-access list; Don't allow stops S1's native readers and the status line's own fetch",
+        "rationale": "The approved mockup lists both; an Allow toggle that changed nothing would mislead. CLIProxy pool accounts are not local reads and are unaffected (PRD D-4)."
+      },
+      {
+        "summary": "Existing api_keys.zai / api_keys.minimax and OpenCode's saved key are reused read-only as fallbacks",
+        "rationale": "The operator already entered these keys for Overdeck's Pi/OpenCode agents; asking again adds friction (operator feedback: least user involvement). S2 never writes api_keys (PRD D-2)."
+      },
+      {
+        "summary": "access and sources are written only by dedicated admin routes, never by the general settings PUT",
+        "rationale": "A stale Settings tab would otherwise overwrite a hub added in another tab; keeping them out of the settings API's usage block avoids that race without touching settings-api.ts (PRD D-3, D-6)."
+      },
+      {
+        "summary": "Every new route is admin-only (unlisted in ROUTE_SCOPES)",
+        "rationale": "They read or write credentials and source URLs; S1 set the same precedent for the emails route, and it avoids telemetry client_route churn (PRD D-16)."
+      },
+      {
+        "summary": "Two one-time notices: consent and new-providers",
+        "rationale": "Orca's notices announce default changes Overdeck never made; the consent notice doubles as the epic's T8 first-run tip (PRD D-10)."
+      },
+      {
+        "summary": "Chip text template is a viewer pref in the S1 localStorage prefs object",
+        "rationale": "S1 D-5 put display prefs in localStorage; a template only changes display (PRD D-11)."
+      },
+      {
+        "summary": "ChatGPT shared usage row lives in the Codex drill-in in S2; the Cost-view row waits for S3's Usage page",
+        "rationale": "T3 Code shows it on its Usage page, which S3 builds; the drill-in is the S2 surface that exists (PRD D-12)."
+      },
+      {
+        "summary": "Contract additions are optional fields",
+        "rationale": "Fixture mode decodes S1 fixtures with the Schema; optional fields keep S1 fixtures and tests valid without regeneration (PRD D-13)."
+      },
+      {
+        "summary": "Collectors whose success shape could not be probed use hand-written fixtures plus a live-sample checkpoint",
+        "rationale": "Kimi (expired), Grok (signed out), z.ai/MiniMax/OpenCode Go (no plan), Cursor/DeepSeek (no key) could not return a success body during planning; S1's CP-4 precedent applies, and a parser that meets an unknown shape returns 'unreadable usage response' instead of throwing (PRD §9)."
+      },
+      {
+        "summary": "No-plan (unavailable) providers are popover-only; the widget shows only providers with data, errors or loading",
+        "rationale": "On the planning machine z.ai, MiniMax, OpenCode Go, Muse and Antigravity are all unavailable; five permanent '--' chips would crowd out live ones. This also hides S1's Codex API-key '--' chip (PRD D-17)."
+      },
+      {
+        "summary": "Allow, key save and source add mark the unit due at once",
+        "rationale": "Otherwise the row would stay unchanged for up to one refresh interval after the operator acted (PRD D-18)."
+      },
+      {
+        "summary": "S1 wins over the mockup where they differ: refresh profiles stay 5 / 15 min",
+        "rationale": "The 1-minute profile was removed in S1's security review to cut upstream polling volume."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts-s2",
+        "title": "Add S2 fields to the plan-usage contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/plan-usage.ts",
+            "packages/contracts/src/__tests__/plan-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/plan-usage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "packages/contracts/src/__tests__/plan-usage.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and D-13. In packages/contracts/src/plan-usage.ts add sources api/cli/hub/http, status needs_consent, optional window fields group and preferred, optional account balances (PlanUsageBalance), and the HttpQuotaResponse v1 schemas (HttpQuotaWindow, HttpQuotaAccount, HttpQuotaResponse) with .Type aliases. New fields are optional so S1 fixtures still decode. Rebuild the contracts package. Add packages/contracts/src/__tests__/plan-usage.test.ts."
+        },
+        "items": [
+          {
+            "id": "contracts-s2.ac1",
+            "title": "Given tests/fixtures/plan-usage/mixed.json, when it is decoded with PlanUsageSnapshot, then it decodes without error (S1 fixtures still valid)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-s2.ac2",
+            "title": "Given an account with balances [{currency:'CNY', total:110, granted:10, toppedUp:100}] and a window with group 'Gemini' and preferred true, when decoded, then the decoded value preserves all three fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-s2.ac3",
+            "title": "Given an HttpQuotaResponse body with version 2, when decoded, then decoding rejects it; and a window without usedPercent is rejected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-s2.ac4",
+            "title": "PlanUsageAccountStatus accepts 'needs_consent' and PlanUsageSource accepts 'api', 'cli', 'hub' and 'http'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-extract",
+        "title": "Extract account-record helpers out of plan-usage-service.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-records.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-records.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-records.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-service.test.ts passes with no edits to the test file",
+            "plan-usage-records.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Pure refactor: move AccountRecord (provider widened to string), GoodReading, nativeRecord, iso, current, toAccount, RequestTimeoutError, withTimeout, setNoUsage, noteIdentity, failAccount, requestError, mergeLive, the timing constants and a new pure nextAttempt() holding runUnit's backoff arithmetic into src/dashboard/server/services/plan-usage-records.ts. The service re-exports moved constants. httpError takes {providerName, signInApp}. No behaviour change; S1 tests pass unedited."
+        },
+        "items": [
+          {
+            "id": "service-extract.ac1",
+            "title": "When the refactor lands, then wc -l src/dashboard/server/services/plan-usage-service.ts prints a count at least 150 lower than 990",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-extract.ac2",
+            "title": "Given the unchanged S1 test files plan-usage-service.test.ts and plan-usage-redact.test.ts, when run, then both pass with git diff showing no change to either test file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-extract.ac3",
+            "title": "Given nextAttempt with 1, 2 and 6 consecutive failures, then it returns delays of 30 s, 60 s and 15 min (capped), and a Retry-After of 120 s wins over a 30 s backoff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-extract.ac4",
+            "title": "Given a 429 failure, when toAccount runs 23 h later, then it still returns the last good windows with stale true; after 25 h it returns no windows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provider-table",
+        "title": "Add the twelve-provider table, collector interface and stub collectors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/providers.ts",
+            "src/lib/plan-usage/collector.ts",
+            "src/lib/plan-usage/collectors.ts",
+            "src/lib/plan-usage/plan-capacity.ts",
+            "src/lib/plan-usage/kimi.ts",
+            "src/lib/plan-usage/grok.ts",
+            "src/lib/plan-usage/zai.ts",
+            "src/lib/plan-usage/opencode-go.ts",
+            "src/lib/plan-usage/cursor.ts",
+            "src/lib/plan-usage/copilot.ts",
+            "src/lib/plan-usage/minimax.ts",
+            "src/lib/plan-usage/deepseek.ts",
+            "src/lib/plan-usage/antigravity.ts",
+            "src/lib/plan-usage/muse.ts",
+            "src/lib/plan-usage/__tests__/providers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/providers.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "providers.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "collector-kimi",
+            "collector-grok",
+            "collector-zai",
+            "collector-opencode-go",
+            "collector-copilot",
+            "collector-cursor",
+            "collector-minimax-deepseek",
+            "collector-muse-antigravity",
+            "collector-runtime",
+            "usage-config-s2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, D-4, D-14. New src/lib/plan-usage/providers.ts (UsageProviderId, PLAN_USAGE_PROVIDER_TABLE in FR-7 order with defaultAccess, localRead, reads, credential, manageUsageUrl), collector.ts (CollectorContext, CollectedAccount, PlanUsageCollector, notConfigured, windowFromDuration, percentOf, isoFromEpochOrIso exactly as the PRD signatures), ten stub files kimi/grok/zai/opencode-go/cursor/copilot/minimax/deepseek/antigravity/muse.ts each returning notConfigured, and collectors.ts exporting PLAN_USAGE_COLLECTORS. plan-capacity.ts derives PLAN_USAGE_PROVIDERS from the new table."
+        },
+        "items": [
+          {
+            "id": "provider-table.ac1",
+            "title": "PLAN_USAGE_PROVIDER_TABLE contains exactly 12 unique ids in the order claude, codex, kimi, grok, zai, opencode-go, cursor, copilot, minimax, deepseek, antigravity, muse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-table.ac2",
+            "title": "The table returns launchedByOverdeck false for every row whose defaultAccess is 'ask' (copilot, cursor, deepseek), and returns localRead false for antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-table.ac3",
+            "title": "percentOf('37','100') returns 37, percentOf(5,0) returns null, and isoFromEpochOrIso(1783091462) and isoFromEpochOrIso(1783091462000) return the same ISO string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-table.ac4",
+            "title": "Each of the ten stub collectors returns one not_configured account keyed '<id>:native' and PLAN_USAGE_COLLECTORS lists the ten in FR-7 order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "credential-store",
+        "title": "Add the usage credential store under ~/.overdeck/secrets/plan-usage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/credentials.ts",
+            "src/lib/plan-usage/__tests__/credentials.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/credentials.test.ts"
+          ],
+          "expected_outputs": [
+            "credentials.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, D-1. New src/lib/plan-usage/credentials.ts: usageCredentialDir, isUsageCredentialId (^[a-z][a-z0-9-]{0,63}$), readUsageCredential, writeUsageCredential (dir 0700 + chmod, file flag wx mode 0600, temp then rename; rejects empty or >4096 chars), deleteUsageCredential, hasUsageCredential. Errors never include the value."
+        },
+        "items": [
+          {
+            "id": "credential-store.ac1",
+            "title": "Given writeUsageCredential('deepseek','sk-x'), then readUsageCredential('deepseek') returns 'sk-x' and the file mode is 0o600 and the directory mode is 0o700",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac2",
+            "title": "When a credential is rewritten, then no *.partial file remains in the directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac3",
+            "title": "Given the id '../x', when writeUsageCredential is called, then it throws an error whose message does not contain the value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac4",
+            "title": "Given a test OVERDECK_HOME with a config.yaml, when a credential is written, then config.yaml is byte-identical afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-config-s2",
+        "title": "Extend the usage config with access, sources and zai_site",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/config.ts",
+            "src/lib/plan-usage/access.ts",
+            "src/lib/plan-usage/source-url.ts",
+            "src/lib/plan-usage/config-write.ts",
+            "src/lib/settings-api-usage.ts",
+            "src/lib/plan-usage/__tests__/config.test.ts",
+            "src/lib/plan-usage/__tests__/access.test.ts",
+            "src/lib/plan-usage/__tests__/source-url.test.ts",
+            "src/lib/plan-usage/__tests__/config-write.test.ts",
+            "src/lib/__tests__/settings-api-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/config.test.ts",
+            "npx vitest run src/lib/plan-usage/__tests__/access.test.ts",
+            "npx vitest run src/lib/plan-usage/__tests__/source-url.test.ts",
+            "npx vitest run src/lib/plan-usage/__tests__/config-write.test.ts",
+            "npx vitest run src/lib/__tests__/settings-api-usage.test.ts"
+          ],
+          "expected_outputs": [
+            "config, access, source-url, config-write and settings-api-usage tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-3, D-6, D-7. Widen YamlPlanUsageConfig/PlanUsageConfig in src/lib/plan-usage/config.ts (invalid entries dropped on read); new access.ts (resolveUsageAccess, accessGate), source-url.ts (validateSourceUrl), config-write.ts (updatePlanUsageServerConfig inside runSettingsWriteSerialized, yaml.parseDocument + setIn, mode 0600, invalidatePlanUsageConfig). settings-api-usage.ts accepts zai_site and rejects any other unknown usage key. No settings-api.ts or schema.ts edit."
+        },
+        "items": [
+          {
+            "id": "usage-config-s2.ac1",
+            "title": "Given no usage.access, accessGate('copilot') returns 'needs_consent', accessGate('zai') returns 'run', and with access kimi: denied accessGate('kimi') returns 'denied'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-config-s2.ac2",
+            "title": "validateSourceUrl rejects http://example.com and https://u:p@host, and accepts http://127.0.0.1:8318 and http://hub.example.ts.net:8318",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-config-s2.ac3",
+            "title": "Given config.yaml with an unrelated key and a comment, when updatePlanUsageServerConfig writes usage.sources, then the unrelated key and the comment are preserved and the file mode is 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-config-s2.ac4",
+            "title": "Given a settings PUT whose usage block contains access, then validateUsageSettings returns the error 'usage.access is not a settings field'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-kimi",
+        "title": "Kimi Code collector",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/kimi.ts",
+            "src/lib/plan-usage/__tests__/kimi.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/kimi-usages.json",
+            "src/lib/plan-usage/__tests__/fixtures/kimi-401.json",
+            "src/lib/plan-usage/__tests__/fixtures/kimi-empty.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/kimi.test.ts"
+          ],
+          "expected_outputs": [
+            "kimi.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and CP-1. Replace the kimi.ts stub: token from ~/.kimi/credentials/kimi-code.json, base URL from ~/.kimi/config.toml via @iarna/toml (default https://api.kimi.com/coding/v1), expired token -> error without a request, GET <base>/usages, mapping usage -> weekly and limits[] -> windowFromDuration. Credential order: valid OAuth token, else api_keys.kimi. Fixtures kimi-usages.json (hand-written), kimi-401.json and kimi-empty.json (recorded bodies in PRD 2a)."
+        },
+        "items": [
+          {
+            "id": "collector-kimi.ac1",
+            "title": "Given kimi-usages.json, the parser returns a weekly window at 47% and a session window (300 min) at 12%",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-kimi.ac2",
+            "title": "Given expires_at in the past, then collect returns error 'Sign-in expired — open Kimi Code to refresh it' and fetch is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-kimi.ac3",
+            "title": "Given the recorded 401 body, then collect returns status error with error 'Kimi Code key rejected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-kimi.ac4",
+            "title": "Given an expired OAuth token and config api_keys.kimi set, then the request sends the config key; given the recorded 200 {} body, then collect returns unavailable 'No limits reported.' unless the OAuth file is expired, which returns the sign-in-expired error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-kimi.ac5",
+            "title": "Given neither credentials file nor api_keys.kimi, then collect returns one not_configured account kimi:native",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-grok",
+        "title": "Grok collector and shared parseGrokBilling",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/grok.ts",
+            "src/lib/plan-usage/__tests__/grok.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/grok-billing.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/grok.test.ts"
+          ],
+          "expected_outputs": [
+            "grok.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and CP-2. Replace grok.ts: key from ~/.grok/auth.json (or $GROK_HOME), GET https://cli-chat-proxy.grok.com/v1/billing?format=credits with Bearer, export parseGrokBilling (weekly/monthly/subscription credits). Fixture grok-billing.json."
+        },
+        "items": [
+          {
+            "id": "collector-grok.ac1",
+            "title": "Given grok-billing.json (300 of 1000, weekly), parseGrokBilling returns one weekly window 'Weekly credits' at 30%",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-grok.ac2",
+            "title": "Given an auth.json entry whose key is expired, then collect returns error 'Grok sign-in expired — run grok login' without a fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-grok.ac3",
+            "title": "Given auth.json equal to {}, then collect returns not_configured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-grok.ac4",
+            "title": "The request sends Authorization 'Bearer <key>' to the billing URL with format=credits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-zai",
+        "title": "z.ai GLM Coding Plan collector",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/zai.ts",
+            "src/lib/plan-usage/__tests__/zai.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/zai-quota.json",
+            "src/lib/plan-usage/__tests__/fixtures/zai-no-plan.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/zai.test.ts"
+          ],
+          "expected_outputs": [
+            "zai.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and CP-3. Replace zai.ts: key from store zai then api_keys.zai, host from usage.zai_site, GET /api/monitor/usage/quota/limit with Authorization <key> (no Bearer), success:false code 500 -> unavailable, map TOKENS_LIMIT by unit/number and TIME_LIMIT -> monthly 'MCP calls'. Fixtures zai-quota.json (hand-written) and zai-no-plan.json (recorded)."
+        },
+        "items": [
+          {
+            "id": "collector-zai.ac1",
+            "title": "Given zai-quota.json, the parser returns a session window (5 hours) at 12% and a monthly window labelled 'MCP calls' at 3%",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-zai.ac2",
+            "title": "Given the recorded no-plan body, then collect returns unavailable with 'No GLM Coding Plan on this key'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-zai.ac3",
+            "title": "Given no stored credential and config api_keys.zai set, then the request uses the config key, and with zai_site bigmodel the URL host is open.bigmodel.cn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-zai.ac4",
+            "title": "When the collector sends its request, then the Authorization header contains the raw key with no 'Bearer ' prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-opencode-go",
+        "title": "OpenCode Go collector",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/opencode-go.ts",
+            "src/lib/plan-usage/__tests__/opencode-go.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/opencode-go-usage.json",
+            "src/lib/plan-usage/__tests__/fixtures/opencode-go-403.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/opencode-go.test.ts"
+          ],
+          "expected_outputs": [
+            "opencode-go.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 and CP-4. Replace opencode-go.ts: key from store opencode-go, then ~/.local/share/opencode/auth.json entries opencode-go then opencode, GET https://opencode.ai/zen/go/v1/usage, 403 EntitlementError -> unavailable, map session/weekly/monthly and balance. Fixtures opencode-go-usage.json and opencode-go-403.json (recorded)."
+        },
+        "items": [
+          {
+            "id": "collector-opencode-go.ac1",
+            "title": "Given the recorded 403 EntitlementError body, then collect returns unavailable with 'No OpenCode Go subscription on this key'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-opencode-go.ac2",
+            "title": "Given opencode-go-usage.json, the parser returns a monthly window at 64%",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-opencode-go.ac3",
+            "title": "Given no stored credential and auth.json with only an 'opencode' entry, then the request uses that entry's key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-opencode-go.ac4",
+            "title": "Given a 401 response, then collect returns error 'OpenCode Go key rejected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-copilot",
+        "title": "Copilot collector via gh api",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/copilot.ts",
+            "src/lib/plan-usage/__tests__/copilot.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/copilot-free.json",
+            "src/lib/plan-usage/__tests__/fixtures/copilot-pro.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/copilot.test.ts"
+          ],
+          "expected_outputs": [
+            "copilot.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Replace copilot.ts: resolveBinary('gh'), execFile gh api /copilot_internal/user with GH_TOKEN/GITHUB_TOKEN/GH_ENTERPRISE_TOKEN removed from env, map quota_snapshots premium_interactions/chat/completions to pool windows (skip unlimited, entitlement<=0 or has_quota false), preferred AIC else Chat, plan from access_type_sku/copilot_plan, error mapping from stderr. Fixtures copilot-free.json (the recorded body in PRD 2a) and copilot-pro.json."
+        },
+        "items": [
+          {
+            "id": "collector-copilot.ac1",
+            "title": "Given copilot-free.json, the parser returns Chat and Completions windows at 0% used, skips premium_interactions, marks Chat preferred, and returns plan 'Free' and resetsAt 2027-01-01T00:00:00.000Z",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-copilot.ac2",
+            "title": "Given copilot-pro.json with premium entitlement 300 and 40% remaining, then the AIC window is 60% used and preferred",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-copilot.ac3",
+            "title": "The execFile env passed to gh contains no GH_TOKEN, GITHUB_TOKEN or GH_ENTERPRISE_TOKEN key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-copilot.ac4",
+            "title": "Given exit code 1 with stderr containing 'HTTP 404', then collect returns unavailable 'No Copilot subscription on this GitHub login'; given gh not found, it returns not_configured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-cursor",
+        "title": "Cursor collector",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/cursor.ts",
+            "src/lib/plan-usage/__tests__/cursor.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/cursor-usage-summary.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/cursor.test.ts"
+          ],
+          "expected_outputs": [
+            "cursor.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and CP-5. Replace cursor.ts: token from store cursor only, GET https://cursor.com/api/usage-summary with Cookie WorkosCursorSessionToken=<token>, map plan total (monthly 'Plan'), auto (pool 'Cursor Models', preferred), api (pool 'Other Models'), onDemand (pool 'On-demand') with resetsAt billingCycleEnd. Fixture cursor-usage-summary.json."
+        },
+        "items": [
+          {
+            "id": "collector-cursor.ac1",
+            "title": "Given cursor-usage-summary.json, the parser returns windows monthly 'Plan', pool:cursor-models (preferred), pool:other-models and pool:on-demand, all with resetsAt equal to billingCycleEnd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-cursor.ac2",
+            "title": "Given no stored cursor credential, then collect returns not_configured and fetch is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-cursor.ac3",
+            "title": "The request sends header Cookie 'WorkosCursorSessionToken=<token>' and a 401 returns error 'Cursor key rejected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-minimax-deepseek",
+        "title": "MiniMax and DeepSeek collectors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/minimax.ts",
+            "src/lib/plan-usage/deepseek.ts",
+            "src/lib/plan-usage/__tests__/minimax.test.ts",
+            "src/lib/plan-usage/__tests__/deepseek.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/minimax-remains.json",
+            "src/lib/plan-usage/__tests__/fixtures/minimax-no-plan.json",
+            "src/lib/plan-usage/__tests__/fixtures/deepseek-balance.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/minimax.test.ts",
+            "npx vitest run src/lib/plan-usage/__tests__/deepseek.test.ts"
+          ],
+          "expected_outputs": [
+            "minimax.test.ts and deepseek.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 and CP-6. Replace minimax.ts (key store then api_keys.minimax; GET https://api.minimax.io/v1/api/openplatform/coding_plan/remains; status_code 2062 -> unavailable; session/weekly windows from model_remains[0]) and deepseek.ts (store deepseek only; GET https://api.deepseek.com/user/balance; balance_infos -> balances, no windows). Fixtures minimax-remains.json, minimax-no-plan.json (recorded), deepseek-balance.json."
+        },
+        "items": [
+          {
+            "id": "collector-minimax-deepseek.ac1",
+            "title": "Given the recorded MiniMax body with status_code 2062, then collect returns unavailable 'No MiniMax Coding Plan on this key'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-minimax-deepseek.ac2",
+            "title": "Given minimax-remains.json, the parser returns a session window with resetsAt from end_time and usedPercent = usage/total x 100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-minimax-deepseek.ac3",
+            "title": "Given deepseek-balance.json, then collect returns status ok, no windows, and balances [{currency:'CNY', total:110, granted:10, toppedUp:100}, {currency:'USD', total:4.2, ...}] in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-minimax-deepseek.ac4",
+            "title": "Given no stored deepseek credential, then collect returns not_configured and fetch is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-muse-antigravity",
+        "title": "Muse and Antigravity collectors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/muse.ts",
+            "src/lib/plan-usage/antigravity.ts",
+            "src/lib/plan-usage/__tests__/muse.test.ts",
+            "src/lib/plan-usage/__tests__/antigravity.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/muse-no-allowance.json",
+            "src/lib/plan-usage/__tests__/fixtures/muse-allowance.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/muse.test.ts",
+            "npx vitest run src/lib/plan-usage/__tests__/antigravity.test.ts"
+          ],
+          "expected_outputs": [
+            "muse.test.ts and antigravity.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13, D-5 and CP-7. Replace muse.ts (resolveBinary('muse'); execFile muse usage --json; allowance null -> unavailable by reason; allowance tier/session/weekly -> windows) and antigravity.ts (resolveBinary('antigravity') found -> unavailable with the D-5 message; never execFile). Fixtures muse-no-allowance.json (recorded) and muse-allowance.json."
+        },
+        "items": [
+          {
+            "id": "collector-muse-antigravity.ac1",
+            "title": "Given the recorded no_allowance body, then collect returns unavailable 'This account has no subscription limits.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-muse-antigravity.ac2",
+            "title": "Given muse-allowance.json, the parser returns session and weekly windows and the tier as plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-muse-antigravity.ac3",
+            "title": "Given agy found on PATH, then the Antigravity collector returns unavailable 'Overdeck runs Antigravity with a Gemini API key, which has no plan limits' and execFile is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-muse-antigravity.ac4",
+            "title": "Given neither binary found, then both collectors return not_configured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provider-order",
+        "title": "Order providers with routed providers first",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/provider-order.ts",
+            "src/lib/plan-usage/__tests__/provider-order.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/provider-order.test.ts"
+          ],
+          "expected_outputs": [
+            "provider-order.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18, D-9. New src/lib/plan-usage/provider-order.ts: routedUsageProviders(config) from every role's model refs (scalar, percentage arrays, sub-role models) via derefWorkhorse and getModelProvider and the D-9 mapping table; orderUsageProviders(ids, routed) puts routed first, then the FR-7 order, then http:* ids."
+        },
+        "items": [
+          {
+            "id": "provider-order.ac1",
+            "title": "Given roles work = a Kimi model and review = an OpenAI model, then orderUsageProviders returns kimi, codex first, followed by the remaining FR-7 order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-order.ac2",
+            "title": "Given a role routed to a Gemini model, then routedUsageProviders contains no antigravity entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-order.ac3",
+            "title": "Given a percentage array of two models, then both providers appear, and an http:abc id stays last",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-runtime",
+        "title": "Run collectors with the consent gate and list all providers in the snapshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-collectors.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/services/plan-usage-service.ts"
+          ],
+          "expected_outputs": [
+            "plan-usage-collectors.test.ts passes",
+            "plan-usage-service.test.ts passes",
+            "typecheck completes without errors",
+            "wc prints 1000 or fewer lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "hub-sources",
+            "http-sources",
+            "routes-s2",
+            "cli-usage-s2"
+          ],
+          "parallelSafeReason": "Runs only after its blockers land; its files (plan-usage-collectors.ts, plan-usage-service.ts) are touched by no item running at the same time: service-extract precedes it and hub-sources/http-sources follow it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-14, D-4. New src/dashboard/server/services/plan-usage-collectors.ts: dynamic unit ids (collector:<id>, later hub:/http:), runCollectorUnit with accessGate before collect, real CollectorContext (execFile promisified with 10 s timeout and 256 KiB maxBuffer, resolveExecutable/resolveHarnessBinary), keep-good and backoff from plan-usage-records.ts, getPlanUsageSourceStatus. In plan-usage-service.ts: Claude/Codex consent (denied -> not_configured 'Usage access is off', no token read; claude-access-off marker), buildSnapshot over PLAN_USAGE_PROVIDER_TABLE ordered by orderUsageProviders. Service stays <= 1000 lines."
+        },
+        "items": [
+          {
+            "id": "collector-runtime.ac1",
+            "title": "Given no usage config, when the service publishes its first snapshot, then it contains 12 providers in FR-7 order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-runtime.ac2",
+            "title": "Given usage.access unset, then the copilot account status is needs_consent and the copilot collect, readCredential and execFile spies were called zero times; after access copilot: allowed and markPlanUsageDue({provider:'copilot'}), the very next tick calls collect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-runtime.ac3",
+            "title": "Given a collector returning error with retryAfterSec 120 (fake timers), then it is not polled again before 120 s, and a 429 keeps the last good windows for 24 h with stale true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-runtime.ac4",
+            "title": "Given claude access denied, then readClaudeToken is called zero times, claude:native shows not_configured 'Usage access is off', and ~/.overdeck/cache/plan-usage/claude-access-off exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-runtime.ac5",
+            "title": "Given an unlabelled HTTP source whose accounts name no provider, then the snapshot provider is named 'HTTP source 1' and no snapshot field contains the source URL or host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hub-sources",
+        "title": "Read external CLIProxy hubs as read-only pools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cliproxy-pool.ts",
+            "tests/lib/cliproxy-pool.test.ts",
+            "src/dashboard/server/services/plan-usage-collectors.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-pool.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts"
+          ],
+          "expected_outputs": [
+            "cliproxy-pool.test.ts passes",
+            "plan-usage-collectors.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15, D-7, D-8. cliproxy-pool.ts: managementUrl(path, baseUrl), ReadPoolOptions baseUrl/managementKey/readGrok (grok/xai accounts read via api-call with the Grok billing URL and parseGrokBilling). Hub unit hub:<sourceId> in plan-usage-collectors.ts with key from store source-<id>, accounts <provider>:hub:<sourceId>:<file>, source status via getPlanUsageSourceStatus. Never applyPoolRouting, setPoolSnapshot or setAccountPriority."
+        },
+        "items": [
+          {
+            "id": "hub-sources.ac1",
+            "title": "Given readPool({ baseUrl, managementKey }), then every request goes to <baseUrl>/v0/management/... with that key and readManagementKey is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-sources.ac2",
+            "title": "Given a hub with a codex account file, then the snapshot shows account codex:hub:<id>:<file> under Codex with routingRank null and an email-shaped label masked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-sources.ac3",
+            "title": "Given a hub read, then the applyPoolRouting, setPoolSnapshot and setAccountPriority spies are called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-sources.ac4",
+            "title": "Given a hub whose management API returns 401, then getPlanUsageSourceStatus returns status error with 'Hub management key rejected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-sources.ac5",
+            "title": "Every hub request is sent with redirect 'error', so a 302 from the hub produces status error 'Hub unreachable' and no request to the redirect target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "http-sources",
+        "title": "Read generic HTTP quota sources (HttpQuotaResponse v1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/http-source.ts",
+            "src/lib/plan-usage/__tests__/http-source.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/http-quota-v1.json",
+            "src/dashboard/server/services/plan-usage-collectors.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/http-source.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts"
+          ],
+          "expected_outputs": [
+            "http-source.test.ts passes",
+            "plan-usage-collectors.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16, NFR-6. New src/lib/plan-usage/http-source.ts fetchHttpQuota: GET with optional Bearer, 256 KiB read cap, Schema decode, 50 accounts / 20 windows / 80-char labels, clamp usedPercent, map to CollectedAccount http:<sourceId>:<id>, provider by account.provider or http:<sourceId>. Unit http:<sourceId> in plan-usage-collectors.ts. Fixture http-quota-v1.json."
+        },
+        "items": [
+          {
+            "id": "http-sources.ac1",
+            "title": "Given http-quota-v1.json, then one account maps under provider claude and one under provider http:<sourceId> with its grouped window kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "http-sources.ac2",
+            "title": "Given a body with version 2, or a 300 KiB body, then the source status is error 'unreadable quota response'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "http-sources.ac3",
+            "title": "Given 60 accounts, then 50 are kept; given usedPercent 140, then it is clamped to 100; the request is sent with redirect 'error'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "http-sources.ac4",
+            "title": "Given an account label holding an email, then the published snapshot contains the masked label and no '@' address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes-s2",
+        "title": "Admin routes for setup, access, credentials and sources",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6055",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage-setup.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-setup-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-setup-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-setup-route.test.ts passes",
+            "route-scopes.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "fe-settings-access-credentials",
+            "fe-settings-sources",
+            "fe-provider-states"
+          ],
+          "parallelSafeReason": "Owns the new route file and its test; server.ts and no-loss-matrix.ts are touched by no other item in this plan."
+        },
+        "narrative": {
+          "Action": "PRD WI-17, D-3, D-16. New src/dashboard/server/routes/plan-usage-setup.ts registered in server.ts: GET /api/plan-usage/setup, PUT /api/plan-usage/access/:provider, PUT and DELETE /api/plan-usage/credentials/:id, POST /api/plan-usage/sources, DELETE /api/plan-usage/sources/:id. Origin check on mutations, 8 KiB body cap, no ROUTE_SCOPES row, six no-loss matrix rows."
+        },
+        "items": [
+          {
+            "id": "routes-s2.ac1",
+            "title": "Given PUT /api/plan-usage/credentials/deepseek with a value, then the store file exists with mode 0600, config.yaml contains no occurrence of the value, and GET /api/plan-usage/setup returns set true with no occurrence of the value in its JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-s2.ac2",
+            "title": "Given PUT /api/plan-usage/access/copilot {access:'allowed'}, then config.yaml stores usage.access.copilot: allowed, markPlanUsageDue is called with {provider:'copilot'}, and the response returns access 'allowed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-s2.ac3",
+            "title": "Given POST /api/plan-usage/sources with url http://example.com, then the route rejects it with 400; and a hub without secret returns 400 'Management key is required'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-s2.ac4",
+            "title": "Given a mutating request with neither a trusted Origin nor the internal token, then the route returns 403; and route-scopes.ts contains no row for the six new paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "statusline-access-off",
+        "title": "Status line skips plan usage when Claude access is off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/statusline.sh",
+            "tests/unit/lib/statusline-script.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/statusline-script.test.ts"
+          ],
+          "expected_outputs": [
+            "statusline-script.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-28, D-4. sync-sources/hooks/statusline.sh: ACCESS_OFF=\"$PU_DIR/claude-access-off\"; when the marker exists skip the live drop and the whole usage fetch/read block. Extend tests/unit/lib/statusline-script.test.ts."
+        },
+        "items": [
+          {
+            "id": "statusline-access-off.ac1",
+            "title": "Given the claude-access-off marker and no server cache, when statusline.sh runs, then the stubbed curl is called zero times and no file appears under live/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline-access-off.ac2",
+            "title": "Given no marker, then the existing statusline cases pass unedited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-provider-states",
+        "title": "Widget, popover and drill-in render the new provider states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/planUsageShared.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/usageFormat.ts",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/planUsageChips.ts",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsagePopover.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/fixtures.ts",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/usageFormat.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/usageFormat.test.ts"
+          ],
+          "expected_outputs": [
+            "the four plan-usage frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "First item of the frontend chain; every later item that shares its files (PlanUsageWidget.tsx, frontend-test-subset.txt) is ordered after it by direct blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-19, D-12. planUsageShared.tsx (muse logo, hide needs_consent and unavailable per D-17), usageFormat.ts (preferred headline, statusRank, balanceText), PlanUsageWidget.tsx (balance chips, pool name-first chips, grouped detailed rows; extract chip helpers to planUsageChips.ts if the file passes 450 lines), PlanUsagePopover.tsx StatusRow (error text, needs_consent Allow button -> PUT access), ProviderUsageDetail.tsx (balances block, ChatGPT shared usage row, hide null manage link). Extend fixtures.ts and S1 tests."
+        },
+        "items": [
+          {
+            "id": "fe-provider-states.ac1",
+            "title": "Given a Copilot needs_consent provider, the popover renders 'Allow usage access to show this agent's limits.' with an Allow button, and clicking it sends PUT /api/plan-usage/access/copilot {access:'allowed'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-provider-states.ac2",
+            "title": "Given a DeepSeek account with CNY 110 and USD 4.20 balances and no windows, the compact chip renders '¥110.00 · $4.20'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-provider-states.ac3",
+            "title": "Given an Antigravity unavailable account, the widget renders no Antigravity chip and the popover lists Antigravity with its no-plan-limits message; given a Cursor account with a preferred 'Cursor Models' window at 64%, the compact chip renders 'Cursor 64%'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-provider-states.ac4",
+            "title": "The Codex drill-in renders a 'ChatGPT shared usage' row with a Manage usage button, and a detailed row with two window groups renders both group names separated by a divider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-empty-cta",
+        "title": "Empty-state 'Configure usage tracking' CTA",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/usePlanUsagePrefs.ts",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageEmptyState.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsageEmptyState.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsageEmptyState.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts"
+          ],
+          "expected_outputs": [
+            "PlanUsageEmptyState.test.tsx and usePlanUsagePrefs.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20. usePlanUsagePrefs.ts gains emptyDismissed, dismissedNotices and template. New PlanUsageEmptyState.tsx (button, 260 px hover card 'Agent usage limits', Connect an account -> Settings → Usage, Hide), rail icon button; PlanUsageWidget.tsx renders it instead of null when every provider is hidden by visibleProviders and emptyDismissed is false."
+        },
+        "items": [
+          {
+            "id": "fe-empty-cta.ac1",
+            "title": "Given a snapshot where every provider is not_configured, needs_consent or unavailable, the expanded widget renders a 'Configure usage tracking' button whose card shows 'Agent usage limits' and a 'Connect an account' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-empty-cta.ac2",
+            "title": "When Hide is clicked, then prefs.emptyDismissed persists as true in localStorage and the widget renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-empty-cta.ac3",
+            "title": "Given a snapshot with one ok provider, the widget renders chips and no CTA; the collapsed rail renders one icon button titled 'Configure usage tracking'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-notices",
+        "title": "One-time usage notices",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageNotices.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsageNotices.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsageNotices.test.tsx"
+          ],
+          "expected_outputs": [
+            "PlanUsageNotices.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21, D-10. New PlanUsageNotices.tsx mounted from PlanUsageWidget.tsx (expanded and drawer): consent notice first, then new-providers; 1.8 s delay; Escape or Got it stores the id in dismissedNotices; Allow… / Usage settings open Settings → Usage."
+        },
+        "items": [
+          {
+            "id": "fe-notices.ac1",
+            "title": "Given a needs_consent provider (fake timers), the consent notice renders after 1800 ms and not at 1700 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-notices.ac2",
+            "title": "When Got it is clicked, then the notice closes and dismissedNotices stores ['consent']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-notices.ac3",
+            "title": "Given consent dismissed and a Kimi ok provider, the 'More agents report usage' notice renders; given only Claude and Codex data and no needs_consent provider, no notice renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-template",
+        "title": "Chip text template with live preview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/usageTemplate.ts",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/usageTemplate.test.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageTemplateEditor.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageTemplateEditor.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/usageTemplate.test.ts",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/UsageTemplateEditor.test.tsx"
+          ],
+          "expected_outputs": [
+            "usageTemplate.test.ts and UsageTemplateEditor.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22, D-11. New usageTemplate.ts renderUsageTemplate ({provider} {plan} {5h} {7d} {30d} {<model>} {buckets} {balance} plus .reset/.resetAt; [ ] groups dropped when any inner value is empty). PlanUsageWidget.tsx compact chip uses the rendered text when prefs.template is non-empty. New Settings/sections/UsageTemplateEditor.tsx mounted in UsageSection.tsx with Reset and live preview."
+        },
+        "items": [
+          {
+            "id": "fe-template.ac1",
+            "title": "Given the template '{provider}[ | 5h: {5h} ({5h.reset})][ | 7d: {7d}][ | Fable: {fable}][ | 30d: {30d}]' and Claude at 42/18/7 with 3h 54m to the session reset, renderUsageTemplate returns 'Claude | 5h: 42% (3h 54m) | 7d: 18% | Fable: 7%'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-template.ac2",
+            "title": "Given the Remaining unit, the same template renders '5h: 58%'; given Copilot, '{buckets}' renders 'Chat 0%'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-template.ac3",
+            "title": "When text is typed in the editor, then the preview line and prefs.template update; when Reset is clicked, then prefs.template returns ''",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-settings-access-credentials",
+        "title": "Settings → Usage: provider list, usage access and provider keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/usageSetupApi.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageAccessList.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageCredentialsList.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageAccessList.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageCredentialsList.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageSection.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/UsageAccessList.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/UsageCredentialsList.test.tsx",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/UsageSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "UsageAccessList, UsageCredentialsList and UsageSection tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. UsageSection.tsx lists every snapshot provider; new usageSetupApi.ts, UsageAccessList.tsx (Allow / Don't allow for every provider except Antigravity, id usage-access) and UsageCredentialsList.tsx (password input + Save/Remove per credential provider, z.ai site control bound to formData.usage.zai_site). The typed value is never echoed after save."
+        },
+        "items": [
+          {
+            "id": "fe-settings-access-credentials.ac1",
+            "title": "When Don't allow is clicked on the Kimi Code row, then the component sends PUT /api/plan-usage/access/kimi {access:'denied'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-settings-access-credentials.ac2",
+            "title": "When a DeepSeek key is saved, then the component sends PUT /api/plan-usage/credentials/deepseek {value}, the input is empty afterwards, and the rendered DOM contains no occurrence of the typed value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-settings-access-credentials.ac3",
+            "title": "Given a snapshot with 12 providers, the 'Providers in the widget' list renders 12 rows instead of the S1 hard-coded pair, and the usage access list renders 11 rows (every provider except Antigravity)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-settings-sources",
+        "title": "Settings → Usage: CLIProxy hubs and HTTP quota sources",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSourcesList.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AddUsageSourceDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageSourcesList.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/UsageSourcesList.test.tsx"
+          ],
+          "expected_outputs": [
+            "UsageSourcesList.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. New UsageSourcesList.tsx (Local CLIProxy row, configured sources with status and inline Remove confirm) and AddUsageSourceDialog.tsx (shared/Modal.tsx; Add hub and Add HTTP source forms, server error shown under the form), mounted in UsageSection.tsx."
+        },
+        "items": [
+          {
+            "id": "fe-settings-sources.ac1",
+            "title": "When the Add hub form is submitted, then the component sends POST /api/plan-usage/sources {kind:'hub', url, secret, label}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-settings-sources.ac2",
+            "title": "Given a 400 response 'Management key is required', then the dialog stays open and renders that text under the form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-settings-sources.ac3",
+            "title": "When Remove then Yes is clicked on a source row, then the component sends DELETE /api/plan-usage/sources/<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-usage-s2",
+        "title": "pan usage text output for the new states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/usage.ts",
+            "tests/cli/commands/usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/usage.test.ts"
+          ],
+          "expected_outputs": [
+            "usage.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25, FR-8. src/cli/commands/usage.ts text mode prints needs_consent, unavailable, access-off, balances and pool window labels in snapshot order; --json unchanged. No skill edit (no pan-usage skill exists)."
+        },
+        "items": [
+          {
+            "id": "cli-usage-s2.ac1",
+            "title": "Given a Copilot needs_consent provider, pan usage prints 'Copilot · needs usage access (allow it in Settings → Usage)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-usage-s2.ac2",
+            "title": "Given a DeepSeek account with balances, pan usage prints '  balance  ¥110.00 · $4.20'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-usage-s2.ac3",
+            "title": "Given --json, the command prints the route body unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document every provider, consent, credentials, hubs, HTTP sources and templates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "reference/settings.mdx",
+            "docs/CONFIGURATION.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "cli/core-commands.mdx",
+            "changelog.d/pan-6055.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'needs usage access\\|HttpQuotaResponse\\|secrets/plan-usage' features/usage.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints at least one line for each of the three terms"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26. features/usage.mdx, reference/settings.mdx, docs/CONFIGURATION.md, docs/DASHBOARD-ARCHITECTURE.md, cli/core-commands.mdx, changelog.d/pan-6055.md, .overdeck/context/codebase/architecture.md (plan-usage entry; last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/usage.mdx contains one row per S2 provider in 'Where the numbers come from' naming its source and consent default, plus rows for CLIProxy hubs and HTTP quota sources",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/usage.mdx contains a 'HTTP quota format' section with an example HttpQuotaResponse v1 body and the 256 KiB / 50 accounts / 20 windows limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/usage.mdx states that provider keys are stored in ~/.overdeck/secrets/plan-usage/ with mode 0600 and never in config.yaml, and explains why Antigravity shows no limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6055.md exists with a '#### New' bullet linking #6055, and docs/CONFIGURATION.md shows the usage.zai_site, usage.access and usage.sources keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-evidence",
+        "title": "Fixture-mode screenshots of every new state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6055",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/plan-usage/generate.mjs",
+            "tests/fixtures/plan-usage/all-providers.json",
+            "tests/fixtures/plan-usage/empty.json",
+            ".pan/uat/pan-6055/widget-compact.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node tests/fixtures/plan-usage/generate.mjs",
+            "npx vitest run packages/contracts/src/__tests__/plan-usage.test.ts"
+          ],
+          "expected_outputs": [
+            "generate.mjs writes all-providers.json and empty.json",
+            "both fixtures decode with PlanUsageSnapshot"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-27. Extend tests/fixtures/plan-usage/generate.mjs to produce all-providers.json and empty.json; run an isolated peer dashboard with OVERDECK_PLAN_USAGE_FIXTURE and a fresh Playwright profile; capture the listed views to .pan/uat/pan-6055/, inspect each PNG, attach to the PR."
+        },
+        "items": [
+          {
+            "id": "uat-evidence.ac1",
+            "title": "Given all-providers.json, then it decodes with PlanUsageSnapshot and holds 12 providers plus one HTTP-source provider with the states listed in PRD WI-27",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac2",
+            "title": "Given the fixture-mode peer dashboard, then .pan/uat/pan-6055/ contains PNGs of the compact widget, detailed widget, popover, Codex drill-in, empty-state card, consent notice and Settings → Usage with the Add hub dialog open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac3",
+            "title": "The PR description embeds those PNGs and records which collector checkpoints used live samples",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-s2",
+        "to": "provider-table",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-s2",
+        "to": "http-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-s2",
+        "to": "fe-provider-states",
+        "type": "blocks"
+      },
+      {
+        "from": "service-extract",
+        "to": "collector-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "usage-config-s2",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-kimi",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-grok",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-zai",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-opencode-go",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-copilot",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-cursor",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-minimax-deepseek",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-muse-antigravity",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "provider-order",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "collector-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-table",
+        "to": "routes-s2",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "collector-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "hub-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "http-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "routes-s2",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-config-s2",
+        "to": "collector-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-config-s2",
+        "to": "routes-s2",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-kimi",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-grok",
+        "to": "hub-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-grok",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-zai",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-opencode-go",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-copilot",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-cursor",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-minimax-deepseek",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-muse-antigravity",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "provider-order",
+        "to": "collector-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-runtime",
+        "to": "hub-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-runtime",
+        "to": "http-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-runtime",
+        "to": "routes-s2",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-runtime",
+        "to": "cli-usage-s2",
+        "type": "blocks"
+      },
+      {
+        "from": "hub-sources",
+        "to": "http-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "hub-sources",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "http-sources",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "http-sources",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-s2",
+        "to": "fe-provider-states",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-s2",
+        "to": "fe-settings-access-credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-s2",
+        "to": "fe-settings-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "statusline-access-off",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-provider-states",
+        "to": "fe-empty-cta",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-provider-states",
+        "to": "fe-notices",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-provider-states",
+        "to": "fe-template",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-provider-states",
+        "to": "fe-settings-access-credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-provider-states",
+        "to": "fe-settings-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-provider-states",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-empty-cta",
+        "to": "fe-notices",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-empty-cta",
+        "to": "fe-template",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-empty-cta",
+        "to": "fe-settings-access-credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-empty-cta",
+        "to": "fe-settings-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-empty-cta",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-notices",
+        "to": "fe-template",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-notices",
+        "to": "fe-settings-access-credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-notices",
+        "to": "fe-settings-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-notices",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-template",
+        "to": "fe-settings-access-credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-template",
+        "to": "fe-settings-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-template",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-settings-access-credentials",
+        "to": "fe-settings-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-settings-access-credentials",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-settings-sources",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-settings-sources",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-usage-s2",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
