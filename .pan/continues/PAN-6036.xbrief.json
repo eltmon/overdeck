@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6036",
   "created": "2026-12-05T01:34:04.470Z",
-  "updated": "2026-12-05T02:02:43.834Z",
+  "updated": "2026-12-05T02:02:44.987Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "scene-design-mode.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-send": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:02:44.987Z"
     }
   }
 }
