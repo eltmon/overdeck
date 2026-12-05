@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T08:02:07Z · model: claude-opus-5-5 · open: 726_
+_Last sequenced: 2026-12-05T08:31:48Z · model: claude-opus-5-5 · open: 725_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -730,7 +730,6 @@ _Last sequenced: 2026-12-05T08:02:07Z · model: claude-opus-5-5 · open: 726_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
-| 911 | PAN-6054 | L | low | ok |  |  | Merged and closed out on 2026-12-05; nothing left to pick up. Plan-usage slices S2-S5 are now unblocked. |
 
 ## Rationale detail
 
@@ -1061,10 +1060,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T08:02:07Z",
+  "generatedAt": "2026-12-05T08:31:48Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 726,
+  "openCount": 725,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -10233,19 +10232,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6054",
-      "rank": 911,
-      "size": "L",
-      "importance": "low",
-      "score": 8,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged and closed out on 2026-12-05; nothing left to pick up. Plan-usage slices S2-S5 are now unblocked.",
-      "rationale": "S1 merged and the issue closed after the prior run, so it drops from the in-pipeline pin at rank 1 to the done tail.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -10290,13 +10276,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-2065",
-      "to": "PAN-6054",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-2065",
@@ -11498,34 +11477,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
     {
       "from": "PAN-6044",
       "to": "PAN-6048",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6054",
-      "to": "PAN-6055",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6054",
-      "to": "PAN-6056",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6054",
-      "to": "PAN-6057",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6054",
-      "to": "PAN-6058",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
