@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:28:09.279Z",
+  "updated": "2026-12-05T22:28:13.304Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "wi3-bounded-inodes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi4-coalesced-scan": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:28:13.303Z"
     }
   }
 }
