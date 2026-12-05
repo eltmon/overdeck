@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:30:14.271Z",
+  "updated": "2026-12-05T01:30:39.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,9 +210,10 @@
       "doneAt": "2026-12-05T01:30:14.271Z"
     },
     "wi10c-simple-working": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T01:28:10.430Z"
+      "claimedAt": "2026-12-05T01:28:10.430Z",
+      "doneAt": "2026-12-05T01:30:39.730Z"
     },
     "wi10d-simple-finished": {
       "status": "in_progress",
@@ -251,6 +252,22 @@
     "wi10b-simple-ready.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T01:30:14.271Z"
+    },
+    "wi10c-simple-working.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:30:39.730Z"
+    },
+    "wi10c-simple-working.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:30:39.730Z"
+    },
+    "wi10c-simple-working.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:30:39.730Z"
+    },
+    "wi10c-simple-working.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:30:39.730Z"
     }
   }
 }
