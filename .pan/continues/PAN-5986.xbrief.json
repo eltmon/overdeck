@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5986",
   "created": "2026-12-05T10:36:19.853Z",
-  "updated": "2026-12-05T10:42:57.075Z",
+  "updated": "2026-12-05T10:43:01.325Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "singleton-restart.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T10:42:57.074Z"
+    },
+    "wait-404-wording": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5986",
+      "claimedAt": "2026-12-05T10:43:01.325Z"
     }
   }
 }
