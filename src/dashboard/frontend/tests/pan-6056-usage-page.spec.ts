@@ -84,6 +84,8 @@ async function prepare(page: Page, unit: 'used' | 'left' = 'used'): Promise<void
 async function shot(page: Page, name: string): Promise<void> {
   if (!SCREENSHOT_DIR) return;
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  await page.waitForTimeout(350); // let toggle and menu transitions settle
+
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${name}.png`), fullPage: true });
 }
 
@@ -117,8 +119,12 @@ test.describe('PAN-6056 Usage page', () => {
     await expect(page.getByTestId('segment-popover')).toBeVisible();
     await shot(page, 'u-limits-hover');
 
-    await page.getByTestId('limits-section-codex').scrollIntoViewIfNeeded();
-    await shot(page, 'u-limits-near');
+    // Near limit: the Codex pool is at 82 % (warning colour); move away so the popover closes.
+    await page.mouse.move(5, 5);
+    await expect(page.getByTestId('segment-popover')).toHaveCount(0);
+    const codexSession = page.getByTestId('limits-section-codex').getByTestId('limit-card-session');
+    await expect(codexSession.locator('.text-warning')).toBeVisible();
+    await codexSession.screenshot({ path: SCREENSHOT_DIR ? path.join(SCREENSHOT_DIR, 'u-limits-near.png') : path.join(scratch, 'near.png') });
     await context.close();
 
     const leftContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -126,6 +132,8 @@ test.describe('PAN-6056 Usage page', () => {
     await prepare(leftPage, 'left');
     await openUsage(leftPage, 'metric=limits');
     await expect(leftPage.getByTestId('limits-section-claude')).toBeVisible({ timeout: 30_000 });
+    await expect(leftPage.getByTestId('limits-section-claude').getByText('left').first()).toBeVisible();
+    await leftPage.getByTestId('limits-section-codex').scrollIntoViewIfNeeded();
     await shot(leftPage, 'u-limits-left');
     await leftContext.close();
   });
@@ -139,8 +147,12 @@ test.describe('PAN-6056 Usage page', () => {
     await expect(page.getByRole('img', { name: 'Daily cost' })).toBeVisible();
     await shot(page, 'u-cost');
 
-    await page.getByTestId('unpriced-tip').hover();
+    const chart = page.getByRole('img', { name: 'Daily cost' });
+    const box = (await chart.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+    await page.waitForTimeout(300);
     await shot(page, 'u-cost-tip');
+    await page.mouse.move(5, 5);
 
     await page.getByRole('tablist', { name: 'Period' }).getByRole('tab', { name: 'Past 24h' }).click();
     await expect(page.getByRole('img', { name: 'Hourly cost' })).toBeVisible({ timeout: 30_000 });
@@ -166,6 +178,7 @@ test.describe('PAN-6056 Usage page', () => {
     await breakdown.getByRole('tab', { name: 'Model' }).click();
     await breakdown.getByTestId('breakdown-model-claude-sonnet-4-6').click();
     await expect(page.getByTestId('usage-model-dialog')).toBeVisible();
+    await page.waitForTimeout(600); // let the modal's open animation finish
     await shot(page, 'u-model');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('usage-model-dialog')).toHaveCount(0);
@@ -181,18 +194,24 @@ test.describe('PAN-6056 Usage page', () => {
     await page.getByRole('menuitem', { name: 'Model prices' }).click();
     await expect(page.getByTestId('usage-prices-dialog')).toBeVisible();
     await expect(page.getByTestId('price-row-future-model-x')).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(600); // let the modal's open animation finish
     await shot(page, 'u-prices');
     await page.getByRole('button', { name: 'Cancel' }).click();
 
     await page.getByTestId('usage-provider-menu').click();
     await expect(page.getByRole('menu')).toBeVisible();
+    await page.getByRole('menu').getByText('OpenAI').click();
+    await expect(page.getByTestId('usage-provider-menu')).toHaveText(/2 of 3 providers/);
     await shot(page, 'u-provider');
-    await page.keyboard.press('Escape');
-    await page.getByTestId('usage-provider-menu').click();
+    await page.getByRole('menu').getByText('OpenAI').click();
+    await page.mouse.click(5, 300);
 
+    await page.getByRole('tablist', { name: 'Period' }).getByRole('tab', { name: '7 days' }).click();
     await page.getByRole('tablist', { name: 'Metric' }).getByRole('tab', { name: 'Tokens' }).click();
     await expect(page.getByRole('img', { name: 'Daily processed tokens' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('tablist', { name: 'Metric' }).getByRole('tab', { name: 'Tokens' })).toHaveAttribute('aria-selected', 'true');
     await shot(page, 'u-tokens');
+    await page.getByRole('tablist', { name: 'Period' }).getByRole('tab', { name: '30 days' }).click();
 
     await page.getByRole('tablist', { name: 'Metric' }).getByRole('tab', { name: 'Cost' }).click();
     await breakdown.getByRole('tab', { name: 'Issue' }).click();
