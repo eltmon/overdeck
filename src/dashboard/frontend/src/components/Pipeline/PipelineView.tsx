@@ -13,7 +13,6 @@ import {
   getPipelineIssuePhase,
   hasActualPendingQuestion,
   hasReleasedLabel,
-  isAgentRunningStatus,
   isOutsidePipeline,
   issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
@@ -150,10 +149,6 @@ function filterMatchesShipModifier(filter: PipelineFilterState, derived?: Derive
   if (filter.blocked && !isBlockedFromMerge(derived)) return false;
   if (filter.noPr && !isOpenMergeRequest(derived)) return false;
   return true;
-}
-
-function isRunningAgent(agent: Agent) {
-  return isAgentRunningStatus(agent.status);
 }
 
 function formatDuration(ms: number) {
@@ -418,13 +413,13 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     // Definition-of-Ready lanes below (PAN-1966).
     return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
   }).length;
-  const metricTilesWorkRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
+  const metricTilesWorkRunning = Array.from(agentActivity.values()).filter((activity) => activity.workActive).length;
   const metricTilesReadyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
   const metricTilesSpend = costEventsTotal(eventsByIssue);
 
   const metricTiles = [
     { id: 'active', eyebrow: 'Active issues', value: metricTilesActiveIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
-    { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
+    { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'issues with a working agent', icon: <MetricIcon label="▶" />, signal: 'info' as const },
     { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
     { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
     { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend, { mode: 'compact' }), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },

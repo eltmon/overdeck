@@ -266,8 +266,9 @@ describe('PipelineView', () => {
     const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
     expect(tiles.map((tile) => tile.getAttribute('data-signal'))).toEqual(['info', 'info', 'review', 'success', 'cost']);
     expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)).toEqual([
-      // 7 issues in a non-todo derived state, 1 live work pane, 1 running
-      // reviewer pane (PAN-4's; PAN-5 has an open PR but no pane), 1 ready to merge.
+      // 7 issues in a non-todo derived state, 1 issue with a working work pane
+      // (PAN-2's), 1 running reviewer pane (PAN-4's; PAN-5 has an open PR but
+      // no pane), 1 ready to merge.
       '7',
       '1',
       '1',
@@ -275,6 +276,44 @@ describe('PipelineView', () => {
       '$1.75',
     ]);
     expect(fetch).toHaveBeenCalledWith('/api/costs/stream?limit=500');
+    expect(within(strip).getByText('issues with a working agent')).toBeInTheDocument();
+  });
+
+  it('an agent record stuck at starting and an idle work pane contribute 0 to the Work running tile (PAN-6067)', () => {
+    useDashboardStore.setState({
+      backendPanesById: {
+        'pane-pan-2': { id: 'pane-pan-2', issue: 'PAN-2', role: 'work', harness: 'claude-code', model: 'opus', state: 'idle' },
+      },
+      agentsById: {
+        'agent-pan-6': {
+          id: 'agent-pan-6', issueId: 'PAN-6', role: 'work', status: 'starting', model: 'opus', runtime: 'claude-code',
+          startedAt: '2026-05-18T01:00:00.000Z', consecutiveFailures: 0, killCount: 0,
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
+
+    expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)[1]).toBe('0');
+  });
+
+  it('counts one issue once even with a work pane and a worker pane both working', () => {
+    useDashboardStore.setState({
+      backendPanesById: {
+        'pane-pan-2': { id: 'pane-pan-2', issue: 'PAN-2', role: 'work', harness: 'claude-code', model: 'opus', state: 'working' },
+        'pane-pan-2-worker': { id: 'pane-pan-2-worker', issue: 'PAN-2', role: 'worker', harness: 'claude-code', model: 'opus', state: 'working' },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
+
+    expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)[1]).toBe('1');
   });
 
   it('a review pane in state done contributes 0 to the Review running tile (PAN-5934)', () => {
