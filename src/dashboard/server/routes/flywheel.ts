@@ -39,9 +39,12 @@ import { readFlywheelReportFile, readFlywheelStateFile } from '../../../lib/flyw
 import { deriveFlywheelHealth, type FlywheelHealthResult } from '../../../lib/flywheel/health.js';
 import { computeSubstrateStats } from '../../../lib/flywheel/substrate-stats.js';
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
+import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
+import { headroomWarnings, routedModels } from '../../../lib/plan-usage/headroom.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
+import { getPlanUsageSnapshot } from '../services/plan-usage-service.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -195,10 +198,28 @@ export function parseStartBody(body: Record<string, unknown>): { ok: true; optio
   return { ok: true, options };
 }
 
-export async function postFlywheelStartPayload(body: Record<string, unknown>): Promise<RouteResult> {
+/**
+ * PAN-6057 (D-11): near-limit lines for the providers a Flywheel run routes to
+ * (its own model, or the one the start names, and the work model). Warn-only;
+ * no snapshot means no lines. Also used by the orders start route.
+ */
+export async function flywheelHeadroomWarnings(model?: string): Promise<string[]> {
+  const snapshot = getPlanUsageSnapshot();
+  if (!snapshot) return [];
+  const models = await routedModels('flywheel');
+  return headroomWarnings(snapshot, model ? [model, ...models.slice(1)] : models, readPlanUsageConfig().warnPercent);
+}
+
+export async function postFlywheelStartPayload(
+  body: Record<string, unknown>,
+  headroom: (model?: string) => Promise<string[]> = flywheelHeadroomWarnings,
+): Promise<RouteResult> {
   const parsed = parseStartBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
-  return guarded(() => startFlywheel(parsed.options));
+  const result = await guarded(() => startFlywheel(parsed.options));
+  if (result.status !== 200) return result;
+  const headroomLines = await headroom(parsed.options.model).catch(() => []);
+  return { ...result, body: { ...(result.body as Record<string, unknown>), headroomWarnings: headroomLines } };
 }
 
 /**
