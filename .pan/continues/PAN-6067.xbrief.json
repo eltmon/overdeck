@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6067",
   "created": "2026-12-05T12:25:41.969Z",
-  "updated": "2026-12-05T13:20:11.407Z",
+  "updated": "2026-12-05T13:46:49.899Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,30 @@
       "doneAt": "2026-12-05T13:20:00.645Z"
     },
     "row-verbs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6067",
-      "claimedAt": "2026-12-05T13:20:11.407Z"
+      "claimedAt": "2026-12-05T13:20:11.407Z",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
     }
   }
 }
