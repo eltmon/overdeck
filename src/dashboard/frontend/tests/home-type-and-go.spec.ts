@@ -61,3 +61,53 @@ test('Enter starts a conversation with the raw text and no project', async ({ pa
   expect(posted!.message).toBe('hello');
   expect(posted!.projectKey).toBeUndefined();
 });
+
+// PAN-6032 (WI-11, NFR-3): at 390 px the chip takes its own toolbar row, the
+// model picker drops its label, and every composer menu opens inside the viewport.
+test('at 390 px every composer menu fits the viewport', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    const card = page.getByTestId('home-composer-card');
+    await expect(card).toBeVisible({ timeout: 15_000 });
+
+    const editorBox = (await page.getByTestId('home-composer-input').boundingBox())!;
+    const chipBox = (await page.getByTestId('home-composer-project').boundingBox())!;
+    expect(chipBox.y).toBeGreaterThanOrEqual(editorBox.y + editorBox.height);
+    const modelLabel = page.getByTestId('home-composer-model').locator('[class*="pickerLabel"]');
+    if (await modelLabel.count()) await expect(modelLabel).toBeHidden();
+
+    const menus: Array<{ open: () => Promise<void>; menu: () => ReturnType<typeof page.locator> }> = [
+      {
+        open: () => page.getByTestId('home-composer-project').click(),
+        menu: () => page.getByRole('menu', { name: 'Choose a project' }),
+      },
+      {
+        open: () => page.getByTestId('home-composer-model').locator('[class*="pickerBtn"]').click(),
+        menu: () => page.getByTestId('model-picker-dropdown'),
+      },
+      {
+        open: () => card.getByRole('button', { name: /^Thinking:/ }).click(),
+        menu: () => page.getByTestId('effort-picker-dropdown'),
+      },
+      {
+        open: () => page.getByRole('button', { name: 'Other ways to send' }).click(),
+        menu: () => page.getByRole('menu', { name: 'When you send' }),
+      },
+    ];
+    for (const { open, menu } of menus) {
+      await open();
+      await expect(menu()).toBeVisible();
+      const box = (await menu().boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      // Close with an outside click (the model picker does not close on Escape).
+      await page.getByTestId('home-composer-hint').click({ position: { x: 2, y: 2 } });
+      await expect(menu()).toBeHidden();
+    }
+  } finally {
+    await context.close();
+  }
+});

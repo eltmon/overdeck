@@ -102,14 +102,14 @@ export function HomeComposerProjectChip({ projects, value, onChange, activeCount
         type="button"
         disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
-        className="inline-flex h-7 min-w-0 max-w-[220px] items-center gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2 text-xs text-foreground outline-none hover:bg-foreground/[0.06] focus-visible:border-ring disabled:opacity-50 aria-expanded:bg-foreground/[0.06]"
+        className="inline-flex h-7 min-w-0 max-w-[220px] items-center max-sm:w-full max-sm:max-w-none gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2 text-xs text-foreground outline-none hover:bg-foreground/[0.06] focus-visible:border-ring disabled:opacity-50 aria-expanded:bg-foreground/[0.06]"
         data-testid="home-composer-project"
         aria-haspopup="menu"
         aria-expanded={open}
         title="Where the work runs"
       >
         <Folder size={14} className="shrink-0" />
-        <span className="truncate">{chipLabel}</span>
+        <span className="min-w-0 truncate max-sm:flex-1 max-sm:text-left">{chipLabel}</span>
         <ChevronDown size={12} className="shrink-0 text-muted-foreground" />
       </button>
 

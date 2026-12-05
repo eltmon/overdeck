@@ -237,15 +237,19 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           onChange={setText}
           contentEditableTestId="home-composer-input"
         />
-        <div className={styles.composerToolbar}>
-          <HomeComposerProjectChip
-            projects={projects}
-            value={projectKey}
-            onChange={(key) => setProjectChoice(key ?? null)}
-            activeCounts={activeCounts}
-            disabled={spawn.isPending}
-          />
-          <div className="min-w-0 max-w-full">
+        {/* NFR-3: at 640 px and below the toolbar wraps, the chip takes its own
+            row and the model picker keeps only its icon and cost warning. */}
+        <div className={`${styles.composerToolbar} flex-wrap gap-y-1`}>
+          <div className="min-w-0 max-sm:order-first max-sm:basis-full" data-testid="home-composer-project-slot">
+            <HomeComposerProjectChip
+              projects={projects}
+              value={projectKey}
+              onChange={(key) => setProjectChoice(key ?? null)}
+              activeCounts={activeCounts}
+              disabled={spawn.isPending}
+            />
+          </div>
+          <div className="min-w-0 max-w-full max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
             <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={setHarness} followProviderDefault disabled={spawn.isPending} />
           </div>
           <div className="min-w-0 max-w-full">
@@ -275,7 +279,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       {/* FR-6: the hint line names the Enter route and where it runs. */}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted-foreground" data-testid="home-composer-hint">
         <span>
-          <kbd>↵</kbd> starts a conversation{' '}
+          <kbd className="mr-1">↵</kbd>starts a conversation{' '}
           {selectedProjectLabel ? (
             <b className="font-medium text-foreground">{homeWhere(selectedProjectLabel)}</b>
           ) : (
@@ -284,8 +288,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         </span>
         {mode === 'advanced' && (
           <span className="hidden gap-x-3 sm:inline-flex">
-            {terminalRoute?.keycap && <span><kbd>{terminalRoute.keycap}</kbd> terminal</span>}
-            {codexRoute?.keycap && <span><kbd>{codexRoute.keycap}</kbd> Codex</span>}
+            {terminalRoute?.keycap && <span><kbd className="mr-1">{terminalRoute.keycap}</kbd>terminal</span>}
+            {codexRoute?.keycap && <span><kbd className="mr-1">{codexRoute.keycap}</kbd>Codex</span>}
           </span>
         )}
         {mode === 'simple' && (
