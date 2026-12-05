@@ -121,7 +121,7 @@ export function HomeComposerProjectChip({ projects, value, onChange, activeCount
           style={menuStyle}
           className="z-[9999] w-[300px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-floating"
         >
-          <div className="mb-1 flex h-8 items-center gap-2 border-b border-border px-2 text-muted-foreground">
+          <div className="mb-1 flex h-8 items-center gap-2 rounded-sm border-b border-border px-2 text-muted-foreground focus-within:outline focus-within:outline-2 focus-within:outline-ring">
             <Search size={14} className="shrink-0" />
             <input
               ref={searchRef}
