@@ -11,9 +11,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
+import { AlertCircle, Mic, MicOff } from 'lucide-react';
+import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 
 import { ComposerPromptEditor } from '../chat/ComposerPromptEditor';
+import { VoiceWidget } from '../chat/VoiceWidget';
 import { clearDraft, loadDraft } from '../../lib/composerDraft';
 import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, seedDiscussPrompt, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
@@ -187,13 +189,35 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   };
 
   // D-6: every route does nothing when the trimmed text is empty.
-  const send = (id: HomeRouteId) => {
-    const message = text.trim();
+  const sendText = (id: HomeRouteId, raw: string) => {
+    const message = raw.trim();
     if (!message) return;
     if (id === 'conversation') openAgent(message, false);
     else if (id === 'codex') openAgent(message, true);
     else if (id === 'talk') openTalk(message);
     else openTerminal(message);
+  };
+  const send = (id: HomeRouteId) => sendText(id, text);
+
+  // FR-12: the mic opens VoiceWidget in the card. "Edit" mode appends the
+  // transcript to the editor, as ComposerFooter's insertVoiceText does.
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceState, setVoiceState] = useState({ isListening: false, error: null as string | null });
+  const appendVoiceText = (voiceText: string) => {
+    const trimmed = voiceText.trim();
+    if (!trimmed) return;
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.update(() => {
+      const root = $getRoot();
+      const existing = root.getTextContent().trim();
+      root.clear();
+      const paragraph = $createParagraphNode();
+      paragraph.append($createTextNode([existing, trimmed].filter(Boolean).join(existing ? '\n' : '')));
+      root.append(paragraph);
+    });
+    setText((existing) => [existing.trim(), trimmed].filter(Boolean).join(existing.trim() ? '\n' : ''));
+    editor.focus();
   };
 
   return (
@@ -228,8 +252,25 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} />
           </div>
           <div className={styles.composerToolbarSpacer} />
+          <button
+            type="button"
+            className={voiceOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
+            onClick={() => setVoiceOpen((open) => !open)}
+            disabled={spawn.isPending}
+            aria-label="Voice input"
+            title={voiceState.error ? `Voice error: ${voiceState.error}` : 'Voice input'}
+          >
+            {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
+          </button>
           <HomeSendButton routes={routes} disabled={!text.trim() || spawn.isPending} onSend={send} />
         </div>
+        {voiceOpen && (
+          <VoiceWidget
+            onInsert={appendVoiceText}
+            onSendDirect={(voiceText) => sendText('conversation', voiceText)}
+            onStateChange={setVoiceState}
+          />
+        )}
       </div>
       {/* FR-6: the hint line names the Enter route and where it runs. */}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted-foreground" data-testid="home-composer-hint">

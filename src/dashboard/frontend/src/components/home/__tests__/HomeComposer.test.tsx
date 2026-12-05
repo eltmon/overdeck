@@ -26,11 +26,20 @@ const { editorState } = vi.hoisted(() => ({
 
 vi.mock('lexical', () => ({
   $getRoot: () => ({
+    getTextContent: () => editorState.text,
     clear: () => {
       editorState.text = '';
     },
     selectEnd: () => {},
+    append: (paragraph: { text: string }) => {
+      editorState.text = paragraph.text;
+    },
   }),
+  $createParagraphNode: () => {
+    const paragraph = { text: '', append: (node: { text: string }) => { paragraph.text = node.text; } };
+    return paragraph;
+  },
+  $createTextNode: (text: string) => ({ text }),
   $getSelection: () => null,
   $isRangeSelection: () => false,
 }));
@@ -67,6 +76,17 @@ vi.mock('../../chat/ComposerPromptEditor', () => ({
         }}
       />
     );
+  },
+}));
+
+// FR-12: VoiceWidget is mocked to expose its callbacks.
+const { voiceWidget } = vi.hoisted(() => ({
+  voiceWidget: { props: null as null | { onInsert: (t: string) => void; onSendDirect: (t: string) => void; conversation?: unknown } },
+}));
+vi.mock('../../chat/VoiceWidget', () => ({
+  VoiceWidget: (props: { onInsert: (t: string) => void; onSendDirect: (t: string) => void; conversation?: unknown }) => {
+    voiceWidget.props = props;
+    return <div data-testid="voice-widget" />;
   },
 }));
 
@@ -305,6 +325,42 @@ describe('HomeComposer', () => {
       await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
       const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
       expect(body.message).toBe(seedDiscussPrompt('idea'));
+    });
+  });
+
+  describe('mic (FR-12)', () => {
+    it('Voice input opens VoiceWidget inside the card, with no conversation', () => {
+      voiceWidget.props = null;
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.queryByTestId('voice-widget')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
+      const card = screen.getByTestId('home-composer-card');
+      expect(card).toContainElement(screen.getByTestId('voice-widget'));
+      expect(voiceWidget.props!.conversation).toBeUndefined();
+    });
+
+    it('direct mode sends the transcript on the conversation route', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
+      act(() => voiceWidget.props!.onSendDirect('hi'));
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.message).toBe('hi');
+    });
+
+    it('edit mode appends the transcript to the editor text', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('first line');
+      fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
+      act(() => voiceWidget.props!.onInsert('  spoken  '));
+      expect(editorState.text).toBe('first line\nspoken');
+      expect(screen.getByRole('button', { name: 'Start a conversation' })).toBeEnabled();
+    });
+
+    it('renders no Attach files button (C-1)', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
     });
   });
 });
