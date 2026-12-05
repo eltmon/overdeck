@@ -308,8 +308,10 @@ function buildSnapshot(nowMs: number): PlanUsageSnapshot {
       .filter((record) => record.provider === info.id)
       .sort((a, b) => (a.routingRank ?? Number.MAX_SAFE_INTEGER) - (b.routingRank ?? Number.MAX_SAFE_INTEGER)
         || a.key.localeCompare(b.key));
-    const records = [native, ...pool, ...sourceRecordsFor(id, config)];
-    const active = native.status !== 'not_configured' ? native : pool[0] ?? null;
+    // Without a native login, the first reporting pool, hub or HTTP-source account is active.
+    const others = [...pool, ...sourceRecordsFor(id, config)];
+    const records = [native, ...others];
+    const active = native.status !== 'not_configured' ? native : others.find((record) => record.status === 'ok') ?? others[0] ?? null;
     const plan = active?.plan ?? null;
     return {
       id: info.id,

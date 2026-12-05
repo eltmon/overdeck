@@ -255,6 +255,28 @@ describe('HTTP sources', () => {
     expect(JSON.stringify(snapshot)).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/);
   });
 
+  it('makes an HTTP-source Codex account active when there is no native Codex login', async () => {
+    const poller = vi.fn(async (): Promise<SourceAccount[]> => [{ ...okAccount('http:0a1b2c3d:codex'), provider: 'codex' }]);
+    const h = harness({ sourcePollers: { http: poller } });
+    h.config.sources = [{ id: '0a1b2c3d', kind: 'http', url: 'https://quota.internal.example.com/v1', label: 'Team quota' }];
+    await start(h);
+    const codex = getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'codex')!;
+    expect(codex.activeAccountKey).toBe('http:0a1b2c3d:codex');
+    expect(codex.plan).toBe('Plan');
+    expect(account(getPlanUsageSnapshot(), 'codex:native').status).toBe('not_configured');
+  });
+
+  it('keeps the native login active when it is set up, even with a source account', async () => {
+    const poller = vi.fn(async (): Promise<SourceAccount[]> => [{ ...okAccount('http:0a1b2c3d:claude'), provider: 'claude' }]);
+    const h = harness({
+      sourcePollers: { http: poller },
+      readClaudeToken: vi.fn(async () => ({ accessToken: 't', subscriptionType: 'max', rateLimitTier: null, expiresAt: null })),
+    });
+    h.config.sources = [{ id: '0a1b2c3d', kind: 'http', url: 'https://quota.internal.example.com/v1', label: 'Team quota' }];
+    await start(h);
+    expect(getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'claude')!.activeAccountKey).toBe('claude:native');
+  });
+
   it('lists a source account that names a known provider under that provider', async () => {
     const poller = vi.fn(async (): Promise<SourceAccount[]> => [{ ...okAccount('http:0a1b2c3d:kimi'), provider: 'kimi' }]);
     const h = harness({ sourcePollers: { http: poller } });
@@ -299,6 +321,8 @@ describe('hubs', () => {
     const codex = getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'codex')!;
     const hubAccount = codex.accounts.find((entry) => entry.key.startsWith(`codex:hub:${HUB_ID}:`))!;
     expect(hubAccount).toMatchObject({ routingRank: null, isNative: false, status: 'ok', source: 'hub', email: null });
+    // No native Codex login: the hub account is the active one, so the widget shows Codex.
+    expect(codex.activeAccountKey).toBe(hubAccount.key);
     expect(hubAccount.key).not.toContain('@');
     expect(hubAccount.label.startsWith('Home hub · ')).toBe(true);
     expect(hubAccount.label).not.toContain('@');

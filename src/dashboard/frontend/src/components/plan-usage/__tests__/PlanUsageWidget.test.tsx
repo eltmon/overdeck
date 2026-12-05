@@ -178,4 +178,14 @@ describe('PlanUsageWidget S2 providers (PAN-6055)', () => {
     const { container } = show(snapshot([antigravityProvider()]));
     expect(container.querySelector('[data-testid="plan-usage-widget"]')).toBeNull();
   });
+
+  it('shows Codex when its active account comes from an HTTP source', () => {
+    const codex = provider('codex', [
+      account({ key: 'codex:native', status: 'not_configured', windows: [] }),
+      account({ key: 'http:0a1b2c3d:codex', label: 'Team', source: 'http', isNative: false, windows: [win({ id: 'weekly', usedPercent: 33 })] }),
+    ], { activeAccountKey: 'http:0a1b2c3d:codex' });
+    show(snapshot([codex]));
+    expect(screen.getByTestId('plan-usage-chip-codex').textContent).toContain('33');
+  });
 });
+
