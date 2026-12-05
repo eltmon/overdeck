@@ -911,11 +911,13 @@ textarea.input {
   min-width: 0;
 }
 .list-item-title {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .list-item-sub {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
