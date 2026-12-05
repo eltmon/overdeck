@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:00:22.634Z",
+  "updated": "2026-12-05T02:03:34.642Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,11 @@
     "restored-history.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T02:00:22.634Z"
+    },
+    "lifecycle-ports": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:03:34.642Z"
     }
   }
 }
