@@ -43,6 +43,7 @@ interface World {
   autoContinue: boolean;
   snoozeLimited: boolean;
   snoozes: Array<[string, string]>;
+  refuseDelivery: boolean;
 }
 
 let world: World;
@@ -70,7 +71,9 @@ function deps(persistent = false): Partial<UsageLimitHoldDeps> {
     scheduledHeadStatus: () => null,
     deliverToConversation: async (name, text) => {
       world.deliveries.push(`${name}:${text}`);
-      return { ok: true, knownNotDelivered: false };
+      return world.refuseDelivery
+        ? { ok: false, knownNotDelivered: true, error: 'permission-pending' }
+        : { ok: true, knownNotDelivered: false };
     },
   };
 }
@@ -84,7 +87,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   home = mkdtempSync(join(tmpdir(), 'pan-6057-hold-'));
   process.env['OVERDECK_HOME'] = home;
-  world = { conversations: [], transcripts: new Map(), deliveries: [], autoContinue: true, snoozeLimited: false, snoozes: [] };
+  world = { conversations: [], transcripts: new Map(), deliveries: [], autoContinue: true, snoozeLimited: false, snoozes: [], refuseDelivery: false };
   _resetUsageLimitHoldForTests(deps());
 });
 
@@ -111,6 +114,21 @@ describe('usage-limit hold auto-continue (PAN-6057)', () => {
     expect(startDueAutoResumes()).toEqual({ started: true, count: 1 });
     await _usageLimitResumeRunDoneForTests();
     expect(world.deliveries).toEqual([`a:${USAGE_LIMIT_RESUME_MESSAGE}`]);
+  });
+
+  it('drops a message-owed transcript entry once its limit record is gone (review: message-owed)', async () => {
+    world.conversations = [conversation('a')];
+    world.transcripts.set('a', limit('2026-12-05T11:59:00.000Z', RESET));
+    await scanUsageLimitHolds();
+    world.refuseDelivery = true;
+    await vi.advanceTimersByTimeAsync(Date.parse(RESET) - NOW + 60_000);
+    expect(startDueAutoResumes()).toEqual({ started: true, count: 1 });
+    await _usageLimitResumeRunDoneForTests();
+    expect(entry('a')).toMatchObject({ state: 'message-owed' });
+
+    world.transcripts.set('a', null); // The operator's own message moved the session on.
+    await scanUsageLimitHolds();
+    expect(entry('a')).toBeUndefined();
   });
 
   it('keeps conversations operator-resumed when auto_continue is off', async () => {
