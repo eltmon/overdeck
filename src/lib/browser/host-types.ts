@@ -10,13 +10,20 @@
  * the owner, hidden flag, page generation, crash times, protections, the main-frame POST mark
  * and restored history. P2 (PAN-6038) adds the attached stream viewers and their output.
  */
-import type { BrowserNavStatus, BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts';
+import type {
+  BrowserNavStatus,
+  BrowserStreamDialog,
+  BrowserTabOwner,
+  BrowserTabSnapshot,
+  BrowserViewerOutput,
+} from '@overdeck/contracts';
 import type { Effect } from 'effect';
-import type { BrowserContext, CDPSession, Page } from 'playwright-core';
+import type { BrowserContext, CDPSession, FileChooser, Page } from 'playwright-core';
 
 import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
+import type { SessionControl } from './session-control.js';
 import type { BrowserTabManager, BrowserTabStatusInput } from './tab-manager.js';
 import type { StoredTabPatch, TabStore } from './stored-tabs.js';
 
@@ -37,6 +44,14 @@ export type ViewerOutput =
   | { readonly type: 'gone' }
   | { readonly type: 'reconnect' };
 
+/** A `<select>` menu offered to one viewer; only that offer's id answers it (WI-7). */
+export interface OfferedSelect {
+  readonly id: string;
+  /** Remote handle for the select and its options, released when the offer ends. */
+  readonly objectId: string;
+  readonly session: CDPSession;
+}
+
 /** One attached `/ws/browser` viewer, as the tab's modules see it. */
 export interface ViewerHandle {
   readonly id: string;
@@ -44,6 +59,51 @@ export interface ViewerHandle {
   readonly canOperate: boolean;
   /** Queues an output; a full queue drops frames and compacts to the latest state. */
   readonly push: (output: ViewerOutput) => void;
+  /** The `<select>` menu this viewer was last offered, if still open. */
+  selectMenu: OfferedSelect | null;
+}
+
+/** The controller's answer to the pending dialog. Credentials go to Chromium only (NFR-3). */
+export interface DialogResponse {
+  readonly accept: boolean;
+  readonly promptText?: string | undefined;
+  readonly authChallengeId?: string | undefined;
+  readonly username?: string | undefined;
+  readonly password?: string | undefined;
+}
+
+/** The tab's one pending modal page prompt (WI-8 JS dialogs, WI-9 HTTP auth). */
+export interface PendingDialog {
+  readonly type: BrowserStreamDialog['type'];
+  readonly message: string;
+  readonly defaultValue: string;
+  /** The page origin, or `''` for `about:` pages. */
+  readonly origin: string;
+  readonly authChallengeId?: string;
+  readonly accept: (input: DialogResponse) => Promise<void>;
+  readonly dismiss: () => Promise<void>;
+}
+
+/** A page file chooser waiting for the controller's upload (WI-10). */
+export interface PendingFileChooser {
+  /** Changes every time the chooser is offered to a new controller. */
+  readonly id: string;
+  readonly chooser: FileChooser;
+  readonly multiple: boolean;
+  /** The input's `accept` list, cut to 1024 characters. */
+  readonly accept: string;
+  /** The viewer it was last offered to, or null before any offer. */
+  readonly offeredTo: string | null;
+}
+
+/** A main-frame navigation to an external-app scheme waiting for the controller (WI-11). */
+export interface PendingExternalApp {
+  readonly id: string;
+  readonly url: string;
+  /** Without the trailing colon, e.g. `mailto`. */
+  readonly scheme: string;
+  readonly origin: string;
+  readonly offeredTo: string | null;
 }
 
 export interface ServerTab {
@@ -73,6 +133,13 @@ export interface ServerTab {
   viewers: number;
   /** The viewers streaming this page; a replacement page starts with none (they reconnect). */
   readonly viewerSet: Set<ViewerHandle>;
+  /** Who may send input, and the ordered work queue every page mutation joins (PRD D-5). */
+  readonly control: SessionControl;
+  dialog: PendingDialog | null;
+  /** Navigations waiting with `settleOnAuth`; an auth dialog ends their wait (WI-9). */
+  readonly authWaiters: Set<() => void>;
+  fileChooser: PendingFileChooser | null;
+  externalApp: PendingExternalApp | null;
   lastViewedAt: number;
   /** Discard protections from `protect(tabId, reason)`, keyed by their release handle. */
   readonly protections: Map<symbol, string>;

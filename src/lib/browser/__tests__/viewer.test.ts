@@ -226,20 +226,21 @@ describe('stream viewer (fake timers)', () => {
     expect(screencastStarts(cdp)).toHaveLength(1);
   });
 
-  it('compacts a full queue to the latest viewport and tab and acks every dropped frame', async () => {
+  it('compacts a full queue to the latest control, viewport and tab and acks every dropped frame', async () => {
     useFakeClock();
     const harness = hostHarness();
     const { snapshot, page } = await openTab(harness);
     const { cdp, drain } = await attach(harness, snapshot.tabId, page);
     await vi.advanceTimersByTimeAsync(0);
-    // The queue holds tab, viewport and the still; 61 frames fill it and 9 are dropped.
+    // The queue holds tab, viewport, control and the still; 60 frames fill it and 10 are dropped.
     for (let id = 1; id <= 70; id++) cdp.frame(`frame-${id}`, id);
     page.load('https://b.test/', 'B');
     await vi.advanceTimersByTimeAsync(0);
     const outputs = await drain();
     expect(ofType(outputs, 'frame')).toEqual([]);
-    expect(outputs[0]).toEqual({ type: 'viewport', width: 1280, height: 800 });
-    expect(outputs.slice(1).every((output) => output.type === 'tab')).toBe(true);
+    expect(outputs[0]).toMatchObject({ type: 'control', controller: 'you' });
+    expect(outputs[1]).toEqual({ type: 'viewport', width: 1280, height: 800 });
+    expect(outputs.slice(2).every((output) => output.type === 'tab')).toBe(true);
     const tabs = ofType(outputs, 'tab');
     expect(tabs.at(-1)?.snapshot.navStatus).toMatchObject({ url: 'https://b.test/' });
     await vi.advanceTimersByTimeAsync(70 * 33);

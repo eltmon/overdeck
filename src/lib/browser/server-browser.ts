@@ -13,7 +13,8 @@
  * floating) with validation (D-11), the `browser.max_tabs` cap (D-12), lazy engine start with
  * the profile lock and pressure gate (D-10, D-13), the restore list (§5.9), lifecycle states,
  * `loadTab`, and the viewer and protection seams (D-14, D-15). P2 (PAN-6038) streams viewers
- * (viewer.ts) behind `attachViewer`. Construction never launches
+ * (viewer.ts) behind `attachViewer`, gives each page a session control (tab-control.ts) whose
+ * `system` lane REST mutations join, and adds the agent claim seam. Construction never launches
  * Chromium and never fails: the engine starts on the first operation that needs a page.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
@@ -60,11 +61,13 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
+import { SessionControl } from './session-control.js';
+import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
 
-export { BrowserInvalidUrlError, BrowserTabNotFoundError };
+export { BrowserControlBusyError, BrowserInvalidUrlError, BrowserTabNotFoundError };
 
 export class BrowserOwnerNotFoundError extends Schema.TaggedErrorClass<BrowserOwnerNotFoundError>()(
   'BrowserOwnerNotFoundError',
@@ -166,6 +169,11 @@ export class ServerBrowser extends Context.Service<
     readonly markViewed: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
     /** Streams a tab to one viewer until the scope closes; while any is attached the tab is never freed. */
     readonly attachViewer: (input: BrowserViewerInput) => Effect.Effect<BrowserViewer, ServerBrowserError, Scope.Scope>;
+    /** P6 seam (D-7): makes an agent the tab's controller until the returned release runs. */
+    readonly claimForAgent: (
+      tabId: string,
+      claim: BrowserAgentClaim,
+    ) => Effect.Effect<() => void, ServerBrowserError | BrowserControlBusyError>;
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
@@ -294,6 +302,7 @@ export const make = (deps: ServerBrowserDeps) =>
       if (tabs.get(tab.tabId) !== tab) return;
       tabs.delete(tab.tabId);
       tab.closing = true;
+      void tab.control.close();
       hooks.onTabGone(tab, options.closeTab);
       // A crashed page never answers `beforeunload`; no P1 tab handles dialogs, so none is run.
       if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
@@ -405,6 +414,14 @@ export const make = (deps: ServerBrowserDeps) =>
           closing: false,
           viewers: previous?.viewers ?? 0,
           viewerSet: new Set(),
+          // An agent's claim survives a crash replacement; viewers reconnect and see it.
+          control: new SessionControl(
+            previous?.control.agentId == null ? null : { id: previous.control.agentId, label: previous.control.agentLabel ?? previous.control.agentId },
+          ),
+          dialog: null,
+          authWaiters: new Set(),
+          fileChooser: null,
+          externalApp: null,
           lastViewedAt: previous?.lastViewedAt ?? deps.now(),
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
@@ -626,6 +643,12 @@ export const make = (deps: ServerBrowserDeps) =>
     const goHistory = async (tabId: string, delta: -1 | 1): Promise<BrowserTabSnapshot> => {
       const tab = await loadTab(tabId, false);
       markViewed(tab);
+      await runOnSystemLane(tab, (live) => stepTabHistory(live, delta));
+      return run(manager.get(tabId));
+    };
+
+    const stepTabHistory = async (tab: ServerTab, delta: -1 | 1) => {
+      const tabId = tab.tabId;
       const history = await tab.cdp.send('Page.getNavigationHistory').catch(() => null);
       const live = { navIndex: history?.currentIndex ?? 0, navLength: history?.entries.length ?? 1 };
       const step = stepHistory(tab.restoredHistory, live, delta);
@@ -646,7 +669,6 @@ export const make = (deps: ServerBrowserDeps) =>
             .catch(() => undefined);
           break;
       }
-      return run(manager.get(tabId));
     };
 
     // Restore list: saved tabs come back as Unloaded{restored} and load on first use (D-2).
@@ -692,7 +714,10 @@ export const make = (deps: ServerBrowserDeps) =>
       const contexts = pool ?? (await starting?.catch(() => null)) ?? null;
       pool = null;
       engine = null;
-      for (const tab of tabs.values()) tab.closing = true;
+      for (const tab of tabs.values()) {
+        tab.closing = true;
+        void tab.control.close();
+      }
       tabs.clear();
       // A hung Chromium must not stall dashboard shutdown.
       await Promise.race([
@@ -754,7 +779,8 @@ export const make = (deps: ServerBrowserDeps) =>
       attempt(async () => {
         const tab = await loadTab(tabId, force);
         markViewed(tab);
-        await work(tab);
+        // FR-14: after any viewer input queued before it.
+        await runOnSystemLane(tab, work);
         return run(manager.get(tabId));
       });
 
@@ -829,6 +855,15 @@ export const make = (deps: ServerBrowserDeps) =>
               hooks.onViewersChanged(current);
             }),
         ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { manager }).pipe(Effect.mapError(toServerBrowserError)))),
+      claimForAgent: (tabId, claim) =>
+        attempt(() => loadTab(tabId, false)).pipe(
+          Effect.flatMap((tab) =>
+            Effect.try({
+              try: () => claimForAgent(tab, claim),
+              catch: (cause) => (cause instanceof BrowserControlBusyError ? cause : toServerBrowserError(cause)),
+            }),
+          ),
+        ),
       protect: (tabId, reason) =>
         manager.get(tabId).pipe(
           Effect.map(() => {
