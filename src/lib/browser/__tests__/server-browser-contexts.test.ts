@@ -388,4 +388,62 @@ describe("ServerBrowserContexts", () => {
     );
     await pool.close();
   });
+
+  // PAN-6044
+  it("closeContext closes and forgets one partition without deleting files", async () => {
+    const contexts = [makeContext(), makeContext()];
+    launches.persistent
+      .mockResolvedValueOnce(contexts[0] as unknown as BrowserContext)
+      .mockResolvedValueOnce(contexts[1] as unknown as BrowserContext);
+    const onContextClose = vi.fn();
+    const pool = new ServerBrowserContexts({ ...options(), onContextClose });
+    const first = await pool.contextFor("p-1");
+    expect(await pool.closeContext("p-1")).toBe(true);
+    expect(contexts[0]!.close).toHaveBeenCalledOnce();
+    expect(onContextClose).toHaveBeenCalledExactlyOnceWith(first);
+    expect(launches.rm).not.toHaveBeenCalled();
+    const second = await pool.contextFor("p-1");
+    expect(second).not.toBe(first);
+    expect(launches.persistent).toHaveBeenCalledTimes(2);
+    expect(await pool.closeContext("p-unknown")).toBe(false);
+    await pool.close();
+  });
+
+  // PAN-6044
+  it("onContextOpen fires exactly once per created context, before contextFor resolves", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    launches.launch.mockResolvedValue(makeBrowser() as unknown as Browser);
+    const opened: Array<[unknown, string]> = [];
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      onContextOpen: async (context, profileId) => {
+        opened.push([context, profileId]);
+      },
+    });
+    const [a, again] = await Promise.all([pool.contextFor("p-1"), pool.contextFor("p-1")]);
+    expect(a).toBe(again);
+    const incognito = await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    expect(opened).toEqual([
+      [a, "p-1"],
+      [incognito, INCOGNITO_BROWSER_PROFILE_ID],
+    ]);
+    await pool.closeContext("p-1");
+    const reopened = await pool.contextFor("p-1");
+    expect(opened).toHaveLength(3);
+    expect(opened[2]).toEqual([reopened, "p-1"]);
+    await pool.close();
+  });
+
+  // PAN-6044
+  it("keeps a context usable when onContextOpen throws", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      onContextOpen: () => {
+        throw new Error("grants failed");
+      },
+    });
+    await expect(pool.contextFor("p-1")).resolves.toBeDefined();
+    await pool.close();
+  });
 });
