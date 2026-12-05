@@ -45,6 +45,8 @@ export type OverdeckDrizzleDatabase = SqliteRemoteDatabase<typeof overdeckSchema
 export interface DbServiceShape {
   readonly q: OverdeckDrizzleDatabase;
   readonly path: string;
+  /** Synchronous handle for paced batch transactions (cost-batch.ts); src/lib/overdeck only. */
+  readonly raw: SqliteDatabase;
 }
 
 export class Db extends Context.Service<Db, DbServiceShape>()('overdeck/Db') {}
@@ -694,6 +696,7 @@ export function makeDbLive(dbPath = getOverdeckDatabasePath()): Layer.Layer<Db> 
         Db.of({
           q: createDrizzleNodeSqliteDatabase(raw),
           path: dbPath,
+          raw,
         }),
       ),
     ),

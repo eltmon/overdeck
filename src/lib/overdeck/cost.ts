@@ -7,6 +7,7 @@ import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
 
 import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive } from './infra.js';
+import { createCostWritePacer, toCostEventRow, writeCostEventsPaced, type CostWritePacer } from './cost-batch.js';
 import { IssueId, type IssueId as IssueIdType } from './issues.js';
 import {
   getAllBudgets,
@@ -511,11 +512,50 @@ export const CostResolverLive = Layer.effect(
 
 // ── CostWriter — the write door ───────────────────────────────────────────────
 
+export interface CostBatchResult {
+  inserted: number;
+  duplicates: number;
+  earliestEventTs: string | null;
+  latestEventTs: string | null;
+}
+
+/** The record() dedup key: request id, else source file, else none. */
+function costEventDedupKey(event: CostEvent): string | null {
+  if (event.requestId != null) return `request:${event.requestId}`;
+  if (event.sourceFile != null) return `source:${event.sourceFile}`;
+  return null;
+}
+
+function summarizeCostBatch(events: ReadonlyArray<CostEvent>, inserted: ReadonlyArray<boolean>): CostBatchResult {
+  let count = 0;
+  let earliest: number | null = null;
+  let latest: number | null = null;
+  inserted.forEach((isNew, i) => {
+    if (!isNew) return;
+    count += 1;
+    const ts = events[i]!.ts.getTime();
+    if (earliest === null || ts < earliest) earliest = ts;
+    if (latest === null || ts > latest) latest = ts;
+  });
+  return {
+    inserted: count,
+    duplicates: inserted.length - count,
+    earliestEventTs: earliest === null ? null : new Date(earliest).toISOString(),
+    latestEventTs: latest === null ? null : new Date(latest).toISOString(),
+  };
+}
+
 export class CostWriter extends Context.Service<
   CostWriter,
   {
     // The ONLY ingest primitive — owns archive fan-out and dedup
     readonly record: (event: CostEvent, opts?: { dryRun?: boolean }) => Effect.Effect<boolean, CostIngestError>;
+    // Batched, paced ingest (PAN-6109): archive once per 1,000-event chunk, then
+    // BEGIN IMMEDIATE transactions through cost-batch.ts. Emits no bus events.
+    readonly recordAll: (
+      events: ReadonlyArray<CostEvent>,
+      opts?: { dryRun?: boolean; pacer?: CostWritePacer },
+    ) => Effect.Effect<CostBatchResult, CostIngestError>;
     // Catch-up sweep (PAN-1935: pi/codex sweep lands here)
     readonly reconcile: (opts?: {
       source?: 'claude' | 'ohmypi' | 'codex' | 'acp' | 'prime-agent' | 'grok' | 'antigravity' | 'wal';
@@ -534,7 +574,7 @@ export class CostWriter extends Context.Service<
 export const CostWriterLive = Layer.effect(
   CostWriter,
   Effect.gen(function* () {
-    const { q } = yield* Db;
+    const { q, raw } = yield* Db;
     const archive = yield* CostArchive;
     const bus = yield* EventBus;
 
@@ -578,23 +618,7 @@ export const CostWriterLive = Layer.effect(
         yield* Effect.promise(() =>
           q
             .insert(costEventsTable)
-            .values({
-              ts:          event.ts,
-              issueId:     event.issueId,
-              agentId:     event.agentId,
-              sessionId:   event.sessionId,
-              sessionType: event.sessionType,
-              provider:    event.provider,
-              model:       event.model,
-              input:       event.input,
-              output:      event.output,
-              cacheRead:   event.cacheRead,
-              cacheWrite:  event.cacheWrite,
-              cost:        event.cost,
-              requestId:   event.requestId,
-              sourceFile:  event.sourceFile,
-              effort:      event.effort ?? null,
-            })
+            .values(toCostEventRow(event))
             .onConflictDoNothing(),
         );
 
@@ -607,6 +631,39 @@ export const CostWriterLive = Layer.effect(
           });
         }
         return true;
+      });
+
+    const recordAll = (events: ReadonlyArray<CostEvent>, opts?: { dryRun?: boolean; pacer?: CostWritePacer }) =>
+      Effect.gen(function* () {
+        const inserted: boolean[] = [];
+        if (opts?.dryRun) {
+          // Read-only. A shared pacer's seenKeys counts each key once per run,
+          // across transcript files (PAN-6109 D8).
+          const seenKeys = opts.pacer?.seenKeys;
+          for (const event of events) {
+            const key = costEventDedupKey(event);
+            if (key && seenKeys?.has(key)) { inserted.push(false); continue; }
+            if (yield* checkDuplicate(event)) { inserted.push(false); continue; }
+            if (key) seenKeys?.add(key);
+            inserted.push(true);
+          }
+          return summarizeCostBatch(events, inserted);
+        }
+
+        if (events.length === 0) return summarizeCostBatch(events, inserted);
+        const pacer = opts?.pacer ?? createCostWritePacer();
+        const chunkSize = pacer.pacing.maxRowsPerTx;
+        for (let offset = 0; offset < events.length; offset += chunkSize) {
+          const chunk = events.slice(offset, offset + chunkSize);
+          // Archive first, as record() does, so a rerun repairs either store.
+          yield* archive.appendMany(chunk);
+          const written = yield* Effect.tryPromise({
+            try: () => writeCostEventsPaced(raw, chunk, pacer),
+            catch: (error) => new CostIngestError({ reason: String(error) }),
+          });
+          inserted.push(...written.inserted);
+        }
+        return summarizeCostBatch(events, inserted);
       });
 
     // Catch-up sweep for pi/codex session files.
@@ -860,7 +917,7 @@ export const CostWriterLive = Layer.effect(
         if (!deleted) return yield* Effect.fail(new BudgetNotFound({ id }));
       });
 
-    return CostWriter.of({ record, reconcile, rebuild, createBudget, deleteBudget });
+    return CostWriter.of({ record, recordAll, reconcile, rebuild, createBudget, deleteBudget });
   }),
 );
 
