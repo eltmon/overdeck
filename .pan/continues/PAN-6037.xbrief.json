@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:54:14.248Z",
+  "updated": "2026-12-05T02:56:11.292Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -370,6 +370,11 @@
     "routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T02:54:14.247Z"
+    },
+    "shutdown": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T02:56:11.291Z"
     }
   }
 }
