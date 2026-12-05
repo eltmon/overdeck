@@ -23,6 +23,8 @@ import { NO_PROJECT_KEY } from '../CommandDeck/projectsData';
 import type { UiMode } from '../../lib/simple/uiMode';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 
+const NATIVE_INPUT_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+
 const TALK_PROJECT_STORAGE_KEY = 'overdeck:talk-project';
 const ADVANCED_PLACEHOLDER = 'Ask an agent, or run a command…';
 
@@ -53,7 +55,14 @@ export interface HomeComposerProps {
 export function HomeComposer({ mode }: HomeComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [autoFocus] = useState(() => !isOtherInputFocused());
-  useTypeToFocus(inputRef);
+  useTypeToFocus((char) => {
+    const input = inputRef.current;
+    if (!input) return false;
+    input.focus();
+    NATIVE_INPUT_VALUE_SETTER.call(input, input.value + char);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  });
 
   const [model, setModel] = useState(getDefaultConversationModel);
   const [harness, setHarness] = useState<Harness>();
