@@ -1,0 +1,73 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { SettingsConfig } from '../../types';
+import { useDashboardStore } from '../../../../lib/store';
+import { PlanUsageWidget } from '../../../plan-usage/PlanUsageWidget';
+import { PLAN_USAGE_PREFS_KEY } from '../../../plan-usage/usePlanUsagePrefs';
+import { mixedSnapshot } from '../../../plan-usage/__tests__/fixtures';
+import { SETTINGS_NAV_ITEMS } from '../../settingsPageConstants';
+import { UsageSection } from '../UsageSection';
+
+// PAN-6054 WI-17: Settings → Usage.
+
+function settings(usage?: SettingsConfig['usage']): SettingsConfig {
+  return {
+    models: {
+      providers: {
+        anthropic: true, openai: false, google: false, minimax: false, zai: false,
+        kimi: false, mimo: false, openrouter: false, nous: false, dashscope: false,
+      },
+    },
+    api_keys: {},
+    ...(usage ? { usage } : {}),
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+  vi.stubGlobal('ResizeObserver', undefined);
+  useDashboardStore.setState({ planUsage: mixedSnapshot() });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.removeItem(PLAN_USAGE_PREFS_KEY);
+  useDashboardStore.setState({ planUsage: null });
+});
+
+describe('UsageSection (PAN-6054)', () => {
+  it('stores Remaining in the viewer prefs', () => {
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Show percentages as' })).getByRole('radio', { name: 'Remaining' }));
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!).unit).toBe('left');
+  });
+
+  it('hides an unchecked provider from the sidebar widget', () => {
+    render(
+      <>
+        <UsageSection formData={settings()} onSettingsChange={vi.fn()} />
+        <PlanUsageWidget collapsed={false} />
+      </>,
+    );
+    expect(screen.getByTestId('plan-usage-chip-codex')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Codex' }));
+    expect(screen.queryByTestId('plan-usage-chip-codex')).toBeNull();
+    expect(screen.getByTestId('plan-usage-chip-claude')).toBeInTheDocument();
+  });
+
+  it('saves the refresh interval and Claude polling through onSettingsChange', () => {
+    const onSettingsChange = vi.fn();
+    render(<UsageSection formData={settings({ claude_polling: true, refresh_minutes: 5 })} onSettingsChange={onSettingsChange} />);
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Refresh every' })).getByRole('radio', { name: '15 min' }));
+    expect(onSettingsChange.mock.calls[0]![0].usage).toEqual({ claude_polling: true, refresh_minutes: 15 });
+    fireEvent.click(screen.getByRole('switch'));
+    expect(onSettingsChange.mock.calls[1]![0].usage.claude_polling).toBe(false);
+  });
+
+  it('lists Usage in the settings navigation before Currency', () => {
+    const ids = SETTINGS_NAV_ITEMS.map((item) => item.id);
+    expect(ids.indexOf('usage')).toBe(ids.indexOf('currency') - 1);
+  });
+});
