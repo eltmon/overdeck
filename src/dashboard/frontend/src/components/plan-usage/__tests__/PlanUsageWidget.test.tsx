@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { NOW, account, mixedSnapshot, provider, snapshot, win } from './fixtures';
+import { NOW, account, mixedSnapshot, provider, snapshot, win, withQueryClient } from './fixtures';
 
 // PAN-6054 WI-13: the lower-left plan-usage widget.
 
@@ -43,7 +43,7 @@ afterEach(() => {
 
 function show(planUsage = mixedSnapshot()) {
   useDashboardStore.setState({ planUsage });
-  return render(<PlanUsageWidget collapsed={false} />);
+  return render(withQueryClient(<PlanUsageWidget collapsed={false} />));
 }
 
 describe('PlanUsageWidget (PAN-6054)', () => {
@@ -99,7 +99,7 @@ describe('PlanUsageWidget (PAN-6054)', () => {
     expect(screen.queryByTestId('plan-usage-chip-codex')).toBeNull();
     cleanup();
     useDashboardStore.setState({ planUsage: null });
-    render(<PlanUsageWidget collapsed={false} />);
+    render(withQueryClient(<PlanUsageWidget collapsed={false} />));
     expect(screen.queryByTestId('plan-usage-widget')).toBeNull();
   });
 
@@ -124,7 +124,7 @@ describe('PlanUsageWidget (PAN-6054)', () => {
 
   it('renders a ring per provider in the 48 px rail with a readable label', () => {
     useDashboardStore.setState({ planUsage: mixedSnapshot() });
-    render(<PlanUsageWidget collapsed />);
+    render(withQueryClient(<PlanUsageWidget collapsed />));
     const rail = screen.getByTestId('plan-usage-widget-rail');
     expect(rail.querySelectorAll('button')).toHaveLength(2);
     expect(screen.getByTestId('plan-usage-ring-claude')).toHaveAttribute('aria-label', 'Claude · 42% used · 5-hour resets in 3h 54m');
@@ -135,7 +135,7 @@ describe('PlanUsageWidget (PAN-6054)', () => {
     useDashboardStore.setState({ planUsage: snapshot([
       provider('claude', [account({ key: 'claude:native', status: 'error', error: 'HTTP 500 from provider', windows: [] })]),
     ]) });
-    render(<PlanUsageWidget collapsed />);
+    render(withQueryClient(<PlanUsageWidget collapsed />));
     const ring = screen.getByTestId('plan-usage-ring-claude');
     expect(ring.querySelector('[data-ring="dashed"]')).not.toBeNull();
     expect(ring).toHaveTextContent('!');

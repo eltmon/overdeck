@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { NOW, account, provider, snapshot, win } from './fixtures';
+import { NOW, account, provider, snapshot, win, withQueryClient } from './fixtures';
 
 // PAN-6054 WI-16: the provider drill-in.
 
@@ -41,7 +41,7 @@ const CLAUDE = provider('claude', [
 
 function openDetail(planUsage = snapshot([CLAUDE])) {
   useDashboardStore.setState({ planUsage });
-  render(<PlanUsageWidget collapsed={false} />);
+  render(withQueryClient(<PlanUsageWidget collapsed={false} />));
   fireEvent.click(screen.getByRole('button', { name: 'Usage' }));
   const dialog = screen.getByRole('dialog', { name: 'Usage' });
   fireEvent.click(within(dialog).getByTestId('plan-usage-pop-row-claude'));
