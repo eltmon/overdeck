@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T05:56:06.883Z",
+  "updated": "2026-12-05T05:56:14.022Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -450,6 +450,11 @@
     "uat-evidence.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T05:56:06.883Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:56:14.022Z"
     }
   }
 }
