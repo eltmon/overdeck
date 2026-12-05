@@ -17,6 +17,7 @@
 import { HttpQuotaResponse, type PlanUsageWindow } from '@overdeck/contracts';
 import { Schema } from 'effect';
 
+import { parseRetryAfter } from './claude.js';
 import {
   SourceReadError,
   isoFromEpochOrIso,
@@ -59,23 +60,31 @@ async function readBounded(response: Response, maxBytes: number): Promise<string
 
 export interface HttpQuotaReply {
   status: number;
+  retryAfterSec: number | null;
   /** The decoded body; null for a non-2xx answer. */
   quota: HttpQuotaResponse | null;
 }
 
 /** GET a quota source. Throws SourceReadError for a body that is too large or not a v1 response. */
-export async function fetchHttpQuota(url: string, token: string | null, signal: AbortSignal, fetchImpl: FetchLike): Promise<HttpQuotaReply> {
+export async function fetchHttpQuota(
+  url: string,
+  token: string | null,
+  signal: AbortSignal,
+  fetchImpl: FetchLike,
+  nowMs: number = Date.now(),
+): Promise<HttpQuotaReply> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const response = await fetchImpl(url, { headers, signal, redirect: 'error' });
+  const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'), nowMs);
   if (response.status < 200 || response.status > 299) {
     await response.body?.cancel().catch(() => undefined);
-    return { status: response.status, quota: null };
+    return { status: response.status, retryAfterSec, quota: null };
   }
   const text = await readBounded(response, HTTP_QUOTA_MAX_BYTES);
   if (text === null) throw new SourceReadError(UNREADABLE);
   try {
-    return { status: response.status, quota: Schema.decodeUnknownSync(HttpQuotaResponse)(JSON.parse(text)) };
+    return { status: response.status, retryAfterSec, quota: Schema.decodeUnknownSync(HttpQuotaResponse)(JSON.parse(text)) };
   } catch {
     throw new SourceReadError(UNREADABLE);
   }
@@ -138,12 +147,12 @@ function sourceName(source: PlanUsageSourceConfig, sources: readonly PlanUsageSo
 /** The `http:<sourceId>` unit's poller. */
 export async function pollHttpSource(source: PlanUsageSourceConfig, ctx: CollectorContext): Promise<HttpSourceAccount[]> {
   const token = await ctx.readCredential(`source-${source.id}`);
-  const reply = await fetchHttpQuota(source.url, token, ctx.signal, ctx.fetch);
+  const reply = await fetchHttpQuota(source.url, token, ctx.signal, ctx.fetch, ctx.now());
   if (reply.quota === null) {
     const name = sourceName(source, ctx.config.sources);
     if (reply.status === 401 || reply.status === 403) throw new SourceReadError(`${name} key rejected`);
-    if (reply.status === 429) throw new SourceReadError(`Rate limited by ${name}`);
-    throw new SourceReadError(`HTTP ${reply.status} from provider`);
+    if (reply.status === 429) throw new SourceReadError(`Rate limited by ${name}`, 429, reply.retryAfterSec);
+    throw new SourceReadError(`HTTP ${reply.status} from provider`, reply.status);
   }
   return httpQuotaAccounts(source.id, reply.quota);
 }

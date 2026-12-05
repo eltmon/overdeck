@@ -57,8 +57,16 @@ export interface CollectedAccount {
   balances?: PlanUsageBalance[];
 }
 
-/** A hub or HTTP source read failed as a whole; the message is the source's fixed status error (D-15). */
-export class SourceReadError extends Error {}
+/**
+ * A hub or HTTP source read failed as a whole; the message is the source's
+ * fixed status error (D-15). A 429 carries its status (keep the last good
+ * reading 24 h) and the source's Retry-After.
+ */
+export class SourceReadError extends Error {
+  constructor(message: string, readonly httpStatus?: number, readonly retryAfterSec: number | null = null) {
+    super(message);
+  }
+}
 
 export interface PlanUsageCollector {
   id: UsageProviderId;

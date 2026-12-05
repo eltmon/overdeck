@@ -288,13 +288,17 @@ function contextFor(rt: CollectorRuntimeDeps, signal: AbortSignal, config: PlanU
   return { ...rt.collectorIo, now: rt.now, signal, config };
 }
 
-/** Fail every record of a unit whose read threw or timed out; their good readings follow keep-good. */
-function failUnit(unitId: string, error: string): UnitOutcome {
+/**
+ * Fail every record of a unit whose read threw or timed out; their good
+ * readings follow keep-good (24 h after a 429), and a Retry-After holds the
+ * unit's next read.
+ */
+function failUnit(unitId: string, error: string, httpStatus = 0, retryAfterSec: number | null = null): UnitOutcome {
   for (const record of runtimeUnitRecords(unitId)) {
     record.fetching = false;
-    failAccount(record, error);
+    failAccount(record, error, httpStatus);
   }
-  return { ok: false, retryAfterSec: null };
+  return { ok: false, retryAfterSec };
 }
 
 async function runCollector(rt: CollectorRuntimeDeps, unitId: string, collector: PlanUsageCollector): Promise<UnitOutcome> {
@@ -321,15 +325,18 @@ async function runSource(rt: CollectorRuntimeDeps, unitId: string, source: PlanU
     const timeoutMs = source.kind === 'hub' ? HUB_READ_TIMEOUT_MS : undefined;
     accounts = await withTimeout((signal) => poller(source, contextFor(rt, signal, config)), timeoutMs);
   } catch (err) {
-    const error = err instanceof SourceReadError ? err.message : requestError(err);
+    const readError = err instanceof SourceReadError ? err : null;
+    const error = readError?.message ?? requestError(err);
     sourceStatuses.set(source.id, { status: 'error', error, accounts: runtimeUnitRecords(unitId).length });
-    return failUnit(unitId, error);
+    return failUnit(unitId, error, readError?.httpStatus ?? 0, readError?.retryAfterSec ?? null);
   }
   const providerOf = (account: CollectedAccount & { provider?: string | null }) =>
     sourceProviderId(source.kind, source.id, account.provider ?? null);
   unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, providerOf, rt.now(), false));
   sourceStatuses.set(source.id, { status: 'ok', error: null, accounts: accounts.length });
-  return outcomeOf(accounts);
+  // The source answered: an error on one of its accounts (one hub auth file's 429) marks only that
+  // account, as for the local pool, and does not back off the source's other accounts.
+  return { ok: true };
 }
 
 /** Run one runtime unit; an unknown id (a source removed meanwhile) succeeds without reading. */

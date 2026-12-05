@@ -18,7 +18,7 @@ vi.mock('../../../../lib/cliproxy-pool.js', async (importOriginal) => ({
 
 import type { PoolAccount, PoolSnapshot, ReadPoolOptions } from '../../../../lib/cliproxy-pool.js';
 
-import { notConfigured, type CollectedAccount, type PlanUsageCollector } from '../../../../lib/plan-usage/collector.js';
+import { notConfigured, SourceReadError, type CollectedAccount, type PlanUsageCollector } from '../../../../lib/plan-usage/collector.js';
 import type { PlanUsageConfig } from '../../../../lib/plan-usage/config.js';
 import { pollHttpSource } from '../../../../lib/plan-usage/http-source.js';
 import { PLAN_USAGE_PROVIDER_TABLE, providerInfo, type UsageProviderId } from '../../../../lib/plan-usage/providers.js';
@@ -275,6 +275,28 @@ describe('HTTP sources', () => {
     h.config.sources = [{ id: '0a1b2c3d', kind: 'http', url: 'https://quota.internal.example.com/v1', label: 'Team quota' }];
     await start(h);
     expect(getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'claude')!.activeAccountKey).toBe('claude:native');
+  });
+
+  it('honours a source 429: no read before Retry-After, last good kept 24 h', async () => {
+    let calls = 0;
+    const poller = vi.fn(async (): Promise<SourceAccount[]> => {
+      calls += 1;
+      if (calls === 1) return [{ ...okAccount('http:0a1b2c3d:team'), provider: null }];
+      throw new SourceReadError('Rate limited by Team quota', 429, 120);
+    });
+    const h = harness({ sourcePollers: { http: poller } });
+    h.config.sources = [{ id: '0a1b2c3d', kind: 'http', url: 'https://quota.internal.example.com/v1', label: 'Team quota' }];
+    await start(h);
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(calls).toBe(2);
+    expect(getPlanUsageSourceStatus('0a1b2c3d')).toMatchObject({ status: 'error', error: 'Rate limited by Team quota' });
+    await vi.advanceTimersByTimeAsync(105_000);
+    expect(calls).toBe(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toBe(3);
+    await vi.advanceTimersByTimeAsync(22 * HOUR);
+    expect(account(getPlanUsageSnapshot(), 'http:0a1b2c3d:team')).toMatchObject({ stale: true });
+    expect(account(getPlanUsageSnapshot(), 'http:0a1b2c3d:team').windows).toHaveLength(1);
   });
 
   it('lists a source account that names a known provider under that provider', async () => {

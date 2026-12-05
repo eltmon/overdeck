@@ -53,6 +53,13 @@ describe('pollHttpSource', () => {
     await expect(pollHttpSource(SOURCE, big)).rejects.toThrow('unreadable quota response');
   });
 
+  it('carries a 429 and its Retry-After', async () => {
+    const ctx = contextWith(async () => jsonResponse({}, 429, { 'retry-after': '120' }));
+    const error = await pollHttpSource(SOURCE, ctx).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(SourceReadError);
+    expect(error).toMatchObject({ message: 'Rate limited by HTTP source 1', httpStatus: 429, retryAfterSec: 120 });
+  });
+
   it('names a rejected token by the source, never its URL', async () => {
     const ctx = contextWith(async () => jsonResponse({}, 401));
     await expect(pollHttpSource(SOURCE, ctx)).rejects.toThrow('HTTP source 1 key rejected');
@@ -71,6 +78,6 @@ describe('httpQuotaAccounts bounds', () => {
 
   it('decodes through fetchHttpQuota', async () => {
     const reply = await fetchHttpQuota('https://q.example.com', null, new AbortController().signal, async () => jsonResponse({ version: 1, accounts: [] }));
-    expect(reply).toEqual({ status: 200, quota: { version: 1, accounts: [] } });
+    expect(reply).toEqual({ status: 200, retryAfterSec: null, quota: { version: 1, accounts: [] } });
   });
 });
