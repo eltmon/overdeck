@@ -23,6 +23,11 @@ and the `cost_events` table in `~/.overdeck/overdeck.db`. If history is missing 
 `pan cost backfill` can reconstruct events from the stored Claude Code, Pi and Codex transcripts.
 Run on its own, it only prints what it would import, as a dry run. Run
 `pan cost backfill --write` to persist the events it finds that are not already recorded.
+With `--write`, it first counts the new events and prints the expected write time. Then it
+writes them in short transactions of at most 1,000 rows and pauses 150 ms after each 100 ms
+of database lock time, so the dashboard and running agents can keep writing while it runs. It
+prints its progress every 5 seconds. If you stop it, run it again: it continues where it
+stopped and does not record any event twice.
 
 ## API prices, not your plan bill
 
