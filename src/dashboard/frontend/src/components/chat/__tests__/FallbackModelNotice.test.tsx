@@ -127,6 +127,7 @@ describe('FallbackModelNotice (PAN-6057)', () => {
           <FallbackModelNotice model={model} harness={harness} onModelChange={setModel} onHarnessChange={setHarness} />
           <span data-testid="draft-model">{model}</span>
           <span data-testid="draft-harness">{harness}</span>
+          <button type="button" data-testid="pick-pi" onClick={() => setHarness('pi')}>pi</button>
         </>
       );
     }
@@ -134,6 +135,10 @@ describe('FallbackModelNotice (PAN-6057)', () => {
     render(<QueryClientProvider client={client}><DialogDraft /></QueryClientProvider>);
     await waitFor(() => expect(screen.getByTestId('draft-harness')).toHaveTextContent('codex'));
     expect(screen.getByTestId('draft-model')).toHaveTextContent('gpt-5.6');
+    // A harness the operator picks afterwards is kept.
+    fireEvent.click(screen.getByTestId('pick-pi'));
+    await act(async () => {});
+    expect(screen.getByTestId('draft-harness')).toHaveTextContent('pi');
     fireEvent.click(screen.getByRole('button', { name: 'Use claude-opus-5-5' }));
     expect(screen.getByTestId('draft-model')).toHaveTextContent('claude-opus-5-5');
     expect(screen.getByTestId('draft-harness')).toHaveTextContent('claude-code');

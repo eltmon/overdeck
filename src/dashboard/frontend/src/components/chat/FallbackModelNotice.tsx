@@ -87,10 +87,13 @@ export function FallbackModelNotice({ model, harness, onModelChange, onHarnessCh
     onModelChange(applied.fallback);
   }, [applied, closed, model, onModelChange]);
 
-  // The fallback runs on its own provider's harness (resolved once the model list has loaded).
+  // The fallback runs on its own provider's harness (resolved once the model list has loaded). Set it
+  // once: a harness the operator then picks in the draft is theirs.
   const fallbackHarness = applied && onHarnessChange ? providerHarnessForModel(applied.fallback, groups, settings) : null;
+  const harnessSet = useRef(false);
   useEffect(() => {
-    if (!applied || closed || model !== applied.fallback || !fallbackHarness || !onHarnessChange) return;
+    if (harnessSet.current || !applied || closed || model !== applied.fallback || !fallbackHarness || !onHarnessChange) return;
+    harnessSet.current = true;
     if (harness !== fallbackHarness) onHarnessChange(fallbackHarness);
   }, [applied, closed, model, fallbackHarness, harness, onHarnessChange]);
 
