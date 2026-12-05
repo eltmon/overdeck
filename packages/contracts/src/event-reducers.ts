@@ -431,6 +431,34 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       }
     }
 
+    case 'agent.live_figures_changed': {
+      const agent = state.agentsById[event.payload.agentId]
+      if (!agent) return { ...state, sequence: Math.max(state.sequence, event.sequence) }
+      const nextAgent = { ...agent }
+      if ('costSoFar' in event.payload) {
+        if (event.payload.costSoFar === null || event.payload.costSoFar === undefined) {
+          delete nextAgent.costSoFar
+        } else {
+          nextAgent.costSoFar = event.payload.costSoFar
+        }
+      }
+      if ('lastActivity' in event.payload) {
+        if (event.payload.lastActivity === null || event.payload.lastActivity === undefined) {
+          delete nextAgent.lastActivity
+        } else {
+          nextAgent.lastActivity = event.payload.lastActivity
+        }
+      }
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        agentsById: {
+          ...state.agentsById,
+          [event.payload.agentId]: nextAgent,
+        },
+      }
+    }
+
     case 'agent.stopped': {
       const stoppedAgent = state.agentsById[event.payload.agentId]
       const nextAgentsById = stoppedAgent
