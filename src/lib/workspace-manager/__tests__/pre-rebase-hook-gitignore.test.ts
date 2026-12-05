@@ -92,13 +92,25 @@ describe('installPreRebaseHook under the dashboard git guard', () => {
 
   it('installs into the default hooks dir, and leaves the guard on process.env', async () => {
     expect(git(['rev-parse', '--git-path', 'hooks'])).toBe('/dev/null');
+    const guarded = { ...process.env };
 
     const hookPath = await installPreRebaseHook(root);
 
     expect(hookPath).toBe(join(root, '.git/hooks/pre-rebase'));
     expect(readFileSync(hookPath, 'utf-8')).toContain('OVERDECK MANAGED PRE-REBASE GUARD');
     expect(process.env[GIT_REPO_EXEC_GUARD_MARKER]).toBeDefined();
+    expect({ ...process.env }).toEqual(guarded);
     expect(git(['rev-parse', '--git-path', 'hooks'])).toBe('/dev/null');
+  });
+
+  it('withoutGitRepoExecGuard on a copy leaves process.env unchanged', () => {
+    const before = { ...process.env };
+    const copy = withoutGitRepoExecGuard({ ...process.env });
+
+    expect(copy[GIT_REPO_EXEC_GUARD_MARKER]).toBeUndefined();
+    expect(Object.entries(copy).filter(([key, value]) => key.startsWith('GIT_CONFIG_VALUE_') && value === '/dev/null')).toEqual([]);
+    expect({ ...process.env }).toEqual(before);
+    expect(process.env[GIT_REPO_EXEC_GUARD_MARKER]).toBeDefined();
   });
 
   it('installs into a configured in-tree hooks dir', async () => {

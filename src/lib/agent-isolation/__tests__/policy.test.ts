@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -290,8 +290,12 @@ describe('removeStaleLockPlaceholders (#6110)', () => {
     await lockFile('HEAD.lock', '', 0o444, 1_000); // too fresh
     await lockFile('packed-refs.lock', 'x', 0o444, 60_000); // not empty
     await lockFile('config', '', 0o444, 60_000); // not a lock name
+    // A symlink is judged by lstat, never followed: it and its empty read-only target both stay.
+    const target = await lockFile('target', '', 0o444, 60_000);
+    await symlink(target, join(dir, 'link.lock'));
+    await mkdir(join(dir, 'dir.lock')); // a directory is never a placeholder
 
     expect(await removeStaleLockPlaceholders(dir)).toEqual([stale]);
-    expect((await readdir(dir)).sort()).toEqual(['HEAD.lock', 'config', 'index.lock', 'packed-refs.lock']);
+    expect((await readdir(dir)).sort()).toEqual(['HEAD.lock', 'config', 'dir.lock', 'index.lock', 'link.lock', 'packed-refs.lock', 'target']);
   });
 });
