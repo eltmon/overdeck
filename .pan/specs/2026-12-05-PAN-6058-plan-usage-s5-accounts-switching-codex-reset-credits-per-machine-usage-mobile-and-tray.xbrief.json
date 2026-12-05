@@ -1,0 +1,2076 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T10:58:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6058: Plan usage S5: accounts, switching, Codex reset credits, per-machine usage, mobile and tray",
+    "updated": "2026-12-05T11:09:33.021Z"
+  },
+  "plan": {
+    "id": "pan-6058",
+    "title": "Plan usage S5: accounts, switching, Codex reset credits, per-machine usage, mobile and tray",
+    "status": "proposed",
+    "uid": "b4dcc5a6-ccb2-48c0-a817-1328b76daf06",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T10:58:00Z",
+    "updated": "2026-12-05T11:09:33.021Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6058",
+        "label": "PAN-6058",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/2065",
+        "label": "PAN-2065 epic",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6054",
+        "label": "PAN-6054 (S1, merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "plan-usage",
+      "cliproxy",
+      "codex",
+      "claude",
+      "dashboard",
+      "mobile",
+      "desktop"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator pre-sliced epic PAN-2065 into S1-S5 sibling issues on 2026-12-05 and approved the mockup; S5 is one of those slices and its acceptance criteria tie the drill-in, routing, redeem, /m and the tray to one snapshot. Its 24 items are already small and vertical (contracts, routing, each route, each UI component, tray, docs); splitting S5 into more issues would only add cross-issue coordination on the same plan-usage files that S2-S4 already contend for.",
+      "canonicalFilename": "2026-12-05-PAN-6058-plan-usage-s5-accounts-switching-codex-reset-credits-per-machine-usage-mobile-and-tray.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "S1 shows Claude and Codex plan usage, but the drill-in accounts list is read-only, there is no way to switch which account takes traffic, banked reset credits are invisible, other machines and the phone have no usage view, and the desktop tray shows nothing about limits.",
+      "Proposal": "Extend the S1 snapshot with resetCredits, needsSignIn and preferredAccountKey. Persist a pinned account per provider in config.yaml and make reset-first routing rank it first, so a switch survives every later pool read. Add admin-only routes for switch, idle-only restart, a fixed-command sign-in terminal, a guided native swap and an idempotent Codex redeem through a short-lived codex app-server; read Codex credits the same way (5-minute cap) and Claude credits from cedar_ember on the existing usage request. Add on-demand per-machine reads and a passive tightest-limit route. Build the accounts section, restart notice, swap dialog, reset block, machine selector, /m Usage tab and tray readout on top. Fixture mode stubs every action so browser checks never touch real accounts.",
+      "NonGoals": "- Redeeming Claude reset credits or calling any Anthropic reset endpoint\n- Redeeming reset credits for Codex pool accounts (codex:native only)\n- Writing, copying or refreshing any credential file from Overdeck code\n- Restarting work agents or other non-conversation agents after a switch\n- Restarting a busy (mid-turn) conversation or one with no runtime record\n- Switching, redeeming or signing in from /m or for a linked machine (read-only views)\n- Timed polling of linked machines or a persisted per-machine cache file\n- A utilization history store\n- New providers (S2), the /usage page (S3) or limit reactions (S4)\n- Calling account/rateLimitResetCredit/consume against the live account in any probe, test or UAT"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Switching saves a pin in config.yaml (usage.preferred_accounts) that planPriorities honours",
+        "rationale": "applyPoolRouting re-plans priorities on every pool read, so a bare setAccountPriority would be undone within one refresh (D-1)."
+      },
+      {
+        "summary": "Codex activeAccountKey follows the pin; Claude activeAccountKey always stays on the S1 rule; \"Use automatic order\" clears any pin",
+        "rationale": "The approved mockup moves the check mark on a Codex switch; Anthropic models never route through CLIProxy, so moving Claude's chip, tray or /m to a pool account would misreport what sessions spend (D-2)."
+      },
+      {
+        "summary": "Mutation routes refuse (409) on a peer dashboard, and the Codex credits overlay is bound to the login identity",
+        "rationale": "A peer has no service and no fixture, so it would act on real accounts; a swapped login must never redeem a credit counted for another login (D-2a, D-3a)."
+      },
+      {
+        "summary": "Only codex:native reset credits can be redeemed",
+        "rationale": "The app-server acts on the native CODEX_HOME; pool auth files are CLIProxy-format (D-3)."
+      },
+      {
+        "summary": "Codex credits come from account/rateLimits/read through a short-lived app-server, at most every 5 minutes, triggered by manual refresh and after a redeem",
+        "rationale": "No S1 Codex source carries the count; the probe answered in about 650 ms; never on the background timer (D-4)."
+      },
+      {
+        "summary": "Claude credits come from ?cedar_ember=1 on the existing usage request, with no skip_spend",
+        "rationale": "The live probe showed spend and limits unchanged with the parameter; no extra request (D-5)."
+      },
+      {
+        "summary": "Restart prompts list conversations by a mechanical route rule and restart only those at a turn boundary; agents are not restarted",
+        "rationale": "No per-session account record exists; isSessionAtTurnBoundary is the drain service predicate (D-6)."
+      },
+      {
+        "summary": "Native swap runs claude auth login --claudeai or codex login in a reauth- terminal and compares identities in memory",
+        "rationale": "D-2 of the epic forbids silent credential writes; both CLIs were verified to have these commands (D-7)."
+      },
+      {
+        "summary": "Account groups use a new needsSignIn schema field instead of matching error strings",
+        "rationale": "A machine-readable reason survives copy changes in error messages (D-8)."
+      },
+      {
+        "summary": "Every mutation route is admin-only, so /m and linked-machine views are read-only",
+        "rationale": "Agent tokens hold operate and conversation tokens approve; only admin keeps switching and redeeming an operator click (D-9)."
+      },
+      {
+        "summary": "Tightest limit = highest usedPercent over every window of each provider's active account, shared from contracts",
+        "rationale": "One rule for /m and the tray makes the \"same snapshot\" criterion checkable; it matches the widget headline rule (D-10)."
+      },
+      {
+        "summary": "Per-machine usage is fetched on demand with passive=1 and no cache",
+        "rationale": "A timed peer read would keep every peer's poller awake; Overdeck stores no status it can derive (D-11)."
+      },
+      {
+        "summary": "Fixture mode stubs every S5 action and browser UAT runs only on a fixture-mode dashboard",
+        "rationale": "The operator's live Codex account holds two real reset credits (D-12)."
+      },
+      {
+        "summary": "S5 stays one issue with sizeJustification",
+        "rationale": "The operator pre-sliced the epic into S1-S5; S1 used the same justification (D-13)."
+      }
+    ],
+    "items": [
+      {
+        "id": "svc-extract",
+        "title": "Move pure helpers out of plan-usage-service.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-helpers.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "wc -l src/dashboard/server/services/plan-usage-service.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-service.test.ts passes with no test edits",
+            "wc -l prints 950 or fewer",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Move RequestTimeoutError, withTimeout, iso, current, planLong, httpError, requestError and the PROVIDER_NAME/SIGN_IN_APP constants from plan-usage-service.ts into new plan-usage-helpers.ts, export them and import them back. Keep PLAN_USAGE_REQUEST_TIMEOUT_MS defined once and still exported from the service. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "svc-extract.ac1",
+            "title": "Given the existing plan-usage-service.test.ts, when it runs after the move, then it passes without any test file edit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-extract.ac2",
+            "title": "wc -l on plan-usage-service.ts prints 950 or fewer and the file contains an import of withTimeout from plan-usage-helpers.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-extract.ac3",
+            "title": "PLAN_USAGE_REQUEST_TIMEOUT_MS is still exported from plan-usage-service.ts and defined in exactly one file (rg \"PLAN_USAGE_REQUEST_TIMEOUT_MS =\" returns one line)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contracts-fields",
+        "title": "Add resetCredits, needsSignIn and preferredAccountKey to the plan-usage snapshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "claude-reset-credits",
+            "codex-account-rpc",
+            "active-account",
+            "fe-accounts-section",
+            "fe-reset-credits"
+          ],
+          "files_scope": [
+            "packages/contracts/src/plan-usage.ts",
+            "packages/contracts/src/__tests__/plan-usage.test.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-redact.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-redact.test.ts",
+            "tests/fixtures/plan-usage/generate.mjs",
+            "tests/fixtures/plan-usage/mixed.json",
+            "tests/fixtures/plan-usage/exhausted.json",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/fixtures.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/__tests__/plan-usage.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts src/dashboard/server/services/__tests__/plan-usage-redact.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "contracts build succeeds",
+            "the three test files pass including the new needsSignIn and redaction cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add PlanUsageResetCreditOption and PlanUsageResetCredits schemas; PlanUsageAccount gains resetCredits (NullOr) and needsSignIn (Boolean); PlanUsageProvider gains preferredAccountKey (NullOr String). Service: AccountRecord.needsSignIn set by failAccount for 401/403, cleared on success, true for not_configured; poolRecord passes the HTTP status parsed from \"HTTP <n> from provider\"; toAccount emits resetCredits null; buildSnapshot emits preferredAccountKey null. redactSnapshotEmails masks preferredAccountKey like activeAccountKey. Update every constructor (rg -l \"routingRank:\" src tests packages), regenerate fixtures with generate.mjs; mixed.json gives codex:native resetCredits availableCount 2 (redeemable true) and keeps codex:pool:work."
+        },
+        "items": [
+          {
+            "id": "contracts-fields.ac1",
+            "title": "Given a native Claude read that answers HTTP 401, when the snapshot publishes, then claude:native has needsSignIn true; a 429 leaves needsSignIn false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-fields.ac2",
+            "title": "Given a pool account whose error is \"HTTP 403 from provider\", when the pool unit runs, then its published account has needsSignIn true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-fields.ac3",
+            "title": "redactSnapshotEmails masks a preferredAccountKey containing an email to the same string it produces for that account key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-fields.ac4",
+            "title": "Decoding tests/fixtures/plan-usage/mixed.json with the PlanUsageSnapshot schema passes, and its codex:native account contains resetCredits.availableCount 2 with redeemable true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contracts-tightest",
+        "title": "Add the shared tightestLimit() helper to contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/plan-usage-tightest.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/plan-usage-tightest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/plan-usage-tightest.test.ts",
+            "npm run build:contracts"
+          ],
+          "expected_outputs": [
+            "plan-usage-tightest.test.ts passes",
+            "contracts build succeeds"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-10. New pure module (type-only imports, no effect import) exporting TightestLimit and tightestLimit(snapshot): the highest usedPercent over every window of each provider's active account (skip missing or not_configured), limitReached counts as 100, ties to the earlier resetsAt (null last) then provider order. Export from index.ts."
+        },
+        "items": [
+          {
+            "id": "contracts-tightest.ac1",
+            "title": "Given a snapshot whose active Codex account has a scoped window at 92 and weekly at 40, when tightestLimit runs, then it returns the scoped window with usedPercent 92",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-tightest.ac2",
+            "title": "A window with limitReached true at 40 percent wins over a window at 90 percent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-tightest.ac3",
+            "title": "tightestLimit returns null for a null snapshot and for a snapshot whose active accounts are all not_configured, and ignores a non-active pool account at 99",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-tightest.ac4",
+            "title": "packages/contracts/src/plan-usage-tightest.ts contains no import from \"effect\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-reset-credits",
+        "title": "Read Claude banked reset credits from cedar_ember (view only)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/claude.ts",
+            "src/lib/plan-usage/__tests__/claude.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/claude-oauth-usage-cedar.json",
+            "src/lib/cliproxy-pool.ts",
+            "tests/lib/cliproxy-pool.test.ts",
+            "src/dashboard/server/services/plan-usage-service.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/claude.test.ts tests/lib/cliproxy-pool.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude.test.ts, cliproxy-pool.test.ts and plan-usage-service.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-5. CLAUDE_OAUTH_USAGE_URL gains ?cedar_ember=1 (no skip_spend). New parseClaudeResetCredits(block, nowMs) with the live-grant rules (id string, resets_left > 0, not paused, usable_now not false, ends_at absent/null/future), kinds full/session/weekly/scoped/other, redeemable false. parseClaudeOAuthUsage adds resetCredits. PoolUsage gains resetCredits; service GoodReading carries it through applyResponse, mergeLive, fromNative, poolRecord and toAccount."
+        },
+        "items": [
+          {
+            "id": "claude-reset-credits.ac1",
+            "title": "Given the cedar fixture with grants g1 (1, full), g2 (2, gives_back_weekly) and g3 (paused), when parseClaudeOAuthUsage runs, then resetCredits.availableCount is 3, nextExpiresAt is g2's ends_at and redeemable is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reset-credits.ac2",
+            "title": "parseClaudeResetCredits returns null for cedar_ember null and returns availableCount 0 with no options for the eligible:false probe block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reset-credits.ac3",
+            "title": "CLAUDE_OAUTH_USAGE_URL contains \"cedar_ember=1\" and does not contain \"skip_spend\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reset-credits.ac4",
+            "title": "Given a Claude pool usage body with cedar_ember grants, when readPool reads it, then the account usage.resetCredits.availableCount equals the grant total",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-account-rpc",
+        "title": "Short-lived Codex app-server client for rate limits and redeem",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/codex-account-rpc.ts",
+            "src/lib/plan-usage/__tests__/codex-account-rpc.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/codex-account-rpc.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "codex-account-rpc.test.ts passes with a fake manager",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. New module with readCodexAccountRateLimits(), consumeCodexResetCredit(idempotencyKey) and parseCodexResetCredits(summary, nowMs), built on CodexAppServerManager (createManager seam; production uses cwd homedir and the native CODEX_HOME). start, one request with a 20 s timeout, stop in finally. consume sends exactly { idempotencyKey } and validates the outcome literal; the key must be a UUID or it throws before spawning. rateLimits from rateLimitsByLimitId.codex ?? rateLimits via parseCodexRateLimitSnapshot. Never log tokens, account ids or credit ids. Never call consume against the live account. The default createManager throws when process.env.VITEST is set."
+        },
+        "items": [
+          {
+            "id": "codex-account-rpc.ac1",
+            "title": "Given a fake manager returning the probe shape (availableCount 2, two available credits), when readCodexAccountRateLimits runs, then resetCredits.availableCount is 2, nextExpiresAt is the earlier expiresAt as ISO and redeemable is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-account-rpc.ac2",
+            "title": "consumeCodexResetCredit sends method account/rateLimitResetCredit/consume with params exactly { idempotencyKey } and returns the outcome literal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-account-rpc.ac3",
+            "title": "Given a request that rejects, when either call runs, then manager.stop() is still called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-account-rpc.ac4",
+            "title": "An idempotency key that is not a UUID throws before createManager is called, and an unknown outcome string throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-account-rpc.ac5",
+            "title": "Under Vitest, calling readCodexAccountRateLimits with no injected createManager throws \"codex-account-rpc: inject createManager in tests\" and spawns no codex process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-reset-credits-read",
+        "title": "Keep Codex reset credits in the snapshot (overlay, 5-minute cap)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-reset-credits.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-reset-credits.test.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/routes/plan-usage.ts",
+            "src/dashboard/server/__tests__/plan-usage-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-reset-credits.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts src/dashboard/server/__tests__/plan-usage-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass using fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D-4. New plan-usage-reset-credits.ts holds the codex:native credits overlay: refreshCodexResetCredits({ maxAgeMs }) reads through readCodexAccountRateLimits at most once per maxAgeMs, shares an in-flight read, skips fixture mode, clears the overlay for a non-OAuth login or a changed login identity (accountId ?? email), stores { identity, credits, readAt }, writes rateLimits as live drop codex-reset-credit.json and calls refreshPlanUsage({ manual: false }). toAccount uses the overlay for codex:native. POST /api/plan-usage/refresh fires refreshCodexResetCredits({ maxAgeMs: 5 min }) without waiting."
+        },
+        "items": [
+          {
+            "id": "codex-reset-credits-read.ac1",
+            "title": "Given a successful read, when refreshCodexResetCredits runs, then the published codex:native.resetCredits.availableCount equals the reading and live drop codex-reset-credit.json exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reset-credits-read.ac2",
+            "title": "Given a read 1 minute ago, when refreshCodexResetCredits runs again, then no app-server read starts; given two concurrent calls, then exactly one read runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reset-credits-read.ac3",
+            "title": "Given an API-key Codex login or fixture mode, when refreshCodexResetCredits runs, then createManager is never called, and in API-key mode an existing overlay is cleared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reset-credits-read.ac4",
+            "title": "Given an overlay read for one login and a changed login identity, when refreshCodexResetCredits runs inside the 5 minutes, then the overlay is cleared and a fresh read runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reset-credits-read.ac5",
+            "title": "POST /api/plan-usage/refresh answers without waiting for the credits read (the route test resolves while the fake read is still pending)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routing-pin",
+        "title": "Reset-first routing ranks the pinned pool account first",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/config.ts",
+            "src/lib/plan-usage/preferred-accounts.ts",
+            "src/lib/cliproxy-routing.ts",
+            "tests/lib/cliproxy-routing.test.ts",
+            "src/lib/plan-usage/__tests__/config.test.ts",
+            "src/lib/plan-usage/__tests__/preferred-accounts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-routing.test.ts src/lib/plan-usage/__tests__/config.test.ts src/lib/plan-usage/__tests__/preferred-accounts.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:circular reports no new cycle",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and D-1. config.ts reads usage.preferred_accounts.{claude,codex} (keys matching ^(claude|codex):(native|pool:\\S+)$ with the right provider prefix, else null). New preferred-accounts.ts savePreferredAccount(provider, key|null) edits only usage.preferred_accounts.<provider> inside runSettingsWriteSerialized (settings-api.ts must not import it), then invalidatePlanUsageConfig. planPriorities(accounts, pinned) sorts the pinned eligible non-exhausted account first, exhausted stays 0, ineligible pins ignored. pinnedPoolNames maps codex:native to codex-primary.json, pool keys to their file, claude:native to no pin. applyPoolRouting passes pinnedPoolNames(readPlanUsageConfig().preferredAccounts)."
+        },
+        "items": [
+          {
+            "id": "routing-pin.ac1",
+            "title": "Given three eligible Codex accounts with work.json pinned and another resetting sooner, when planPriorities runs, then work.json gets priority 30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routing-pin.ac2",
+            "title": "Given the pinned account is exhausted, when planPriorities runs, then it gets 0 and the other accounts keep reset-first order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routing-pin.ac3",
+            "title": "Given a config.yaml with usage.claude_polling false and a models block, when savePreferredAccount(\"codex\", \"codex:pool:work.json\") runs, then both survive and readPlanUsageConfig().preferredAccounts.codex equals that key; saving null clears it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routing-pin.ac4",
+            "title": "pinnedPoolNames maps codex:native to codex-primary.json and returns no entry for claude:native",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "active-account",
+        "title": "Active account follows the pin; refreshPoolNow and fixture exports",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "wc -l src/dashboard/server/services/plan-usage-service.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-service.test.ts passes",
+            "wc -l prints 1000 or fewer",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-2 and D-2a. buildSnapshot: preferredKey = the configured pin when it names a listed record that is not not_configured; emit preferredAccountKey for both providers; Codex active = pinned record ?? S1 rule; Claude active = S1 rule always. New state poolRun (set by tickOnce for the pool unit). New exports: refreshPoolNow() (fixture mode returns published; else note interest, await an in-flight poolRun, respect Retry-After, mark pool fetching, publish, then run runUnit(\"pool\") directly under inFlight and await it; ignores the 60 s manual floor), isPlanUsageServiceRunning(), isPlanUsageFixtureMode(), publishPlanUsageOverride(snapshot) (fixture mode only; stores fixtureOverride, which publishFixture republishes instead of re-reading the file)."
+        },
+        "items": [
+          {
+            "id": "active-account.ac1",
+            "title": "Given preferred_accounts.codex is codex:pool:work.json and that account is listed, when the snapshot publishes, then the Codex activeAccountKey and preferredAccountKey both equal the masked work key, and a pin naming an unlisted account falls back to codex:native with preferredAccountKey null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-account.ac2",
+            "title": "Given preferred_accounts.claude names a listed Claude pool account, when the snapshot publishes, then the Claude preferredAccountKey is that key and activeAccountKey stays claude:native",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-account.ac3",
+            "title": "Given a pool read 10 seconds ago, when refreshPoolNow runs, then readPool is called again; given a pool read still in flight, refreshPoolNow waits for it and then reads once more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-account.ac4",
+            "title": "In fixture mode, after publishPlanUsageOverride, a refreshPlanUsage({ manual: true }) publishes the override again instead of the file; outside fixture mode publishPlanUsageOverride throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-account.ac5",
+            "title": "isPlanUsageServiceRunning() returns false before startPlanUsageService and true after it, and wc -l on plan-usage-service.ts prints 1000 or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "switch-route",
+        "title": "POST /api/plan-usage/accounts/switch (pin an account)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage-accounts.ts",
+            "src/dashboard/server/services/plan-usage-affected.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-affected.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts src/dashboard/server/services/__tests__/plan-usage-affected.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route, affected and no-loss tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Every file it shares (plan-usage-accounts.ts, server.ts, the no-loss matrix) belongs to items chained to it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-9, D-2a and D-6. Every S5 mutation route answers 409 unless isPlanUsageServiceRunning() or isPlanUsageFixtureMode(). New routes/plan-usage-accounts.ts (admin-only: no ROUTE_SCOPES row) registered in server.ts, no-loss row. New plan-usage-affected.ts affectedConversations(provider, change) with the PRD selection table (codex harness, claude-code+openai model via CLIProxy, claude-code+anthropic/null model; claude+pool selects none), busy = !isSessionAtTurnBoundary(tmuxSession), max 50. Route body { provider, accountKey|null }: origin check as refreshPlanUsageRoute; fixture branch publishes an override and touches nothing else; native Claude saves null, native Codex saves codex:native, pool requires status ok and resolves the unmasked key via getPoolSnapshot() + maskEmails; then refreshPoolNow raced against 20 s; answer { snapshot, changed, stillOnOld, note }."
+        },
+        "items": [
+          {
+            "id": "switch-route.ac1",
+            "title": "Given a masked pool key whose file name holds an email, when the route runs, then savePreferredAccount receives the unmasked codex:pool:<file> key and refreshPoolNow is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-route.ac2",
+            "title": "Given a disabled pool account, when the route runs, then it answers 409 with the account error and saves nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-route.ac3",
+            "title": "Given fixture mode, when a switch is posted, then savePreferredAccount and refreshPoolNow are never called and the published fixture has the new activeAccountKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-route.ac4",
+            "title": "affectedConversations(\"claude\", \"pool\") returns an empty list, and affectedConversations(\"codex\", \"pool\") returns only live claude-code conversations whose model provider is openai",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-route.ac5",
+            "title": "The route rejects a request with no trusted Origin and no internal token with 403, and returns 409 \"Plan usage runs on the primary dashboard only\" when the service is not running and fixture mode is off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restart-route",
+        "title": "POST /api/plan-usage/accounts/restart-sessions (idle only)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-restart-all.ts",
+            "src/lib/overdeck/__tests__/conversation-restart-all.test.ts",
+            "src/dashboard/server/routes/plan-usage-accounts.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-restart-all.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route tests pass",
+            "existing restart-all tests pass unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Extract the per-conversation body of handleConversationRestartAll into exported restartConversationSession(conv, deps) with identical behaviour. Route body { names: 1..50 }: origin check; fixture mode restarts nothing; each name: missing/not live -> gone, not at turn boundary (no runtime record counts as busy) -> busy, else restartConversationSession -> restarted|failed, sequentially. No-loss row."
+        },
+        "items": [
+          {
+            "id": "restart-route.ac1",
+            "title": "Given one idle and one busy live conversation, when both names are posted, then only the idle one is passed to restartConversationSession and the busy one is listed under busy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-route.ac2",
+            "title": "Given a name that is not a live conversation, when it is posted, then the response lists it under gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-route.ac3",
+            "title": "Given fixture mode, when names are posted, then the route returns empty lists and no restarter runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restart-route.ac4",
+            "title": "conversation-restart-all.test.ts passes without edits after restartConversationSession is extracted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sign-in-route",
+        "title": "POST /api/plan-usage/accounts/sign-in (fixed-command sign-in terminal)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "native-swap-route",
+            "fe-native-swap-dialog"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/codex-auth.ts",
+            "src/lib/cliproxy.ts",
+            "src/dashboard/server/routes/plan-usage-accounts.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts",
+            "src/dashboard/server/__tests__/route-scopes-plan-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts src/dashboard/server/__tests__/route-scopes-plan-usage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route tests pass including the command table",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and D-7. codex-auth.ts exports startAuthTerminal(command) reusing generateReauthSession, createSession and buildTerminalCookie (session keeps the reauth- prefix so ws-terminal still demands the one-time cookie). Export getCliproxyConfigPath from cliproxy.ts. Route body { provider, target }: fixture mode 409; command from the fixed table (claude auth login --claudeai; codex login [--device-auth]; cliproxy -config <cfg> -claude-login|-codex-login|-codex-device-login -no-browser with single-quoted paths); answer { sessionName } with Set-Cookie. No request text reaches a command."
+        },
+        "items": [
+          {
+            "id": "sign-in-route.ac1",
+            "title": "Given provider codex and target pool on a headless host, when the route runs, then createSession receives the CLIProxy command ending in -codex-device-login -no-browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-route.ac2",
+            "title": "The route returns a sessionName starting with reauth- and a Set-Cookie header for pan_codex_reauth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-route.ac3",
+            "title": "The route rejects a body with provider \"claude; rm -rf ~\" with 400 and creates no session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-route.ac4",
+            "title": "In fixture mode the route answers 409 and creates no session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-route.ac5",
+            "title": "route-scopes-plan-usage.test.ts passes with an assertion that ROUTE_SCOPES contains no row for any /api/plan-usage/accounts/* path or /api/plan-usage/reset-credits/redeem, so agent, phone and connector tokens are refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native-swap-route",
+        "title": "POST /api/plan-usage/accounts/native-swap (begin/finish)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage-accounts.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 and D-7. begin stores the current native identity (Claude readClaudeAccountEmail; Codex accountId ?? email from readNativeCodexToken; api-key -> \"api-key\") in memory by provider. finish requires a baseline under 1 hour old, re-reads the identity, changed = new identity non-null and different; when changed clears the baseline, clears the Codex credits overlay (Codex only), fires refreshPlanUsage({ manual: true }) and returns affectedConversations(provider, \"native\"). Never returns an identity. Fixture mode 409. No-loss row."
+        },
+        "items": [
+          {
+            "id": "native-swap-route.ac1",
+            "title": "Given begin then finish with the same identity, when finish runs, then it answers changed false and an empty stillOnOld",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-swap-route.ac2",
+            "title": "Given the identity changed between begin and finish, when finish runs, then it answers changed true with the affected conversations for change \"native\", and for Codex clearCodexResetCreditsOverlay is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-swap-route.ac3",
+            "title": "finish without a recent begin answers 409, and no response body contains the \"@\" character from a test email",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "redeem-route",
+        "title": "POST /api/plan-usage/reset-credits/redeem (idempotent Codex redeem)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "fe-reset-credits"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage-credits.ts",
+            "src/dashboard/server/services/plan-usage-reset-credits.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-reset-credits.test.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-credits-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-reset-credits.test.ts src/dashboard/server/__tests__/plan-usage-credits-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "coordinator and route tests pass with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "It shares plan-usage-reset-credits.ts, server.ts and the no-loss matrix only with items ordered by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-13, D-3 and D-3a. Login check first: a non-OAuth login or an identity different from the overlay's throws RedeemLoginError (409) and never consumes. redeemCodexResetCredit(key) in plan-usage-reset-credits.ts: one redeem at a time; an in-flight key shares its promise; a key completed in the last 10 minutes returns its stored result without another RPC; a transport error is not stored so a retry with the same key calls consume again. After reset or alreadyRedeemed: re-read at 1 s, 2 s, 4 s until the count drops or windows differ, updating the overlay and the live drop, then refreshPlanUsage({ manual: false }). Fixture mode never builds a manager (decrements the fixture count, repeated key -> alreadyRedeemed). New routes/plan-usage-credits.ts (admin-only) registered in server.ts; body { accountKey: \"codex:native\", idempotencyKey: uuid }; 400/409/504 shapes per PRD. No-loss row. Never redeem against the live account in tests or UAT."
+        },
+        "items": [
+          {
+            "id": "redeem-route.ac1",
+            "title": "Given two concurrent redeems with the same key, when both resolve, then consume was called exactly once and both return the same outcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redeem-route.ac2",
+            "title": "Given a first attempt that fails with a transport error, when the same key is retried, then consume is called a second time with the identical key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redeem-route.ac3",
+            "title": "Given outcome reset (or alreadyRedeemed) and a fake re-read whose count drops on the second read, when timers advance 1 s and then 2 s, then exactly two re-reads ran and the published codex:native.resetCredits.availableCount is the lower count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redeem-route.ac4",
+            "title": "The route answers 400 for accountKey codex:pool:work.json and for a non-UUID key, 409 without calling consume when the current Codex login identity differs from the overlay's, and 504 with retryable true when the coordinator throws a transport error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redeem-route.ac5",
+            "title": "Given fixture mode, when a redeem is posted, then it returns outcome reset, the published fixture count drops by one and createManager is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machines-route",
+        "title": "GET /api/plan-usage/machines and passive plan-usage reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage-readouts.ts",
+            "src/dashboard/server/routes/plan-usage.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-readouts-route.test.ts",
+            "src/dashboard/server/__tests__/plan-usage-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-readouts-route.test.ts src/dashboard/server/__tests__/plan-usage-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "readouts and plan-usage route tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 and D-11. New routes/plan-usage-readouts.ts modelled on fleet-usage.ts (same refuseFleetRequest guard, 2.5 s AbortController+setTimeout), registered in server.ts. Answer { machines: [{ environmentId, label, self, state, snapshot|null, error|null }] }: self first, then non-revoked links by label; online -> linkFetch(envId, \"/api/plan-usage?passive=1\"); 404 -> \"This machine runs an Overdeck without plan usage\"; other/timeout -> \"Could not read this machine\"; not online -> \"Offline\". No cache, no timer. GET /api/plan-usage skips notePlanUsageInterest when passive=1. No-loss row."
+        },
+        "items": [
+          {
+            "id": "machines-route.ac1",
+            "title": "Given one online and one offline link, when the route runs, then the self row comes first, the online row carries a decoded snapshot and the offline row has error \"Offline\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machines-route.ac2",
+            "title": "Given a peer that answers 404, when the route runs, then its row has snapshot null and error \"This machine runs an Overdeck without plan usage\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machines-route.ac3",
+            "title": "Given a peer that never answers, when fake timers advance 2.5 s, then its row has error \"Could not read this machine\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machines-route.ac4",
+            "title": "Given GET /api/plan-usage?passive=1, when it is served, then lastInterestAt is unchanged, while the plain GET records client interest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tightest-route",
+        "title": "GET /api/plan-usage/tightest (passive, read:state)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage-readouts.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-readouts-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-readouts-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "readouts, route-scopes and no-loss tests pass",
+            "telemetry docs test passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ],
+          "acJustification": "Three ACs cover output, passivity and the scope/telemetry registration; nothing else changes."
+        },
+        "narrative": {
+          "Action": "PRD WI-15. In plan-usage-readouts.ts: answer { generatedAt, tightest } from tightestLimit(redactSnapshotEmails(snapshot)), never noting interest. Add the read:state ROUTE_SCOPES row under the PAN-6054 comment, the path to TELEMETRY_PROPERTY_DOMAINS.client_route and to docs/TELEMETRY.md. No-loss row."
+        },
+        "items": [
+          {
+            "id": "tightest-route.ac1",
+            "title": "Given a published snapshot, when GET /api/plan-usage/tightest runs, then tightest deep-equals tightestLimit of that snapshot and generatedAt equals its generatedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tightest-route.ac2",
+            "title": "Given no snapshot yet, when the route runs, then it answers { generatedAt: null, tightest: null }; the route never records client interest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tightest-route.ac3",
+            "title": "route-scopes.ts contains a GET /api/plan-usage/tightest row with scope read:state, and route-scopes.test.ts and telemetry-docs.test.ts pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-accounts-section",
+        "title": "Drill-in accounts list with groups, switching, sign-in and add account",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "fe-switch-notice",
+            "fe-native-swap-dialog",
+            "fe-reset-credits",
+            "fe-machine-selector",
+            "mobile-usage"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/AccountsSection.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/planUsageActions.ts",
+            "src/dashboard/frontend/src/components/plan-usage/usageFormat.ts",
+            "src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/AccountsSection.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/usageFormat.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/plan-usage/__tests__/AccountsSection.test.tsx src/components/plan-usage/__tests__/usageFormat.test.ts src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AccountsSection, usageFormat and ProviderUsageDetail tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ],
+          "parallelSafeReason": "AccountsSection.tsx and ProviderUsageDetail.tsx are touched later only by items that depend on it; frontend-test-subset.txt is merge=union."
+        },
+        "narrative": {
+          "Action": "PRD WI-16 and D-8. New AccountsSection.tsx (props provider, unit, readOnly, onSwitched, onNativeSwap) and planUsageActions.ts (never-throwing fetch wrappers for every S5 route). usageFormat.ts gains accountGroup() and tightestWindow(). Main rows are buttons with check on activeAccountKey, initials, plan, detail line with routing rank, health gauge; \"pinned, routes first\" on the preferredAccountKey row (for Claude it can differ from the checked native row) and \"Use automatic order\" when preferredAccountKey is set; groups Not checked / Signed out (Sign in button) / Usage unavailable; footer Add account (CLIProxy login via startSignIn + popoutTerminal) and Manage accounts. Row click posts the switch with a Switching state; errors toast. readOnly renders no buttons. ProviderUsageDetail renders AccountsSection and takes readOnly. Add the test to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "fe-accounts-section.ac1",
+            "title": "Given a provider with one account of each state, when AccountsSection renders, then the main list, \"Not checked\", \"Signed out\" and \"Usage unavailable\" groups each show their account and the signed-out row has a Sign in button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-accounts-section.ac2",
+            "title": "Clicking a non-active pool row posts { provider, accountKey } to /api/plan-usage/accounts/switch and calls onSwitched with the response; a 409 shows the error text in a toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-accounts-section.ac3",
+            "title": "With readOnly true the section renders no button elements",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-accounts-section.ac4",
+            "title": "With preferredAccountKey set, that row shows \"pinned, routes first\" and clicking \"Use automatic order\" posts accountKey null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-switch-notice",
+        "title": "Restart prompt after a switch (idle conversations only)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/SwitchNotice.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/AccountsSection.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/SwitchNotice.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/plan-usage/__tests__/SwitchNotice.test.tsx src/components/plan-usage/__tests__/AccountsSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "SwitchNotice and AccountsSection tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. SwitchNotice renders \"N <Provider> conversations are still on <fromLabel>.\" with \"Restart N idle conversations\" (N = non-busy count; disabled at 0 with a title) and a dismiss button; click posts only idle names to restart-sessions and toasts the counts. AccountsSection keeps the last switch result and renders the notice above the list."
+        },
+        "items": [
+          {
+            "id": "fe-switch-notice.ac1",
+            "title": "Given stillOnOld with two idle and one busy conversation, when Restart is clicked, then the request body names only the two idle conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-switch-notice.ac2",
+            "title": "Given a response with restarted 2 and busy 1, when it arrives, then the toast shows \"Restarted 2. 1 busy conversation keeps the old account until it restarts.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-switch-notice.ac3",
+            "title": "An empty stillOnOld renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-native-swap-dialog",
+        "title": "Guided native swap dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/NativeSwapDialog.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/AccountsSection.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/NativeSwapDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/plan-usage/__tests__/NativeSwapDialog.test.tsx src/components/plan-usage/__tests__/AccountsSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "NativeSwapDialog and AccountsSection tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. NativeSwapDialog through components/shared/Modal.tsx (size narrow) with the PRD copy. Open sign-in -> nativeSwap begin, then startSignIn target native, then popoutTerminal; step 2 \"Finish signing in, then press Done.\" -> nativeSwap finish; changed false shows \"Still signed in as the same account.\"; changed true closes and hands stillOnOld to SwitchNotice with fromLabel \"the previous sign-in\". Wire onNativeSwap in AccountsSection."
+        },
+        "items": [
+          {
+            "id": "fe-native-swap-dialog.ac1",
+            "title": "Clicking Open sign-in calls native-swap begin, then sign-in with target native, then popoutTerminal, in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-native-swap-dialog.ac2",
+            "title": "Given finish answers changed false, when Done is clicked, then the dialog stays open and shows \"Still signed in as the same account.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-native-swap-dialog.ac3",
+            "title": "Given finish answers changed true with one conversation, when Done is clicked, then the dialog closes and the switch notice lists that conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-reset-credits",
+        "title": "Reset credits block, confirm dialog and Don't ask again",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/ResetCreditsBlock.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/usePlanUsagePrefs.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/ResetCreditsBlock.test.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageSection.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/plan-usage/__tests__/ResetCreditsBlock.test.tsx src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts src/components/Settings/sections/__tests__/UsageSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19. ResetCreditsBlock in ProviderUsageDetail between the card and the accounts section. Claude: only when availableCount > 0, count + expiry + \"Use them in Claude. Overdeck shows them only.\", no button. Codex: count, next expiry or \"None left on this account\", Reset now (disabled at 0 or readOnly). Confirm Modal \"Reset Codex limits?\" with Don't ask again; one crypto.randomUUID() per confirmed attempt; retryable errors keep the dialog with Retry reusing the same key. Prefs gain confirmResetCredit (default true); UsageSection gains the toggle \"Ask before using a Codex reset credit\"."
+        },
+        "items": [
+          {
+            "id": "fe-reset-credits.ac1",
+            "title": "Given Claude resetCredits with availableCount 0, the block renders nothing; with 2 it shows the count and no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-reset-credits.ac2",
+            "title": "Confirming Reset now sends one POST to /api/plan-usage/reset-credits/redeem with accountKey codex:native and a UUID idempotencyKey, and the success message appears in a toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-reset-credits.ac3",
+            "title": "Given the first POST answers 504 retryable, when Retry is clicked, then the second POST carries the same idempotencyKey as the first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-reset-credits.ac4",
+            "title": "Given \"Don't ask again\" was checked and confirmed once, when Reset now is clicked again, then it sends the POST without opening the dialog; turning the Settings toggle back on shows the dialog again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-machine-selector",
+        "title": "Machine selector in the Usage popover (read-only remote view)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsagePopover.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PlanUsagePopover tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20. Read the shared machines query (MACHINES_QUERY_KEY, loadMachines, no new interval). With at least one non-revoked link, a compact select in the popover header (\"This machine\" + link labels). Picking a link fetches /api/plan-usage/machines once (useQuery, enabled only for a remote selection, staleTime 60 s) and renders that snapshot read-only (ProviderUsageDetail readOnly) with \"Read only · <label>. Open that machine's dashboard to switch accounts.\"; a row error or null snapshot shows the error text. The widget always shows this machine."
+        },
+        "items": [
+          {
+            "id": "fe-machine-selector.ac1",
+            "title": "With no linked machines the popover renders no machine selector",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-machine-selector.ac2",
+            "title": "With one link, picking it fetches /api/plan-usage/machines exactly once and renders that machine's providers with no account buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-machine-selector.ac3",
+            "title": "A machine row with error \"Offline\" shows that text instead of provider rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mobile-usage",
+        "title": "Usage tab on /m (read-only, tightest limit first)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileUsage.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileUsage.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileUsage.test.tsx src/components/mobile/__tests__/MobileApp.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileUsage and MobileApp tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21. MobileTab gains usage (route /m?tab=usage, tab \"Usage\" with the Gauge icon, doc comment updated). New MobileUsage: tightestLimit card (provider, window label, large percent in the prefs unit, resets in + clock; \"No limits reported yet.\" when null), then per provider the active account windows (export WindowBlock from ProviderUsageDetail), ResetCreditsBlock readOnly and AccountsSection readOnly, footer \"Switch accounts and use reset credits from the dashboard on a computer.\""
+        },
+        "items": [
+          {
+            "id": "mobile-usage.ac1",
+            "title": "readMobileRoute(\"?tab=usage\", \"/m\") returns tab usage and the tab bar shows a Usage tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-usage.ac2",
+            "title": "Given the mixed fixture in the store, MobileUsage shows the provider name and percent that tightestLimit returns for that snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-usage.ac3",
+            "title": "MobileUsage renders no button inside the accounts or reset-credit sections",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-tray",
+        "title": "Desktop tray shows the tightest limit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/tray-usage.ts",
+            "apps/desktop/src/tray.ts",
+            "apps/desktop/tests/tray-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run tests/tray-usage.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "tray-usage.test.ts passes",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. New tray-usage.ts: formatTrayUsage(tightest, nowMs) -> \"Codex 5-hour: 92% used · resets in 1h 2m\" or null; trayTitle(tightest) -> \" 92%\" at 80 or more or limit reached, else \"\". tray.ts fetches /api/plan-usage/tightest once at start and every 12th 5 s health tick (60 s) with a 3 s timeout; keeps the last line on failure; appends it to the tooltip (not in minimal detail), puts it first in the context menu as a disabled item with a separator, and on darwin sets the title. Tokenless loopback access was verified (GET /api/plan-usage answered 200 on 127.0.0.1:3011)."
+        },
+        "items": [
+          {
+            "id": "desktop-tray.ac1",
+            "title": "formatTrayUsage returns null for null input and \"Codex 5-hour: 92% used · resets in 1h 2m\" for a 91.6 percent window resetting in 62 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-tray.ac2",
+            "title": "trayTitle returns \" 92%\" at 91.6 percent, \" 100%\" for a limitReached window, and \"\" at 79 percent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-tray.ac3",
+            "title": "tray.ts contains a request to /api/plan-usage/tightest and no request to /api/plan-usage itself, so the tray never records client interest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fixture-e2e",
+        "title": "Fixture-mode browser check of switching, redeem and /m (never the live dashboard)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6058/drill-codex-accounts.png",
+            ".pan/uat/pan-6058/switched.png",
+            ".pan/uat/pan-6058/reset-dialog.png",
+            ".pan/uat/pan-6058/reset-done.png",
+            ".pan/uat/pan-6058/mobile-usage.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node tests/fixtures/plan-usage/generate.mjs",
+            "ls .pan/uat/pan-6058/"
+          ],
+          "expected_outputs": [
+            "fixtures regenerate with current reset times",
+            "the five screenshots exist"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "FR-10",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25 and D-12. Start an isolated dashboard (own OVERDECK_HOME copy, own port, never :3011) with OVERDECK_PLAN_USAGE_FIXTURE pointing at tests/fixtures/plan-usage/mixed.json; drive it with Playwright in an isolated browser profile; save the five screenshots to .pan/uat/pan-6058/. Never use the live dashboard or the operator's real accounts; the live Codex account holds real reset credits."
+        },
+        "items": [
+          {
+            "id": "fixture-e2e.ac1",
+            "title": "Given the fixture-mode dashboard, when the Codex drill-in opens, then it lists the native and work accounts with gauges (drill-codex-accounts.png)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fixture-e2e.ac2",
+            "title": "When the work row is clicked, then the check mark moves to work and is still there after the widget refresh button is pressed (switched.png)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fixture-e2e.ac3",
+            "title": "When Reset now is confirmed in the \"Reset Codex limits?\" dialog, then \"Reset applied\" appears and the count reads 1, still 1 after a refresh (reset-dialog.png, reset-done.png)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fixture-e2e.ac4",
+            "title": "Then /m?tab=usage shows the same provider and percent that GET /api/plan-usage/tightest returns on that dashboard (mobile-usage.png)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs: usage accounts, credits, machines, phone and tray; changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "configuration/linked-machines.mdx",
+            "reference/settings.mdx",
+            "changelog.d/pan-6058.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "rg -n \"The list is read-only\" features/usage.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "rg finds no match"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. features/usage.mdx: replace \"The list is read-only.\" and add sections Accounts and switching, Reset credits, Other machines, Phone and tray; Settings list gains \"Ask before using a Codex reset credit\". configuration/linked-machines.mdx: section \"Plan usage on other machines\". reference/settings.mdx: the new toggle. changelog.d/pan-6058.md: one #### New bullet per changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "features/usage.mdx no longer contains \"The list is read-only\" and has headings \"Accounts and switching\", \"Reset credits\", \"Other machines\" and \"Phone and tray\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "features/usage.mdx contains a statement that Claude reset credits are shown but never redeemed, and one that a Codex retry reuses the same request so a second credit is never used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "configuration/linked-machines.mdx contains a \"Plan usage on other machines\" section that says the view is read-only and fetched only on demand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac4",
+            "title": "changelog.d/pan-6058.md exists with a \"#### New\" heading and a link to issue 6058, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Developer docs: routing pin, redeem rule, S5 routes and codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONFIGURATION.md",
+            "configuration/harnesses.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "rg -n \"It never redeems reset credits|There is no setting to turn routing off\" docs/CONFIGURATION.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "rg finds no match",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. docs/CONFIGURATION.md \"Account pool and reset-first routing\": the D-1 redeem rule, the pin rule, usage.preferred_accounts in the usage YAML block, and the routing-cannot-be-turned-off sentence with pinning. configuration/harnesses.mdx: one sentence on pinning. docs/DASHBOARD-ARCHITECTURE.md \"Plan usage\": S5 routes and scopes, the Codex credits overlay and short-lived app-server, fixture stubs, passive=1, /tightest. Codebase map architecture.md plan-usage bullet gains codex-account-rpc.ts, preferred-accounts.ts and the S5 services; last-verified date unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "docs/CONFIGURATION.md shows usage.preferred_accounts in the usage YAML example and says Codex reset credits are redeemed only on the operator's click while Claude credits are never redeemed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md lists every S5 route with its scope, naming the mutation routes as admin-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac3",
+            "title": "architecture.md contains codex-account-rpc.ts and preferred-accounts.ts and preserves its original last-verified line as the final line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "svc-extract",
+        "to": "contracts-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-fields",
+        "to": "claude-reset-credits",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-fields",
+        "to": "codex-account-rpc",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-reset-credits",
+        "to": "codex-reset-credits-read",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-account-rpc",
+        "to": "codex-reset-credits-read",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-reset-credits-read",
+        "to": "active-account",
+        "type": "blocks"
+      },
+      {
+        "from": "routing-pin",
+        "to": "active-account",
+        "type": "blocks"
+      },
+      {
+        "from": "active-account",
+        "to": "switch-route",
+        "type": "blocks"
+      },
+      {
+        "from": "routing-pin",
+        "to": "switch-route",
+        "type": "blocks"
+      },
+      {
+        "from": "switch-route",
+        "to": "restart-route",
+        "type": "blocks"
+      },
+      {
+        "from": "restart-route",
+        "to": "sign-in-route",
+        "type": "blocks"
+      },
+      {
+        "from": "sign-in-route",
+        "to": "native-swap-route",
+        "type": "blocks"
+      },
+      {
+        "from": "native-swap-route",
+        "to": "redeem-route",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-account-rpc",
+        "to": "redeem-route",
+        "type": "blocks"
+      },
+      {
+        "from": "redeem-route",
+        "to": "machines-route",
+        "type": "blocks"
+      },
+      {
+        "from": "machines-route",
+        "to": "tightest-route",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-tightest",
+        "to": "tightest-route",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-fields",
+        "to": "fe-accounts-section",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-accounts-section",
+        "to": "fe-switch-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-switch-notice",
+        "to": "fe-native-swap-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-accounts-section",
+        "to": "fe-reset-credits",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-accounts-section",
+        "to": "fe-machine-selector",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-reset-credits",
+        "to": "mobile-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-tightest",
+        "to": "mobile-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "sign-in-route",
+        "to": "fe-native-swap-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "redeem-route",
+        "to": "fe-reset-credits",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-usage",
+        "to": "fixture-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-native-swap-dialog",
+        "to": "fixture-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-machine-selector",
+        "to": "fixture-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "tightest-route",
+        "to": "fixture-e2e",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
