@@ -138,6 +138,11 @@ vi.mock('../../../src/lib/paths.js', () => ({
   isDeploymentGenerationRoot: vi.fn().mockReturnValue(false),
 }));
 
+// PAN-6073: the agent-isolation step downloads socat and probes package managers; never here.
+vi.mock('../../../src/lib/isolation-prereqs/step.js', () => ({
+  installIsolationPrerequisites: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('ora', () => ({
   default: () => ({
     start: () => ({

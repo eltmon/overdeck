@@ -7,6 +7,7 @@ import { join } from 'path';
 import { loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { installIsolationPrerequisites } from '../../lib/isolation-prereqs/step.js';
 import { isXBriefFilename, parseXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { backupBeforeSync, resolveBackupKeep } from '../../lib/backup.js';
@@ -541,6 +542,9 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     const { level, text } = formatSemgrepInstallOutcome(await timeAsync('semgrep', () => ensureSemgrepInstalled()));
     semgrepSpinner[level](text);
   }
+
+  // PAN-6073: agent-isolation prerequisites on Linux; bubblewrap is only reported here, never prompted for.
+  await timeAsync('isolation-prereqs', () => installIsolationPrerequisites('sync', ora()));
 
   // A project with no tracker config gets `github_repo` from its GitHub origin
   // remote, so pipeline membership and the Issues panel work without hand edits.

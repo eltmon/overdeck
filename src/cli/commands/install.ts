@@ -20,6 +20,7 @@ import {
 import { getDefaultConfig, saveConfig, loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { installIsolationPrerequisites } from '../../lib/isolation-prereqs/step.js';
 import { Effect } from 'effect';
 import { detectPlatform } from '../../lib/platform.js';
 import { detectDnsSyncMethod, ensureBaseDomain, syncDnsToWindows } from '../../lib/dns.js';
@@ -477,6 +478,9 @@ async function installCommand(options: InstallOptions): Promise<void> {
     const { level, text } = formatSemgrepInstallOutcome(await ensureSemgrepInstalled());
     spinner[level](text);
   }
+
+  // Step 5d2: agent-isolation prerequisites on Linux (PAN-6073): socat, bubblewrap.
+  await installIsolationPrerequisites('install', spinner);
 
   // Step 5e: Herdr — the default terminal backend (PAN-3956). Binary from
   // herdr.dev, resume_agents_on_restore = false, the session server, and the

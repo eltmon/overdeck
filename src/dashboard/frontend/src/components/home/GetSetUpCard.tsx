@@ -14,8 +14,8 @@ import {
 /**
  * GetSetUpCard (PAN-4282 D7, D8, D10) — the Home-page "Get set up" checklist.
  *
- * Never blocks and never runs installs: every row shows a copyable command
- * for the user to run themselves. Shares the `['prerequisites']` query key
+ * Never blocks and runs nothing itself (`pan install` installs the tools
+ * Overdeck needs): every row shows a copyable command for what is still missing. Shares the `['prerequisites']` query key
  * with SetupChecklistBanner (D10) so a Re-check here also updates the banner
  * on other tabs, and vice versa.
  */
