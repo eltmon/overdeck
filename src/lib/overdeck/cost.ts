@@ -198,7 +198,12 @@ export type CostReconcileExtraRoot =
 class CostIngestError extends Schema.TaggedErrorClass<CostIngestError>()(
   'CostIngestError',
   { reason: Schema.String },
-) {}
+) {
+  // Callers such as the reconciler report err.message; without this it is empty.
+  override get message(): string {
+    return this.reason;
+  }
+}
 
 class BudgetNotFound extends Schema.TaggedErrorClass<BudgetNotFound>()(
   'BudgetNotFound',
