@@ -22,6 +22,7 @@ const { overdeckHome } = await vi.hoisted(async () => {
 import { loadSettingsApi, saveSettingsApi, validateSettingsApi, type ApiSettingsConfig } from '../settings-api.js';
 import { invalidatePlanUsageConfig, readPlanUsageConfig } from '../plan-usage/config.js';
 import { usageSettingsFromConfig, validateUsageSettings } from '../settings-api-usage.js';
+import { savePreferredAccount } from '../plan-usage/preferred-accounts.js';
 
 afterAll(() => {
   rmSync(overdeckHome, { recursive: true, force: true });
@@ -69,7 +70,17 @@ describe('saveSettingsApi — usage round trip', () => {
     expect(yaml).toContain('unrelated_key: keep-me');
     expect(yaml).toMatch(/usage:\s*\n\s*claude_polling: false\s*\n\s*refresh_minutes: 15/);
 
-    expect(readPlanUsageConfig()).toEqual({ claudePolling: false, refreshMinutes: 15 });
+    expect(readPlanUsageConfig()).toEqual({ claudePolling: false, refreshMinutes: 15, preferredAccounts: { claude: null, codex: null } });
     expect(loadSettingsApi().usage).toEqual({ claude_polling: false, refresh_minutes: 15 });
+  });
+
+  it('keeps a pinned account through a Settings save and never exposes it (PAN-6058)', async () => {
+    await savePreferredAccount('codex', 'codex:pool:work.json');
+    const current = loadSettingsApi();
+    expect(current.usage).toEqual({ claude_polling: false, refresh_minutes: 15 });
+    await saveSettingsApi({ ...current, usage: { claude_polling: true, refresh_minutes: 5 } });
+
+    expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5, preferredAccounts: { claude: null, codex: 'codex:pool:work.json' } });
+    expect(JSON.stringify(loadSettingsApi())).not.toContain('work.json');
   });
 });
