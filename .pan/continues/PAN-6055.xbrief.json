@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T11:20:27.628Z",
+  "updated": "2026-12-05T11:28:25.101Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,26 @@
     "service-extract.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:20:27.628Z"
+    },
+    "provider-table": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:25.100Z"
+    },
+    "provider-table.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:25.100Z"
+    },
+    "provider-table.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:25.100Z"
+    },
+    "provider-table.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:25.100Z"
+    },
+    "provider-table.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:28:25.100Z"
     }
   }
 }
