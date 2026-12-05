@@ -218,7 +218,11 @@ export async function startRequestReviewPipeline(
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
-  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
+  // PAN-5925: deacon-lite's re-request is Overdeck's own, so Overdeck's own
+  // uncommitted bookkeeping does not refuse it; every other source stays strict.
+  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo), {
+    ignoreBookkeeping: options.source === 'deacon-lite',
+  });
   if (dirtyWorkspaceError) return { started: false, reason: 'dirty-workspace', error: dirtyWorkspaceError };
 
   if (requestReviewPipeline.isInFlight(canonicalIssueId)) {

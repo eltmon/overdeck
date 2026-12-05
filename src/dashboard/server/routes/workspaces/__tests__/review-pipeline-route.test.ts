@@ -900,3 +900,82 @@ describe('review doors — worktree check (PAN-5932)', () => {
     expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
   });
 });
+
+// PAN-5925: a resume appends to the tracked `.pan/continues/<issue>.xbrief.json`
+// without committing it. Requests Overdeck makes itself (the resumed dispatch,
+// deacon-lite's re-request) must not be refused for that bookkeeping; an
+// agent's own request stays strict, and code dirt still blocks everyone.
+describe('startRequestReviewPipeline — Overdeck bookkeeping dirt (PAN-5925)', () => {
+  let workspace: string;
+  const continuesFile = () => join(workspace, '.pan', 'continues', 'PAN-3340.xbrief.json');
+
+  beforeEach(() => {
+    workspace = mkdtempSync(join(tmpdir(), 'review-door-bookkeeping-'));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: workspace, stdio: 'ignore' });
+    git('init', '-q');
+    mkdirSync(join(workspace, '.pan', 'continues'), { recursive: true });
+    writeFileSync(join(workspace, 'package.json'), '{}');
+    writeFileSync(continuesFile(), '{"sessionHistory":[]}\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    // What resumeAgent leaves behind: a modified, uncommitted continue file.
+    writeFileSync(continuesFile(), '{"sessionHistory":[{"reason":"resume"}]}\n');
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: workspace });
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: true, message: 'spawned' }));
+  });
+
+  afterEach(() => {
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  function useRealTreeCheckAtDispatch(): { treeError: () => string | null | undefined } {
+    let treeError: string | null | undefined;
+    routeMocks.confirmResumedDispatch.mockImplementation(async (_issueId: string, _path: string, dirtyError: () => Promise<string | null>) => {
+      treeError = await dirtyError();
+      return treeError === null;
+    });
+    return { treeError: () => treeError };
+  }
+
+  it('a resumed dispatch whose only dirt is .pan/ bookkeeping dispatches the review', async () => {
+    const check = useRealTreeCheckAtDispatch();
+
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true })).toEqual({ started: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+    expect(check.treeError()).toBeNull();
+  });
+
+  it('a resumed dispatch with a code change next to the bookkeeping still declines', async () => {
+    writeFileSync(join(workspace, 'package.json'), '{"edited":true}');
+    const check = useRealTreeCheckAtDispatch();
+
+    await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true });
+    await vi.waitFor(() => expect(routeMocks.confirmResumedDispatch).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+    expect(check.treeError()).toBe(`uncommitted changes in ${workspace}`);
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+  });
+
+  it("deacon-lite's re-request passes bookkeeping dirt, but the agent's own request is still refused", async () => {
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'pan-review-request' }))
+      .toMatchObject({ started: false, reason: 'dirty-workspace' });
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'pan-done' }))
+      .toMatchObject({ started: false, reason: 'dirty-workspace' });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'deacon-lite' })).toEqual({ started: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+  });
+
+  it("deacon-lite's re-request is refused when code is dirty too", async () => {
+    writeFileSync(join(workspace, 'package.json'), '{"edited":true}');
+
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'deacon-lite' }))
+      .toMatchObject({ started: false, reason: 'dirty-workspace' });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+});

@@ -232,7 +232,7 @@ describe('recoverUndispatchedReviews', () => {
     passedTail(10);
     mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason: 'declined' });
 
-    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([expect.stringContaining('refused')]);
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
 
     expect(await recoverUndispatchedReviews(NOW + 30 * MINUTE)).toEqual([]);
@@ -270,6 +270,39 @@ describe('recoverUndispatchedReviews', () => {
 
     expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  // PAN-5925: a refusal journals nothing, so the attempt cap never counts it.
+  // It must be announced (activity entry + deacon.log action) once per tail,
+  // not repeat hourly as a console line only.
+  it('announces a refused re-request once per journal tail, and again for a new tail', async () => {
+    journal([{ type: 'review.resume-declined', minutesAgo: 10, source: 'verification-adoption', data: { reason: 'uncommitted changes in /w', head: HEAD } }]);
+    const reason = 'Workspace has uncommitted changes. Commit the changes...';
+    mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason });
+
+    const first = await recoverUndispatchedReviews(NOW);
+    expect(first).toEqual([`recoverUndispatchedReviews: PAN-4221: the review route refused deacon-lite's re-request of the undispatched review — ${reason}`]);
+    expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-4221' }));
+
+    // Past the cooldown, the same tail is retried but not announced again.
+    expect(await recoverUndispatchedReviews(NOW + 61 * MINUTE)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+    expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
+
+    // A new decline is a new tail: announced once more.
+    vi.setSystemTime(NOW + 62 * MINUTE);
+    appendPipelineEntry(workspace, { type: 'review.resume-declined', issueId: 'PAN-4221', source: 'verification-adoption', data: { reason: 'x', head: HEAD } });
+    expect(await recoverUndispatchedReviews(NOW + 130 * MINUTE)).toHaveLength(1);
+    expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not announce an unreachable dashboard, which is transient', async () => {
+    passedTail(10);
+    mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, unreachable: true, reason: 'dashboard unreachable (ECONNREFUSED)' });
+
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.emitActivityEntry).not.toHaveBeenCalled();
   });
 
   it('returns no action when the agent inventory is unreadable', async () => {

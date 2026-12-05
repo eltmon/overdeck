@@ -927,7 +927,15 @@ worker already ran:
   modified for a moment. Instead, after the pass and before the push,
   `cloister/verification-resume-dispatch.ts` checks that the head still equals
   `dispatchOwed.head` and that the tree is clean (an unreadable tree counts as
-  dirty). For a polyrepo issue the tree check runs in every member repo root
+  dirty). Since PAN-5925 this check judges each `git status --porcelain` path
+  and skips review-free bookkeeping (`isReviewFreeBookkeepingPath` in
+  `cloister/bookkeeping-paths.ts`: `.pan/**` except `.pan/skills/`,
+  `.pan/skill-overrides/` and `.pan/context/`). Overdeck writes that bookkeeping
+  itself — `resumeAgent` appends a `resume` entry to the tracked
+  `.pan/continues/<issue>.xbrief.json`, the reviewer's own resume included —
+  and the reviewer reads committed HEAD, so it cannot change what is reviewed.
+  Any other change, a conflict entry, or a line that cannot be parsed still
+  declines. For a polyrepo issue the tree check runs in every member repo root
   (`resolveWorkspaceRepoRoots`), never in the wrapper directory, which is not a
   git repository; the manual door's dirty check does the same (PAN-5881). A pass with no marker has no head to compare, so only the tree is
   checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason (naming
@@ -936,6 +944,17 @@ worker already ran:
   undispatched `verification.passed`: it re-requests the review through the
   normal door once the entry is 5 minutes old and the head still matches. The
   marker stays, so that request dispatches without re-running the gates.
+- **Only Overdeck's own requests skip bookkeeping dirt (PAN-5925).** The door's
+  dirty check stays strict for every request an agent or a person makes
+  (`pan review request`, `pan done`, the webhook, the API): `.pan/` is tracked
+  content the agent commits itself (PAN-3917). It skips review-free bookkeeping
+  only for the resumed dispatch above and for deacon-lite's re-request (source
+  `deacon-lite`), because Overdeck wrote that dirt and the agent may not be
+  running to commit it. Before this, the same `.pan/continues` entry that
+  declined the resumed dispatch also refused every deacon-lite re-request, so
+  the review never ran. The route takes `source` from the request body, so a
+  caller that claims `deacon-lite` gains only this: its uncommitted review-free
+  bookkeeping is not refused.
 - **A dispatch skipped as merged is recorded once (PAN-5851).** The review
   dispatch refuses a branch whose PR is merged (`shouldSkipDispatchAsMerged`
   in `cloister/merge-verification.ts`) unless the same branch carries an open
@@ -980,9 +999,10 @@ from which `recoverUndispatchedReviews` can re-request the review:
   keep the bounded rebuild with host fallback.
 - **No uncommitted tracked writes.** Dispatch clears only the gitignored
   feedback mirror, never the continue file's `feedback[]`, and a no-op
-  continue-file update writes nothing (see [XBRIEF.md](XBRIEF.md)). Otherwise
-  the dirty-tree gate refuses the dispatched review and every deacon-lite
-  re-request of it.
+  continue-file update writes nothing (see [XBRIEF.md](XBRIEF.md)). Before
+  PAN-5925 that dirt refused the dispatched review and every deacon-lite
+  re-request of it; both now skip review-free bookkeeping, but an agent's own
+  request still refuses it.
 
 ## Verification artifacts (FR-8)
 
@@ -3001,7 +3021,11 @@ unreachable route is not retried every tick) and a cap of 3 deacon-lite
 `review.requested` entries since the last `review.requested` from any other
 source (`UNDISPATCHED_REVIEW_ATTEMPT_CAP`) stop an hourly re-verify loop once
 each dispatch keeps coming back gated — the cap is logged once, not every tick.
-Recovery goes through the same guarded route `rerequestHaltedReview` uses
+A request the route refuses (a dirty tree, for example) journals nothing, so
+the cap never counts it; since PAN-5925 the first refusal for a given journal
+tail is announced once, as a `warn` activity entry and a deacon.log action
+line, instead of repeating hourly as a console line only. An unreachable
+dashboard is transient and is not announced. Recovery goes through the same guarded route `rerequestHaltedReview` uses
 (`requestReviewThroughRoute`, source `deacon-lite`), never a skip-verification
 door: the route re-verifies against current main and journals
 `review.requested` itself, which moves the tail and makes the recovery
