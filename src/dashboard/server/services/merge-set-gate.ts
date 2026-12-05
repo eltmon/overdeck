@@ -46,7 +46,7 @@ import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { polyrepoMergeStart, sameKnownCommit, type GitRun } from '../routes/workspaces/merge-target.js';
 import { DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER } from '../routes/workspaces/polyrepo-member-update.js';
-import { mergeSetHead, resolveMergeSetMembers, unknownReviewedRepos, type MergeSetMembers } from '../routes/workspaces/polyrepo-merge-members.js';
+import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos, type MergeSetMembers } from '../routes/workspaces/polyrepo-merge-members.js';
 
 export { mergeSetHead } from '../routes/workspaces/polyrepo-merge-members.js';
 
@@ -279,7 +279,7 @@ export async function mergeSetDoorGate(
       refusal: {
         success: false,
         statusCode: 409,
-        error: `Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head ${short(gate.facts.headSha)}, scheduled ${short(expectedHead)})`,
+        error: mergeSetHeadChanged(gate.facts.headSha, expectedHead),
       },
     };
   }

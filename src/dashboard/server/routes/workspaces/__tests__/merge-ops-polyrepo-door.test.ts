@@ -27,7 +27,11 @@ const mocks = vi.hoisted(() => ({
   bringMembersUpToDate: vi.fn(),
   doorMergeChainRefusal: vi.fn(),
   reviewedHeadsForMerge: vi.fn(),
+  mergeSetDoorGate: vi.fn(),
 }));
+
+// PAN-6070: an automatic polyrepo merge is gated on its whole merge set.
+vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: mocks.mergeSetDoorGate }));
 
 // PAN-5782, PAN-5786: the reviewed head of each repo, as the server recorded it for the newest approval.
 vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
@@ -198,6 +202,8 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { automaticMergeHead, forgeMergeGate } from '../merge-strike.js';
+import { mergeSetHead } from '../polyrepo-merge-members.js';
 import { DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
@@ -610,6 +616,98 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
       expect(mocks.cancelAutoMerge.mock.calls.map(([input]) => repoOf(input))).toEqual(['repo-a', 'repo-b']);
       expect((result as { error: string }).error).toContain('merged: none; not merged: repo-a, repo-b');
+    });
+  });
+  // PAN-6070: the auto-merge executor sends expectedHeadSha = the merge-set head (sha1 of the reviewed anchor).
+  describe('automatic polyrepo merges (PAN-6070)', () => {
+    const ANCHOR = 'repo-a@old-a repo-b@old-b';
+    const HEAD = mergeSetHead(ANCHOR);
+    const automatic = (expectedHeadSha = HEAD) => triggerMerge('PAN-5815', { kind: 'normal', expectedHeadSha });
+
+    beforeEach(() => {
+      vi.mocked(automaticMergeHead).mockImplementation((request) => request.expectedHeadSha || null);
+      mocks.reviewedHeadsForMerge.mockReturnValue({ heads: { 'repo-a': 'old-a', 'repo-b': 'old-b' }, runId: 'r', anchor: ANCHOR });
+      mocks.mergeSetDoorGate.mockResolvedValue({ refusal: null });
+    });
+
+    afterEach(() => {
+      vi.mocked(automaticMergeHead).mockImplementation(() => null);
+    });
+
+    it('merges every member, pinned, through the merge-set gate instead of the one-PR gate', async () => {
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.mergeSetDoorGate).toHaveBeenCalledWith('PAN-5815', HEAD);
+      expect(forgeMergeGate).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(2);
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-b' }));
+      expect(JSON.stringify(result)).not.toContain('lands more than the one PR');
+    });
+
+    it('refuses, merging nothing, when the merge-set head is not the scheduled one', async () => {
+      const result = await automatic('e'.repeat(40));
+
+      expect(result).toEqual(expect.objectContaining({
+        success: false,
+        refused: true,
+        error: `Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head ${HEAD.slice(0, 8)}, scheduled eeeeeeee)`,
+      }));
+      expect(pushes()).toEqual([]);
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it("returns the merge-set gate's refusal as refused", async () => {
+      mocks.mergeSetDoorGate.mockResolvedValue({ refusal: { success: false, statusCode: 409, error: 'Cannot merge: repo-b: PR is not approved' } });
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, refused: true, error: 'Cannot merge: repo-b: PR is not approved' }));
+      expect(mocks.bringMembersUpToDate).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('refuses an automatic merge whose review approval recorded no reviewed heads', async () => {
+      mocks.reviewedHeadsForMerge.mockReturnValue({ refusal: 'Cannot merge: no review approval is recorded for PAN-5815' });
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, refused: true, error: 'Cannot merge: no review approval is recorded for PAN-5815' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('defers, and merges nothing, when a member pipeline is still running at the end of the wait', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+
+      const result = automatic();
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({ success: false, deferred: true, outcome: 'queued' }));
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'queued' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('fails, not defers, when a member is blocked by its forge', async () => {
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'blocked', reason: 'pipeline failed' } : { state: 'ready' }
+      ));
+
+      const result = await automatic();
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409 }));
+      expect(result.deferred).toBeUndefined();
+      expect(result.refused).toBeUndefined();
+    });
+
+    it('keeps the one-PR gate for a manual polyrepo merge', async () => {
+      const result = await triggerMerge('PAN-5815');
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(forgeMergeGate).toHaveBeenCalledTimes(1);
+      expect(mocks.mergeSetDoorGate).not.toHaveBeenCalled();
     });
   });
 });

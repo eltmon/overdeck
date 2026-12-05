@@ -93,6 +93,11 @@ export function mergeSetHead(anchor: string): string {
   return createHash('sha1').update(anchor).digest('hex');
 }
 
+/** PAN-6070: the refusal when the merge-set head is not the one an automatic merge was scheduled at. */
+export function mergeSetHeadChanged(current: string | null, scheduled: string): string {
+  return `Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head ${current ? current.slice(0, 8) : 'none'}, scheduled ${scheduled.slice(0, 8)})`;
+}
+
 /** Repo keys the review approved that the merge set does not include (PAN-5963). */
 export function unknownReviewedRepos(
   reviewed: { heads: Record<string, string> } | { refusal: string },

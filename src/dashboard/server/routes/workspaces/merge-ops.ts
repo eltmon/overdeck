@@ -51,7 +51,7 @@ import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
 import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
-import { resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
+import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -231,9 +231,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     // call; deferred lets an automatic merge retry instead of failing its head.
     if (ineligible) return ineligible.outcome === 'merging' ? { ...ineligible, deferred: true } : ineligible;
   }
-  const gate = await forgeMergeGate(issueId, request);
-  if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
   const approvedHead = automaticMergeHead(request);
+  // PAN-6070: an automatic polyrepo merge is gated on its whole merge set, pinned to the merge-set head it was scheduled at.
+  const gate = request.kind === 'normal' && approvedHead && findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0])?.workspace?.type === 'polyrepo'
+    ? { refusal: (await (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead)).refusal, facts: undefined }
+    : await forgeMergeGate(issueId, request);
+  if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
 
   if (run?.phase === 'merging') {
     const pendingOp = getPendingOperation(issueId);
@@ -383,8 +386,6 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       completePendingOperation(issueId, error);
       return { success: false, statusCode: retryable ? 500 : 400, error, ...(retryable ? { retryable: true } : {}) };
     }
-    // #4066 review: the gate judged one PR; a polyrepo merge lands several, unpinned.
-    if (isPolyrepo && projectConfig?.workspace?.repos && approvedHead) return refuseMerge('Cannot merge automatically: a polyrepo merge set lands more than the one PR the merge gate judged; merge it by hand');
     if (isPolyrepo && projectConfig?.workspace?.repos) {
       console.log(`[merge] Polyrepo detected for ${issueId}, coordinating merge set...`);
       const { upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
@@ -432,7 +433,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
       // PAN-5782, PAN-5786: each repo merges only the head the server recorded for its approval (or its checked rebase).
       const reviewed = await reviewedHeadsForMerge(issueId);
-      if ('refusal' in reviewed) return refuseMerge(reviewed.refusal);
+      // PAN-6070 (D6): an automatic merge whose approval is gone or changed is refused (its row blocks), not failed.
+      if ('refusal' in reviewed) return approvedHead ? { ...refuseMerge(reviewed.refusal), refused: true } : refuseMerge(reviewed.refusal);
+      if (approvedHead && mergeSetHead(reviewed.anchor) !== approvedHead) return { ...refuseMerge(mergeSetHeadChanged(mergeSetHead(reviewed.anchor), approvedHead)), refused: true };
       // PAN-5963: check membership again on the read the merge acts on; an approval can land between the reads.
       const unknownAfterReview = unknownReviewedRepos(reviewed, mergeSet);
       if (unknownAfterReview.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownAfterReview.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
@@ -561,9 +564,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           const error = `Polyrepo post-rebase verification failed for ${repo.repoKey} at ${failedGate.name}${failedGate.infraUnavailable && failedGate.error ? `: ${failedGate.error}` : ''}`;
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoVerification: 'failed' });
           upsertMergeSet(mergeSet);
-          setStatus(issueId, { phase: 'failed', notes: error });
+          // PAN-6070 (D6): infrastructure that is down (a stopped container) is retried by an automatic merge.
+          const retryable = !!approvedHead && !!failedGate.infraUnavailable;
+          setStatus(issueId, { phase: retryable ? 'queued' : 'failed', notes: error });
           completePendingOperation(issueId, error);
-          return { success: false, statusCode: 500, error };
+          return { success: false, statusCode: 500, error, ...(retryable ? { retryable: true } : {}) };
         }
 
         mergeSet = withRepoState(mergeSet, repo.repoKey, { repoVerification: 'passed' });
@@ -579,7 +584,14 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey),
       }));
       const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter);
-      if (notReady) return refuseMerge(`${notReady} (${await disarmPolyrepoMembers(members, new Set(), getForgeAdapter)})`);
+      if (notReady) {
+        const error = `${notReady} (${await disarmPolyrepoMembers(members, new Set(), getForgeAdapter)})`;
+        // PAN-6070 (D6): members still pending when the wait ran out (a pipeline still running) defer an automatic merge.
+        if (!approvedHead || !notReady.startsWith('Cannot merge: after ')) return refuseMerge(error);
+        setStatus(issueId, { phase: 'queued', notes: error });
+        completePendingOperation(issueId, error);
+        return { success: false, statusCode: 409, error, deferred: true, outcome: 'queued' };
+      }
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
         try {
