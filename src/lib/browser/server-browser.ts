@@ -139,6 +139,8 @@ export class ServerBrowser extends Context.Service<
     readonly events: Stream.Stream<BrowserTabEvent>;
     /** PAN-6044 seams for BrowserProfiles: the profile's local partition context (launched if cold). */
     readonly partitionContext: (profileId: string) => Effect.Effect<BrowserContext, ServerBrowserError>;
+    /** Applies the stored site display again on the profile's live tabs (after a settings change). */
+    readonly refreshSiteDisplay: (profileId: string) => Effect.Effect<void>;
     /** The profile's open partition context, or null; never launches. */
     readonly liveContext: (profileId: string) => Effect.Effect<BrowserContext | null>;
     /** Closes the profile's partition on purpose; resolves the number of live tabs it unloaded. */
@@ -946,6 +948,10 @@ export const make = (deps: ServerBrowserDeps) =>
           const contexts = await ensureEngine(false);
           await assertPartitionHeadroom(profileId, false);
           return openContext(contexts, profileId);
+        }),
+      refreshSiteDisplay: (profileId) =>
+        Effect.promise(async () => {
+          for (const tab of liveTabs(profileId)) await tab.guards?.refreshDisplay().catch(() => undefined);
         }),
       liveContext: (profileId) => Effect.sync(() => (pool ? (profileContexts.get(profileId) ?? null) : null)),
       restartPartition: (profileId) =>

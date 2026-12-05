@@ -126,6 +126,7 @@ import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
+import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -460,6 +461,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   computerUseRouteLayer,
   browserRouteLayer,
   browserProfilesRouteLayer, // PAN-6044
+  browserSitesRouteLayer, // PAN-6044
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,

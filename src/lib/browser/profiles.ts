@@ -18,6 +18,7 @@ import * as NodePath from 'node:path';
 
 import {
   BROWSER_PROFILE_MAX_COUNT,
+  BROWSER_SITE_PERMISSIONS,
   BROWSER_PROFILE_NAME_MAX_LENGTH,
   BUILT_IN_BROWSER_PROFILES,
   DEFAULT_BROWSER_PROFILE_ID,
@@ -28,6 +29,9 @@ import {
   type BrowserProfileList,
   type BrowserProfileScope,
   type BrowserProfileView,
+  type BrowserAppearance,
+  type BrowserSitePermission,
+  type BrowserSiteSettings,
   type BrowserTabSnapshot,
 } from '@overdeck/contracts';
 import { Context, Effect, Layer, Schema } from 'effect';
@@ -44,6 +48,8 @@ import {
   type ProfileResolutionDeps,
 } from './profile-resolution.js';
 import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredProfile } from './profile-store.js';
+import { normalizeZoomPercent, siteKey } from './site-display.js';
+import { applyPartitionPermissions, clearSessionDecision } from './site-permissions.js';
 import { createSqliteSiteStore, type SiteStore } from './site-store.js';
 import {
   BrowserOperationError,
@@ -92,6 +98,15 @@ export class BrowserSameProfileError extends Schema.TaggedErrorClass<BrowserSame
   }
 }
 
+/** A site, origin, permission or display value the routes cannot use (route → 400). */
+export class BrowserSiteInputError extends Schema.TaggedErrorClass<BrowserSiteInputError>()('BrowserSiteInputError', {
+  detail: Schema.String,
+}) {
+  override get message() {
+    return this.detail;
+  }
+}
+
 /** No trusted certificate with that id exists (route → 404 `certificate_not_found`). */
 export class BrowserCertificateNotFoundError extends Schema.TaggedErrorClass<BrowserCertificateNotFoundError>()(
   'BrowserCertificateNotFoundError',
@@ -119,6 +134,7 @@ export type BrowserProfilesError =
   | BrowserProfileReadOnlyError
   | BrowserSameProfileError
   | BrowserCertificateNotFoundError
+  | BrowserSiteInputError
   | BrowserSettingsError;
 
 /** The settings as the routes, CLI and Settings page name them. */
@@ -221,6 +237,22 @@ export class BrowserProfiles extends Context.Service<
     /** P6 seam: the profile a new tab of this owner would use. */
     readonly resolveProfile: (owner: BrowserTabSnapshot['owner']) => Effect.Effect<string, BrowserProfilesError>;
     readonly profileExists: (profileId: string) => Effect.Effect<boolean, BrowserProfilesError>;
+    /** The profile's site permissions, site display and trusted certificates. */
+    readonly siteSettings: (profileId: string) => Effect.Effect<BrowserSiteSettings, BrowserProfilesError>;
+    /** Writes a permission decision for an origin; `ask` deletes it. Re-applies the partition's grants. */
+    readonly setSitePermission: (input: {
+      readonly profileId: string;
+      readonly origin: string;
+      readonly permission: string;
+      readonly decision: 'allow' | 'block' | 'ask';
+    }) => Effect.Effect<BrowserSiteSettings, BrowserProfilesError>;
+    /** Writes a site's zoom and appearance (an absent field keeps its value; both null deletes the row). */
+    readonly setSiteDisplay: (input: {
+      readonly profileId: string;
+      readonly site: string;
+      readonly zoomPercent?: number | null;
+      readonly appearance?: BrowserAppearance | null;
+    }) => Effect.Effect<BrowserSiteSettings, BrowserProfilesError>;
     /** Managed-profile GC and the unlinked-partition sweep. */
     readonly sweep: Effect.Effect<void>;
   }
@@ -482,6 +514,56 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       return { reloadedTabs: await run(browser.restartPartition(found.profileId)) };
     });
 
+  const readSiteSettings = async (profileId: string): Promise<BrowserSiteSettings> => {
+    await requireExisting(profileId);
+    const [permissions, display, certificates] = await Promise.all([
+      deps.sites.listPermissions(profileId),
+      deps.sites.listDisplay(profileId),
+      deps.sites.listTrust(profileId),
+    ]);
+    return { profileId, permissions, display, certificates };
+  };
+
+  const setSitePermission: BrowserProfiles['Service']['setSitePermission'] = (input) =>
+    attempt(async () => {
+      await requireExisting(input.profileId);
+      const parsed = URL.parse(input.origin);
+      if (parsed === null || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
+        throw new BrowserSiteInputError({ detail: 'origin must be an http(s) origin such as https://meet.example.com.' });
+      }
+      if (!(BROWSER_SITE_PERMISSIONS as readonly string[]).includes(input.permission)) {
+        throw new BrowserSiteInputError({ detail: `permission must be one of ${BROWSER_SITE_PERMISSIONS.join(', ')}.` });
+      }
+      const permission = input.permission as BrowserSitePermission;
+      // A settings write replaces any session answer for this origin.
+      clearSessionDecision(input.profileId, parsed.origin, permission);
+      if (input.decision === 'ask') await deps.sites.deletePermission(input.profileId, parsed.origin, permission);
+      else await deps.sites.setPermission(input.profileId, parsed.origin, permission, input.decision);
+      const context = await run(browser.liveContext(input.profileId));
+      if (context !== null) await applyPartitionPermissions(context, input.profileId, deps.sites);
+      return readSiteSettings(input.profileId);
+    });
+
+  const setSiteDisplay: BrowserProfiles['Service']['setSiteDisplay'] = (input) =>
+    attempt(async () => {
+      await requireExisting(input.profileId);
+      const site = input.site.trim().toLowerCase();
+      if (site === '' || siteKey(`http://${site}/`) !== site) {
+        throw new BrowserSiteInputError({ detail: 'site must be a host with an optional port, such as localhost:6006.' });
+      }
+      const current = await deps.sites.getDisplay(input.profileId, site);
+      const zoomPercent =
+        input.zoomPercent === undefined
+          ? (current?.zoomPercent ?? null)
+          : input.zoomPercent === null
+            ? null
+            : normalizeZoomPercent(input.zoomPercent);
+      const appearance = input.appearance === undefined ? (current?.appearance ?? null) : input.appearance;
+      await deps.sites.setDisplay(input.profileId, site, { zoomPercent, appearance });
+      await run(browser.refreshSiteDisplay(input.profileId));
+      return readSiteSettings(input.profileId);
+    });
+
   const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
     attempt(async () => {
       const old = await run(browser.getTab(tabId));
@@ -508,6 +590,9 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     reopen,
     resolveProfile: (owner) => attempt(() => resolveProfileForOwner(owner, deps.resolution)),
     profileExists: (profileId) => attempt(() => profileExists(profileId, deps.resolution)),
+    siteSettings: (profileId) => attempt(() => readSiteSettings(profileId)),
+    setSitePermission,
+    setSiteDisplay,
     sweep,
   });
 };

@@ -832,6 +832,12 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/browser/settings',                         kind: 'http', disposition: 'READ',       door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'PUT /api/browser/settings',                         kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'POST /api/browser/tabs/:tabId/reopen',              kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'GET /api/browser/sites',                            kind: 'http', disposition: 'READ',       door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'PUT /api/browser/sites/permissions',                kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'PUT /api/browser/sites/display',                    kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'DELETE /api/browser/sites/certificates/:id',        kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'POST /api/browser/tabs/:tabId/permission',          kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
+  { surface: 'POST /api/browser/tabs/:tabId/certificate/trust',   kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },
