@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:59:14.120Z",
+  "updated": "2026-12-05T01:59:38.580Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -512,9 +512,22 @@
       "doneAt": "2026-12-05T01:58:56.056Z"
     },
     "wi20-ratchet-baselines": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T01:59:14.120Z"
+      "claimedAt": "2026-12-05T01:59:14.120Z",
+      "doneAt": "2026-12-05T01:59:38.580Z"
+    },
+    "wi20-ratchet-baselines.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:59:38.580Z"
+    },
+    "wi20-ratchet-baselines.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:59:38.580Z"
+    },
+    "wi20-ratchet-baselines.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:59:38.580Z"
     }
   }
 }
