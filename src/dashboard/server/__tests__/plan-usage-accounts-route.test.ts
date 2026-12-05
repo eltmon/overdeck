@@ -22,6 +22,20 @@ const routing = vi.hoisted(() => ({ getPoolSnapshot: vi.fn<() => PoolSnapshot | 
 vi.mock('../../../lib/cliproxy-routing.js', () => routing);
 const affected = vi.hoisted(() => ({ affectedConversations: vi.fn(async () => [{ name: 'conv-a', title: 'A', busy: false }]) }));
 vi.mock('../services/plan-usage-affected.js', () => affected);
+// PAN-6058 WI-10: conversation modules behind the restart route.
+const convs = vi.hoisted(() => ({
+  listConversations: vi.fn(() => [] as Array<Record<string, unknown>>),
+  getConversationById: vi.fn(() => null),
+}));
+vi.mock('../../../lib/overdeck/conversations.js', () => convs);
+const liveSessions = vi.hoisted(() => ({ listLiveConversationSessions: vi.fn(async () => new Set<string>() as ReadonlySet<string> | null) }));
+vi.mock('../../../lib/overdeck/conversation-liveness.js', () => liveSessions);
+const turn = vi.hoisted(() => ({ isSessionAtTurnBoundary: vi.fn((_session: string) => true) }));
+vi.mock('../../../lib/agents/liveness.js', () => turn);
+const restarter = vi.hoisted(() => ({ restartConversationSession: vi.fn(async () => 'restarted' as 'restarted' | 'failed') }));
+vi.mock('../../../lib/overdeck/conversation-restart-all.js', () => restarter);
+const reads = vi.hoisted(() => ({ resolveSessionFile: vi.fn(async () => null) }));
+vi.mock('../../../lib/overdeck/conversation-reads.js', () => reads);
 const validateOrigin = vi.hoisted(() => vi.fn(() => ({ ok: true }) as { ok: boolean; error?: string }));
 const hasInternalToken = vi.hoisted(() => vi.fn(() => false));
 vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
@@ -98,6 +112,56 @@ afterEach(() => {
   service.isPlanUsageServiceRunning.mockImplementation(() => true);
   validateOrigin.mockImplementation(() => ({ ok: true }));
   hasInternalToken.mockImplementation(() => false);
+});
+
+describe('POST /api/plan-usage/accounts/restart-sessions', () => {
+  function conv(name: string, over: Record<string, unknown> = {}) {
+    return { name, tmuxSession: name, status: 'active', archivedAt: null, clearedToConvId: null, ...over };
+  }
+
+  beforeEach(() => {
+    convs.listConversations.mockReturnValue([conv('conv-idle'), conv('conv-busy'), conv('conv-dead'), conv('conv-old', { tmuxSession: 'conv-idle', clearedToConvId: 9 })]);
+    liveSessions.listLiveConversationSessions.mockResolvedValue(new Set(['conv-idle', 'conv-busy']));
+    turn.isSessionAtTurnBoundary.mockImplementation((session: string) => session !== 'conv-busy');
+  });
+
+  it('restarts only idle conversations and reports busy and gone ones', async () => {
+    const { status, body } = await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle', 'conv-busy', 'conv-dead', 'conv-old', 'conv-nope'] });
+    expect(status).toBe(200);
+    expect(body).toEqual({ restarted: ['conv-idle'], busy: ['conv-busy'], gone: ['conv-dead', 'conv-old', 'conv-nope'], failed: [] });
+    expect(restarter.restartConversationSession).toHaveBeenCalledOnce();
+    expect(restarter.restartConversationSession).toHaveBeenCalledWith(expect.objectContaining({ name: 'conv-idle' }), { resolveSessionFile: reads.resolveSessionFile });
+  });
+
+  it('reports a failed restart', async () => {
+    restarter.restartConversationSession.mockResolvedValueOnce('failed');
+    const { body } = await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle'] });
+    expect(body).toMatchObject({ restarted: [], failed: ['conv-idle'] });
+  });
+
+  it('restarts nothing in fixture mode', async () => {
+    service.isPlanUsageFixtureMode.mockImplementation(() => true);
+    const { body } = await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle'] });
+    expect(body).toEqual({ restarted: [], busy: [], gone: [], failed: [], note: 'Fixture mode: no conversation restarted' });
+    expect(restarter.restartConversationSession).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 when the terminal backend does not answer', async () => {
+    liveSessions.listLiveConversationSessions.mockResolvedValueOnce(null);
+    expect((await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle'] })).status).toBe(503);
+    expect(restarter.restartConversationSession).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bad body, a missing Origin and a peer dashboard', async () => {
+    expect((await post('/api/plan-usage/accounts/restart-sessions', { names: [] })).status).toBe(400);
+    expect((await post('/api/plan-usage/accounts/restart-sessions', { names: Array.from({ length: 51 }, (_, i) => `c${i}`) })).status).toBe(400);
+    validateOrigin.mockImplementation(() => ({ ok: false, error: 'Missing origin' }));
+    expect((await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle'] })).status).toBe(403);
+    validateOrigin.mockImplementation(() => ({ ok: true }));
+    service.isPlanUsageServiceRunning.mockImplementation(() => false);
+    expect((await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle'] })).status).toBe(409);
+    expect(restarter.restartConversationSession).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/plan-usage/accounts/switch', () => {

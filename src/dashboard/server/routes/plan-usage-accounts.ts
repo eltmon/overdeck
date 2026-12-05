@@ -6,6 +6,10 @@
  *   reset-first routing ranks it first, re-read the pool at once (at most
  *   20 s) and list the live conversations still on the old account.
  *   `accountKey: null` clears the pin ("Use automatic order").
+ * - `POST /api/plan-usage/accounts/restart-sessions` `{ names }` (1–50):
+ *   restart the named conversations that are idle (at a turn boundary), one
+ *   at a time; busy ones are reported and never restarted, and names that
+ *   are not live conversations come back as `gone`.
  *
  * Every route here is admin-only: deliberately absent from ROUTE_SCOPES, so
  * agent, phone and connector tokens cannot switch accounts (D-9). A browser
@@ -19,6 +23,12 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
 import { getPoolSnapshot } from '../../../lib/cliproxy-routing.js';
+import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
+import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
+import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
+import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
+import { restartConversationSession } from '../../../lib/overdeck/conversation-restart-all.js';
+import { listConversations } from '../../../lib/overdeck/conversations.js';
 import { savePreferredAccount } from '../../../lib/plan-usage/preferred-accounts.js';
 import { jsonResponse } from '../http-helpers.js';
 import { affectedConversations } from '../services/plan-usage-affected.js';
@@ -157,4 +167,47 @@ const switchAccountRoute = HttpRouter.add(
   })),
 );
 
-export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute);
+const MAX_RESTART_NAMES = 50;
+
+const restartSessionsRoute = HttpRouter.add(
+  'POST',
+  '/api/plan-usage/accounts/restart-sessions',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuseOrigin(request);
+    if (refused) return jsonResponse({ error: refused }, { status: 403 });
+    const body = (yield* readJsonBody) as { names?: unknown } | undefined;
+    const names = body?.names;
+    if (!Array.isArray(names) || names.length === 0 || names.length > MAX_RESTART_NAMES
+      || !names.every((name): name is string => typeof name === 'string' && name !== '')) {
+      return jsonResponse({ error: `Expected { names: string[] } with 1 to ${MAX_RESTART_NAMES} names` }, { status: 400 });
+    }
+    const peer = refusePeer();
+    if (peer) return peer;
+    if (isPlanUsageFixtureMode()) {
+      return jsonResponse({ restarted: [], busy: [], gone: [], failed: [], note: 'Fixture mode: no conversation restarted' });
+    }
+    const live = yield* Effect.promise(() => listLiveConversationSessions());
+    if (live === null) return jsonResponse({ error: 'Terminal backend did not answer; no conversation restarted' }, { status: 503 });
+    const wanted = new Set(names);
+    // One restart per live session, through its owner (PAN-4485); a superseded or dead row is gone.
+    const owners = sessionOwners(listConversations().filter((conv) =>
+      conv.status === 'active' && !conv.archivedAt && live.has(conv.tmuxSession)));
+    const byName = new Map(owners.filter((conv) => wanted.has(conv.name)).map((conv) => [conv.name, conv] as const));
+    const result = { restarted: [] as string[], busy: [] as string[], gone: [] as string[], failed: [] as string[] };
+    for (const name of new Set(names)) {
+      const conv = byName.get(name);
+      if (!conv) {
+        result.gone.push(name);
+      } else if (!isSessionAtTurnBoundary(conv.tmuxSession)) {
+        result.busy.push(name);
+      } else {
+        const status = yield* Effect.promise(() => restartConversationSession(conv, { resolveSessionFile }));
+        result[status].push(name);
+      }
+    }
+    return jsonResponse(result);
+  })),
+);
+
+export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute, restartSessionsRoute);

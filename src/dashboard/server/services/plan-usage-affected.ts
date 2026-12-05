@@ -20,6 +20,7 @@
  * restarts a busy one.
  */
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
+import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { getProviderForModel } from '../../../lib/providers.js';
@@ -81,8 +82,9 @@ export async function affectedConversations(
   if (routes.length === 0) return [];
   const live = await deps.listLiveSessions();
   if (live === null) return [];
-  return deps.listConversations()
-    .filter((conv) => conv.status === 'active' && !conv.archivedAt && live.has(conv.tmuxSession))
+  // One row per live session, through its owner (PAN-4485): a /clear-superseded row is never listed.
+  return sessionOwners(deps.listConversations()
+    .filter((conv) => conv.status === 'active' && !conv.archivedAt && live.has(conv.tmuxSession)))
     .filter((conv) => {
       const route = conversationRoute(conv);
       return route !== null && routes.includes(route);
