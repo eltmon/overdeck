@@ -17,9 +17,8 @@ import { Check, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import { popoutTerminal } from '../TerminalPanel';
 import { NativeSwapDialog } from './NativeSwapDialog';
-import { startSignIn, switchAccount, type StillOnOldConversation, type SwitchResult } from './planUsageActions';
+import { openSignInTerminal, startSignIn, switchAccount, type StillOnOldConversation, type SwitchResult } from './planUsageActions';
 import { SwitchNotice } from './SwitchNotice';
 import { accountGroup, headline, health, healthFill, initials, shownPercent, type AccountGroup, type UsageUnit } from './usageFormat';
 
@@ -108,7 +107,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched }
       toast.error(result.error);
       return;
     }
-    popoutTerminal(result.body.sessionName, title);
+    await openSignInTerminal(result.body.sessionName, title);
     if (target === 'pool') toast('Finish signing in in the new window. The account appears after the next refresh.');
   };
 

@@ -49,7 +49,7 @@ function windowName(window: PlanUsageWindow): string {
   return window.label;
 }
 
-function WindowBlock({ window, unit, nowMs }: { window: PlanUsageWindow; unit: UsageUnit; nowMs: number }) {
+export function WindowBlock({ window, unit, nowMs }: { window: PlanUsageWindow; unit: UsageUnit; nowMs: number }) {
   const value = shownPercent(window.usedPercent, unit);
   const level = health(window.usedPercent, window.limitReached);
   const toReset = minutesToReset(window.resetsAt, nowMs);

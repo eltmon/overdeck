@@ -96,6 +96,15 @@ export function redeemResetCredit(input: { accountKey: 'codex:native'; idempoten
   return post('/api/plan-usage/reset-credits/redeem', input);
 }
 
+/**
+ * Open a sign-in terminal window. TerminalPanel loads on demand, so the phone
+ * view (`/m`, which shows these components read-only) never bundles it.
+ */
+export async function openSignInTerminal(sessionName: string, title: string): Promise<void> {
+  const { popoutTerminal } = await import('../TerminalPanel');
+  popoutTerminal(sessionName, title);
+}
+
 /** Every machine's plan usage, this machine first (read on demand, never polled). */
 export function loadMachineUsage(): Promise<ActionResult<{ machines: MachineUsageRow[] }>> {
   return request('/api/plan-usage/machines');

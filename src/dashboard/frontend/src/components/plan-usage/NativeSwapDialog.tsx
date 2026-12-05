@@ -10,8 +10,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { Modal } from '../shared/Modal';
-import { popoutTerminal } from '../TerminalPanel';
-import { nativeSwap, startSignIn, type StillOnOldConversation } from './planUsageActions';
+import { nativeSwap, openSignInTerminal, startSignIn, type StillOnOldConversation } from './planUsageActions';
 
 export interface NativeSwapDialogProps {
   provider: PlanUsageProvider;
@@ -42,7 +41,7 @@ export function NativeSwapDialog({ provider, onClose, onChanged }: NativeSwapDia
       toast.error(signIn.error);
       return;
     }
-    popoutTerminal(signIn.body.sessionName, `Sign in to ${provider.name}`);
+    await openSignInTerminal(signIn.body.sessionName, `Sign in to ${provider.name}`);
     setStep('waiting');
   };
 
