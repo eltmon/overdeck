@@ -2756,8 +2756,10 @@ User docs: `features/usage.mdx`.
   mount, on tab-visible and from the refresh button).
 - **Routes.** `GET /api/plan-usage` (`read:state`) and
   `POST /api/plan-usage/refresh` (`operate`, at most one read per source per
-  60 s) return the snapshot with every account email set to null; only the
-  admin read model carries emails. `pan usage` and the `get_plan_usage` MCP
+  60 s) return the snapshot with every account email set to null and any
+  email-shaped text in pool-account keys and labels (CLIProxy names its logins
+  `<provider>-<id>-<email>.json`) masked; only the admin read model carries
+  emails. `pan usage` and the `get_plan_usage` MCP
   tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):

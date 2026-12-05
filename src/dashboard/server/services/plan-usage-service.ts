@@ -211,6 +211,8 @@ interface UnitState {
   failures: number;
   nextDueAt: number;
   lastAttemptAt: number | null;
+  /** The provider's Retry-After deadline (ms); not even a manual refresh polls before it. */
+  retryNotBefore: number;
 }
 
 interface GoodReading {
@@ -280,7 +282,7 @@ function nativeRecord(provider: 'claude' | 'codex'): AccountRecord {
 
 function resetState(): void {
   units.clear();
-  for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null });
+  for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
   claudeNative = nativeRecord('claude');
   codexNative = nativeRecord('codex');
   poolAccounts = new Map();
@@ -384,13 +386,34 @@ function publish(): void {
   deps.emit(next);
 }
 
-/** A copy with every account email set to null (D-16: HTTP and MCP never carry emails). */
+/**
+ * Email-shaped text. The local part stops at a hyphen because CLIProxy names
+ * its own logins `<provider>-<id>-<email>.json`, and the id must survive so
+ * accounts stay distinct.
+ */
+const EMAIL_IN_TEXT = /[A-Za-z0-9._%+]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*?\.[A-Za-z]{2,}(?=\.json$|$|[^A-Za-z0-9.-])/g;
+
+function maskEmails(text: string): string {
+  return text.replace(EMAIL_IN_TEXT, '•••');
+}
+
+/**
+ * A copy for HTTP and MCP with no account email in it (D-16): `email` is
+ * null, and email-shaped text in pool-account keys and labels (taken from
+ * CLIProxy auth file names) is masked, `activeAccountKey` with the same rule.
+ */
 export function redactSnapshotEmails(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
   return {
     ...snapshot,
     providers: snapshot.providers.map((provider) => ({
       ...provider,
-      accounts: provider.accounts.map((account) => ({ ...account, email: null })),
+      activeAccountKey: provider.activeAccountKey === null ? null : maskEmails(provider.activeAccountKey),
+      accounts: provider.accounts.map((account) => ({
+        ...account,
+        key: maskEmails(account.key),
+        label: maskEmails(account.label),
+        email: null,
+      })),
     })),
   };
 }
@@ -625,6 +648,7 @@ async function runUnit(id: UnitId): Promise<void> {
   } else {
     state.failures += 1;
     const backoff = Math.min(PLAN_USAGE_BACKOFF_BASE_MS * 2 ** (state.failures - 1), PLAN_USAGE_BACKOFF_MAX_MS);
+    state.retryNotBefore = nowMs + (outcome.retryAfterSec ?? 0) * 1000;
     state.nextDueAt = nowMs + Math.max(backoff, (outcome.retryAfterSec ?? 0) * 1000);
   }
   for (const record of unitRecords(id)) record.fetching = false;
@@ -838,6 +862,7 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
     for (const id of UNITS) {
       const state = units.get(id)!;
       if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < PLAN_USAGE_MANUAL_MIN_MS) continue;
+      if (nowMs < state.retryNotBefore) continue;
       state.nextDueAt = nowMs;
       for (const record of unitRecords(id)) {
         if (record.status !== 'not_configured') record.fetching = true;

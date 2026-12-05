@@ -266,6 +266,24 @@ describe('idle, manual refresh and emits', () => {
     expect(h.fetchClaude).toHaveBeenCalledTimes(2);
   });
 
+  it('never polls before Retry-After, even on a manual refresh', async () => {
+    let calls = 0;
+    const h = harness({
+      fetchClaude: vi.fn(async () => {
+        calls += 1;
+        return calls === 1 ? ok(claudeBody()) : { status: 429, retryAfterSec: 120, body: null };
+      }),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(5 * MIN + 1);
+    expect(calls).toBe(2);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await refreshPlanUsage({ manual: true });
+    expect(calls).toBe(2);
+    await vi.advanceTimersByTimeAsync(75_000);
+    expect(calls).toBe(3);
+  });
+
   it('makes no upstream call for a manual refresh within 60 s of the last attempt', async () => {
     const h = harness();
     startPlanUsageService(h.deps);
@@ -580,6 +598,28 @@ describe('fixture mode and redaction', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.emitted).toHaveLength(1);
     expect(h.emitted[0]!.providers.map((p) => p.id)).toEqual(['claude', 'codex']);
+  });
+
+  it('redactSnapshotEmails masks emails in CLIProxy pool keys and labels, consistently with activeAccountKey', () => {
+    const pooled: PlanUsageSnapshot = {
+      ...fixture,
+      providers: [{
+        ...fixture.providers[0]!,
+        activeAccountKey: 'claude:pool:claude-7b41f809-dana.k@example.co.uk.json',
+        accounts: [{
+          ...fixture.providers[0]!.accounts[0]!,
+          key: 'claude:pool:claude-7b41f809-dana.k@example.co.uk.json',
+          label: 'claude-7b41f809-dana.k@example.co.uk',
+          isNative: false,
+        }],
+      }],
+    };
+    const redacted = redactSnapshotEmails(pooled);
+    const account = redacted.providers[0]!.accounts[0]!;
+    expect(account.key).toBe('claude:pool:claude-7b41f809-•••.json');
+    expect(account.label).toBe('claude-7b41f809-•••');
+    expect(redacted.providers[0]!.activeAccountKey).toBe(account.key);
+    expect(JSON.stringify(redacted)).not.toContain('example.co.uk');
   });
 
   it('redactSnapshotEmails nulls every email and leaves the input alone', () => {
