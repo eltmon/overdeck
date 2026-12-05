@@ -40,6 +40,7 @@ import { readMemberMrFacts } from '../../../lib/cloister/review-artifact-targets
 import { reviewedHeadsForMerge } from '../../../lib/cloister/reviewed-heads-record.js';
 import { issueRunsTestsOnCi } from '../../../lib/cloister/verification-tests-mode.js';
 import type { ForgeType } from '../../../lib/forge.js';
+import { MERGE_REF_PIPELINE } from '../../../lib/forge-gitlab-merge.js';
 import { getMergeSet, type MergeSetRepoState } from '../../../lib/merge-set.js';
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
@@ -139,6 +140,27 @@ function defaultMemberCiNone(issueId: string): ReadonlySet<string> {
   return new Set(memberReposForProject(resolved.projectPath, config).filter(repo => repo.ciNone).map(repo => repo.repoKey));
 }
 
+/**
+ * PAN-6070 review: the GitLab head pipeline an automatic merge cannot rely
+ * on, or null. The board and a manual merge read `manual` and `skipped` as
+ * green; an automatic merge needs jobs that ran, on the MR's head (a
+ * merged-results or merge-train pipeline runs on a merge ref, so its SHA is
+ * not the head). A `ci: none` member has no tests to run, so its `manual` or
+ * `skipped` pipeline is allowed. `canceled` and `failed` are already red.
+ */
+function automaticPipelineRefusal(facts: PrFacts, ciNone: boolean): string | null {
+  const pipeline = facts.forge === 'gitlab' ? facts.headPipeline : null;
+  if (!pipeline) return null;
+  if (pipeline.sha && facts.headSha && !MERGE_REF_PIPELINE.test(pipeline.ref ?? '') && !sameKnownCommit(pipeline.sha, facts.headSha)) {
+    return `the MR's latest pipeline ran on ${short(pipeline.sha)}, not its head ${short(facts.headSha)}; an automatic merge needs a pipeline for the head`;
+  }
+  const status = (pipeline.status ?? '').toLowerCase();
+  if ((status === 'manual' || status === 'skipped') && !ciNone) {
+    return `the head pipeline is ${status}, so its jobs did not run; an automatic merge needs a pipeline that ran and passed`;
+  }
+  return null;
+}
+
 /** One member's verdict: forge readiness (approval always required), then the reviewed-head pin. */
 async function judgeMember(
   issueId: string,
@@ -160,6 +182,8 @@ async function judgeMember(
     requireApproval: true,
   });
   if (!readiness.ready) return verdict(false, readiness.reason ?? 'PR is not ready to merge');
+  const pipelineRefusal = automaticPipelineRefusal(facts, context.ciNone.has(repo.repoKey));
+  if (pipelineRefusal) return verdict(false, pipelineRefusal);
   const mergeStart = deps.mergeStart
     ?? ((repoDir, member, id, heads) => polyrepoMergeStart(memberGit(repoDir), member, id, heads));
   const start = await mergeStart(join(context.workspace, repo.repoKey), repo, issueId, context.reviewed);

@@ -66,7 +66,7 @@ const GREEN_PIPELINE = new Set(['success', 'manual', 'skipped']);
 /** Classifier `blocked` statuses that mean "a pipeline must finish first": wait, do not fail. */
 const PIPELINE_WAIT_STATUSES = new Set(['ci_still_running', 'ci_must_pass']);
 /** Merged-results and merge-train pipelines run on a merge ref, so their SHA is not the MR head. */
-const MERGE_REF_PIPELINE = /^refs\/merge-requests\/\d+\/(merge|train)$/;
+export const MERGE_REF_PIPELINE = /^refs\/merge-requests\/\d+\/(merge|train)$/;
 
 function shaMatches(a: string, b: string): boolean {
   const x = a.toLowerCase();
@@ -82,7 +82,7 @@ function short(sha: string): string {
  * Classify an MR for a merge that must land now. `pin` is the head the caller
  * means to merge; without one the MR's own head is the reference.
  */
-export function gitLabMergeReadiness(view: GitLabMrView, pin: string | null): MergeReadiness {
+export function gitLabMergeReadiness(view: GitLabMrView, pin: string | null, options: { requirePipelineRun?: boolean } = {}): MergeReadiness {
   const state = (view.state ?? '').toLowerCase();
   if (state === 'merged') return { state: 'merged' };
   if (state !== 'opened') return { state: 'blocked', reason: `is ${state || 'in an unknown state'}, not open` };
@@ -103,6 +103,10 @@ export function gitLabMergeReadiness(view: GitLabMrView, pin: string | null): Me
     }
     const status = (pipeline.status ?? '').toLowerCase();
     if (RED_PIPELINE.has(status)) return { state: 'blocked', reason: `pipeline ${status}` };
+    // PAN-6070: an automatic merge never lands a head whose jobs did not run.
+    if (options.requirePipelineRun && (status === 'manual' || status === 'skipped')) {
+      return { state: 'pending', reason: `pipeline is ${status}, so its jobs did not run` };
+    }
     if (!GREEN_PIPELINE.has(status)) return { state: 'pending', reason: `pipeline is ${status || 'not started'}` };
   }
 

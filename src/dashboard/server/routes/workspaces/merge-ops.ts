@@ -581,7 +581,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
       const members: PolyrepoMember[] = activeRepos.map(repo => ({
         repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
-        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey),
+        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(approvedHead ? { requirePipelineRun: true } : {}),
       }));
       const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter);
       if (notReady) {

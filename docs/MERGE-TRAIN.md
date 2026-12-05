@@ -172,7 +172,11 @@ the server's reviewed heads are read first, then the door's own member
 preflight (`resolveMergeSetMembers`), then each member's forge facts (open, not
 a draft, approved by its forge, checks passing, mergeable) and
 `polyrepoMergeStart`, which pins the member to its reviewed head. One member
-that is not ready holds the whole issue. The scheduler, the schedule door and
+that is not ready holds the whole issue. A GitLab member needs a head pipeline
+that ran on its head: `manual` or `skipped` (green for the board and a manual
+merge) and a pipeline for an older commit hold it, unless the member declares
+`ci: none`. The door's readiness wait reads `manual` and `skipped` as pending
+for an automatic merge too (`requirePipelineRun`). The scheduler, the schedule door and
 the executor reach it through `automaticMergeGate` /
 `automaticMergeEligibility`; every other issue still gets the one-PR gate.
 

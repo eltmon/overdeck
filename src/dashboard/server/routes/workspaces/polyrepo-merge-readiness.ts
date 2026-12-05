@@ -29,6 +29,8 @@ export interface PolyrepoMember {
   cwd: string;
   /** The head the door will merge, pinned. */
   head?: string;
+  /** PAN-6070: an automatic merge needs a pipeline that ran (`manual` / `skipped` read as pending). */
+  requirePipelineRun?: boolean;
 }
 
 export type PolyrepoAdapterFor = (forge: ForgeType) => Pick<ForgeAdapter, 'readMergeReadiness' | 'cancelAutoMerge'>;
@@ -49,6 +51,7 @@ async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapter
       id: member.artifactId,
       cwd: member.cwd,
       matchHeadCommit: member.head,
+      ...(member.requirePipelineRun ? { requirePipelineRun: true } : {}),
     });
   } catch (err) {
     // A failed read is not a verdict; keep waiting, and the timeout reports it.

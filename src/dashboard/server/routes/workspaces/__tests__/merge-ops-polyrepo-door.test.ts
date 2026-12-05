@@ -644,6 +644,8 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-b' }));
       expect(JSON.stringify(result)).not.toContain('lands more than the one PR');
+      // A GitLab head pipeline that is manual or skipped must not count as passed for an automatic merge.
+      expect(mocks.readMergeReadiness).toHaveBeenCalledWith(expect.objectContaining({ requirePipelineRun: true }));
     });
 
     it('refuses, merging nothing, when the merge-set head is not the scheduled one', async () => {
@@ -726,6 +728,7 @@ describe('polyrepo merge door (PAN-5815)', () => {
 
     it('keeps the one-PR gate for a manual polyrepo merge', async () => {
       const result = await triggerMerge('PAN-5815');
+      expect(mocks.readMergeReadiness).not.toHaveBeenCalledWith(expect.objectContaining({ requirePipelineRun: true }));
 
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
       expect(forgeMergeGate).toHaveBeenCalledTimes(1);

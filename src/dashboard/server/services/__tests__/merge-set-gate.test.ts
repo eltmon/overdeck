@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { latestAutoMergeAllowsSchedule } from '../../../../lib/cloister/auto-merge-rearm.js';
-import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
+import { emptyPrFacts, readGitLabMrFacts, type GitLabMrView, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { MergeSet, MergeSetRepoState } from '../../../../lib/merge-set.js';
 import {
   automaticMergeEligibility,
@@ -182,6 +182,57 @@ describe('evaluateMergeSetGate (PAN-6070)', () => {
     expect(guarded).toEqual(expect.objectContaining({ ready: false, reason: 'sageox refused', deftDrift: ['x.md'] }));
     const thrown = await evaluateMergeSetGate(ISSUE, deps({ members: async () => { throw new Error('db locked'); } }));
     expect(thrown).toEqual(expect.objectContaining({ ready: false, reason: 'db locked' }));
+  });
+});
+
+describe('GitLab head pipelines on the automatic path (PAN-6070 review)', () => {
+  // The fe member's facts come from the real GitLab facts reader; only `glab mr view` and the approvals read are stubbed.
+  const feHead = HEADS.fe!;
+  const view = (pipeline: GitLabMrView['head_pipeline']): GitLabMrView => ({
+    iid: 7, state: 'opened', web_url: FE_URL, sha: feHead, source_branch: 'feature/min-1200',
+    detailed_merge_status: 'mergeable', merge_status: 'can_be_merged', has_conflicts: false, head_pipeline: pipeline,
+  });
+  const gitLabMember = (pipeline: GitLabMrView['head_pipeline'], ciNone = new Set<string>()) => deps({
+    memberCiNone: () => ciNone,
+    memberFacts: vi.fn(async (issueId: string, member: MergeSetRepoState) => (member.repoKey === 'fe'
+      ? readGitLabMrFacts(issueId, { iid: 7, web_url: FE_URL, source_branch: member.sourceBranch, state: 'opened' }, {
+        viewGitLabMr: async () => view(pipeline),
+        readGitLabApprovals: async () => ({ approved_by: [{ user: { username: 'reviewer' } }] }),
+      })
+      : readyFacts(member))),
+  });
+
+  it('is ready for a pipeline that passed on the head', async () => {
+    await expect(evaluateMergeSetGate(ISSUE, gitLabMember({ status: 'success', sha: feHead, ref: 'feature/min-1200' })))
+      .resolves.toEqual(expect.objectContaining({ ready: true }));
+  });
+
+  it.each(['manual', 'skipped'])('holds a %s head pipeline: its jobs did not run', async (status) => {
+    const result = await evaluateMergeSetGate(ISSUE, gitLabMember({ status, sha: feHead, ref: 'feature/min-1200' }));
+    expect(result.ready).toBe(false);
+    expect(result.reason).toBe(`fe: the head pipeline is ${status}, so its jobs did not run; an automatic merge needs a pipeline that ran and passed`);
+  });
+
+  it('allows a manual or skipped pipeline on a ci: none member', async () => {
+    await expect(evaluateMergeSetGate(ISSUE, gitLabMember({ status: 'skipped', sha: feHead, ref: 'feature/min-1200' }, new Set(['fe']))))
+      .resolves.toEqual(expect.objectContaining({ ready: true }));
+  });
+
+  it('holds a canceled head pipeline as failing checks', async () => {
+    const result = await evaluateMergeSetGate(ISSUE, gitLabMember({ status: 'canceled', sha: feHead, ref: 'feature/min-1200' }));
+    expect(result.ready).toBe(false);
+    expect(result.reason).toMatch(/^fe: CI checks failing on PR HEAD /);
+  });
+
+  it('holds a pipeline that ran on an older commit than the head', async () => {
+    const result = await evaluateMergeSetGate(ISSUE, gitLabMember({ status: 'success', sha: 'a'.repeat(40), ref: 'feature/min-1200' }));
+    expect(result.ready).toBe(false);
+    expect(result.reason).toBe(`fe: the MR's latest pipeline ran on aaaaaaaa, not its head ${feHead.slice(0, 8)}; an automatic merge needs a pipeline for the head`);
+  });
+
+  it('accepts a merged-results pipeline, whose SHA is the merge ref, not the head', async () => {
+    await expect(evaluateMergeSetGate(ISSUE, gitLabMember({ status: 'success', sha: 'a'.repeat(40), ref: 'refs/merge-requests/7/merge' })))
+      .resolves.toEqual(expect.objectContaining({ ready: true }));
   });
 });
 
