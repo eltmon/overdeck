@@ -170,7 +170,7 @@ describe('pan browser tab verbs (PAN-6037)', () => {
     ]);
   });
 
-  it('registers the ten browser verbs', () => {
+  it('registers the browser verbs (P1, then the PAN-6044 profile verbs)', () => {
     const program = new Command();
     registerBrowserCommands(program);
     const browser = program.commands.find((command) => command.name() === 'browser')!;
@@ -185,6 +185,14 @@ describe('pan browser tab verbs (PAN-6037)', () => {
       'back',
       'forward',
       'load',
+      'profiles',
+      'profile',
+      'reopen',
+      'identity',
+      'sites',
+      'site',
+      'cert',
+      'permission',
     ]);
   });
 });

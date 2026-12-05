@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
+_Last sequenced: 2026-12-05T22:55:44Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,10 @@ _Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 | 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
 | 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
 | 1 | PAN-6136 | M | critical | ok |  |  | In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min. |
+| 1 | PAN-6137 | XS | high | ok |  |  | In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes. |
+| 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
+| 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues → Queue → PRs landing view across projects; mockup first, then PRD, no new pipeline state. |
+| 1 | PAN-6144 | S | high | ok |  |  | In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -95,7 +99,7 @@ _Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 33 | PAN-6064 | S | high | ok |  |  | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 33 | PAN-6119 | S | high | ok |  | PAN-6058 | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 33 | PAN-6119 | S | high | ok |  |  | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
 | 33 | PAN-6120 | M | high | ok |  |  | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
 | 35 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 36 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
@@ -316,11 +320,18 @@ _Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 284 | PAN-6139 | XL | medium | ok | ✓ |  | Epic: hand work to Overdeck from Slack and Linear (Pogon gap); Linear child PAN-6140 in pipeline, Slack waits on it. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 285 | PAN-6146 | M | medium | ok |  | PAN-6140 | Linear agent: machine-side integration intake (sealed frames, token client) plus install and allowlist in Settings. |
+| 286 | PAN-6147 | M | medium | ok |  | PAN-6140, PAN-6146 | Linear agent: delegating an issue to Overdeck runs it via pan start; a stop signal stops it. Owns the session map. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | ok |  | PAN-2642, PAN-6056 | PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it. |
+| 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer pending questions or steer; an @mention starts a project conversation. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6140, PAN-6146, PAN-6147, PAN-6148, PAN-6149 | Linear agent: register Overdeck's Linear app, set Worker secrets, run live end-to-end check on a test workspace. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
+| 292 | PAN-6141 | L | medium | ok |  | PAN-6140 | Slack bot: @mention or DM Overdeck in Slack to start work; questions and approvals arrive as DMs with buttons. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
@@ -336,13 +347,13 @@ _Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
 | 308 | PAN-6045 | L | medium | ok |  | PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
 | 310 | PAN-6047 | L | medium | ok |  | PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
+| 310 | PAN-6138 | L | low | ok |  | PAN-6044 | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
 | 315 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
 | 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
-| 316 | PAN-6058 | L | medium | ok |  |  | Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray. |
-| 316 | PAN-6121 | S | medium | needs-refinement |  | PAN-6058 | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
+| 316 | PAN-6121 | S | medium | needs-refinement |  |  | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
 | 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
@@ -370,7 +381,7 @@ _Last sequenced: 2026-12-05T22:17:00Z · model: claude-opus-5-5 · open: 762_
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
 | 340 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins. |
+| 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
@@ -786,6 +797,22 @@ New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids
 
 New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.
 
+### PAN-6137 (rank 1)
+
+New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn main red and stall merges, and the body names the exact file, line and fix.
+
+### PAN-6140 (rank 1)
+
+New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.
+
+### PAN-6143 (rank 1)
+
+New in-pipeline UI-discoverability issue pinned at rank 1; the body requires an interactive mockup and operator reaction before the PRD.
+
+### PAN-6144 (rank 1)
+
+New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1074,22 +1101,6 @@ New substrate-labelled issue: the operator cannot map issue numbers to work, so 
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 23)
-
-New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
-
-### PAN-6093 (rank 24)
-
-New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
-
-### PAN-6117 (rank 24)
-
-New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
-
-### PAN-4555 (rank 26)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1097,10 +1108,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T22:17:00Z",
+  "generatedAt": "2026-12-05T22:55:44Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 762,
+  "openCount": 773,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1153,6 +1164,58 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min.",
       "rationale": "New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6137",
+      "rank": 1,
+      "size": "XS",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes.",
+      "rationale": "New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn main red and stall merges, and the body names the exact file, line and fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6140",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses.",
+      "rationale": "New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6143",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: one Issues → Queue → PRs landing view across projects; mockup first, then PRD, no new pipeline state.",
+      "rationale": "New in-pipeline UI-discoverability issue pinned at rank 1; the body requires an interactive mockup and operator reaction before the PRD.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6144",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever.",
+      "rationale": "New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2281,11 +2344,9 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "importance": "high",
       "score": 58,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6058"
-      ],
+      "dependsOn": [],
       "why": "PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'.",
-      "rationale": "New follow-up to in-review PAN-6058 (#6108); waits on that PR merging. PAN-6121 duplicates it.",
+      "rationale": "PAN-6058 merged (#6108), so its dependency is dropped and the follow-up is workable now; rank held at 33.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5104,6 +5165,20 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6139",
+      "rank": 284,
+      "size": "XL",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: hand work to Overdeck from Slack and Linear (Pogon gap); Linear child PAN-6140 in pipeline, Slack waits on it.",
+      "rationale": "New epic with operator decisions D-1 to D-5; ranked by its children, led by the in-pipeline PAN-6140 and its machine-side sibling PAN-6146.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -5113,6 +5188,37 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image.",
       "rationale": "New, found while planning PAN-4682; sits next to it because both fix the Fly image path, and until it ships Fly VMs miss the #4652/#4296 Dockerfile changes. Workflow edits need an SSH push and the secret needs an operator.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6146",
+      "rank": 285,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140"
+      ],
+      "why": "Linear agent: machine-side integration intake (sealed frames, token client) plus install and allowlist in Settings.",
+      "rationale": "New sibling split from PAN-6140; it is the shared machine intake that PAN-6147 to PAN-6150 and Slack PAN-6141 build on.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6147",
+      "rank": 286,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140",
+        "PAN-6146"
+      ],
+      "why": "Linear agent: delegating an issue to Overdeck runs it via pan start; a stop signal stops it. Owns the session map.",
+      "rationale": "New sibling of PAN-6140; depends on the Worker intake and machine intake, and owns the session map the mirroring issue needs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5146,6 +5252,21 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6148",
+      "rank": 287,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6147"
+      ],
+      "why": "Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session.",
+      "rationale": "New sibling; depends on PAN-6147's session map and posts the elicitations that PAN-6149 answers.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2210",
       "rank": 288,
       "size": "M",
@@ -5159,6 +5280,41 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6149",
+      "rank": 288,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6147",
+        "PAN-6148"
+      ],
+      "why": "Linear agent: Linear replies answer pending questions or steer; an @mention starts a project conversation.",
+      "rationale": "New sibling; needs delegation (PAN-6147) and mirroring (PAN-6148) first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6150",
+      "rank": 290,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140",
+        "PAN-6146",
+        "PAN-6147",
+        "PAN-6148",
+        "PAN-6149"
+      ],
+      "why": "Linear agent: register Overdeck's Linear app, set Worker secrets, run live end-to-end check on a test workspace.",
+      "rationale": "New closing sibling; runs only after every other Linear child lands, and wrangler deploy stays operator-only.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2754",
       "rank": 292,
       "size": "S",
@@ -5167,6 +5323,21 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "condition": "ok",
       "dependsOn": [],
       "why": "`always` is inert",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6141",
+      "rank": 292,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140"
+      ],
+      "why": "Slack bot: @mention or DM Overdeck in Slack to start work; questions and approvals arrive as DMs with buttons.",
+      "rationale": "New epic child; body says plan only after PAN-6140's shared intake merges, so it ranks behind the Linear siblings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5370,6 +5541,21 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6138",
+      "rank": 310,
+      "size": "L",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6044"
+      ],
+      "why": "Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit.",
+      "rationale": "New research-heavy follow-up to in-pipeline P8 (PAN-6044); the P8 seams already answer 409, so it is low urgency.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1311",
       "rank": 311,
       "size": "M",
@@ -5432,30 +5618,15 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6058",
-      "rank": 316,
-      "size": "L",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray.",
-      "rationale": "S1 (PAN-6054) merged, so S5 is unblocked; rank unchanged because it is still the polish slice.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6121",
       "rank": 316,
       "size": "S",
       "importance": "medium",
       "score": 30,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6058"
-      ],
+      "dependsOn": [],
       "why": "Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts.",
-      "rationale": "New issue that repeats PAN-6119's two findings; marked needs-refinement so only one of the pair is picked.",
+      "rationale": "PAN-6058 merged, so its dependency is dropped; still a duplicate of PAN-6119 and stays needs-refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5823,8 +5994,8 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "score": 46,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins.",
-      "rationale": "Relay S-E (PAN-5494) merged, so the last dependency is dropped; rank stays because the remaining gate is operator sign-ins, not code. Rank unchanged on 2026-12-03: a new comment adds the Grok Bot catalog-listing facts to W-5, and PAN-5954 leaves its ChatGPT/Claude live checks here; still gated on operator sign-ins.",
+      "why": "Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins.",
+      "rationale": "Rank unchanged on 2026-12-05: the relay is now deployed and CP-3 passed, so the checkpoints can run, but each still needs the operator to sign in.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10800,13 +10971,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 1
     },
     {
-      "from": "PAN-2065",
-      "to": "PAN-6058",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-2079",
       "to": "PAN-2080",
       "type": "unblocks",
@@ -11857,6 +12021,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 1
     },
     {
+      "from": "PAN-6035",
+      "to": "PAN-6138",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6039",
       "to": "PAN-6071",
       "type": "unblocks",
@@ -11920,6 +12091,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 1
     },
     {
+      "from": "PAN-6044",
+      "to": "PAN-6138",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6056",
       "to": "PAN-3333",
       "type": "unblocks",
@@ -11932,20 +12110,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6058",
-      "to": "PAN-6119",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
-    },
-    {
-      "from": "PAN-6058",
-      "to": "PAN-6121",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
     },
     {
       "from": "PAN-6064",
@@ -12093,6 +12257,146 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6140",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6141",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6146",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6147",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6148",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6149",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6150",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6141",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6146",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6147",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6141",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6147",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6147",
+      "to": "PAN-6148",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6147",
+      "to": "PAN-6149",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6147",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6148",
+      "to": "PAN-6149",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6148",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6149",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",

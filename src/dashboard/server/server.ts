@@ -34,6 +34,7 @@ import { WorkspaceServiceLive } from './services/workspace-service.js';
 import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
+import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -127,6 +128,8 @@ import { jevRouteLayer } from './routes/jev.js'
 import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
 import { browserRouteLayer } from './routes/browser.js'
+import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
+import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
@@ -477,6 +480,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   semgrepRouteLayer,
   computerUseRouteLayer,
   browserRouteLayer,
+  browserProfilesRouteLayer, // PAN-6044
+  browserSitesRouteLayer, // PAN-6044
   browserStreamRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
@@ -633,6 +638,9 @@ const IssueLifecycleServiceLive = IssueLifecycleLive.pipe(
   Layer.provide(TrackerClientsLive),
 );
 
+// PAN-6044: BrowserProfiles reads the same ServerBrowser instance (layers are memoized).
+const BrowserProfilesLive = BrowserProfilesBaseLive.pipe(Layer.provide(ServerBrowserLive));
+
 const DomainServicesLive = Layer.mergeAll(
   ReadModelWithOverdeckLive,
   AgentStateServiceLive,
@@ -646,6 +654,7 @@ const DomainServicesLive = Layer.mergeAll(
   PanOpenLive,
   OverdeckCostResolverLive,
   ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
+  BrowserProfilesLive, // PAN-6044: browser profiles over the host
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────
