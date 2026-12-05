@@ -5,8 +5,13 @@
  * model only (`selectPlanUsage`); the one request it makes is
  * `POST /api/plan-usage/refresh` on mount and from the refresh button (NFR-6). Compact mode shows one chip per visible
  * provider with its headline window; detailed mode shows a bar and every
- * window. Chips that do not fit collapse into a "+N" tag, calm ones first.
- * Bars stay neutral here: health colour belongs to the drill-in.
+ * window. Chips that do not fit collapse into a "+N" tag, calm ones first
+ * (chip model and fit: `planUsageChips.ts`). Bars stay neutral here: health
+ * colour belongs to the drill-in.
+ *
+ * PAN-6055: providers with nothing to show (not set up, needing consent,
+ * unavailable) stay in the popover only (D-17); a prepaid account shows its
+ * balances; detailed rows split grouped windows ("Gemini 42% 5h │ Claude …").
  */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
@@ -14,9 +19,11 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
+import { chipKey, chipModel, fitChips, type ChipModel } from './planUsageChips';
 import { PlanUsagePopover } from './PlanUsagePopover';
 import {
   activeAccount,
+  balanceText,
   formatDuration,
   headline,
   health,
@@ -24,7 +31,6 @@ import {
   overageSuffix,
   shownPercent,
   unitWord,
-  USAGE_WARN_PERCENT,
   type UsageUnit,
 } from './usageFormat';
 import { useNow } from './useNow';
@@ -35,78 +41,6 @@ export interface PlanUsageWidgetProps {
   collapsed: boolean;
   /** The left column is the narrow-window drawer (the popover then sits bottom-left). */
   drawer?: boolean;
-}
-
-interface ChipModel {
-  provider: PlanUsageProvider;
-  account: PlanUsageAccount;
-  top: PlanUsageWindow | null;
-  used: number;
-  near: boolean;
-  exhausted: boolean;
-  /** Visible text, for width estimates and the "+N" title. */
-  text: string;
-  countdown: string;
-}
-
-function chipModel(provider: PlanUsageProvider, unit: UsageUnit, nowMs: number): ChipModel | null {
-  const account = activeAccount(provider);
-  if (!account) return null;
-  const top = headline(account);
-  const used = top?.usedPercent ?? 0;
-  const exhausted = top !== null && health(used, top.limitReached) === 'exhausted';
-  const near = top !== null && used >= USAGE_WARN_PERCENT;
-  const value = top ? `${shownPercent(used, unit)}%${top.kind === 'scoped' ? ` ${top.shortLabel}` : ''}` : '';
-  const countdown = near && top ? formatDuration(minutesToReset(top.resetsAt, nowMs)) : '';
-  return { provider, account, top, used, near, exhausted, text: value + overageSuffix(account), countdown };
-}
-
-/**
- * Chip widths for the overflow fit: the rendered width when layout has
- * measured this exact chip content, else a rough estimate (test DOMs have
- * no layout, and a hidden chip cannot be measured until it was shown once).
- */
-const CHIP_BASE = 10 + 12 + 4;
-const CHAR = 7;
-const GAP = 4;
-const MORE_TAG = 32;
-
-/** The measurement key: provider and whether countdowns are hidden. A content change resizes the chip and re-measures it. */
-export function chipKey(chip: ChipModel, tight: boolean): string {
-  return `${chip.provider.id}|${tight ? 't' : 'f'}`;
-}
-
-function chipWidth(chip: ChipModel, tight: boolean, measured: Readonly<Record<string, number>>): number {
-  const known = measured[chipKey(chip, tight)];
-  if (known !== undefined) return known;
-  const stale = chip.account.stale ? 15 : 0;
-  const countdown = !tight && chip.countdown ? 4 + (chip.countdown.length + 2) * 6.6 : 0;
-  return CHIP_BASE + Math.max(3, chip.text.length) * CHAR + countdown + stale;
-}
-
-/** O12: which chips to hide so the row fits `width`. Calm chips go first, lowest used first. */
-export function fitChips(
-  chips: readonly ChipModel[],
-  width: number | null,
-  measured: Readonly<Record<string, number>> = {},
-): { tight: boolean; hidden: Set<string> } {
-  const hidden = new Set<string>();
-  if (width === null || width <= 0) return { tight: false, hidden };
-  const total = (tight: boolean, extra = 0) =>
-    chips.filter((chip) => !hidden.has(chip.provider.id)).reduce((sum, chip) => sum + chipWidth(chip, tight, measured) + GAP, 0) + extra;
-  if (total(false) <= width) return { tight: false, hidden };
-  if (total(true) <= width) return { tight: true, hidden };
-  const order = [...chips].sort((a, b) => Number(a.near) - Number(b.near) || a.used - b.used);
-  for (const chip of order) {
-    if (visibleCount(chips, hidden) <= 1) break;
-    hidden.add(chip.provider.id);
-    if (total(true, MORE_TAG) <= width) break;
-  }
-  return { tight: true, hidden };
-}
-
-function visibleCount(chips: readonly ChipModel[], hidden: Set<string>): number {
-  return chips.filter((chip) => !hidden.has(chip.provider.id)).length;
 }
 
 function StaleIcon({ account, nowMs }: { account: PlanUsageAccount; nowMs: number }) {
@@ -130,6 +64,15 @@ function Chip({ chip, unit, nowMs, hidden, tight }: { chip: ChipModel; unit: Usa
       </span>
     );
   }
+  if (!top && chip.balance) {
+    return (
+      <span className={base} title={`${provider.name} balance ${chip.balance}`} data-testid={`plan-usage-chip-${provider.id}`} data-chip-key={chipKey(chip, tight)}>
+        <PlanUsageLogo providerId={provider.id} name={provider.name} />
+        <span className="font-mono-ui text-[11.5px] text-foreground">{chip.balance}</span>
+        {account.stale && <StaleIcon account={account} nowMs={nowMs} />}
+      </span>
+    );
+  }
   if (!top) {
     const message = `${provider.name}: ${account.error ?? 'no usage reported'}`;
     return (
@@ -142,11 +85,13 @@ function Chip({ chip, unit, nowMs, hidden, tight }: { chip: ChipModel; unit: Usa
   const value = shownPercent(chip.used, unit);
   const tone = chip.exhausted ? 'text-warning-foreground' : 'text-foreground';
   const scoped = top.kind === 'scoped' ? ` ${top.shortLabel}` : '';
-  const title = `${provider.name}${scoped} ${value}% ${unitWord(unit)}${chip.near && chip.countdown ? ` · resets in ${chip.countdown}` : ''}`;
+  const pool = top.kind === 'pool' ? `${top.shortLabel} ` : '';
+  const title = `${provider.name} ${pool}${value}%${scoped} ${unitWord(unit)}${chip.near && chip.countdown ? ` · resets in ${chip.countdown}` : ''}`;
   return (
     <span className={base} title={title} data-testid={`plan-usage-chip-${provider.id}`} data-chip-key={chipKey(chip, tight)}>
       <PlanUsageLogo providerId={provider.id} name={provider.name} />
       <span className={`font-mono-ui text-[11.5px] ${tone}`}>
+        {pool}
         {value}
         <span className="text-[0.82em] opacity-70">%</span>
         {scoped}
@@ -169,10 +114,35 @@ function windowText(window: PlanUsageWindow, nowMs: number): string {
   return toReset === null ? window.shortLabel : formatDuration(toReset);
 }
 
+function WindowValues({ windows, unit, nowMs }: { windows: readonly PlanUsageWindow[]; unit: UsageUnit; nowMs: number }) {
+  return windows.map((window, index) => (
+    <span key={window.id}>
+      {index > 0 && <span className="mx-1 text-muted-foreground">·</span>}
+      <span className={health(window.usedPercent, window.limitReached) === 'exhausted' ? 'text-warning-foreground' : ''}>
+        {shownPercent(window.usedPercent, unit)}%<span className="text-muted-foreground"> {windowText(window, nowMs)}</span>
+      </span>
+    </span>
+  ));
+}
+
+/** Windows by `group`, in first-seen order; ungrouped windows form one unnamed group. */
+function windowGroups(windows: readonly PlanUsageWindow[]): Array<{ name: string; windows: PlanUsageWindow[] }> {
+  const groups: Array<{ name: string; windows: PlanUsageWindow[] }> = [];
+  for (const window of windows) {
+    const name = window.group ?? '';
+    const group = groups.find((entry) => entry.name === name);
+    if (group) group.windows.push(window);
+    else groups.push({ name, windows: [window] });
+  }
+  return groups;
+}
+
 function DetailRow({ provider, unit, nowMs }: { provider: PlanUsageProvider; unit: UsageUnit; nowMs: number }) {
   const account = activeAccount(provider);
   if (!account) return null;
   const top = headline(account);
+  const balance = top ? '' : balanceText(account);
+  const grouped = account.windows.some((window) => window.group !== undefined);
   return (
     <div className="px-1 py-[3px]" title={`${provider.name}${provider.plan ? ` · ${provider.plan}` : ''}`} data-testid={`plan-usage-row-${provider.id}`}>
       <div className="flex items-center gap-1.5 text-xs leading-4">
@@ -185,17 +155,19 @@ function DetailRow({ provider, unit, nowMs }: { provider: PlanUsageProvider; uni
       </div>
       <div className="truncate pl-[18px] font-mono-ui text-[11px] leading-4 text-foreground">
         {!top && account.status === 'fetching' && <span className="text-muted-foreground">···</span>}
-        {!top && account.status !== 'fetching' && (
+        {!top && balance && <span>{balance}</span>}
+        {!top && !balance && account.status !== 'fetching' && (
           <span className="text-muted-foreground">{account.error ?? 'no usage reported'}</span>
         )}
-        {account.windows.map((window, index) => (
-          <span key={window.id}>
-            {index > 0 && <span className="mx-1 text-muted-foreground">·</span>}
-            <span className={health(window.usedPercent, window.limitReached) === 'exhausted' ? 'text-warning-foreground' : ''}>
-              {shownPercent(window.usedPercent, unit)}%<span className="text-muted-foreground"> {windowText(window, nowMs)}</span>
+        {grouped
+          ? windowGroups(account.windows).map((group, index) => (
+            <span key={group.name || '-'} data-testid="plan-usage-window-group">
+              {index > 0 && <span className="mx-1.5 inline-block h-2.5 w-px bg-border align-middle" data-testid="plan-usage-group-divider" aria-hidden />}
+              {group.name && <span className="mr-1 text-muted-foreground" data-testid="plan-usage-group-name">{group.name}</span>}
+              <WindowValues windows={group.windows} unit={unit} nowMs={nowMs} />
             </span>
-          </span>
-        ))}
+          ))
+          : <WindowValues windows={account.windows} unit={unit} nowMs={nowMs} />}
       </div>
     </div>
   );

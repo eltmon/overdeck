@@ -7,7 +7,7 @@ vi.mock('../../../lib/settingsSection', () => settings);
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { NOW, account, mixedSnapshot, provider, snapshot, win } from './fixtures';
+import { ACCESS_ASK, ANTIGRAVITY_NO_LIMITS, NOW, account, antigravityProvider, copilotConsentProvider, deepseekProvider, kimiProvider, mixedSnapshot, provider, snapshot, win } from './fixtures';
 
 // PAN-6054 WI-15: the Usage popover.
 
@@ -82,5 +82,40 @@ describe('PlanUsagePopover (PAN-6054)', () => {
     openPopover();
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(screen.queryByRole('dialog', { name: 'Usage' })).toBeNull();
+  });
+});
+
+describe('PlanUsagePopover S2 providers (PAN-6055)', () => {
+  it('asks for usage access with an Allow button that sends the PUT', () => {
+    const { dialog } = openPopover(snapshot([kimiProvider(), copilotConsentProvider()]));
+    const row = within(dialog).getByTestId('plan-usage-pop-row-copilot');
+    expect(row.textContent).toContain(ACCESS_ASK);
+    fireEvent.click(within(row).getByRole('button', { name: 'Allow' }));
+    expect(fetch).toHaveBeenCalledWith('/api/plan-usage/access/copilot', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ access: 'allowed' }),
+    }));
+  });
+
+  it('lists an unavailable provider with its reason and Usage settings', () => {
+    const { dialog } = openPopover(snapshot([kimiProvider(), antigravityProvider()]));
+    const row = within(dialog).getByTestId('plan-usage-pop-row-antigravity');
+    expect(row.textContent).toContain(ANTIGRAVITY_NO_LIMITS);
+    fireEvent.click(within(row).getByRole('button', { name: 'Usage settings' }));
+    expect(settings.openSettingsSection).toHaveBeenCalledWith('usage');
+  });
+
+  it('sends a provider whose access is off to Usage settings', () => {
+    const off = provider('codex', [account({ key: 'codex:native', status: 'not_configured', error: 'Usage access is off', windows: [] })]);
+    const { dialog } = openPopover(snapshot([kimiProvider(), { ...off, activeAccountKey: 'codex:native' }]));
+    const row = within(dialog).getByTestId('plan-usage-pop-row-codex');
+    expect(row.textContent).toContain('Usage access is off');
+    fireEvent.click(within(row).getByRole('button', { name: 'Usage settings' }));
+    expect(settings.openSettingsSection).toHaveBeenCalledWith('usage');
+  });
+
+  it('shows a prepaid account row with its balances', () => {
+    const { dialog } = openPopover(snapshot([deepseekProvider()]));
+    expect(within(dialog).getByTestId('plan-usage-pop-row-deepseek').textContent).toContain('¥110.00 · $4.20');
   });
 });

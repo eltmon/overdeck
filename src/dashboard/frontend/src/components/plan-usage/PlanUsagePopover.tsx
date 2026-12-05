@@ -4,6 +4,11 @@
  * the bottom-left corner in the narrow-window drawer). Rows are sorted
  * tightest first; a row opens the provider drill-in. Closes on an outside
  * click, Escape (focus back to the widget) and a route change.
+ *
+ * PAN-6055: every provider is listed, including those the widget hides
+ * (D-17). A provider waiting for usage access has an Allow button that sends
+ * `PUT /api/plan-usage/access/<id>`; the answer arrives on the read model.
+ * A prepaid account's row shows its balances.
  */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@overdeck/contracts';
 import { ChevronRight, Gauge, RefreshCw, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
@@ -15,6 +20,7 @@ import { anyFetching, MiniBar, minutesSince, PlanUsageLogo, PopoverFooter, reque
 import { ProviderUsageDetail } from './ProviderUsageDetail';
 import {
   activeAccount,
+  balanceText,
   formatClock,
   formatDuration,
   headline,
@@ -46,10 +52,23 @@ export interface PlanUsagePopoverProps {
 const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
 
 
-function rowStatus(account: PlanUsageAccount | null): 'status' | 'loading' | 'data' {
-  if (!account || account.status === 'not_configured') return 'status';
+const USAGE_ACCESS_OFF = 'Usage access is off';
+const USAGE_ACCESS_ASK = "Allow usage access to show this agent's limits.";
+
+function rowStatus(account: PlanUsageAccount | null): 'status' | 'loading' | 'data' | 'balance' {
+  if (!account || account.status === 'not_configured' || account.status === 'needs_consent' || account.status === 'unavailable') return 'status';
   if (account.windows.length > 0) return 'data';
-  return account.status === 'fetching' ? 'loading' : 'status';
+  if (account.status === 'fetching') return 'loading';
+  return (account.balances?.length ?? 0) > 0 ? 'balance' : 'status';
+}
+
+/** Allow one provider's usage access. Fire-and-forget: the change arrives on the read model. */
+function allowUsageAccess(providerId: string): Promise<void> {
+  return fetch(`/api/plan-usage/access/${encodeURIComponent(providerId)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ access: 'allowed' }),
+  }).then(() => undefined, () => undefined);
 }
 
 function Tile({ provider }: { provider: PlanUsageProvider }) {
@@ -70,14 +89,35 @@ function NameLine({ provider }: { provider: PlanUsageProvider }) {
   );
 }
 
+type StatusAction = { label: string; section: string } | { label: 'Allow'; allow: true };
+
+function statusAction(provider: PlanUsageProvider, account: PlanUsageAccount | null): StatusAction {
+  if (account?.status === 'needs_consent') return { label: 'Allow', allow: true };
+  if (account?.status === 'not_configured' && account.error === USAGE_ACCESS_OFF) return { label: 'Usage settings', section: 'usage' };
+  if (!account || account.status === 'not_configured') {
+    // Claude and Codex are set up in Settings → Providers; the S2 providers' keys live in Settings → Usage.
+    return { label: 'Set up', section: provider.id === 'claude' || provider.id === 'codex' ? 'providers' : 'usage' };
+  }
+  if (account.status === 'error') return { label: 'Sign in help', section: 'providers' };
+  return { label: 'Usage settings', section: 'usage' };
+}
+
 function StatusRow({ provider, account }: { provider: PlanUsageProvider; account: PlanUsageAccount | null }) {
-  const notSetUp = !account || account.status === 'not_configured';
-  const message = notSetUp ? 'Not set up' : account.error ?? 'No usage reported';
-  const action = notSetUp
-    ? { label: 'Set up', section: 'providers' }
-    : account.status === 'error'
-      ? { label: 'Sign in help', section: 'providers' }
-      : { label: 'Usage settings', section: 'usage' };
+  const [allowing, setAllowing] = useState(false);
+  const message = account?.status === 'needs_consent'
+    ? USAGE_ACCESS_ASK
+    : !account
+      ? 'Not set up'
+      : account.error ?? (account.status === 'not_configured' ? 'Not set up' : 'No usage reported');
+  const action = statusAction(provider, account);
+  const onAction = () => {
+    if ('allow' in action) {
+      setAllowing(true);
+      void allowUsageAccess(provider.id).then(() => setAllowing(false));
+      return;
+    }
+    openSettingsSection(action.section);
+  };
   return (
     <div className="flex w-full items-center gap-2 rounded-md px-2 py-[7px] text-[13px]" data-testid={`plan-usage-pop-row-${provider.id}`}>
       <Tile provider={provider} />
@@ -87,11 +127,25 @@ function StatusRow({ provider, account }: { provider: PlanUsageProvider; account
           {account?.status === 'error' && <TriangleAlert className="mr-1 inline h-[11px] w-[11px]" aria-hidden />}
           {message}
         </span>
-        <button type="button" className="rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" onClick={() => openSettingsSection(action.section)}>
+        <button type="button" className="rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" disabled={allowing} onClick={onAction}>
           {action.label}
         </button>
       </span>
     </div>
+  );
+}
+
+/** A prepaid account: its balances instead of windows; opens the drill-in. */
+function BalanceRow({ provider, account, onOpen }: { provider: PlanUsageProvider; account: PlanUsageAccount; onOpen: () => void }) {
+  return (
+    <button type="button" className="list-row flex w-full items-center gap-2 rounded-md px-2 py-[7px] text-left text-[13px]" onClick={onOpen} data-testid={`plan-usage-pop-row-${provider.id}`}>
+      <Tile provider={provider} />
+      <NameLine provider={provider} />
+      <span className="ml-auto flex shrink-0 items-center gap-2 text-[11.5px]">
+        <span className="font-mono-ui text-xs">{balanceText(account)}</span>
+        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+      </span>
+    </button>
   );
 }
 
@@ -268,6 +322,7 @@ export function PlanUsagePopover({ snapshot, nowMs, anchorRef, drawer, onClose }
               const account = activeAccount(provider);
               const kind = rowStatus(account);
               if (kind === 'status') return <StatusRow key={provider.id} provider={provider} account={account} />;
+              if (kind === 'balance') return <BalanceRow key={provider.id} provider={provider} account={account!} onOpen={() => setDrill(provider.id)} />;
               if (kind === 'loading') {
                 return (
                   <div key={provider.id} className="flex items-center gap-2 px-2 py-[7px] text-[13px]" data-testid={`plan-usage-pop-row-${provider.id}`}>

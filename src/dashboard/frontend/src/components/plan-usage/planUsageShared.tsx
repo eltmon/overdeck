@@ -11,19 +11,22 @@ import { openSettingsSection } from '../../lib/settingsSection';
 import { ProviderLogo } from '../shared/branding';
 import { activeAccount, paceTick, shownPercent, type UsageUnit } from './usageFormat';
 
-const LOGO_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai' };
+const LOGO_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai', muse: 'meta' };
 
 export function PlanUsageLogo({ providerId, name, size = 12 }: { providerId: string; name: string; size?: 10 | 12 | 14 }) {
   const box = size === 10 ? 'h-2.5 w-2.5' : size === 14 ? 'h-3.5 w-3.5' : 'h-3 w-3';
   return <ProviderLogo provider={LOGO_PROVIDER[providerId] ?? providerId} label={name} className={`${box} shrink-0`} />;
 }
 
-/** Providers the sidebar shows: set up, and not hidden by the viewer. */
+/** Active-account states with no usage to show: listed in the popover only (PAN-6055 D-17). */
+const POPOVER_ONLY = new Set(['not_configured', 'needs_consent', 'unavailable']);
+
+/** Providers the sidebar shows: with usage to show, and not hidden by the viewer. */
 export function visibleProviders(snapshot: PlanUsageSnapshot | null, hidden: readonly string[]): PlanUsageProvider[] {
   if (!snapshot) return [];
   return snapshot.providers.filter((provider) => {
     const active = activeAccount(provider);
-    return active !== null && active.status !== 'not_configured' && !hidden.includes(provider.id);
+    return active !== null && !POPOVER_ONLY.has(active.status) && !hidden.includes(provider.id);
   });
 }
 
