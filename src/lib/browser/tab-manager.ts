@@ -18,7 +18,9 @@ import { randomUUID } from 'node:crypto';
 import {
   BROWSER_URL_MAX_LENGTH,
   truncateBrowserTitle,
+  type BrowserCertificateError,
   type BrowserNavStatus,
+  type BrowserPermissionRequest,
   type BrowserTabEvent,
   type BrowserTabLifecycle,
   type BrowserTabListResult,
@@ -84,6 +86,13 @@ export interface BrowserTabStatusInput {
   readonly canGoForward: boolean;
 }
 
+/** PAN-6044: a change to a tab's certificate failure or pending permission ask; null clears it. */
+export interface BrowserTabSiteStateInput {
+  readonly tabId: string;
+  readonly certificateError?: BrowserCertificateError | null;
+  readonly permissionRequest?: BrowserPermissionRequest | null;
+}
+
 export interface BrowserTabFilter {
   readonly owner?: BrowserTabOwner;
   /** Include hidden tabs (ORCA-25 `--all`). */
@@ -105,6 +114,8 @@ export class BrowserTabManager extends Context.Service<
       readonly reason: 'tab_limit_reached' | 'denied_scheme';
       readonly url?: string;
     }) => Effect.Effect<void, BrowserTabNotFoundError>;
+    /** Sets or clears the snapshot's site state and publishes a `siteState` event (PAN-6044). */
+    readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly close: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
     readonly get: (tabId: string) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly list: (filter?: BrowserTabFilter) => Effect.Effect<BrowserTabListResult>;
@@ -338,6 +349,38 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     },
   );
 
+  const setSiteState: BrowserTabManager['Service']['setSiteState'] = Effect.fn('BrowserTabManager.setSiteState')(
+    function* (input) {
+      return yield* mutateExistingTab(
+        input.tabId,
+        Effect.fn('BrowserTabManager.setTabSiteState')(function* (tab) {
+          const { certificateError: _certificateError, permissionRequest: _permissionRequest, ...rest } = tab;
+          const certificateError =
+            input.certificateError === undefined ? (tab.certificateError ?? null) : input.certificateError;
+          const permissionRequest =
+            input.permissionRequest === undefined ? (tab.permissionRequest ?? null) : input.permissionRequest;
+          if (
+            JSON.stringify(certificateError) === JSON.stringify(tab.certificateError ?? null) &&
+            JSON.stringify(permissionRequest) === JSON.stringify(tab.permissionRequest ?? null)
+          ) {
+            return { next: tab, emit: null, result: tab };
+          }
+          const snapshot: BrowserTabSnapshot = {
+            ...rest,
+            ...(certificateError === null ? {} : { certificateError }),
+            ...(permissionRequest === null ? {} : { permissionRequest }),
+            updatedAt: yield* currentIsoTimestamp,
+          };
+          return {
+            next: snapshot,
+            emit: { type: 'siteState', tabId: tab.tabId, createdAt: snapshot.updatedAt, certificateError, permissionRequest },
+            result: snapshot,
+          };
+        }),
+      );
+    },
+  );
+
   const close: BrowserTabManager['Service']['close'] = Effect.fn('BrowserTabManager.close')(function* (tabId) {
     const createdAt = yield* currentIsoTimestamp;
     const closed = yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
@@ -373,6 +416,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     reportStatus,
     setLifecycle,
     popupBlocked,
+    setSiteState,
     close,
     get,
     list,

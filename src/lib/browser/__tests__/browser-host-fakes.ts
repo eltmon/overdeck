@@ -159,6 +159,14 @@ export class FakeContext extends EventEmitter {
   pages() {
     return this.pagesOpened.filter((page) => !page.closed) as unknown as Page[];
   }
+  closed = false;
+  /** Closes every page, then the context (PAN-6044 partition closes). */
+  async close() {
+    if (this.closed) return;
+    this.closed = true;
+    for (const page of this.pagesOpened) await page.close();
+    this.emit('close');
+  }
 }
 
 export function fakeEngineDeps(config: NormalizedBrowserConfig, overrides: Partial<BrowserEngineDeps> = {}): BrowserEngineDeps {
@@ -203,7 +211,12 @@ export function memoryLockDeps(): HostLockDeps {
 }
 
 export interface HostHarness {
+  /** The default profile's context. */
   readonly context: FakeContext;
+  /** PAN-6044: the open context of each other profile (a closed one is replaced on next use). */
+  readonly contexts: Map<string, FakeContext>;
+  /** How many times each profile's context was created. */
+  readonly contextOpens: Map<string, number>;
   readonly deps: ServerBrowserDeps;
   readonly createContexts: ReturnType<typeof vi.fn>;
   readonly contextsOptions: () => BrowserContextsOptions | undefined;
@@ -223,12 +236,37 @@ export function hostHarness(
   const config: NormalizedBrowserConfig = { ...DEFAULT_NORMALIZED_BROWSER, ...options.config };
   const warnings: string[] = [];
   let contextsOptions: BrowserContextsOptions | undefined;
+  const contexts = new Map<string, FakeContext>();
+  const contextOpens = new Map<string, number>();
   const createContexts = vi.fn((contextOptions: BrowserContextsOptions) => {
     contextsOptions = contextOptions;
+    const contextFor = async (profileId: string) => {
+      if (profileId === 'default') return context;
+      let current = contexts.get(profileId);
+      if (!current || current.closed) {
+        current = new FakeContext();
+        contexts.set(profileId, current);
+        contextOpens.set(profileId, (contextOpens.get(profileId) ?? 0) + 1);
+      }
+      return current;
+    };
     return {
-      contextFor: async () => context as unknown as BrowserContext,
+      contextFor: async (profileId: string) => (await contextFor(profileId)) as unknown as BrowserContext,
+      closeContext: async (profileId: string) => {
+        const current = profileId === 'default' ? context : contexts.get(profileId);
+        if (!current || current.closed) return false;
+        await current.close();
+        contextOptions.onContextClose?.(current as unknown as BrowserContext);
+        if (profileId === 'default') context.closed = false;
+        return true;
+      },
       close: async () => {
         for (const page of context.pagesOpened) await page.close();
+        for (const other of contexts.values()) {
+          if (other.closed) continue;
+          await other.close();
+          contextOptions.onContextClose?.(other as unknown as BrowserContext);
+        }
       },
     };
   });
@@ -245,6 +283,8 @@ export function hostHarness(
     now: Date.now,
     warn: (message) => void warnings.push(message),
     host: { platform: 'linux', arch: 'x64' },
+    resolveProfile: async () => 'default',
+    profileExists: async () => true,
     ...options.deps,
   };
   // One host per harness; built lazily so a test can adjust deps first.
@@ -259,7 +299,7 @@ export function hostHarness(
     const service = await host();
     return Effect.runPromise(effect.pipe(Effect.provideService(ServerBrowser, service)));
   };
-  return { context, deps, createContexts, contextsOptions: () => contextsOptions, warnings, run, host };
+  return { context, contexts, contextOpens, deps, createContexts, contextsOptions: () => contextsOptions, warnings, run, host };
 }
 
 /** Lets queued promise callbacks (status reports) settle. */

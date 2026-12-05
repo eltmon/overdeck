@@ -14,6 +14,11 @@
  * the profile lock and pressure gate (D-10, D-13), the restore list (§5.9), lifecycle states,
  * `loadTab`, and the viewer and protection seams (D-14, D-15). Construction never launches
  * Chromium and never fails: the engine starts on the first operation that needs a page.
+ *
+ * PAN-6044 (P8): tabs open in a profile (`profileId`, or profile resolution through
+ * `deps.resolveProfile`); each persistent profile partition is its own Chromium (D-3), and a
+ * partition close is not an engine loss unless it is the default partition closing unasked
+ * (D-4). Idle and incognito closes live in partition-lifecycle.ts.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
@@ -43,12 +48,13 @@ import {
   memorySaverPolicyFrom,
   type MemorySaverOptions,
 } from './memory-saver.js';
+import { createPartitionLifecycle } from './partition-lifecycle.js';
 import { createPopupAdopter } from './popups.js';
 import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { hostHasFonts } from './setup.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
-import { presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
+import { INCOGNITO_BROWSER_PROFILE_ID, presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
 import { readStoredTabs, type StoredTab, type StoredTabPatch, type TabStore } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
@@ -58,6 +64,7 @@ import {
   invalidUrlError,
   layer as tabManagerLayer,
   type BrowserTabFilter,
+  type BrowserTabSiteStateInput,
 } from './tab-manager.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
@@ -106,6 +113,16 @@ export class BrowserUnavailableError extends Schema.TaggedErrorClass<BrowserUnav
   }
 }
 
+/** PAN-6044: an explicit profile id that does not exist (route → 404 `profile_not_found`). */
+export class BrowserProfileNotFoundError extends Schema.TaggedErrorClass<BrowserProfileNotFoundError>()(
+  'BrowserProfileNotFoundError',
+  { profileId: Schema.String },
+) {
+  override get message() {
+    return `No browser profile with id "${this.profileId}" exists.`;
+  }
+}
+
 export class BrowserNoHistoryError extends Schema.TaggedErrorClass<BrowserNoHistoryError>()('BrowserNoHistoryError', {
   tabId: Schema.String,
   delta: Schema.Number,
@@ -130,12 +147,15 @@ export type ServerBrowserError =
   | BrowserTabLimitError
   | BrowserUnavailableError
   | BrowserNoHistoryError
+  | BrowserProfileNotFoundError
   | BrowserOperationError;
 
 export interface BrowserOpenTabInput {
   readonly owner: BrowserTabOwner;
   readonly url?: string;
   readonly hidden?: boolean;
+  /** PAN-6044: the tab's profile; absent → profile resolution (§5.4). */
+  readonly profileId?: string;
   /** Launch a cold engine even under CPU or memory pressure (D-13). */
   readonly force?: boolean;
 }
@@ -167,12 +187,22 @@ export class ServerBrowser extends Context.Service<
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
+    /** PAN-6044 seams for BrowserProfiles: the profile's local partition context (launched if cold). */
+    readonly partitionContext: (profileId: string) => Effect.Effect<BrowserContext, ServerBrowserError>;
+    /** Closes the profile's partition on purpose; resolves the number of live tabs it unloaded. */
+    readonly restartPartition: (profileId: string) => Effect.Effect<number>;
+    /** Closes every tab of the profile; resolves how many closed. */
+    readonly closeProfileTabs: (profileId: string) => Effect.Effect<number>;
+    readonly tabsForProfile: (profileId: string) => Effect.Effect<readonly BrowserTabSnapshot[]>;
+    readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
   }
 >()('overdeck/browser/ServerBrowser') {}
 
 /** The contexts pool the host uses (ServerBrowserContexts, or a test double). */
 export interface BrowserContextsPool {
   contextFor(profileId: string, isolationKey?: string): Promise<BrowserContext>;
+  /** Closes one partition without deleting files (PAN-6044). */
+  closeContext(profileId: string): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -198,6 +228,10 @@ export interface ServerBrowserDeps {
   readonly memorySaver?: Partial<MemorySaverOptions>;
   /** Recovery sources (tests inject the resume registry and the clock read). */
   readonly recovery?: Omit<RecoveryOptions, 'isStopping'>;
+  /** PAN-6044 §5.4: the profile a new tab of this (normalized) owner uses. */
+  readonly resolveProfile: (owner: BrowserTabOwner) => Promise<string>;
+  /** PAN-6044: whether an explicit profile id exists. */
+  readonly profileExists: (profileId: string) => Promise<boolean>;
 }
 
 export async function defaultConversationExists(name: string): Promise<boolean> {
@@ -219,6 +253,8 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
     host: { platform: process.platform, arch: process.arch },
+    resolveProfile: async () => DEFAULT_PROFILE_ID,
+    profileExists: async (profileId) => profileId === DEFAULT_PROFILE_ID || profileId === INCOGNITO_BROWSER_PROFILE_ID,
     ...overrides,
   };
 }
@@ -230,6 +266,7 @@ const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
   cause instanceof BrowserTabLimitError ||
   cause instanceof BrowserUnavailableError ||
   cause instanceof BrowserNoHistoryError ||
+  cause instanceof BrowserProfileNotFoundError ||
   cause instanceof BrowserOperationError;
 
 const toServerBrowserError = (cause: unknown): ServerBrowserError => {
@@ -251,6 +288,8 @@ const COMMIT = { waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS } as const;
 export const RESTORE_SAVE_DEBOUNCE_MS = 1_000;
 const STOP_SAVE_BUDGET_MS = 2_000;
 const STOP_CLOSE_BUDGET_MS = 5_000;
+/** The shared browser behind incognito retires after this long without a context (PAN-6044). */
+const IDLE_BROWSER_MS = 60_000;
 
 /** A dispose closure for the one live host; `stopServerBrowser` runs it (§5.11). */
 let disposeActiveHost: (() => Promise<void>) | null = null;
@@ -274,6 +313,21 @@ export const make = (deps: ServerBrowserDeps) =>
     let lastFailure: BrowserEngineFailure | null = null;
     let lockHeld = false;
     let pendingOpens = 0;
+    /** PAN-6044: the open context of each profile's partition, and the reverse. */
+    const profileContexts = new Map<string, BrowserContext>();
+    const contextProfiles = new WeakMap<BrowserContext, string>();
+    /** Contexts the host closed on purpose (D-4). */
+    const deliberate = new WeakSet<BrowserContext>();
+    const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
+      const context = await contexts.contextFor(profileId);
+      contextProfiles.set(context, profileId);
+      profileContexts.set(profileId, context);
+      return context;
+    };
+    /** A cold partition is a Chromium launch: gated like the engine start (NFR-3). */
+    const assertPartitionHeadroom = async (profileId: string, force: boolean) => {
+      if (!profileContexts.has(profileId)) await assertLaunchHeadroom({ force }, deps.engineDeps(deps.readConfig()));
+    };
     /**
      * In-flight page creation per tab (upstream `pendingTabs`): a load, a crash replacement or an
      * open. A second load of the same tab waits for it instead of opening a second page.
@@ -330,9 +384,10 @@ export const make = (deps: ServerBrowserDeps) =>
             return new BrowserEngineError(await classifyLaunchFailure(new Error(output), executable, engineDeps));
           },
           onContextClose: (context) => onContextClosed(context),
+          idleBrowserMs: IDLE_BROWSER_MS,
         });
         try {
-          await contexts.contextFor(DEFAULT_PROFILE_ID);
+          await openContext(contexts, DEFAULT_PROFILE_ID);
         } catch (error) {
           await contexts.close().catch(() => undefined);
           throw error;
@@ -371,7 +426,8 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const createTabNow: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       const contexts = await ensureEngine(false);
-      const context = options.adopted?.context() ?? (await contexts.contextFor(snapshot.profileId));
+      if (!options.adopted) await assertPartitionHeadroom(snapshot.profileId, options.force === true);
+      const context = options.adopted?.context() ?? (await openContext(contexts, snapshot.profileId));
       const page = options.adopted ?? (await context.newPage());
       try {
         const cdp = await context.newCDPSession(page);
@@ -406,6 +462,8 @@ export const make = (deps: ServerBrowserDeps) =>
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
           restoredHistory: null,
+          zoomFactor: 1,
+          certificateCancels: new Map(),
         };
         wirePage(internals, hooks, tab);
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
@@ -424,6 +482,8 @@ export const make = (deps: ServerBrowserDeps) =>
 
     /** Starts the tab's first navigation; failures reach the status through `requestfailed`. */
     const persistNewTab = (snapshot: BrowserTabSnapshot, url: string | null) => {
+      // Incognito tabs are never stored, so they never come back after a restart (§5.6).
+      if (snapshot.profileId === INCOGNITO_BROWSER_PROFILE_ID) return;
       void deps.store
         .insert({
           tabId: snapshot.tabId,
@@ -481,10 +541,12 @@ export const make = (deps: ServerBrowserDeps) =>
       onTabLive: (tab) => {
         recovery.onTabLive(tab);
         memorySaver.onTabLive(tab);
+        partitions.onTabLive(tab);
       },
       onTabGone: (tab, closedTab) => {
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
+        partitions.onTabGone(tab, closedTab);
       },
       onNavigated: (tab) => {
         recovery.onNavigated(tab);
@@ -511,12 +573,47 @@ export const make = (deps: ServerBrowserDeps) =>
       saveTimers.set(tab.tabId, timer);
     };
 
-    /** The engine went away (crash, kill): the next operation relaunches it. */
+    const liveTabs = (profileId: string) => [...tabs.values()].filter((tab) => tab.profileId === profileId);
+    const listedTabs = async (profileId: string) =>
+      (await run(manager.list({ includeHidden: true }))).tabs.filter((tab) => tab.profileId === profileId);
+
+    /** Closes a partition on purpose (D-4): its tabs unload, the engine keeps running. */
+    const closePartition = async (profileId: string) => {
+      const context = profileContexts.get(profileId);
+      if (!pool || !context) return;
+      deliberate.add(context);
+      profileContexts.delete(profileId);
+      await pool.closeContext(profileId);
+    };
+
+    const partitions = createPartitionLifecycle({
+      liveTabCount: (profileId) => liveTabs(profileId).length,
+      listedTabCount: async (profileId) => (await listedTabs(profileId)).length,
+      closePartition,
+      warn: deps.warn,
+    });
+
+    /**
+     * A context closed. D-4: a close the host asked for, or an unexpected close of any partition
+     * but the default local one, unloads only that partition's tabs. An unexpected close of the
+     * default partition is an engine loss (crash, kill): the next operation relaunches.
+     */
     const onContextClosed = (context: BrowserContext) => {
       if (stopping) return;
+      const profileId = contextProfiles.get(context);
+      if (profileId !== undefined && profileContexts.get(profileId) === context) profileContexts.delete(profileId);
+      if (profileId !== undefined && (deliberate.has(context) || profileId !== DEFAULT_PROFILE_ID)) {
+        partitions.onPartitionClosed(profileId);
+        recovery.onPartitionClosed(context);
+        return;
+      }
+      const lost = pool;
       pool = null;
       engine = null;
+      profileContexts.clear();
       hooks.onEngineLost(context);
+      // Other partitions run their own Chromium; close them so none outlives the lost engine.
+      void lost?.close().catch(() => undefined);
     };
 
     const normalizeOwner = async (owner: BrowserTabOwner): Promise<BrowserTabOwner> => {
@@ -558,13 +655,17 @@ export const make = (deps: ServerBrowserDeps) =>
       };
       try {
         await ensureEngine(input.force === true);
+        if (input.profileId !== undefined && !(await deps.profileExists(input.profileId))) {
+          throw new BrowserProfileNotFoundError({ profileId: input.profileId });
+        }
+        const profileId = input.profileId ?? (await deps.resolveProfile(owner));
         const snapshot = await run(
-          manager.open({ owner, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
+          manager.open({ owner, profileId, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
         );
         release();
         let tab: ServerTab;
         try {
-          tab = await createTab(snapshot);
+          tab = await createTab(snapshot, { force: input.force === true });
         } catch (error) {
           ignore(manager.close(snapshot.tabId));
           throw error;
@@ -598,7 +699,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const again = tabs.get(tabId);
       if (again) return again;
       const saved = dormant.get(tabId);
-      const tab = await createTabNow(snapshot);
+      const tab = await createTabNow(snapshot, { force });
       dormant.delete(tabId);
       const history = saved?.history ?? null;
       const url = history ? history.entries[history.index]! : navStatusUrl(snapshot);
@@ -675,6 +776,7 @@ export const make = (deps: ServerBrowserDeps) =>
       stopping = true;
       recovery.dispose();
       memorySaver.dispose();
+      partitions.dispose();
       for (const timer of saveTimers.values()) clearTimeout(timer);
       saveTimers.clear();
       // Live tabs keep their history and scroll for the next start (2 s budget).
@@ -746,6 +848,17 @@ export const make = (deps: ServerBrowserDeps) =>
       };
     });
 
+    const closeTabNow = (snapshot: BrowserTabSnapshot) => {
+      const tab = tabs.get(snapshot.tabId);
+      if (tab) return dropTab(tab, { closeTab: true });
+      // A load in flight sees this and closes its page instead of registering it.
+      closedTabIds.add(snapshot.tabId);
+      dormant.delete(snapshot.tabId);
+      ignore(manager.close(snapshot.tabId));
+      void deps.store.remove(snapshot.tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
+      partitions.onTabGone(snapshot, true);
+    };
+
     const snapshotAfter = (tabId: string, work: (tab: ServerTab) => Promise<unknown>, force = false) =>
       attempt(async () => {
         const tab = await loadTab(tabId, force);
@@ -760,22 +873,7 @@ export const make = (deps: ServerBrowserDeps) =>
       listTabs: (filter) => manager.list(filter),
       getTab: (tabId) =>
         manager.get(tabId).pipe(Effect.tap(() => Effect.sync(() => markViewed(tabs.get(tabId))))),
-      closeTab: (tabId) =>
-        manager.get(tabId).pipe(
-          Effect.flatMap(() =>
-            Effect.sync(() => {
-              const tab = tabs.get(tabId);
-              if (tab) dropTab(tab, { closeTab: true });
-              else {
-                // A load in flight sees this and closes its page instead of registering it.
-                closedTabIds.add(tabId);
-                dormant.delete(tabId);
-                ignore(manager.close(tabId));
-                void deps.store.remove(tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
-              }
-            }),
-          ),
-        ),
+      closeTab: (tabId) => manager.get(tabId).pipe(Effect.map(closeTabNow)),
       navigate: (tabId, url, options = {}) =>
         Effect.try({ try: () => normalizeUrl(url), catch: toServerBrowserError }).pipe(
           Effect.flatMap((normalized) =>
@@ -834,6 +932,26 @@ export const make = (deps: ServerBrowserDeps) =>
           }),
         ),
       events: manager.events,
+      partitionContext: (profileId) =>
+        attempt(async () => {
+          const contexts = await ensureEngine(false);
+          await assertPartitionHeadroom(profileId, false);
+          return openContext(contexts, profileId);
+        }),
+      restartPartition: (profileId) =>
+        Effect.promise(async () => {
+          const unloaded = liveTabs(profileId).length;
+          await closePartition(profileId).catch((error: unknown) => deps.warn('[browser] partition restart failed:', error));
+          return unloaded;
+        }),
+      closeProfileTabs: (profileId) =>
+        Effect.promise(async () => {
+          const listed = await listedTabs(profileId);
+          for (const snapshot of listed) closeTabNow(snapshot);
+          return listed.length;
+        }),
+      tabsForProfile: (profileId) => Effect.promise(() => listedTabs(profileId)),
+      setSiteState: (input) => manager.setSiteState(input),
     });
   });
 

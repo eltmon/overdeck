@@ -57,6 +57,13 @@ export interface ServerTab {
   mainFramePost: boolean;
   /** Back/forward entries saved when the tab was freed (§5.8). */
   restoredHistory: RestoredHistory | null;
+  /** PAN-6044: the page zoom factor `applyZoom` last applied (1 = 100 %). */
+  zoomFactor: number;
+  /**
+   * PAN-6044: main-frame URLs whose load the certificate handler cancelled, with the error, so
+   * `requestfailed` can report the certificate error instead of a silent ERR_ABORTED.
+   */
+  readonly certificateCancels: Map<string, { readonly errorType: string; readonly at: number }>;
 }
 
 /** What the page wiring and the recovery, popup and Memory Saver modules may do to the host. */
@@ -72,7 +79,13 @@ export interface BrowserHostInternals {
   /** Opens a page for a known tab (fresh, adopted popup or crash replacement). */
   readonly createTab: (
     snapshot: BrowserTabSnapshot,
-    options?: { readonly adopted?: Page; readonly crashedUrl?: string; readonly previous?: ServerTab },
+    options?: {
+      readonly adopted?: Page;
+      readonly crashedUrl?: string;
+      readonly previous?: ServerTab;
+      /** Launch a cold partition even under CPU or memory pressure (D-13). */
+      readonly force?: boolean;
+    },
   ) => Promise<ServerTab>;
   readonly updateStored: (tabId: string, patch: StoredTabPatch) => void;
   /** Whether one more tab would pass `browser.max_tabs` (every tab counts, loaded or not). */
