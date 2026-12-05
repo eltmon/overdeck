@@ -63,6 +63,17 @@ export interface ViewerHandle {
   selectMenu: OfferedSelect | null;
 }
 
+/** A viewer as the control and input modules see it (viewer.ts makes it). */
+export interface ViewerState extends ViewerHandle {
+  /** The viewer's own CDP session; its screencast and input go through it. */
+  readonly session: CDPSession;
+  /** When the viewer last scrolled; frames soon after it switch the screencast to motion quality. */
+  scrolledAt: number;
+  /** Keys and buttons held down, lifted when the viewer loses control. */
+  readonly pressedKeys: Map<string, { readonly key: string; readonly code: string }>;
+  readonly pressedButtons: Map<'left' | 'middle' | 'right' | 'back' | 'forward', { readonly x: number; readonly y: number }>;
+}
+
 /** The controller's answer to the pending dialog. Credentials go to Chromium only (NFR-3). */
 export interface DialogResponse {
   readonly accept: boolean;

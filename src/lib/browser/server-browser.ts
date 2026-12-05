@@ -647,6 +647,14 @@ export const make = (deps: ServerBrowserDeps) =>
       return run(manager.get(tabId));
     };
 
+    /** Reloads the page, or the crashed URL after a crash. Callers hold the tab's lane. */
+    const reloadPage = async (tab: ServerTab, options: { readonly ignoreCache: boolean }): Promise<void> => {
+      tab.pendingInitialRequestUrl = null;
+      if (tab.crash) await tab.page.goto(tab.crashedUrl ?? tab.crash.url, COMMIT).catch(() => undefined);
+      else if (options.ignoreCache) await tab.cdp.send('Page.reload', { ignoreCache: true }).catch(() => undefined);
+      else await tab.page.reload(COMMIT).catch(() => undefined);
+    };
+
     const stepTabHistory = async (tab: ServerTab, delta: -1 | 1) => {
       const tabId = tab.tabId;
       const history = await tab.cdp.send('Page.getNavigationHistory').catch(() => null);
@@ -820,16 +828,7 @@ export const make = (deps: ServerBrowserDeps) =>
           ),
         ),
       reload: (tabId, options = {}) =>
-        snapshotAfter(
-          tabId,
-          async (tab) => {
-            tab.pendingInitialRequestUrl = null;
-            if (tab.crash) return tab.page.goto(tab.crashedUrl ?? tab.crash.url, COMMIT).catch(() => undefined);
-            if (options.ignoreCache) return tab.cdp.send('Page.reload', { ignoreCache: true }).catch(() => undefined);
-            return tab.page.reload(COMMIT).catch(() => undefined);
-          },
-          options.force === true,
-        ),
+        snapshotAfter(tabId, (tab) => reloadPage(tab, { ignoreCache: options.ignoreCache === true }), options.force === true),
       goHistory: (tabId, delta) => attempt(() => goHistory(tabId, delta)),
       loadTab: (tabId, options = {}) =>
         attempt(async () => {
@@ -854,7 +853,7 @@ export const make = (deps: ServerBrowserDeps) =>
               markViewed(current);
               hooks.onViewersChanged(current);
             }),
-        ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { manager }).pipe(Effect.mapError(toServerBrowserError)))),
+        ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { internals, goHistory: stepTabHistory, reload: reloadPage }).pipe(Effect.mapError(toServerBrowserError)))),
       claimForAgent: (tabId, claim) =>
         attempt(() => loadTab(tabId, false)).pipe(
           Effect.flatMap((tab) =>

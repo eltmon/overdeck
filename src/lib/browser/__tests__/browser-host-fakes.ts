@@ -54,8 +54,11 @@ export class FakeCdp extends EventEmitter {
   detached = false;
   /** Base64 JPEG `Page.captureScreenshot` returns; null makes it never answer. */
   screenshot: string | null = Buffer.from('still').toString('base64');
+  /** When set, a send waits for the promise it returns (a test holds a slow input). */
+  hold: ((method: string, params?: unknown) => Promise<void> | undefined) | null = null;
   async send(method: string, params?: unknown): Promise<unknown> {
     this.sent.push({ method, params });
+    await this.hold?.(method, params);
     if (method === 'Page.captureScreenshot') return this.screenshot === null ? new Promise(() => {}) : { data: this.screenshot };
     if (method === 'Browser.getVersion') return { product: 'Chrome/153.0.8010.12', userAgent: 'HeadlessChrome/153.0.0.0' };
     if (method === 'Page.getNavigationHistory') return this.history;
@@ -108,7 +111,13 @@ export class FakePage extends EventEmitter {
   }
   setDefaultTimeout() {}
   setDefaultNavigationTimeout() {}
-  async setViewportSize() {}
+  viewport: { width: number; height: number } | null = null;
+  viewportSize() {
+    return this.viewport;
+  }
+  async setViewportSize(size: { width: number; height: number }) {
+    this.viewport = size;
+  }
   async goto(url: string) {
     this.gotos.push(url);
     return null;

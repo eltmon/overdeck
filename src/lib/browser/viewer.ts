@@ -10,19 +10,17 @@
  * Ported from t3code's `ServerBrowser.attachViewer` (lines 3649–3922) without the desktop view,
  * recording (`capturing`, `captureLock`), `pointer`, `clipboard`, `download` and `probe`
  * branches. The first operating viewer of an unclaimed tab takes control on attach and a
- * leaving controller hands it back (tab-control.ts); input dispatch (WI-6) builds on the
- * `ViewerState` made here.
+ * leaving controller hands it back (tab-control.ts); input goes to viewer-input.ts.
  * server-browser.ts keeps P1's viewer count around this and wires it into the service.
  */
 import { randomUUID } from 'node:crypto';
 
 import type { BrowserStreamInput, BrowserTabEvent } from '@overdeck/contracts';
 import { Effect, PubSub, Queue, Schema } from 'effect';
-import type { CDPSession } from 'playwright-core';
 
-import type { ServerTab, ViewerHandle, ViewerOutput } from './host-types.js';
-import { autoTakeOnAttach, broadcastControl, disconnectViewer, releaseControl, takeControl } from './tab-control.js';
-import type { BrowserTabManager } from './tab-manager.js';
+import type { ServerTab, ViewerOutput, ViewerState } from './host-types.js';
+import { autoTakeOnAttach, broadcastControl, disconnectViewer } from './tab-control.js';
+import { handleViewerInput, releaseViewerInput, type ViewerInputDeps } from './viewer-input.js';
 
 export const SCREENCAST_ACK_INTERVAL_MS = 33;
 export const SCREENCAST_SETTLE_MS = 200;
@@ -46,17 +44,7 @@ export interface BrowserViewer {
   readonly input: (message: BrowserStreamInput) => Effect.Effect<void>;
 }
 
-/** A viewer as the control and input modules see it. */
-export interface ViewerState extends ViewerHandle {
-  /** The viewer's own CDP session (input goes through it). */
-  readonly session: CDPSession;
-  /** When the viewer last scrolled; frames soon after it switch the screencast to motion quality. */
-  scrolledAt: number;
-}
-
-export interface ViewerDeps {
-  readonly manager: BrowserTabManager['Service'];
-}
+export type ViewerDeps = ViewerInputDeps;
 
 /** Outputs a stalled viewer must not miss: a full queue compacts its backlog for them. */
 const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
@@ -157,6 +145,8 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       session,
       scrolledAt: 0,
       selectMenu: null,
+      pressedKeys: new Map(),
+      pressedButtons: new Map(),
       push: (next) => {
         if (ended) {
           if (next.type === 'frame') Effect.runFork(next.ack);
@@ -184,12 +174,13 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
 
     yield* Effect.acquireRelease(
       Effect.sync(() => void tab.viewerSet.add(viewer)),
-      () => Effect.promise(() => disconnectViewer(tab, viewer)),
+      () => Effect.promise(() => disconnectViewer(tab, viewer, () => releaseViewerInput(viewer))),
     );
 
     // Subscribe before forking, so no event published while the viewer starts is missed.
-    const subscription = yield* deps.manager.subscribeEvents;
-    const pushTab = deps.manager.get(input.tabId).pipe(
+    const manager = deps.internals.manager;
+    const subscription = yield* manager.subscribeEvents;
+    const pushTab = manager.get(input.tabId).pipe(
       Effect.tap((snapshot) => Effect.sync(() => viewer.push({ type: 'tab', snapshot }))),
       Effect.ignore,
     );
@@ -205,7 +196,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     };
     yield* PubSub.take(subscription).pipe(Effect.flatMap(onEvent), Effect.forever, Effect.forkScoped);
 
-    const snapshot = yield* deps.manager.get(input.tabId);
+    const snapshot = yield* manager.get(input.tabId);
     viewer.push({ type: 'tab', snapshot });
     viewer.push({ type: 'viewport', width: snapshot.viewport.width, height: snapshot.viewport.height });
     yield* Effect.promise(() => autoTakeOnAttach(tab, viewer));
@@ -282,12 +273,8 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       output,
       input: (message: BrowserStreamInput) =>
         Effect.promise(async () => {
-          if (!viewer.canOperate) return;
           try {
-            if (message.type === 'takeControl') await takeControl(tab, viewer);
-            else if (message.type === 'releaseControl') await releaseControl(tab, viewer);
-            // Motion quality follows the viewer's own scrolling (t3 sets it in the wheel dispatch).
-            else if (message.type === 'wheel') viewer.scrolledAt = Date.now();
+            await handleViewerInput(tab, viewer, message, deps);
           } catch {
             // Control moved or the tab closed while this ran: the viewer re-reads `control`.
             broadcastControl(tab);
