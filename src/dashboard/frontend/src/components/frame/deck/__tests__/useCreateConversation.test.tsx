@@ -11,8 +11,9 @@ import { resetDeckLayoutStore, selectDeckLayout, useDeckLayoutStore } from '../.
 import { collectLeafIds } from '../../../../lib/paneLayout';
 import { useCommandDeckSelection } from '../../../../lib/commandDeckSelection';
 import { NO_PROJECT_KEY } from '../../../CommandDeck/projectsData';
+import { useDashboardStore } from '../../../../lib/store';
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn() }) }));
 
 let client: QueryClient;
 let calls: DeckNavigationCall[];
@@ -47,6 +48,41 @@ const postBody = () => {
   const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && init?.method === 'POST');
   return JSON.parse(String(post?.[1]?.body));
 };
+
+// PAN-6057 WI-25: a plan-usage snapshot whose Claude weekly window is used up.
+function exhaustedClaude() {
+  const account = (provider: string, limitReached: boolean) => ({
+    key: `${provider}:native`, provider, label: provider, email: null, isNative: true, plan: null, status: 'ok' as const, error: null,
+    stale: false, source: 'oauth' as const, checkedAt: null, lastGoodAt: null, credits: null, breakdown: [], routingRank: null,
+    windows: [{ id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: limitReached ? 100 : 10, resetsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), windowMinutes: 10080, modelScope: null, limitReached }],
+  });
+  return {
+    generatedAt: '2026-12-05T12:00:00.000Z', refreshMinutes: 5, claudePolling: true,
+    providers: (['claude', 'codex'] as const).map((id) => ({ id, name: id, plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: `${id}:native`, accounts: [account(id, id === 'claude')] })),
+  };
+}
+
+describe('useCreateConversation fallback model (PAN-6057)', () => {
+  afterEach(() => useDashboardStore.setState({ planUsage: null } as Parameters<typeof useDashboardStore.setState>[0]));
+
+  it('posts the default model when no fallback is set, even with the plan used up (fallback-resolve.ac4)', async () => {
+    useDashboardStore.setState({ planUsage: exhaustedClaude() } as Parameters<typeof useDashboardStore.setState>[0]);
+    const { result } = renderHook(() => useCreateConversation('proj'), { wrapper });
+    await act(async () => { await result.current.create('proj'); });
+    expect(postBody()).toMatchObject({ model: 'claude-sonnet-4-6', harness: 'claude-code' });
+  });
+
+  it('posts the fallback model and says so when the default plan is used up', async () => {
+    useDashboardStore.setState({ planUsage: exhaustedClaude() } as Parameters<typeof useDashboardStore.setState>[0]);
+    client.setQueryData(['settings'], { usage: { fallback_model: 'gpt-5.6' } });
+    const { result } = renderHook(() => useCreateConversation('proj'), { wrapper });
+    await act(async () => { await result.current.create('proj'); });
+    expect(postBody()).toMatchObject({ model: 'gpt-5.6' });
+    // No harness: the server picks the fallback's provider harness, not the default model's claude-code.
+    expect(postBody()).not.toHaveProperty('harness');
+    expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.stringMatching(/^Using gpt-5\.6: Claude is out of usage · resets /));
+  });
+});
 
 describe('useCreateConversation (PAN-5293 WI-5)', () => {
   it('POSTs model, harness and projectKey without context opt-outs, opens the pane and calls openInDeck (PAN-4486)', async () => {

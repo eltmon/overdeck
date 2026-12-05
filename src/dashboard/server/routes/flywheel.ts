@@ -195,10 +195,35 @@ export function parseStartBody(body: Record<string, unknown>): { ok: true; optio
   return { ok: true, options };
 }
 
-export async function postFlywheelStartPayload(body: Record<string, unknown>): Promise<RouteResult> {
+/**
+ * PAN-6057 (D-11): near-limit lines for the providers a Flywheel run routes to
+ * (its own model, or the one the start names, and the work model). Warn-only;
+ * no snapshot means no lines. Also used by the orders start route.
+ */
+export async function flywheelHeadroomWarnings(model?: string): Promise<string[]> {
+  // Loaded on demand: the plan-usage service's module graph is large, and this
+  // route module is imported on every dashboard boot and by the CLI no-loss tests.
+  const [{ getPlanUsageSnapshot }, { headroomWarnings, routedModels }, { readPlanUsageConfig }] = await Promise.all([
+    import('../services/plan-usage-service.js'),
+    import('../../../lib/plan-usage/headroom.js'),
+    import('../../../lib/plan-usage/config.js'),
+  ]);
+  const snapshot = getPlanUsageSnapshot();
+  if (!snapshot) return [];
+  const models = await routedModels('flywheel');
+  return headroomWarnings(snapshot, model ? [model, ...models.slice(1)] : models, readPlanUsageConfig().warnPercent);
+}
+
+export async function postFlywheelStartPayload(
+  body: Record<string, unknown>,
+  headroom: (model?: string) => Promise<string[]> = flywheelHeadroomWarnings,
+): Promise<RouteResult> {
   const parsed = parseStartBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
-  return guarded(() => startFlywheel(parsed.options));
+  const result = await guarded(() => startFlywheel(parsed.options));
+  if (result.status !== 200) return result;
+  const headroomLines = await headroom(parsed.options.model).catch(() => []);
+  return { ...result, body: { ...(result.body as Record<string, unknown>), headroomWarnings: headroomLines } };
 }
 
 /**

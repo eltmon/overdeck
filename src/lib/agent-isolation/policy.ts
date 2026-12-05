@@ -153,9 +153,19 @@ export const HOME_ALLOW_READ_ENTRIES: readonly string[] = [join('.ssh', 'known_h
  * makes it unreadable inside the sandbox, and git probes missing names (`commondir`, `shallow`), so
  * `commondir` gets a `.` placeholder (identity) and is then denied, and no other missing name is
  * denied: a new top-level file stays possible (R-13).
+ *
+ * A `*.lock` entry is never denied (#6110): it is a host git process's transient lock caught by
+ * the launch-time snapshot. Denied by name after git removed it, the sandbox binds over the
+ * missing path and leaves an empty read-only file there on the host, and every host git that takes
+ * that lock then fails (`could not lock config file`).
  */
 export const GIT_COMMON_WRITABLE_ENTRIES: readonly string[] = ['objects', 'refs', 'logs'];
 const GIT_WORKTREE_DENIED_ENTRIES: readonly string[] = ['config.worktree', 'commondir', 'gitdir'];
+
+/** A git lock file name (`config.lock`, `index.lock`, `packed-refs.lock`, …): never denied, never created. */
+export function isGitLockName(name: string): boolean {
+  return name.endsWith('.lock');
+}
 
 function unique(paths: string[]): string[] {
   return [...new Set(paths)];
@@ -187,7 +197,7 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
   const commonDenied = linked.filter((dirs) => commonDirs.includes(dirs.commonDir)).flatMap((dirs) => [
     join(dirs.commonDir, 'config.worktree'),
     join(dirs.commonDir, 'commondir'),
-    ...(dirs.commonEntries ?? []).filter((entry) => !keptAtTop.has(entry)).map((entry) => join(dirs.commonDir, entry)),
+    ...(dirs.commonEntries ?? []).filter((entry) => !keptAtTop.has(entry) && !isGitLockName(entry)).map((entry) => join(dirs.commonDir, entry)),
     ...(dirs.worktreeNames ?? []).map((name) => join(dirs.commonDir, 'worktrees', name)).filter((dir) => !ownWorktreeDirs.includes(dir)),
   ]);
 

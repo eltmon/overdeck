@@ -23,6 +23,7 @@ import { isSupersededConversation } from './conversation-clear-chain.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
+import { readAcpConversationProviderError } from './acp-usage-limit.js';
 import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
@@ -265,6 +266,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
   const providerErrorReaders: Partial<Record<HarnessTranscriptKind, (path: string) => Promise<ConversationProviderError | null>>> = {
     'claude-jsonl': readConversationProviderError,
     'codex-rollout-jsonl': async (path) => readCodexConversationProviderError(path, await nativeAuthMtime()),
+    'acp-jsonl': readAcpConversationProviderError, // PAN-6057
   };
   return withConcurrencyLimit(
     conversations.map((conv) => async () => {

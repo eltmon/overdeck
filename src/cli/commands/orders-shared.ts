@@ -32,6 +32,8 @@ export interface OrdersCommandDeps {
   issueLookup?: OrderIssueLookup;
   /** Test seam over `fetchDashboardOrderPhases` (PAN-5599 D6). */
   fetchServerPhases?: (projectKey: string | undefined) => Promise<ServerOrdersListing | null>;
+  /** PAN-6057: near-limit lines printed after `pan orders start`; default reads the dashboard. */
+  headroomWarnings?: () => Promise<string[]>;
 }
 
 export interface OrdersProjectResolution {

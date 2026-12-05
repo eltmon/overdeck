@@ -703,3 +703,14 @@ src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
 src/components/__tests__/palette-computer-use-actions.test.ts
 src/components/chat/__tests__/UsageLimitCard.test.tsx
 src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx
+src/lib/__tests__/fallbackModel.test.ts
+src/components/chat/messagesTimeline/__tests__/UsageLimitReachedCard.test.tsx
+src/components/chat/__tests__/UsageLimitActions.test.tsx
+src/components/plan-usage/__tests__/useUsageLimitToasts.test.ts
+src/components/chat/__tests__/FallbackModelNotice.test.tsx
+src/lib/__tests__/contextWindow.test.ts
+src/components/chat/__tests__/ContextWindowMeterAutoCompact.test.tsx
+src/components/plan-usage/__tests__/LimitsReadout.test.tsx
+src/components/chat/__tests__/UsageLimitsBanner.test.tsx
+src/lib/__tests__/planUsageAlerts.test.ts
+src/components/chat/__tests__/useCompactAndSend.test.ts

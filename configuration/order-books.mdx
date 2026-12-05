@@ -155,6 +155,8 @@ pan flywheel start --orders 2026-07-18-refactor-p3-remainder
 
 `queue` is the CLI form of the dashboard's **Queue book** action: it moves a draft to the queue. It refuses a book that is not a draft. The CLI `pan orders queue` and `pan orders start` skip the problems check; run `pan orders check <id>` or fix problems on `/orders` first.
 
+`pan orders start` prints a headroom warning for each plan the Flywheel routes to that is at or above `usage.warn_percent`, and the dashboard's **Start Flywheel** shows it (with any other start warning) as a toast. The run still starts ([Plan usage](/features/usage#before-a-run-starts)).
+
 `pan orders list` shows each book's phase: `active`, `queued #<n>`, `draft` or `archived`, with ` (finished)` when every issue has landed or is parked. A finished queued book shows `queued (finished)` with no number. `pan orders list` prints the dashboard's phases when the dashboard is running and derives them locally otherwise. Three more verbs move a book between phases:
 
 ```bash

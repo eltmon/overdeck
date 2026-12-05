@@ -44,6 +44,19 @@ describe('awaitPolyrepoMergeReady (PAN-5826)', () => {
     expect(readMergeReadiness).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/ws/infra', matchHeadCommit: 'infra-head' }));
   });
 
+  it('asks each forge for a pipeline that ran when the merge is automatic (PAN-6070 review)', async () => {
+    const { adapterFor, readMergeReadiness } = adapters(() => ({ state: 'ready' }));
+    await expect(awaitPolyrepoMergeReady(members.map(member => ({ ...member, requirePipelineRun: true })), adapterFor)).resolves.toBeNull();
+    expect(readMergeReadiness).toHaveBeenCalledWith(expect.objectContaining({ requirePipelineRun: true }));
+  });
+
+  it('reads once and reports a pending member at once with timeoutMs 0 (PAN-6070 review)', async () => {
+    const { adapterFor, readMergeReadiness } = adapters((repoKey) => (repoKey === 'infra' ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }));
+    await expect(awaitPolyrepoMergeReady(members, adapterFor, { timeoutMs: 0 }))
+      .resolves.toBe('Cannot merge: after one readiness check, infra pipeline is running; no repo was merged');
+    expect(readMergeReadiness).toHaveBeenCalledTimes(members.length);
+  });
+
   it('waits for a running pipeline and passes once it is green', async () => {
     let apiReads = 0;
     const { adapterFor } = adapters((repoKey) => (

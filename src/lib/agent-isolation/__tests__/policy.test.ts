@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildIsolationPolicy, serializePolicy, type IsolationPolicyInput } from '../policy.js';
-import { resolveIsolationPolicyInput } from '../policy-input.js';
+import { removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
 const HOME = '/home/op';
 const OD = '/home/op/.overdeck';
@@ -104,6 +104,18 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
       { path: '/r/.git/worktrees/feature-pan-1/config.worktree', content: '' },
       { path: '/r/.git/commondir', content: '.' },
     ]);
+  });
+
+  it('never denies or creates a git lock caught in the launch snapshot (#6110)', () => {
+    const [dirs] = input().gitDirs;
+    const policy = buildIsolationPolicy(input({
+      gitDirs: [{ ...dirs!, commonEntries: [...dirs!.commonEntries!, 'config.lock', 'index.lock', 'packed-refs.lock', 'HEAD.lock'] }],
+    }));
+    expect(policy.denyWrite.filter((path) => path.endsWith('.lock'))).toEqual([]);
+    expect(policy.createBeforeLaunch.filter((file) => file.path.endsWith('.lock'))).toEqual([]);
+    expect(policy.mkdirBeforeLaunch.filter((path) => path.endsWith('.lock'))).toEqual([]);
+    // The file the lock guards stays denied.
+    expect(policy.denyWrite).toContain('/r/.git/config');
   });
 
   it('keeps a plain clone\'s whole git dir read-only: its admin files sit beside its data', () => {
@@ -230,5 +242,60 @@ describe('resolveIsolationPolicyInput', () => {
     const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, wt, {});
     expect(resolved.gitDirs).toMatchObject([{ commonDir: join(main, '.git'), gitDir: join(main, '.git', 'worktrees', 'wt'), worktreeNames: ['wt'] }]);
     expect(resolved.gitDirs[0]!.commonEntries).toEqual(expect.arrayContaining(['HEAD', 'config', 'objects', 'refs', 'worktrees']));
+  });
+
+  it('leaves no *.lock in the common dir: a stale placeholder is removed and none is denied (#6110)', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-5754-policy-')));
+    const main = join(dir, 'main');
+    execFileSync('git', ['init', '-q', main]);
+    execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: main });
+    const wt = join(dir, 'wt');
+    execFileSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], { cwd: main });
+    // What an earlier launch's sandbox left behind: an empty, read-only mount point.
+    const placeholder = join(main, '.git', 'config.lock');
+    await writeFile(placeholder, '');
+    await chmod(placeholder, 0o444);
+    const old = new Date(Date.now() - 60_000);
+    await utimes(placeholder, old, old);
+
+    const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, wt, {}));
+    expect((await readdir(join(main, '.git'))).filter((name) => name.endsWith('.lock'))).toEqual([]);
+    expect(policy.denyWrite.filter((path) => path.endsWith('.lock'))).toEqual([]);
+    expect(policy.createBeforeLaunch.filter((file) => file.path.endsWith('.lock'))).toEqual([]);
+    // Host git can write config again.
+    execFileSync('git', ['config', 'pan.test', '1'], { cwd: main });
+  });
+});
+
+describe('removeStaleLockPlaceholders (#6110)', () => {
+  let dir: string | undefined;
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  async function lockFile(name: string, content: string, mode: number, ageMs: number): Promise<string> {
+    const path = join(dir!, name);
+    await writeFile(path, content);
+    await chmod(path, mode);
+    const when = new Date(Date.now() - ageMs);
+    await utimes(path, when, when);
+    return path;
+  }
+
+  it('removes only an old, empty, read-only lock file and keeps anything a live git could hold', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-6110-locks-')));
+    const stale = await lockFile('config.lock', '', 0o444, 60_000);
+    await lockFile('index.lock', '', 0o644, 60_000); // writable: git's own lock
+    await lockFile('HEAD.lock', '', 0o444, 1_000); // too fresh
+    await lockFile('packed-refs.lock', 'x', 0o444, 60_000); // not empty
+    await lockFile('config', '', 0o444, 60_000); // not a lock name
+    // A symlink is judged by lstat, never followed: it and its empty read-only target both stay.
+    const target = await lockFile('target', '', 0o444, 60_000);
+    await symlink(target, join(dir, 'link.lock'));
+    await mkdir(join(dir, 'dir.lock')); // a directory is never a placeholder
+
+    expect(await removeStaleLockPlaceholders(dir)).toEqual([stale]);
+    expect((await readdir(dir)).sort()).toEqual(['HEAD.lock', 'config', 'dir.lock', 'index.lock', 'link.lock', 'packed-refs.lock', 'target']);
   });
 });

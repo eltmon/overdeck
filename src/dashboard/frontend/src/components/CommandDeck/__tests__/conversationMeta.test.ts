@@ -21,6 +21,8 @@ const texts = (overrides: Partial<Conversation>) => conversationMetaParts({ ...b
 describe('conversationMetaParts (PAN-5293 F-D15)', () => {
   it('leads with the state word', () => {
     expect(texts({ pendingInputCount: 1, isWorking: true })[0]).toBe('Needs you');
+    // PAN-6057 limited-marks.ac1: a held conversation reads Limited, before Needs you.
+    expect(conversationMetaParts({ ...base, pendingInputCount: 1, usageLimited: true }, now).parts[0]?.text).toBe('Limited');
     expect(texts({ isWorking: true })[0]).toBe('Working');
     expect(texts({ sessionAlive: true, lastActivityAt: '2026-11-15T11:55:00.000Z' })[0]).toMatch(/^Idle 5m/);
     expect(texts({})[0]).toMatch(/^3h/);
