@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6058",
   "created": "2026-12-05T12:44:17.361Z",
-  "updated": "2026-12-05T14:34:09.580Z",
+  "updated": "2026-12-05T14:34:11.145Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -218,6 +218,11 @@
     "switch-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T14:34:09.579Z"
+    },
+    "restart-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6058",
+      "claimedAt": "2026-12-05T14:34:11.145Z"
     }
   }
 }
