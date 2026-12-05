@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import type { BrowserIdentityMode, BrowserProfileScope } from '@overdeck/contracts';
 
 /**
  * Raw `browser:` block in ~/.overdeck/config.yaml (PAN-6037). Global layer only:
@@ -14,6 +15,10 @@ export interface YamlBrowserConfig {
     enabled?: boolean;
     idle_hours?: number;
   };
+  /** Profile new tabs use when no binding or scope rule chooses another (PAN-6044). */
+  default_profile?: string;
+  profile_scope?: 'shared' | 'project' | 'workspace';
+  identity?: 'standard' | 'chrome';
 }
 
 export type BrowserEngineSetting = 'auto' | 'bundled' | 'external';
@@ -25,9 +30,15 @@ export interface NormalizedBrowserConfig {
   sandbox: boolean;
   maxTabs: number;
   memorySaver: { enabled: boolean; idleHours: number };
+  /** A profile id; one that no longer exists falls back to `default` at resolution time. */
+  defaultProfile: string;
+  profileScope: BrowserProfileScope;
+  identity: BrowserIdentityMode;
 }
 
 export const BROWSER_ENGINE_SETTINGS: readonly BrowserEngineSetting[] = ['auto', 'bundled', 'external'];
+export const BROWSER_PROFILE_SCOPES: readonly BrowserProfileScope[] = ['shared', 'project', 'workspace'];
+export const BROWSER_IDENTITY_MODES: readonly BrowserIdentityMode[] = ['standard', 'chrome'];
 export const BROWSER_MAX_TABS_MIN = 1;
 export const BROWSER_MAX_TABS_MAX = 64;
 /** Whole awake hours, the range of Orca's Memory Saver setting. */
@@ -40,6 +51,9 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   sandbox: true,
   maxTabs: 32,
   memorySaver: { enabled: true, idleHours: 4 },
+  defaultProfile: 'default',
+  profileScope: 'shared',
+  identity: 'standard',
 };
 
 function isMapping(value: unknown): value is Record<string, unknown> {
@@ -48,6 +62,14 @@ function isMapping(value: unknown): value is Record<string, unknown> {
 
 function isEngineSetting(value: unknown): value is BrowserEngineSetting {
   return (BROWSER_ENGINE_SETTINGS as readonly unknown[]).includes(value);
+}
+
+function isProfileScope(value: unknown): value is BrowserProfileScope {
+  return (BROWSER_PROFILE_SCOPES as readonly unknown[]).includes(value);
+}
+
+function isIdentityMode(value: unknown): value is BrowserIdentityMode {
+  return (BROWSER_IDENTITY_MODES as readonly unknown[]).includes(value);
 }
 
 /**
@@ -109,6 +131,27 @@ export function normalizeBrowserConfig(
       }
       next.memorySaver.idleHours = Math.min(BROWSER_IDLE_HOURS_MAX, Math.max(BROWSER_IDLE_HOURS_MIN, Math.round(hours)));
     }
+  }
+  const defaultProfile = block.default_profile;
+  if (defaultProfile !== undefined) {
+    if (typeof defaultProfile !== 'string' || defaultProfile.trim() === '') {
+      throw new Error(`config.yaml: browser.default_profile must be a profile id (got: ${String(defaultProfile)})`);
+    }
+    next.defaultProfile = defaultProfile.trim();
+  }
+  const scope = block.profile_scope;
+  if (scope !== undefined) {
+    if (!isProfileScope(scope)) {
+      throw new Error(`config.yaml: browser.profile_scope must be one of shared, project, workspace (got: ${String(scope)})`);
+    }
+    next.profileScope = scope;
+  }
+  const identity = block.identity;
+  if (identity !== undefined) {
+    if (!isIdentityMode(identity)) {
+      throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
+    }
+    next.identity = identity;
   }
   return next;
 }
