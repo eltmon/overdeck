@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6130",
   "created": "2026-12-05T22:41:30.451Z",
-  "updated": "2026-12-05T23:03:29.437Z",
+  "updated": "2026-12-05T23:03:40.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "board-car-title.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T23:03:29.437Z"
+    },
+    "pan-done-pr-title": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6130",
+      "claimedAt": "2026-12-05T23:03:40.740Z"
     }
   }
 }
