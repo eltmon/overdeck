@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T20:52:46Z · model: claude-opus-5-5 · open: 757_
+_Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6109 | M | high | ok |  |  | In pipeline: batch pan cost backfill --write so per-row commits stop starving overdeck.db and looping dashboard restarts. |
 | 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -235,7 +234,7 @@ _Last sequenced: 2026-12-05T20:52:46Z · model: claude-opus-5-5 · open: 757_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  | PAN-6109 | Refresh public token spend report and Gource video; blocked by PAN-6109 until the backfill write path is batched. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
@@ -322,10 +321,11 @@ _Last sequenced: 2026-12-05T20:52:46Z · model: claude-opus-5-5 · open: 757_
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6039 | L | medium | ok |  | PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
+| 300 | PAN-6040 | L | medium | ok |  | PAN-6038 | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
-| 303 | PAN-6041 | M | medium | ok |  |  | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
+| 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
 | 304 | PAN-6044 | L | medium | ok |  |  | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
@@ -769,10 +769,6 @@ _Last sequenced: 2026-12-05T20:52:46Z · model: claude-opus-5-5 · open: 757_
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
-### PAN-6109 (rank 1)
-
-New in-pipeline substrate bug, pinned at rank 1. The unbatched reconciler write loop caused a 28-minute dashboard restart loop on 2026-12-05, and it blocks the PAN-6086 spend report refresh.
-
 ### PAN-6130 (rank 1)
 
 New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.
@@ -1085,6 +1081,10 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 
 New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
 
+### PAN-6126 (rank 30)
+
+New issue: two pickers disagree on agent counts because of a projectKey resolution mismatch, which misreports polyrepo work; it carries the substrate label floor but is UI consistency, so it ranks at the bottom of the high band.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1092,7 +1092,7 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T20:52:46Z",
+  "generatedAt": "2026-12-05T20:55:59Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 757,
@@ -1107,19 +1107,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6109",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: batch pan cost backfill --write so per-row commits stop starving overdeck.db and looping dashboard restarts.",
-      "rationale": "New in-pipeline substrate bug, pinned at rank 1. The unbatched reconciler write loop caused a 28-minute dashboard restart loop on 2026-12-05, and it blocks the PAN-6086 spend report refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4078,11 +4065,9 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6109"
-      ],
-      "why": "Refresh public token spend report and Gource video; blocked by PAN-6109 until the backfill write path is batched.",
-      "rationale": "Rank kept at 200 but now depends on PAN-6109, whose body says the backfill must not re-run until its write path stops starving the dashboard.",
+      "dependsOn": [],
+      "why": "Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first.",
+      "rationale": "Rank kept at 200; dropped PAN-6109 from dependsOn because it left the backlog into planned work, but the backfill should still wait for it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5175,6 +5160,21 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "planning": "auto"
     },
     {
+      "issue": "PAN-6040",
+      "rank": 300,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038"
+      ],
+      "why": "In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038).",
+      "rationale": "Re-entered the open backlog while in pipeline, so it is pinned at its prior rank 300 with its prior size, score and dependencies restored.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2266",
       "rank": 301,
       "size": "M",
@@ -5220,9 +5220,11 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6040"
+      ],
       "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4.",
-      "rationale": "Rank unchanged; dropped PAN-6040 from dependsOn because it left the backlog into planned work; P4 still gates delivery.",
+      "rationale": "Rank unchanged; restored PAN-6040 to dependsOn because Design Mode (P4) is back in the open backlog and still gates delivery.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11709,6 +11711,13 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     },
     {
       "from": "PAN-6035",
+      "to": "PAN-6040",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
       "to": "PAN-6041",
       "type": "contains",
       "source": "github-ref",
@@ -11807,6 +11816,13 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     },
     {
       "from": "PAN-6038",
+      "to": "PAN-6040",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
       "to": "PAN-6042",
       "type": "unblocks",
       "source": "github-ref",
@@ -11860,6 +11876,13 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6040",
+      "to": "PAN-6041",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-6042",
@@ -11972,13 +11995,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6109",
-      "to": "PAN-6086",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6111",
