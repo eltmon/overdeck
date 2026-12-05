@@ -240,6 +240,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/changes",
   "/api/conversations/:name/changes/lines",
   "/api/conversations/:name/compact",
+  "/api/conversations/:name/compact-and-send",
   "/api/conversations/:name/delete-image",
   "/api/conversations/:name/diffs",
   "/api/conversations/:name/diffs/:turnId",
