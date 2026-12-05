@@ -1030,7 +1030,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Claude Code spend is missing from `cost_events` after 2026-09-19** (#5879) — the cost hook writes
   `~/.overdeck/costs/events.jsonl` and then fails its `cost_events` insert silently, so every database
   reader (Resources, `getAgentCostStats`, `cost_issue_rollup`) reads $0 for Claude Code work. Before
-  trusting a $0 from the table, compare with the JSONL.
+  trusting a $0 from the table, compare with the JSONL. Cause: the committed bundle
+  `sync-sources/hooks/record-cost-event.js` is stale. It still treats a missing `agents` table as a fresh
+  database (the source moved that sentinel to `events` in PAN-3917), so it reads a migration file that
+  does not exist under `~/.overdeck/` and throws. The same stale bundle has no `claude-opus-5*` price
+  row, so Opus 5.x requests are skipped in both stores (#5104). `npm run build:scripts` fixes both;
+  `guard-hook-bundle-freshness.sh` only forces a rebuild when a hook `.ts` changes, not inlined `src/lib`.
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
