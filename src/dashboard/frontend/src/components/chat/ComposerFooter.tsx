@@ -46,6 +46,8 @@ import { sendNowQueued } from '../../lib/composerSendNow';
 import { openImageLightbox, useImageLightboxStore } from './ImageLightbox';
 import { ComposerAttachmentStrip } from './ComposerAttachmentStrip';
 import { useComposerAttachments } from './useComposerAttachments';
+import { usePendingComposerCommand } from './usePendingComposerCommand';
+import { isPortableComposerCommand } from '../../lib/composerCommandText';
 import { CitationChips } from './citations/CitationChips';
 import { consumeCitations, getConversationCitations, useConversationCitations } from '../../lib/composerCitations';
 import { composePromptWithCitations } from '../../lib/citationFormat';
@@ -370,7 +372,7 @@ function ComposerFooterInput({
       .map((attachment) => `@${attachment.serverPath}`)
       .join('\n');
     const composedMessage = [attachmentPrefix, composePromptWithCitations(messageText, citations)].filter(Boolean).join('\n');
-    const isPortableCommand = /^\/pan(?:\s|$)/i.test(messageText);
+    const isPortableCommand = isPortableComposerCommand(messageText);
     // Attachments belong to the prompt lane. Portable commands stay in the
     // control-plane lane and leave any uploaded attachments pending.
     const submissionMessage = isPortableCommand ? messageText : composedMessage;
@@ -511,6 +513,8 @@ function ComposerFooterInput({
       editor.focus();
     }
   }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel, pendingAttachments.length]);
+  // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
+  usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 
   useEffect(() => {
     const previousConversationName = previousConversationNameRef.current;
