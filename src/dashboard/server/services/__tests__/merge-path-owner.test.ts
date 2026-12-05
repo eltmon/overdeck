@@ -19,6 +19,10 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
   return { ...actual, readOpenRepoPullRequests: derivedIssueStateMocks.readOpenRepoPullRequests };
 });
 
+// PAN-6070: rule 8's default for a polyrepo project reads the merge set's identity.
+const mergeSetMocks = vi.hoisted(() => ({ mergeSetPrOf: vi.fn() }));
+vi.mock('../merge-set-gate.js', () => ({ mergeSetPrOf: mergeSetMocks.mergeSetPrOf }));
+
 const PROJECT_PATH = '/repos/overdeck';
 const ISSUE_ID = 'PAN-4970';
 const PR_URL = 'https://github.com/eltmon/overdeck/pull/42';
@@ -111,12 +115,13 @@ describe('mergePathOwner', () => {
   });
 
   // owner-rule.ac3
-  it('batches a GitLab forge, a polyrepo config, or a cancelled row with no active row; per-pr for merged or no row', async () => {
+  it('batches a single-repo GitLab forge or a cancelled row with no active row; per-pr for polyrepo, merged or no row', async () => {
     await expect(
       mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, deps({ forgeOf: () => 'gitlab' })),
     ).resolves.toBe('batch');
 
-    await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, POLYREPO, deps())).resolves.toBe('batch');
+    // PAN-6070: a polyrepo merge set auto-merges, so the scheduler owns it.
+    await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, POLYREPO, deps())).resolves.toBe('per-pr');
 
     await expect(
       mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, deps({ latestAutoMerge: () => row('cancelled') })),
@@ -230,17 +235,29 @@ describe('mergePathOwner default prOf (PAN-5042)', () => {
 
     await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, d)).resolves.toBe('batch');
   });
+
+  it('reads a polyrepo row by its merge-set identity, not the wrapper listing (PAN-6070)', async () => {
+    mergeSetMocks.mergeSetPrOf.mockResolvedValue({ url: 'https://gitlab.com/org/fe/-/merge_requests/7', headSha: 'new-merge-set-head' });
+    derivedIssueStateMocks.readOpenRepoPullRequests.mockClear();
+    const d = deps({ latestAutoMerge: () => row('blocked', { headSha: 'old-merge-set-head', prUrl: 'https://gitlab.com/org/fe/-/merge_requests/7' }) });
+    delete d.prOf;
+
+    await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, POLYREPO, d)).resolves.toBe('per-pr');
+    expect(mergeSetMocks.mergeSetPrOf).toHaveBeenCalledWith(ISSUE_ID);
+    expect(derivedIssueStateMocks.readOpenRepoPullRequests).not.toHaveBeenCalled();
+  });
 });
 
 describe('perPrTrainActiveForProject', () => {
-  it('is false when the kill switch is set, the forge is GitLab, or the workspace is polyrepo', async () => {
+  it('is false when the kill switch is set or a single-repo forge is GitLab; true for polyrepo (PAN-6070)', async () => {
     await expect(
       perPrTrainActiveForProject(PROJECT_PATH, GITHUB_MONOREPO, deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' } })),
     ).resolves.toBe(false);
     await expect(
       perPrTrainActiveForProject(PROJECT_PATH, GITHUB_MONOREPO, deps({ forgeOf: () => 'gitlab' })),
     ).resolves.toBe(false);
-    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps())).resolves.toBe(false);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps())).resolves.toBe(true);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' } }))).resolves.toBe(false);
   });
 
   it('is true for an unheld GitHub, single-repo project', async () => {
@@ -258,7 +275,7 @@ describe('perPrTrainActiveForProject', () => {
         deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, forgeOf }),
       ),
     ).resolves.toBe(false);
-    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps({ forgeOf }))).resolves.toBe(false);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps({ forgeOf }))).resolves.toBe(true);
     expect(forgeOf).not.toHaveBeenCalled();
   });
 });
@@ -273,8 +290,8 @@ describe('manualMergeReason (PAN-5965)', () => {
     ).toBe('disabled');
   });
 
-  it('returns polyrepo for a polyrepo workspace with a GitLab forge', () => {
-    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge: gitlab })).toBe('polyrepo');
+  it('returns null for a polyrepo workspace, even with a GitLab forge (PAN-6070)', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge: gitlab })).toBeNull();
   });
 
   it('returns null for a GitHub monorepo', () => {
@@ -292,7 +309,7 @@ describe('manualMergeReason (PAN-5965)', () => {
     expect(manualMergeReason({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, workspaceType: undefined, forge })).toBe(
       'disabled',
     );
-    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge })).toBe('polyrepo');
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge })).toBeNull();
     expect(forge).not.toHaveBeenCalled();
   });
 });
