@@ -14,8 +14,13 @@
  * (`USAGE_LIMIT_READER`); scheduled messages stay Claude-only, because
  * `deliveryOutcomeFromTranscriptTail` reads Claude records only (D-4).
  */
-import type { HarnessTranscriptKind } from '@overdeck/contracts';
-import { getHarnessBehavior } from '../runtimes/behavior.js';
+import {
+  harnessHasUsageLimitReader,
+  harnessSupportsScheduledMessages,
+  usageLimitDetectionFor,
+  type TranscriptUsageLimitDetection,
+  type UsageLimitDetection,
+} from '@overdeck/contracts';
 import { acpProviderErrorFromTail } from './acp-usage-limit.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
 import {
@@ -50,35 +55,10 @@ export type DeliveryOutcome =
 
 type JsonRecord = { [key: string]: unknown };
 
-/**
- * How a harness's usage limit is found (PAN-6057 WI-8, D-3): from its
- * transcript (`claude`, `codex`, `acp`) or, for Kimi Code, which writes no
- * error record, from its pane. Null: no detection (NonGoal for Pi, Muse,
- * prime-agent). A new transcript kind must decide here.
- */
-export type UsageLimitDetection = 'claude' | 'codex' | 'acp' | 'kimi-pane';
-export type TranscriptUsageLimitDetection = Exclude<UsageLimitDetection, 'kimi-pane'>;
-
-const USAGE_LIMIT_READER: Record<HarnessTranscriptKind, UsageLimitDetection | null> = {
-  'claude-jsonl': 'claude',
-  'codex-rollout-jsonl': 'codex',
-  'acp-jsonl': 'acp',
-  'kimi-wire-jsonl': 'kimi-pane',
-  'ohmypi-jsonl': null,
-  'muse-jsonl': null,
-  'prime-agent-jsonl': null,
-};
-
-type HarnessArg = Parameters<typeof getHarnessBehavior>[0];
-
-export function usageLimitDetectionFor(harness: HarnessArg): UsageLimitDetection | null {
-  return USAGE_LIMIT_READER[getHarnessBehavior(harness).transcriptKind];
-}
-
-/** Whether a harness has usage-limit detection; the usage-limit hold scans only these sessions. */
-export function harnessHasUsageLimitReader(harness: HarnessArg): boolean {
-  return usageLimitDetectionFor(harness) !== null;
-}
+// PAN-6034: the reader map moved to contracts (`harness-usage-limit.ts`) so
+// Home can ask before a conversation exists; re-exported for existing importers.
+export { harnessHasUsageLimitReader, usageLimitDetectionFor };
+export type { TranscriptUsageLimitDetection, UsageLimitDetection };
 
 /**
  * Whether `conv` can have scheduled messages (D-4): its usage limit is read by
@@ -87,7 +67,7 @@ export function harnessHasUsageLimitReader(harness: HarnessArg): boolean {
  */
 export function conversationSupportsScheduledMessages(conv: Conversation): boolean {
   if (isVaultBrowseConversation(conv)) return false;
-  return usageLimitDetectionFor(conv.harness) === 'claude';
+  return harnessSupportsScheduledMessages(conv.harness);
 }
 
 export type TranscriptUsageLimit = ConversationUsageLimit & {
