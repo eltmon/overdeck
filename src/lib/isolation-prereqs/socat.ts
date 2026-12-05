@@ -41,7 +41,13 @@ export const SOCAT_SHA256: Readonly<Record<SocatArch, string>> = {
   aarch64: '849b787bde2cab428a90b421208159061e09359728da22e46215035c20413914',
 };
 
-const DOWNLOAD_TIMEOUT_MS = 60_000;
+/**
+ * The dashboard's own `pan sync` callers (OVERDECK_HERDR_SYNC_LIGHT) kill it after 30 s or more.
+ * The step still runs there on purpose: that automatic sync is how an existing machine gets the
+ * managed socat. 20 s is ample for a 0.6 MB file and leaves the rest of the sync its time; a kill
+ * mid-install leaves the previous file in place, because only a verified copy is renamed over it.
+ */
+const DOWNLOAD_TIMEOUT_MS = 20_000;
 /** The static builds are about 0.6 MB; anything far larger is not the asset. */
 const MAX_DOWNLOAD_BYTES = 16 * 1024 * 1024;
 

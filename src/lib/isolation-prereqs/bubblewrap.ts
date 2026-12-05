@@ -88,10 +88,10 @@ export async function ensureBubblewrap(
     return { status: 'action-needed', command, reason: 'no supported package manager (apt-get, dnf, pacman, zypper, apk) was found' };
   }
   if (options.mode !== 'install') {
-    return { status: 'action-needed', command, reason: 'installing it needs sudo, and this run cannot ask for a password' };
+    return { status: 'action-needed', command, reason: 'installing it needs sudo, and pan sync never asks for a password' };
   }
   if (!(deps.isInteractive ?? canPromptForSudo)()) {
-    return { status: 'action-needed', command, reason: 'installing it needs sudo, and this run has no terminal to ask for a password' };
+    return { status: 'action-needed', command, reason: 'installing it needs sudo, and nobody can type a password here (no terminal, or an Overdeck agent pane)' };
   }
 
   deps.beforePrompt?.(command);

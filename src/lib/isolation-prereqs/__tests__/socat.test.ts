@@ -11,6 +11,7 @@ import {
   resolveManagedSocat,
   sha256Hex,
   socatAssetArch,
+  SOCAT_SHA256,
   socatAssetUrl,
   socatPathEntry,
   SOCAT_RELEASE_TAG,
@@ -121,7 +122,7 @@ describe('managed socat (PAN-6073)', () => {
     expect(await readdir(join(home, 'bin')).catch(() => [])).toEqual([]);
   });
 
-  it('gives up on a download that hangs after 60 seconds', async () => {
+  it('gives up on a download that hangs after 20 seconds', async () => {
     vi.useFakeTimers();
     const home = await makeHome();
     let fetchCalled!: () => void;
@@ -134,7 +135,7 @@ describe('managed socat (PAN-6073)', () => {
     const result = ensureSocatInstalled(deps(home, hanging));
     // The installer reads the file system first; advance the clock only once the download started.
     await called;
-    await vi.advanceTimersByTimeAsync(59_999);
+    await vi.advanceTimersByTimeAsync(19_999);
     expect(await Promise.race([result.then(() => 'settled'), Promise.resolve('pending')])).toBe('pending');
     await vi.advanceTimersByTimeAsync(1);
     const outcome = await result;
@@ -150,6 +151,12 @@ describe('managed socat (PAN-6073)', () => {
     expect((await ensureSocatInstalled(deps(home, fetch.impl, { arch: 'riscv64' }))).status).toBe('unsupported');
     expect(fetch.urls).toEqual([]);
     expect(formatSocatInstallOutcome({ status: 'not-needed', message: '' })).toBeNull();
+  });
+
+  it('ships a real sha256 pin for every published architecture', () => {
+    expect(Object.keys(SOCAT_SHA256).sort()).toEqual(['aarch64', 'x86_64']);
+    for (const digest of Object.values(SOCAT_SHA256)) expect(digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(SOCAT_SHA256.x86_64).not.toBe(SOCAT_SHA256.aarch64);
   });
 
   it('maps Node architectures to release assets', () => {
