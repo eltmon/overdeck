@@ -307,6 +307,19 @@ describe('POST /api/plan-usage/accounts/switch', () => {
     expect(preferred.savePreferredAccount).not.toHaveBeenCalled();
   });
 
+  it('accepts a pool account that is being re-read and still has a reading', async () => {
+    const refreshing = snapshot();
+    refreshing.providers[1] = {
+      ...refreshing.providers[1]!,
+      accounts: refreshing.providers[1]!.accounts.map((a) => (a.key === 'codex:pool:work.json'
+        ? { ...a, status: 'fetching' as const, windows: [{ id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 10, resetsAt: null, windowMinutes: null, modelScope: null, limitReached: false }] }
+        : a)),
+    };
+    service.getPlanUsageSnapshot.mockReturnValue(refreshing);
+    expect((await post('/api/plan-usage/accounts/switch', { provider: 'codex', accountKey: 'codex:pool:work.json' })).status).toBe(200);
+    expect(preferred.savePreferredAccount).toHaveBeenCalledWith('codex', 'codex:pool:work.json');
+  });
+
   it('answers 404 for an unknown account and 409 when the pool no longer lists it', async () => {
     expect((await post('/api/plan-usage/accounts/switch', { provider: 'codex', accountKey: 'codex:pool:nope.json' })).status).toBe(404);
     routing.getPoolSnapshot.mockReturnValue({ ...POOL, accounts: [] });

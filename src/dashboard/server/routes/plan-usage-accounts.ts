@@ -168,7 +168,9 @@ const switchAccountRoute = HttpRouter.add(
       // Claude's native login has no pool copy to rank: clearing the pin is what selects it.
       saveKey = provider === 'claude' ? null : 'codex:native';
     } else if (account !== null) {
-      if (account.status !== 'ok') {
+      // A pool row being re-read publishes `fetching`; its last reading still counts.
+      const usable = account.status === 'ok' || (account.status === 'fetching' && account.windows.length > 0);
+      if (!usable) {
         return jsonResponse({ error: account.error ?? 'This account cannot take traffic now' }, { status: 409 });
       }
       saveKey = unmaskedPoolKey(provider, account.key);
