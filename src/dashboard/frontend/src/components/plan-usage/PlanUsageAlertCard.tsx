@@ -7,11 +7,13 @@ import { Gauge } from 'lucide-react';
 import { dismissPlanUsageAlert, planUsageAlertTitle, type PlanUsageAlert } from '../../lib/planUsageAlerts';
 import { openPlanUsage } from './ProviderLimitRows';
 import { formatClock } from './usageFormat';
+import { useNow } from './useNow';
 
 export function PlanUsageAlertCard({ decision }: { decision: { id: string; planUsageAlert?: PlanUsageAlert } }) {
+  const nowMs = useNow();
   const alert = decision.planUsageAlert;
   if (!alert) return null;
-  const reset = alert.window.resetsAt ? ` · resets ${formatClock(alert.window.resetsAt, Date.now())}` : '';
+  const reset = alert.window.resetsAt ? ` · resets ${formatClock(alert.window.resetsAt, nowMs)}` : '';
   return (
     <div className="flex items-center gap-2 rounded-md border border-border px-2.5 py-2 text-[12.5px]" data-testid="plan-usage-alert-card">
       <Gauge size={13} className="flex-none" style={{ color: 'var(--warning)' }} aria-hidden />

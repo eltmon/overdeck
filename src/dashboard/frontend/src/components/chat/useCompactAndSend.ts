@@ -6,10 +6,11 @@
  * send /compact first. The toggle defaults to Keep, so Enter never compacts
  * unless the operator chose Compact.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ContextWindowSnapshot } from '../../lib/contextWindow';
 import { formatContextWindowTokens } from '../../lib/contextWindow';
 import type { IdleCompactionMode } from '../plan-usage/useUsageSettings';
+import { useNow } from '../plan-usage/useNow';
 
 export const COMPACT_SEND_MIN_TOKENS = 200_000;
 export const PROMPT_CACHE_TTL_MS = 60 * 60_000;
@@ -46,10 +47,12 @@ export function useCompactAndSend(input: {
   usage: ContextWindowSnapshot | null;
 }): CompactAndSendOffer {
   const { conversationName, idleCompaction, harness, isWorking, usage } = input;
-  const [compact, setCompact] = useState(false);
-  const offer = shouldOfferCompactAndSend({ idleCompaction, harness, isWorking, usage, nowMs: Date.now() });
-  // A new turn (or another conversation) starts from Keep again.
-  useEffect(() => setCompact(false), [conversationName, usage?.lastTurnAt]);
+  const nowMs = useNow();
+  // The Compact choice holds for one conversation and one last turn; a new turn starts from Keep.
+  const turnKey = `${conversationName}:${usage?.lastTurnAt ?? ''}`;
+  const [compactFor, setCompactFor] = useState<string | null>(null);
+  const offer = shouldOfferCompactAndSend({ idleCompaction, harness, isWorking, usage, nowMs });
+  const setCompact = useCallback((on: boolean) => setCompactFor(on ? turnKey : null), [turnKey]);
   const send = useCallback(async (message: string): Promise<string | null> => {
     try {
       const res = await fetch(`/api/conversations/${encodeURIComponent(conversationName)}/compact-and-send`, {
@@ -64,5 +67,5 @@ export function useCompactAndSend(input: {
       return 'Could not reach the dashboard';
     }
   }, [conversationName]);
-  return { offer, tokensLabel: formatContextWindowTokens(usage?.usedTokens ?? 0), compact: offer && compact, setCompact, send };
+  return { offer, tokensLabel: formatContextWindowTokens(usage?.usedTokens ?? 0), compact: offer && compactFor === turnKey, setCompact, send };
 }

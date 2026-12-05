@@ -14,6 +14,7 @@ import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { usageSettingsFrom } from '../plan-usage/useUsageSettings';
 import { formatClock } from '../plan-usage/usageFormat';
+import { useNow } from '../plan-usage/useNow';
 import { LIMIT_BUTTON } from './UsageLimitActions';
 
 const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
@@ -41,11 +42,12 @@ export interface FallbackModelNoticeProps {
 export function FallbackModelNotice({ model, harness, onModelChange }: FallbackModelNoticeProps) {
   const { data: settings, isFetched } = useSettingsQuery();
   const snapshot = useDashboardStore(selectPlanUsage);
-  const decided = useRef(false);
+  const nowMs = useNow();
+  const [decided, setDecided] = useState(false);
   const [applied, setApplied] = useState<{ fallback: string; from: FallbackFrom } | null>(null);
   const [closed, setClosed] = useState(false);
-  // The drafts reset their model to the server's default once it loads; decide after that, through
-  // a state update, so the decision sees the settled default instead of being overwritten by it.
+  // The drafts reset their model to the server's default once it loads; decide after that, so the
+  // decision sees the settled default instead of being overwritten by it.
   const [defaultsSettled, setDefaultsSettled] = useState(false);
   useEffect(() => {
     let live = true;
@@ -53,11 +55,9 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
     return () => { live = false; };
   }, []);
 
-  // Decide once, when the settings and the default model have loaded: the draft starts on the fallback or stays as it is.
-  useEffect(() => {
-    if (decided.current || !isFetched || !defaultsSettled || !model) return;
-    decided.current = true;
-    const nowMs = Date.now();
+  // Decide once, when the settings and the default model have loaded (state adjusted during render).
+  if (!decided && isFetched && defaultsSettled && model) {
+    setDecided(true);
     const { model: next, fallbackFrom } = resolveNewConversationModel({
       defaultModel: model,
       harness: harness ?? null,
@@ -65,24 +65,22 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
       snapshot,
       nowMs,
     });
-    if (!fallbackFrom) return;
-    onModelChange(next);
-    setApplied({ fallback: next, from: fallbackFrom });
-  }, [isFetched, defaultsSettled, settings, snapshot, model, harness, onModelChange]);
+    if (fallbackFrom) setApplied({ fallback: next, from: fallbackFrom });
+  }
 
-  // The composer's ModelPicker re-selects the stored default once after its model list loads.
-  // When the draft snaps back to the default that way (not through "Use <default>"), put the
-  // fallback back once; a second change is the operator's own pick and stays.
-  const reapplied = useRef(false);
+  // Put the draft on the fallback. The composer's ModelPicker re-selects the stored default once
+  // after its model list loads; put the fallback back that one time too. A later change is the
+  // operator's own pick, and "Use <default>" closes the notice, so neither is overridden.
+  const pushes = useRef(0);
   useEffect(() => {
-    if (!applied || closed || reapplied.current || model !== applied.from.model) return;
-    reapplied.current = true;
+    if (!applied || closed || model !== applied.from.model || pushes.current >= 2) return;
+    pushes.current += 1;
     onModelChange(applied.fallback);
   }, [applied, closed, model, onModelChange]);
 
   if (!applied || closed || model !== applied.fallback || isDismissed(applied.from)) return null;
   const { from } = applied;
-  const reset = from.resetsAt ? ` · resets ${formatClock(from.resetsAt, Date.now())}` : '';
+  const reset = from.resetsAt ? ` · resets ${formatClock(from.resetsAt, nowMs)}` : '';
   return (
     <div className="mb-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[13px]" role="status" data-testid="fallback-model-notice">
       <Info size={14} className="mt-0.5 flex-none text-muted-foreground" />

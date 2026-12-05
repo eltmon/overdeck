@@ -22,11 +22,9 @@ export function DeckDialogsHost({ selectedProject }: { selectedProject: string |
   const openConversation = useOpenConversation(selectedProject);
   const mutations = useConversationMutations(selectedConversation, openConversation);
   const planDialogIssue = useDeckDialogs((s) => s.planDialogIssue);
-  // PAN-6057: the launch model a usage-limit card's Switch model asked for; cleared when the dialog closes.
-  const [forkLaunchModel, setForkLaunchModel] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    if (!mutations.forkTarget) setForkLaunchModel(undefined);
-  }, [mutations.forkTarget]);
+  // PAN-6057: the launch model a usage-limit card's Switch model asked for, for that conversation only;
+  // cleared when the dialog closes or confirms.
+  const [forkLaunchModel, setForkLaunchModel] = useState<{ conversation: string; model: string } | undefined>(undefined);
 
   // Listen for `/handoff …` submitted in the chat composer — opens the fork
   // modal pre-set to handoff mode for the conversation that emitted the
@@ -41,7 +39,7 @@ export function DeckDialogsHost({ selectedProject }: { selectedProject: string |
         launchModel?: string;
       }>).detail;
       if (!detail?.conversation) return;
-      setForkLaunchModel(detail.launchModel); // PAN-6057: Switch model's preset
+      setForkLaunchModel(detail.launchModel ? { conversation: detail.conversation.name, model: detail.launchModel } : undefined); // PAN-6057
       mutations.openForkModal(detail.conversation, { mode: detail.mode, focus: detail.focus });
     };
     window.addEventListener('overdeck:open-fork-modal', handler);
@@ -55,10 +53,14 @@ export function DeckDialogsHost({ selectedProject }: { selectedProject: string |
           conversation={mutations.forkTarget}
           initialMode={mutations.forkTargetMode}
           initialFocus={mutations.forkTargetFocus}
-          initialLaunchModel={forkLaunchModel}
+          initialLaunchModel={forkLaunchModel?.conversation === mutations.forkTarget.name ? forkLaunchModel.model : undefined}
           isPending={mutations.isForkPending}
-          onClose={mutations.closeForkModal}
+          onClose={() => {
+            setForkLaunchModel(undefined);
+            mutations.closeForkModal();
+          }}
           onConfirm={(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey, handoffExtras) => {
+            setForkLaunchModel(undefined);
             mutations.submitFork(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey, handoffExtras);
           }}
         />

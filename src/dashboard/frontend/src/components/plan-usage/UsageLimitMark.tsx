@@ -6,6 +6,7 @@
 import { Gauge } from 'lucide-react';
 import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 import { formatClock } from './usageFormat';
+import { useNow } from './useNow';
 
 export function usageLimitMarkTitle(entry: UsageLimitHoldEntry, nowMs: number): string {
   if (!entry.resetsAt) return 'Usage limit reached · reset time unknown';
@@ -16,7 +17,7 @@ export function usageLimitMarkTitle(entry: UsageLimitHoldEntry, nowMs: number): 
 }
 
 export function UsageLimitMark({ entry, size }: { entry: UsageLimitHoldEntry; size: number }) {
-  const title = usageLimitMarkTitle(entry, Date.now());
+  const title = usageLimitMarkTitle(entry, useNow());
   return (
     <span title={title} data-testid="usage-limit-mark" style={{ display: 'inline-flex', flex: 'none' }}>
       <Gauge size={size} style={{ color: 'var(--warning)' }} aria-label={title} />
