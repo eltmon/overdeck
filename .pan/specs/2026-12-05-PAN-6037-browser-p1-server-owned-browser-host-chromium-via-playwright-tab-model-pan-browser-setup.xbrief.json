@@ -4,17 +4,17 @@
     "created": "2026-12-05T01:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6037: Browser P1: server-owned browser host (Chromium via Playwright), tab model, pan browser setup",
-    "updated": "2026-12-05T01:45:56.642Z"
+    "updated": "2026-12-05T01:47:16.066Z"
   },
   "plan": {
     "id": "pan-6037",
     "title": "Browser P1: server-owned browser host (Chromium via Playwright), tab model, pan browser setup",
-    "status": "proposed",
+    "status": "running",
     "uid": "92315d09-cf5e-4ff2-9a2b-2f71c8f067ba",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T01:45:00Z",
-    "updated": "2026-12-05T01:45:56.642Z",
+    "updated": "2026-12-05T01:47:16.066Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6037",
@@ -1989,5 +1989,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
