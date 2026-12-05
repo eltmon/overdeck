@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T11:12:07.385Z",
+  "updated": "2026-12-05T11:12:34.973Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "contracts-s2.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:12:07.385Z"
+    },
+    "service-extract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T11:12:34.972Z"
     }
   }
 }
