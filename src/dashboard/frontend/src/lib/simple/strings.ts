@@ -46,8 +46,6 @@ export const SIMPLE_STRINGS = {
     workingSub: "Nothing for you to do on these — you'll be told when they're ready.",
     readyTitle: 'Ready to merge',
     doneTitle: 'Finished',
-    composerPlaceholder: 'Ask for anything, or describe what you want built, in plain words…',
-    chipIn: 'In: ',
     chipNoProject: 'Not in a project',
     chipAddProject: 'Add a project…',
     nothingNeedsYou: 'Nothing needs you right now. Nice.',

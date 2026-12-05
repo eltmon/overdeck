@@ -84,8 +84,9 @@ test('simple home renders the three questions in plain words, zero jargon', asyn
   // metric line always answers "is it done".
   await expect(home.getByText(/ready to merge/).first()).toBeVisible();
 
-  // The composer is the front door, in plain words.
-  await expect(home.getByTestId('home-composer-input')).toHaveAttribute('placeholder', /plain words/);
+  // The composer is the front door, in plain words (PAN-6032: the prompt
+  // editor's content-editable carries its hint as aria-placeholder).
+  await expect(home.getByTestId('home-composer-input')).toHaveAttribute('aria-placeholder', /Ask anything/);
 
   expect(await bannedWordsIn(home)).toEqual([]);
 });
@@ -106,7 +107,7 @@ test('handing off a task starts a seeded discussion, not a tracker form', async 
   const description = 'make the weekly digest video resumable after a crash';
   const input = home.getByTestId('home-composer-input');
   await input.fill(description);
-  await home.getByRole('option', { name: /Talk it through first:/ }).click();
+  await home.getByRole('button', { name: 'Not sure yet? Talk it through first' }).click();
 
   // We leave simple mode for the new conversation — the AI discusses first.
   await page.waitForURL('**/conv/usability-e2e-run**', { timeout: 15_000 });

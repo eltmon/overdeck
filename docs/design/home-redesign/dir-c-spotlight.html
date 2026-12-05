@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction C · Spotlight · mockup</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  .spot { max-width: 720px; margin: 0 auto; padding: 9vh 24px 96px; }
+  .spot .page-title { text-align: center; font-size: 26px; }
+  .spot .page-head { display: block; position: relative; }
+  .spot .mode-toggle { position: absolute; right: 0; top: -52px; }
+  .waiting { margin-top: 28px; }
+  .waiting-head { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px; }
+  .waiting-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .waiting-head .count { color: var(--muted-foreground); font-size: 12px; }
+  .sug { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border); }
+  .sug:first-child { border-top: 0; }
+  .sug:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+  .sug .num { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); text-align: center; }
+  .sug .what { min-width: 0; }
+  .sug .what b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sug .what span { font-size: 12px; color: var(--muted-foreground); }
+  .elsewhere { margin-top: 28px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; color: var(--muted-foreground); font-size: 12.5px; }
+  .elsewhere a { display: inline-flex; gap: 6px; align-items: center; }
+  .elsewhere a:hover { color: var(--foreground); }
+  .elsewhere b { color: var(--foreground); font-weight: 500; }
+</style>
+</head>
+<body>
+<main class="main">
+  <div class="spot">
+    <div class="page-head">
+      <nav class="mode-toggle" aria-label="Home mode"><a data-mode-link="simple" aria-current="page">Simple</a><a data-mode-link="advanced">Advanced</a></nav>
+      <h1 class="page-title">How can I help you?</h1>
+    </div>
+    <div data-composer></div>
+
+    <section class="waiting" aria-labelledby="w-h">
+      <div class="waiting-head"><span class="dot needs"></span><h2 id="w-h">Waiting on you</h2><span class="count">5 · press 1–5 to jump</span></div>
+      <div class="list" style="margin-top:0">
+        <div class="sug"><span class="num">1</span><div class="what"><b>Answer: group the v0.94 release notes by area or by date?</b><span>Question · PAN-9131</span></div><button class="btn">Answer</button></div>
+        <div class="sug"><span class="num">2</span><div class="what"><b>Allow Codex to run npm install @tanstack/react-virtual</b><span>Permission · PAN-9118</span></div><button class="btn">Allow once</button></div>
+        <div class="sug"><span class="num">3</span><div class="what"><b>Agents page: sort by last activity is stuck</b><span><span style="color:var(--state-stuck-foreground)">Stuck for 40 min</span> · PAN-9190</span></div><button class="btn">Get it unstuck</button></div>
+        <div class="sug"><span class="num">4</span><div class="what"><b>Review found 2 problems in Settings search</b><span>PAN-9102</span></div><button class="btn">Tell it to fix them</button></div>
+        <div class="sug"><span class="num">5</span><div class="what"><b>Accept and close the Resources overhaul epic</b><span>Decision · PAN-5848</span></div><button class="btn">Open</button></div>
+      </div>
+    </section>
+
+    <nav class="elsewhere" aria-label="Everything else">
+      <a href="#"><span class="dot live pulse"></span><b>4</b> working</a>
+      <a href="#"><b>1</b> ready to merge</a>
+      <a href="#"><b>17</b> plans ready to start</a>
+      <a href="#"><b>4</b> just filed</a>
+      <a href="#"><b>4</b> finished this week</a>
+      <a href="#" style="color:var(--primary-ink)">Open the pipeline <i data-icon="arrow" data-cls="i-12"></i></a>
+    </nav>
+    <div class="quiet-strip" style="justify-content:center"><span class="ok"><i data-icon="check" data-cls="i-14"></i>Set up</span><span>38.9 GB free</span><button class="linkish">Set up Anywhere</button></div>
+  </div>
+</main>
+<script src="shared.js"></script>
+<script>mountHome({ mode: 'simple', file: 'dir-c-spotlight', states: ['busy'] });</script>
+</body>
+</html>
