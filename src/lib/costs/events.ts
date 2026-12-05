@@ -6,12 +6,15 @@
 
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
-  readFileSync,
+  openSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
+  writeSync,
 } from 'fs';
 import { open } from 'fs/promises';
 import { join } from 'path';
@@ -400,61 +403,87 @@ export function replaceEventsFile(events: CostEvent[]): void {
  *
  * Returns the number of duplicate events removed.
  */
+const DEDUP_WRITE_FLUSH_BYTES = 1024 * 1024;
+
 export function deduplicateEvents(): number {
-  if (!existsSync(getEventsFile())) {
+  const eventsFile = getEventsFile();
+  if (!existsSync(eventsFile)) {
     return 0;
   }
 
-  const content = readFileSync(getEventsFile(), 'utf-8');
-  const lines = content.split('\n').filter(line => line.trim());
+  const tempFile = `${eventsFile}.tmp`;
+  const fd = openSync(tempFile, 'w');
+  let pending: string[] = [];
+  let pendingChars = 0;
+  const flush = () => {
+    if (pending.length === 0) return;
+    writeSync(fd, pending.join('')); // at most ~1 MiB per write
+    pending = [];
+    pendingChars = 0;
+  };
 
-  const kept: CostEvent[] = [];
+  let total = 0;
+  let kept = 0;
   // requestId-based dedup: exact match (precise, PAN-238)
   const seenRequestIds = new Set<string>();
   // Legacy heuristic: (key → earliest timestamp ms) for events without requestId
   const seen = new Map<string, number>();
 
-  for (const line of lines) {
-    let event: CostEvent;
-    try {
-      event = JSON.parse(line) as CostEvent;
-    } catch {
-      // Preserve malformed lines by skipping them (they won't be re-written,
-      // which is intentional — replaceEventsFileSync only writes valid events)
-      continue;
-    }
+  try {
+    scanEventLinesSync({
+      includeTrailingLine: true,
+      visitor: (line) => {
+        total += 1; // the scanner already skips blank lines
+        let event: CostEvent;
+        try {
+          event = JSON.parse(line) as CostEvent;
+        } catch {
+          // Preserve malformed lines by skipping them (they won't be
+          // re-written, which is intentional — only valid events are kept)
+          return;
+        }
 
-    // Primary: requestId-based dedup — precise, no time-window needed
-    if (event.requestId) {
-      if (seenRequestIds.has(event.requestId)) {
-        continue; // Duplicate
-      }
-      seenRequestIds.add(event.requestId);
-      kept.push(event);
-      continue;
-    }
+        // Primary: requestId-based dedup — precise, no time-window needed
+        if (event.requestId) {
+          if (seenRequestIds.has(event.requestId)) {
+            return; // Duplicate
+          }
+          seenRequestIds.add(event.requestId);
+        } else {
+          // Fallback: 60-second window heuristic for events without requestId
+          const key = `${event.agentId}|${event.issueId}|${event.model}|${event.input}|${event.output}|${event.cacheRead}|${event.cacheWrite}`;
+          const tsMs = new Date(event.ts).getTime();
 
-    // Fallback: 60-second window heuristic for events without requestId
-    const key = `${event.agentId}|${event.issueId}|${event.model}|${event.input}|${event.output}|${event.cacheRead}|${event.cacheWrite}`;
-    const tsMs = new Date(event.ts).getTime();
+          // Compare to the last KEPT event for this key.
+          // Two events are duplicates if they have the same token fields and
+          // timestamps within 60 seconds of the most recently kept event
+          // (race condition window). Strict < preserves events exactly 60
+          // seconds apart as legitimate.
+          const lastKeptMs = seen.get(key);
+          if (lastKeptMs !== undefined && Math.abs(tsMs - lastKeptMs) < 60_000) {
+            return; // Duplicate within 60-second window
+          }
+          seen.set(key, tsMs);
+        }
 
-    // Compare to the last KEPT event for this key.
-    // Two events are duplicates if they have the same token fields and timestamps
-    // within 60 seconds of the most recently kept event (race condition window).
-    // Strict < preserves events exactly 60 seconds apart as legitimate.
-    const lastKeptMs = seen.get(key);
-    if (lastKeptMs !== undefined && Math.abs(tsMs - lastKeptMs) < 60_000) {
-      continue; // Duplicate within 60-second window
-    }
-
-    seen.set(key, tsMs);
-    kept.push(event);
+        const out = `${JSON.stringify(event)}\n`;
+        pending.push(out);
+        pendingChars += out.length;
+        kept += 1;
+        if (pendingChars >= DEDUP_WRITE_FLUSH_BYTES) flush();
+      },
+    });
+    flush();
+  } catch (err) {
+    closeSync(fd);
+    rmSync(tempFile, { force: true });
+    throw err;
   }
+  closeSync(fd);
 
-  const removed = lines.length - kept.length;
-  if (removed > 0) {
-    replaceEventsFile(kept);
-  }
+  const removed = total - kept;
+  if (removed > 0) renameSync(tempFile, eventsFile);
+  else rmSync(tempFile, { force: true });
   return removed;
 }
 
