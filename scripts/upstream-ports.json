@@ -528,6 +528,24 @@
     "commit": "7ea5734d99fd2a73bcc3a450b8b4c53d3d54249d"
   },
   {
+    "local": "src/lib/browser/site-display.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/site-settings/browser-page-zoom.ts",
+    "commit": "7ea5734d99fd2a73bcc3a450b8b4c53d3d54249d"
+  },
+  {
+    "local": "src/lib/browser/site-display.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/site-settings/browser-site-display.ts",
+    "commit": "7ea5734d99fd2a73bcc3a450b8b4c53d3d54249d"
+  },
+  {
+    "local": "src/lib/browser/site-display.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "0ac6e29b503ebbb96b3be2fba763e0fd1699b6bb"
+  },
+  {
     "local": "src/lib/browser/site-identity.ts",
     "upstream": "orca",
     "path": "src/shared/browser/identity/browser-site-hosts.ts",
