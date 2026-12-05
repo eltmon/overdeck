@@ -4,17 +4,17 @@
     "created": "2026-12-05T22:01:38Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6126: Home composer project picker should match the project switcher (same rows, grouping and counts)",
-    "updated": "2026-12-05T22:19:14.329Z"
+    "updated": "2026-12-05T22:39:34.463Z"
   },
   "plan": {
     "id": "pan-6126",
     "title": "Home composer project picker should match the project switcher (same rows, grouping and counts)",
-    "status": "proposed",
+    "status": "running",
     "uid": "e890310a-a574-4d4f-a8e5-83864330c39f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-05T22:01:38Z",
-    "updated": "2026-12-05T22:19:14.329Z",
+    "updated": "2026-12-05T22:39:34.463Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6126",
@@ -554,5 +554,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
