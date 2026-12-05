@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:07:10.122Z",
+  "updated": "2026-12-05T01:09:41.365Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "wi2-active-pauses.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T01:07:10.122Z"
+    },
+    "wi4-allow-once-action": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:09:41.364Z"
     }
   }
 }
