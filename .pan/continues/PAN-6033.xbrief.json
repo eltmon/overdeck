@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:05:48.874Z",
+  "updated": "2026-12-05T01:05:55.109Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "wi1-home-derivations.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T01:05:48.874Z"
+    },
+    "wi2-active-pauses": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:05:55.108Z"
     }
   }
 }
