@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:11:18.231Z",
+  "updated": "2026-12-05T02:11:28.475Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -592,6 +592,11 @@
     "wi22c-docs-architecture.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T02:11:18.230Z"
+    },
+    "wi22d-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T02:11:28.474Z"
     }
   }
 }
