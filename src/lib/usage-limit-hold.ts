@@ -11,7 +11,7 @@
  * The only option Overdeck ever selects is the stop-and-wait option; the
  * credits option spends money and is never chosen.
  */
-import type { UsageLimitHoldResumeMode, UsageLimitWindow } from '@overdeck/contracts';
+import type { UsageLimitHoldResumeMode, UsageLimitResetSource, UsageLimitWindow } from '@overdeck/contracts';
 import { parseLimitResetText } from './overdeck/limit-reset-text.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from './flywheel/constants.js';
 
@@ -40,22 +40,43 @@ export function stopAndWaitOptionIndex(options: ReadonlyArray<{ label: string }>
   return CREDITS_LABEL.test(options[index]!.label) ? null : index;
 }
 
+/** A reset further than this after the entry was first seen is treated as unknown (PAN-6057 FR-2). */
+export const MAX_RESET_AHEAD_MS = 31 * 24 * 60 * 60 * 1000;
+
+type TranscriptResetSource = 'quota-limits' | 'rollout-rate-limits' | 'message-text' | null;
+
 /**
- * D2: the transcript's reset instant first, else the pane text parsed against
- * the time the entry was first seen, else null. The anchor is never the
- * current time, so a reset that has already passed is not rolled forward.
+ * D2 / PAN-6057 D-5: the reset instant, most specific source first —
+ * structured per-session data (Claude `quotaLimits`, the Codex rollout window
+ * at 100 %), then the plan-usage snapshot (minute-exact, no timezone guess),
+ * then the transcript's message text, then the pane text parsed against the
+ * time the entry was first seen; else null. A candidate more than 31 days
+ * after `firstSeenAtMs` is skipped. The anchor is never the current time, so
+ * a reset that has already passed is not rolled forward.
  */
 export function resolveHoldResetAt(input: {
-  transcript: { resetsAt: string | null; source: 'quota-limits' | 'message-text' | null } | null;
+  transcript: { resetsAt: string | null; source: TranscriptResetSource } | null;
+  snapshotResetsAt?: string | null;
   paneResetsText: string | null;
   firstSeenAtMs: number;
-}): { resetsAt: string | null; source: 'quota-limits' | 'message-text' | 'pane-text' | null } {
-  if (input.transcript?.resetsAt) {
-    return { resetsAt: input.transcript.resetsAt, source: input.transcript.source };
+}): { resetsAt: string | null; source: UsageLimitResetSource | null } {
+  const plausible = (iso: string | null | undefined): iso is string => {
+    if (!iso) return false;
+    const at = Date.parse(iso);
+    return !Number.isNaN(at) && at - input.firstSeenAtMs <= MAX_RESET_AHEAD_MS;
+  };
+  const transcript = input.transcript;
+  const structured = transcript?.source === 'quota-limits' || transcript?.source === 'rollout-rate-limits';
+  if (structured && plausible(transcript.resetsAt)) {
+    return { resetsAt: transcript.resetsAt, source: transcript.source };
+  }
+  if (plausible(input.snapshotResetsAt)) return { resetsAt: input.snapshotResetsAt, source: 'snapshot' };
+  if (!structured && plausible(transcript?.resetsAt)) {
+    return { resetsAt: transcript.resetsAt, source: 'message-text' };
   }
   if (input.paneResetsText !== null) {
     const resetsAt = parseLimitResetText(`resets ${input.paneResetsText}`, new Date(input.firstSeenAtMs));
-    if (resetsAt) return { resetsAt, source: 'pane-text' };
+    if (plausible(resetsAt)) return { resetsAt, source: 'pane-text' };
   }
   return { resetsAt: null, source: null };
 }
