@@ -4,17 +4,17 @@
     "created": "2026-12-05T10:58:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6058: Plan usage S5: accounts, switching, Codex reset credits, per-machine usage, mobile and tray",
-    "updated": "2026-12-05T11:09:33.021Z"
+    "updated": "2026-12-05T12:43:54.662Z"
   },
   "plan": {
     "id": "pan-6058",
     "title": "Plan usage S5: accounts, switching, Codex reset credits, per-machine usage, mobile and tray",
-    "status": "proposed",
+    "status": "running",
     "uid": "b4dcc5a6-ccb2-48c0-a817-1328b76daf06",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T10:58:00Z",
-    "updated": "2026-12-05T11:09:33.021Z",
+    "updated": "2026-12-05T12:43:54.662Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6058",
@@ -2072,5 +2072,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
