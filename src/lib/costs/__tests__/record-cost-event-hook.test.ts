@@ -99,4 +99,13 @@ describe('record-cost-event hook accountKey (PAN-6056)', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ model: 'claude-sonnet-4-6', provider: 'anthropic', accountKey: 'claude:native' });
   }, 60_000);
+
+  it('records an unpriced model at cost 0 instead of skipping it', async () => {
+    const transcript = writeTranscript('claude-future-9', 'req-unpriced');
+    await runHook(transcript, hookEnv({}));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ model: 'claude-future-9', cost: 0, input: 100, output: 50 });
+  }, 60_000);
 });
+

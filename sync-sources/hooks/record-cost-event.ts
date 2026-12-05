@@ -189,16 +189,17 @@ for (const line of lines) {
 
     // Get pricing and calculate cost. The old Effect-returning facades were
     // lazy and silently broke recording (PAN-1570); they're gone now (PAN-4002).
+    // PAN-6056: an unpriced model is recorded at $0 so read-time pricing can price it.
     const pricing = getPricing(provider, model);
-    if (!pricing) continue;
-
-    const cost = calculateCost({
-      inputTokens,
-      outputTokens,
-      cacheReadTokens,
-      cacheWriteTokens,
-      cacheTTL: '5m',
-    }, pricing);
+    const cost = pricing
+      ? calculateCost({
+        inputTokens,
+        outputTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
+        cacheTTL: '5m',
+      }, pricing)
+      : 0;
 
     // Record the cost event. PAN-1570: the old Effect-returning facade was a
     // lazy Effect that did nothing unless run, which silently dropped every

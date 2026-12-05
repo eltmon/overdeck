@@ -347,10 +347,10 @@ export function extractCostEvents(
       // Strip claudish prefix for pricing lookup: "oai@gpt-5.4" → "gpt-5.4"
       const pricingModel = model.replace(/^(?:oai|cx|go)@/, '');
       const pricing = getPricing(provider, pricingModel);
-      if (!pricing) continue;
 
+      // PAN-6056: an unpriced model is recorded at $0 so read-time pricing can price it.
       const tokenUsage: TokenUsage = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cacheTTL: '5m' };
-      const cost = calculateCost(tokenUsage, pricing);
+      const cost = pricing ? calculateCost(tokenUsage, pricing) : 0;
       const timestamp = entry.timestamp || entry.ts || entry.created_at || new Date().toISOString();
       const effort = observedEffortFromRecord(entry) ?? launchEffort;
 
@@ -422,10 +422,10 @@ export function extractPiCostEvents(
     // Strip any routing prefix (oai@/cx@/go@) for pricing lookup.
     const pricingModel = model.replace(/^(?:oai|cx|go)@/, '');
     const pricing = getPricing(provider, pricingModel);
-    if (!pricing) continue;
 
+    // PAN-6056: an unpriced model is recorded at $0 with a warning, as oh-my-pi does.
     const tokenUsage: TokenUsage = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cacheTTL: '5m' };
-    const cost = calculateCost(tokenUsage, pricing);
+    const cost = pricing ? calculateCost(tokenUsage, pricing) : 0;
     // Prefer the provider response id for precise dedup; fall back to a
     // session-scoped synthetic id so re-runs are idempotent.
     const requestId = entry.message?.responseId ?? (entry.id ? `${sessionId}#${entry.id}` : undefined);
@@ -448,6 +448,7 @@ export function extractPiCostEvents(
       sessionId,
       // Pi's openai-codex provider runs on the Codex sign-in (PAN-6056).
       accountKey: entry.message?.provider === 'openai-codex' ? 'codex:native' : 'unknown',
+      ...(pricing ? {} : { warnings: [{ type: 'unpriced-model' as const, provider, model, reason: 'unpriced-model' }] }),
     });
   }
   return events;
@@ -638,6 +639,7 @@ export function toOverdeckCostEvent(event: CostEvent, sourceFile: string): Overd
     sourceFile,
     effort: event.effort ?? null,
     accountKey: event.accountKey ?? null,
+    ...(event.warnings ? { warnings: event.warnings } : {}),
   };
 }
 

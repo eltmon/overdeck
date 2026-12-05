@@ -51,6 +51,9 @@ export interface CostEvent {
 
   /** Which account served the request (PAN-6056, `costs/account-key.ts`); absent on legacy rows. */
   accountKey?: string;
+
+  /** Set when the model had no price row at record time and `cost` is 0 (PAN-6056). */
+  warnings?: Array<{ type: 'unpriced-model'; provider: string | null; model: string; reason: string }>;
 }
 
 export interface EventMetadata {

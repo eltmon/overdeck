@@ -42184,14 +42184,13 @@ for (const line of lines) {
 		else if (model.includes("gemini")) provider = "google";
 		else if (model.includes("kimi") || model.toLowerCase().startsWith("minimax")) provider = "custom";
 		const pricing = getPricing(provider, model);
-		if (!pricing) continue;
-		const cost = calculateCost({
+		const cost = pricing ? calculateCost({
 			inputTokens,
 			outputTokens,
 			cacheReadTokens,
 			cacheWriteTokens,
 			cacheTTL: "5m"
-		}, pricing);
+		}, pricing) : 0;
 		appendCostEvent({
 			ts: (/* @__PURE__ */ new Date()).toISOString(),
 			type: "cost",
