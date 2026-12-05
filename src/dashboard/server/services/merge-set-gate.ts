@@ -46,7 +46,7 @@ import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { polyrepoMergeStart, sameKnownCommit, type GitRun } from '../routes/workspaces/merge-target.js';
 import { DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER } from '../routes/workspaces/polyrepo-member-update.js';
-import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos, type MergeSetMembers } from '../routes/workspaces/polyrepo-merge-members.js';
+import { mergeSetHead, mergeSetHeadChanged, mergeSetPrimaryArtifact, resolveMergeSetMembers, unknownReviewedRepos, type MergeSetMembers } from '../routes/workspaces/polyrepo-merge-members.js';
 
 export { mergeSetHead } from '../routes/workspaces/polyrepo-merge-members.js';
 
@@ -196,7 +196,8 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
     const preflight = await (deps.members ?? resolveMergeSetMembers)(issueId);
     if ('missing' in preflight) return notReady(preflight.missing, { facts: { url: null, headSha, headBranch, forge: null } });
     const first = preflight.activeRepos[0];
-    const facts = { url: first?.artifactUrl ?? null, headSha, headBranch, forge: first?.forge ?? null };
+    // The row's identity is the set's stable artifact, so a half-landed set cannot re-arm itself under a new URL.
+    const facts = { ...mergeSetPrimaryArtifact(preflight.mergeSet), headSha, headBranch };
     if (preflight.blockers.length > 0) return notReady(preflight.blockers.join('; '), { facts });
     if (!first) return notReady(`no member repo is left to merge for ${issueId}`, { facts });
     const unknown = unknownReviewedRepos(reviewed, preflight.mergeSet);
@@ -287,9 +288,10 @@ export async function mergeSetDoorGate(
 }
 
 /**
- * merge-path-owner rule 8 for a polyrepo issue: the first active member's
- * artifact URL and the merge-set head, read from the database only (the
- * stored merge set and the review records). Null when there is no merge set.
+ * merge-path-owner rule 8 for a polyrepo issue: the set's stable artifact
+ * (`mergeSetPrimaryArtifact`) and the merge-set head, read from the database
+ * only (the stored merge set and the review records). Null when there is no
+ * merge set.
  */
 export async function mergeSetPrOf(
   issueId: string,
@@ -297,9 +299,6 @@ export async function mergeSetPrOf(
 ): Promise<{ url: string | null; headSha: string | null } | null> {
   const mergeSet = (deps.mergeSet ?? getMergeSet)(issueId);
   if (!mergeSet) return null;
-  const first = mergeSet.repos
-    .filter(repo => !!repo.artifactUrl && repo.repoMerge !== 'merged' && repo.repoMerge !== 'skipped')
-    .sort((a, b) => a.mergeOrder - b.mergeOrder)[0];
   const reviewed = await (deps.reviewed ?? reviewedHeadsForMerge)(issueId);
-  return { url: first?.artifactUrl ?? null, headSha: 'refusal' in reviewed ? null : mergeSetHead(reviewed.anchor) };
+  return { url: mergeSetPrimaryArtifact(mergeSet).url, headSha: 'refusal' in reviewed ? null : mergeSetHead(reviewed.anchor) };
 }

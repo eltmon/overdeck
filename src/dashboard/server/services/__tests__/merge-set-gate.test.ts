@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { latestAutoMergeAllowsSchedule } from '../../../../lib/cloister/auto-merge-rearm.js';
 import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { MergeSet, MergeSetRepoState } from '../../../../lib/merge-set.js';
 import {
@@ -184,6 +185,32 @@ describe('evaluateMergeSetGate (PAN-6070)', () => {
   });
 });
 
+describe('a half-landed merge set keeps its row identity (PAN-6070 review)', () => {
+  // fe (mergeOrder 1) merged, then api (mergeOrder 2) failed: the executor marked the row failed.
+  const landedFe = { ...FE, repoMerge: 'merged' as const };
+  const failedRow = {
+    id: 7, issueId: ISSUE, prUrl: FE_URL, projectKey: 'mind-your-now', forge: 'gitlab' as const, status: 'failed' as const,
+    scheduledMergeAt: '2026-12-05T00:00:00Z', scheduledAt: '2026-12-05T00:00:00Z', headSha: mergeSetHead(ANCHOR),
+  };
+  const halfLanded = (anchor = ANCHOR) => deps({
+    reviewed: async () => ({ heads: HEADS, runId: 'r', anchor }),
+    members: vi.fn(async () => ({ mergeSet: mergeSet([API, landedFe]), alreadyLanded: new Set(['fe']), activeRepos: [API], blockers: [] })),
+  });
+
+  it('keeps the first member by mergeOrder as the identity after it lands, so the failed row is not re-armed', async () => {
+    const gate = await evaluateMergeSetGate(ISSUE, halfLanded());
+    expect(gate.ready).toBe(true);
+    expect(gate.facts).toEqual(expect.objectContaining({ url: FE_URL, forge: 'gitlab', headSha: mergeSetHead(ANCHOR) }));
+    expect(latestAutoMergeAllowsSchedule(failedRow, gate.facts)).toBe(false);
+  });
+
+  it('re-arms only once a new review approval changes the merge-set head', async () => {
+    const gate = await evaluateMergeSetGate(ISSUE, halfLanded('api@' + 'c'.repeat(40) + ' fe@' + '9'.repeat(40)));
+    expect(gate.facts.url).toBe(FE_URL);
+    expect(latestAutoMergeAllowsSchedule(failedRow, gate.facts)).toBe(true);
+  });
+});
+
 describe('automatic merge dispatchers (PAN-6070 FR-11)', () => {
   const single = { ready: true, facts: emptyPrFacts(ISSUE) };
 
@@ -265,12 +292,12 @@ describe('mergeSetHead and mergeSetPrOf (PAN-6070)', () => {
     expect(mergeSetHead(ANCHOR).slice(0, 8)).toBe(createHash('sha1').update(ANCHOR).digest('hex').slice(0, 8));
   });
 
-  it('mergeSetPrOf reads the first unlanded member artifact and the merge-set head', async () => {
+  it('mergeSetPrOf reads the stable artifact (first by mergeOrder, landed or not) and the merge-set head', async () => {
     const set = mergeSet([API, repo('docs', { mergeOrder: 0, artifactUrl: 'https://x/docs/1', repoMerge: 'merged' }), FE]);
     await expect(mergeSetPrOf(ISSUE, { mergeSet: () => set, reviewed: async () => ({ heads: HEADS, runId: 'r', anchor: ANCHOR }) }))
-      .resolves.toEqual({ url: FE_URL, headSha: mergeSetHead(ANCHOR) });
+      .resolves.toEqual({ url: 'https://x/docs/1', headSha: mergeSetHead(ANCHOR) });
     await expect(mergeSetPrOf(ISSUE, { mergeSet: () => set, reviewed: async () => ({ refusal: 'none' }) }))
-      .resolves.toEqual({ url: FE_URL, headSha: null });
+      .resolves.toEqual({ url: 'https://x/docs/1', headSha: null });
     await expect(mergeSetPrOf(ISSUE, { mergeSet: () => null })).resolves.toBeNull();
   });
 });

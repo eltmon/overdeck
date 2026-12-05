@@ -93,6 +93,18 @@ export function mergeSetHead(anchor: string): string {
   return createHash('sha1').update(anchor).digest('hex');
 }
 
+/**
+ * PAN-6070 review: the merge set's stable artifact, the identity of its
+ * auto-merge row (`pr_url`): the first member by `mergeOrder` that has an
+ * artifact, landed or not. It does not move when a member lands, so a set that
+ * failed halfway (one member merged, the next failed) keeps its row's identity
+ * and stays failed until a new review changes the merge-set head.
+ */
+export function mergeSetPrimaryArtifact(mergeSet: MergeSet): { url: string | null; forge: MergeSetRepoState['forge'] | null } {
+  const primary = mergeSet.repos.filter(repo => !!repo.artifactUrl).sort((a, b) => a.mergeOrder - b.mergeOrder)[0];
+  return { url: primary?.artifactUrl ?? null, forge: primary?.forge ?? null };
+}
+
 /** PAN-6070: the refusal when the merge-set head is not the one an automatic merge was scheduled at. */
 export function mergeSetHeadChanged(current: string | null, scheduled: string): string {
   return `Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head ${current ? current.slice(0, 8) : 'none'}, scheduled ${scheduled.slice(0, 8)})`;

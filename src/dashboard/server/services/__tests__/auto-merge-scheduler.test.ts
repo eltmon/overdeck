@@ -58,6 +58,7 @@ const { listNotScheduledAutoMerges, resetSchedulerOutcomes } = await import('../
 const { evaluateIssueMergeGate } = await import('../../../../lib/cloister/merge-gate.js');
 const { getPrFacts } = await import('../../../../lib/cloister/pr-facts.js');
 const { isAutoMergeEligible } = await import('../../../../lib/cloister/auto-merge-eligibility.js');
+const { evaluateMergeSetGate, mergeSetHead } = await import('../merge-set-gate.js');
 
 type ListedPr = GhPrRow;
 
@@ -1108,6 +1109,37 @@ describe('polyrepo merge sets (PAN-6070)', () => {
   it('keeps a ci: none GitHub member with no checks as a candidate', async () => {
     const result = await listing({ repos: [FE, { ...PLUGINS, ciNone: true }], prs: [pr({ statusCheckRollup: [] })] })('/repos/myn');
     expect(result).toEqual({ candidates: [feature('min-1')], dropped: [] });
+  });
+
+  it('leaves a half-landed set whose merge failed alone until a new review (PAN-6070 review)', async () => {
+    const anchor = 'fe@' + 'f'.repeat(40) + ' plugins@' + 'c'.repeat(40);
+    const feUrl = 'https://gitlab.com/org/fe/-/merge_requests/7';
+    const member = (repoKey: string, forge: 'github' | 'gitlab', mergeOrder: number, artifactUrl: string, repoMerge: 'merged' | 'pending') => ({
+      repoKey, repoPath: `/repos/myn/${repoKey}`, forge, sourceBranch: 'feature/min-1', targetBranch: 'main', artifactUrl,
+      repoReview: 'passed' as const, repoTests: 'passed' as const, rebaseStatus: 'passed' as const, repoVerification: 'passed' as const,
+      repoMerge, mergeOrder, required: true,
+    });
+    const fe = member('fe', 'gitlab', 0, feUrl, 'merged');
+    const plugins = member('plugins', 'github', 1, 'https://github.com/org/plugins/pull/3', 'pending');
+    const set = { issueId: 'MIN-1', projectKey: 'mind-your-now', projectPath: '/repos/myn', workspaceType: 'polyrepo' as const, status: 'failed' as const, createdAt: '', updatedAt: '', repos: [fe, plugins] };
+    // fe landed; plugins is ready again, at its reviewed head.
+    const mergeGate = vi.fn((issueId: string) => evaluateMergeSetGate(issueId, {
+      reviewed: async () => ({ heads: { fe: 'f'.repeat(40), plugins: 'c'.repeat(40) }, runId: 'r', anchor }),
+      members: async () => ({ mergeSet: set, alreadyLanded: new Set(['fe']), activeRepos: [plugins], blockers: [] }),
+      workspacePath: async () => '/repos/myn/workspaces/feature-min-1',
+      memberFacts: async () => ({ ...facts(), url: plugins.artifactUrl, headSha: 'c'.repeat(40), headBranch: 'feature/min-1', approvedAtHead: false }),
+      memberCiNone: () => new Set<string>(),
+      mergeStart: async () => ({ head: 'c'.repeat(40), reviewedHead: 'c'.repeat(40), workspace: 'c'.repeat(40) }),
+      guards: async () => ({ ok: true }),
+      ciTestsRequired: () => false,
+    }));
+    const failed = { ...row('failed', { headSha: mergeSetHead(anchor), prUrl: feUrl }), issueId: 'MIN-1' };
+    const { deps, schedule } = polyDeps({ mergeGate, latestAutoMerge: () => failed });
+
+    const outcomes = await scheduleReadyAutoMerges(deps);
+
+    expect(outcomes).toEqual([expect.objectContaining({ issueId: 'MIN-1', scheduled: false, reason: 'auto-merge failed for this PR head' })]);
+    expect(schedule).not.toHaveBeenCalled();
   });
 
   it('never asks the stale-approval re-review for a polyrepo candidate the gate refuses', async () => {

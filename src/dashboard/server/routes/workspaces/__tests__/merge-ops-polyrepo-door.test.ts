@@ -702,6 +702,28 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(result.refused).toBeUndefined();
     });
 
+    it('fails, never refuses or defers, when one member lands and the next fails (PAN-6070 review)', async () => {
+      mocks.mergeReviewArtifact.mockImplementation(async (input: { cwd?: string }) => {
+        if (input.cwd?.endsWith('repo-b')) throw new Error('405 Method Not Allowed');
+      });
+      mocks.cancelAutoMerge.mockResolvedValue('not-armed');
+
+      const result = await automatic();
+
+      // The executor marks a result with no refused / deferred / retryable flag failed, never re-armed at this merge-set head.
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 500 }));
+      expect(result.refused).toBeUndefined();
+      expect(result.deferred).toBeUndefined();
+      expect(result.retryable).toBeUndefined();
+      expect(result.error).toContain('merged: repo-a; not merged: repo-b');
+      expect(mocks.mergeSet.status).toBe('failed');
+      expect(mocks.mergeSet.repos).toEqual([
+        expect.objectContaining({ repoKey: 'repo-a', repoMerge: 'merged' }),
+        expect.objectContaining({ repoKey: 'repo-b', repoMerge: 'failed' }),
+      ]);
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', expect.objectContaining({ phase: 'failed' }));
+    });
+
     it('keeps the one-PR gate for a manual polyrepo merge', async () => {
       const result = await triggerMerge('PAN-5815');
 
