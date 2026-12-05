@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T11:42:19.446Z",
+  "updated": "2026-12-05T11:52:54.884Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "api-agents-live-fields.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "pan-status-live-fields": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:52:54.884Z"
     }
   }
 }
