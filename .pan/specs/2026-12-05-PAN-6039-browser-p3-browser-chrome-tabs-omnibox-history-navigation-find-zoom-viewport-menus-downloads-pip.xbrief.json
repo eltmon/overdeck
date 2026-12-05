@@ -1,0 +1,4246 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T20:44:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6039: Browser P3: browser chrome (tabs, omnibox, history, navigation, find, zoom, viewport, menus, downloads, PiP)",
+    "updated": "2026-12-05T20:46:37.533Z"
+  },
+  "plan": {
+    "id": "pan-6039",
+    "title": "Browser P3: browser chrome (tabs, omnibox, history, navigation, find, zoom, viewport, menus, downloads, PiP)",
+    "status": "proposed",
+    "uid": "cc1f04e0-0073-4bdf-87ed-9a8f1df589f2",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 3,
+    "created": "2026-12-05T20:44:47Z",
+    "updated": "2026-12-05T20:46:37.533Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6039",
+        "label": "PAN-6039",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 epic",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6039.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "dashboard",
+      "frontend",
+      "browser-host",
+      "pan-6035-p3"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue AC binds all 26 catalog features (ORCA-37/42-52/54, T3-2/3/5-9/11/14/15/17/27/28) and 12 approved-design states to this one issue, and the epic already split the browser into 16 pillar issues; further sibling issues would each re-touch the same pane, stream contract and host. Every doc file counts as its own subsystem under the lint rule. The plan runs as parallel waves: two stub shells (host WI-3, frontend WI-6) give each feature its own files, so host features and UI features fan out after them; shared registries are chained by edges (PRD D-1, D-2). Same call as P1 (PAN-6037) and P2 (PAN-6038).",
+      "canonicalFilename": "2026-12-05-PAN-6039-browser-p3-browser-chrome-tabs-omnibox-history-navigation-find-zoom-viewport-menus-downloads-pip.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The browser pane (P2) streams one server tab with back, forward, reload and a plain address field. It has no tabs, no omnibox suggestions or search, no history, no new-tab page, no find, zoom, appearance or device sizes, no menus, no downloads, no PDFs, no clipboard copy-out, drop or dictation, no PiP or floating player, and links from conversations and terminals never open in it. Project Home, the palette and Settings → Browser have no browser entry points for these.",
+      "Proposal": "Build on P8 (PAN-6044, must merge first): extract the host deps block to make room; add one wire contract for all chrome inputs/outputs; add a host chrome shell (TabChromeFeature hooks, chrome input dispatch, setChrome, chrome_json) and an isolated-world chrome probe; add a frontend chrome shell (BrowserChromeContext with full actions and per-feature stub files); then fill each feature in its own module (owner tabs output, viewport settings with zoom ordering, per-site zoom/appearance through P8 site display, page-level mute, isolated-world find, server-side history and favicons, downloads to the downloads folder, drop, context menu, clipboard, PDFs per checkpoint) and the matching UI (tab strip, new-tab page, omnibox, menus, nav status, device toolbar, find bar, history sheet, downloads shelf, context menu, clipboard, drop, dictation, PiP, floating player, shortcuts), entry points (Project Home card, palette rows, link routing, Settings Engine and General), docs, upstream ledger and UAT. Details: .pan/drafts/PAN-6039.md.",
+      "NonGoals": "- Agent browser tools, agent-opened tab auto-float and the auto-show setting (P6)\n- Agent downloads, agent clipboard, recording (P7)\n- Profile menu under the chip, certificate and permission prompts in the pane (P8b #6071); clearing profile data or cache (P8)\n- Cookie-import hint row and palette row (P9)\n- Port discovery, Stop server, linked-machine dev-server rows, egress chip (P11)\n- Extension context-menu items (P12); DevTools (P13)\n- Spelling suggestions, a native PiP window, macOS default-browser routing (P14); mobile (P15)\n- Local HTML/PDF file preview, workspace-file drop from the explorer, workspace documents in the omnibox (P16)\n- Download pause and byte progress; tab drag-reordering; bookmarks\n- Any change to the test role Playwright MCP\n- Raising any file-size allowlist row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan as one issue in parallel waves with sizeJustification, not sibling issues.",
+        "rationale": "The issue AC binds all 26 features to this issue and P1/P2 set the same precedent."
+      },
+      {
+        "summary": "Build on P8 (PAN-6044) and require it merged before work starts.",
+        "rationale": "P8 owns per-site zoom/appearance, the settings door, host-errors.ts and the Settings → Browser shell; duplicating them would conflict with its approved PR #6105."
+      },
+      {
+        "summary": "Owner tab lists travel as a tabs output on /ws/browser.",
+        "rationale": "No read-model change and no polling; the pane already holds that socket."
+      },
+      {
+        "summary": "History, favicons and downloads are server-side.",
+        "rationale": "Epic D7 makes history user data in overdeck.db; the server owns the tab and its files, and any viewer device can read them."
+      },
+      {
+        "summary": "New browser tab on Linux/Windows is Ctrl+Alt+N instead of SPEC Ctrl+Alt+T.",
+        "rationale": "GNOME grabs Ctrl+Alt+T to open a terminal (verified with gsettings), so the page never sees it."
+      },
+      {
+        "summary": "Zoom changes are per site through P8 site display.",
+        "rationale": "ORCA-49 says per site and P8 already stores and applies site zoom; the P8 PRD says P3 controls write that store."
+      },
+      {
+        "summary": "Mute is page-level and says streamed tabs play no sound.",
+        "rationale": "Chromium runs with Playwright default --mute-audio; muting media elements keeps page state honest and P14 applies it natively."
+      },
+      {
+        "summary": "Unverifiable Chromium mechanisms (PDF inline, isolated-world highlights, drag files, media mute) are implementation checkpoints with fallbacks.",
+        "rationale": "The planning sandbox could not launch Chromium."
+      },
+      {
+        "summary": "Sub-features neither stream mechanism supports (spelling, download pause, byte progress) are retired or moved to a named pillar and written into the epic section 7.",
+        "rationale": "The issue AC allows retirement in the PRD with a reason."
+      }
+    ],
+    "items": [
+      {
+        "id": "host-deps-extract",
+        "title": "Extract the ServerBrowser deps block into server-browser-deps.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/server-browser-deps.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "wc -l src/lib/browser/server-browser.ts",
+            "npx vitest run src/lib/browser/__tests__/server-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "line count is at least 50 below the post-P8 count recorded before the move",
+            "server-browser.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and §0. First check `git status --porcelain`; if stray untracked dotfiles appear, merge with `git fetch origin main && git merge origin/main` instead of `pan sync-main` (which commits the whole dirty tree); otherwise run `pan sync-main PAN-6039`. Confirm `git log origin/main --oneline --grep PAN-6044 | head -1` prints a merge; if not, `pan ask` as §0 says and stop. Then move ServerBrowserDeps, defaultConversationExists and defaultServerBrowserDeps (grep `export interface ServerBrowserDeps`) into src/lib/browser/server-browser-deps.ts and re-export with `export * from './server-browser-deps.js'`. No behavior change."
+        },
+        "items": [
+          {
+            "id": "host-deps-extract.ac1",
+            "title": "Given P8 (PAN-6044) is merged on origin/main, when the extraction lands, then `wc -l src/lib/browser/server-browser.ts` prints at least 50 lines fewer than before the move.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-deps-extract.ac2",
+            "title": "Given existing importers of defaultServerBrowserDeps, when typecheck runs, then it completes without errors with no importer edited.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-deps-extract.ac3",
+            "title": "Given the existing server-browser unit tests, when they run after the move, then they pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chrome-contract",
+        "title": "Add the P3 browser chrome wire contract (snapshot fields, inputs, outputs, presets, search)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6039",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/browser.ts",
+            "packages/contracts/src/browser-stream.ts",
+            "packages/contracts/src/browser-chrome.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/browser-chrome.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-chrome.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-chrome.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-11",
+            "FR-13",
+            "FR-14",
+            "FR-17",
+            "FR-18"
+          ],
+          "foundationFor": [
+            "host-chrome-shell",
+            "pane-chrome-shell",
+            "general-settings",
+            "viewport-setting",
+            "omnibox",
+            "tab-find",
+            "downloads",
+            "floating-groups",
+            "drop-host"
+          ],
+          "parallelSafeReason": "Touches only packages/contracts files no other wave-0 item edits; everything that uses it waits on its edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and §6.3 exactly: optional snapshot fields, the `chrome` tab event, new browser-chrome.ts (20 viewport presets ported from t3code previewViewport.ts plus Orca Laptop/Small laptop/Desktop, BrowserViewportSetting, fixedViewportSize, search engines and resolveAddressInput ported from t3code packages/shared/src/preview.ts, history/download schemas, limits), the seven inputs (incl. dropStart) and eight outputs (incl. dropTicket) in browser-stream.ts, BrowserFindResult, BrowserGeneralSettings, the optional floating owner `group` and sameBrowserTabOwner (D-18). Provenance headers per NFR-6."
+        },
+        "items": [
+          {
+            "id": "chrome-contract.ac1",
+            "title": "Given the input `localhost:5173`, when resolveAddressInput runs, then it returns kind url with `http://localhost:5173/`; and `?example.com` returns kind search.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-contract.ac2",
+            "title": "Given a custom search template without `%s`, when resolveSearchUrlTemplate runs, then it falls back to the DuckDuckGo template.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-contract.ac3",
+            "title": "Given a snapshot JSON without the P3 fields, when BrowserTabSnapshot decodes it, then decoding succeeds; and every new input and output round-trips through its schema.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-contract.ac4",
+            "title": "Given preset iphone-se in landscape, when fixedViewportSize runs, then it returns 667x375; and Fill returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-contract.ac5",
+            "title": "Given floating owners with groups g1 and g2, when sameBrowserTabOwner compares them, then it returns false; and two owners with group g1 return true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-chrome-shell",
+        "title": "Add the host chrome shell: feature hooks, chrome input dispatch, setChrome and chrome_json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/tab-chrome.ts",
+            "src/lib/browser/chrome-input.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/tab-store.ts",
+            "src/lib/browser/stored-tabs.ts",
+            "src/lib/browser/tab-viewport.ts",
+            "src/lib/browser/tab-display.ts",
+            "src/lib/browser/tab-audio.ts",
+            "src/lib/browser/tab-find.ts",
+            "src/lib/browser/tab-history.ts",
+            "src/lib/browser/tab-favicon.ts",
+            "src/lib/browser/tab-downloads.ts",
+            "src/lib/browser/tab-pdf.ts",
+            "src/lib/browser/tab-drop.ts",
+            "src/lib/browser/tab-context-menu.ts",
+            "src/lib/browser/tab-clipboard.ts",
+            "src/lib/browser/chrome-probe.ts",
+            "src/lib/browser/__tests__/tab-chrome.test.ts",
+            "src/lib/browser/__tests__/tab-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-chrome.test.ts src/lib/browser/__tests__/tab-store.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/browser/server-browser.ts"
+          ],
+          "expected_outputs": [
+            "tab-chrome.test.ts passes",
+            "tab-store.test.ts passes",
+            "typecheck completes without errors",
+            "server-browser.ts is 1000 lines or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-18",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "chrome-probe",
+            "owner-tabs",
+            "viewport-setting",
+            "zoom-appearance-host",
+            "tab-audio",
+            "tab-find",
+            "history-store",
+            "favicons",
+            "downloads",
+            "pdf",
+            "drop-host",
+            "context-menu-host",
+            "clipboard-host"
+          ],
+          "parallelSafeReason": "Runs after the contract and the deps extraction; it alone creates the feature stubs, so no parallel item edits its files until it lands."
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and §6.2 exactly: tab-chrome.ts (TabChromeFeature, TAB_CHROME_FEATURES, installTabChrome, attachTabChrome, disposeTabChrome, pushChromeOutput), chrome-input.ts dispatchChromeInput, the 12 feature stubs exporting `export const feature: TabChromeFeature = {}`, viewer-input.ts routing (adjust for any canOperate viewer outside the queue; find/findStop/editCommand/contextAction/paste on the human lane for the controller), viewer.ts COMPACTING/STATE additions and attach call, two lines in server-browser.ts hooks (`const hooks: BrowserHostHooks`: onTabLive installs via `void installTabChrome(tab, internals).catch(warn)`, onTabGone disposes), every stub marked with the comment `overdeck:p3-stub`, ServerTab.chrome, tab-manager setChrome publishing `chrome`, browser_tabs chrome_json column via runSchemaTopUp."
+        },
+        "items": [
+          {
+            "id": "host-chrome-shell.ac1",
+            "title": "Given a fake feature registered in a test, when a tab opens, a viewer attaches, an input arrives and the tab closes, then install, onAttach, input and dispose run in that order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-chrome-shell.ac2",
+            "title": "Given a feature whose install throws, when a tab opens, then the host warns once and the tab snapshot lifecycle stays Live.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-chrome-shell.ac3",
+            "title": "Given a watching viewer with canOperate, when it sends `adjust`, then dispatchChromeInput receives it; and when it sends `find`, then the input is dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-chrome-shell.ac4",
+            "title": "Given setChrome with an unchanged patch, when it runs, then no `chrome` event is published; and a changed patch publishes one with a higher revision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-chrome-shell.ac5",
+            "title": "Given a browser_tabs row with invalid chrome_json, when the restore list loads, then the tab restores with default chrome values and one warning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chrome-probe",
+        "title": "Inject the isolated-world chrome probe and emit linkHover and shortcut outputs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/chrome-probe.ts",
+            "src/lib/browser/chrome-probe-script.ts",
+            "src/lib/browser/__tests__/chrome-probe.test.ts",
+            "src/lib/browser/__tests__/chrome-probe.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/chrome-probe.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/chrome-probe.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "chrome-probe.test.ts passes",
+            "chrome-probe.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "FR-17"
+          ],
+          "parallelSafeReason": "Fills only chrome-probe.ts and its new script and tests, which the shell created as a stub for this item alone."
+        },
+        "narrative": {
+          "Action": "PRD WI-4, D-4, §6.3 probe payloads. Fill chrome-probe.ts feature.install (binding __overdeckChrome in world overdeck-chrome, addScriptToEvaluateOnNewDocument runImmediately), validate payloads, export onProbeEvent(tab, kind, listener), emit linkHover (all viewers, deduped) and shortcut (controller)."
+        },
+        "items": [
+          {
+            "id": "chrome-probe.ac1",
+            "title": "Given a page with a link, when the pointer hovers it in real Chromium, then the probe emits hover with that URL and viewers receive linkHover.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-probe.ac2",
+            "title": "Given a page whose contextmenu handler calls preventDefault, when the page is right-clicked, then no contextmenu probe event is emitted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-probe.ac3",
+            "title": "Given a page that handles Ctrl+F itself, when Ctrl+F is dispatched, then no shortcut output is sent; and on a plain page shortcut{find} reaches the controller.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-probe.ac4",
+            "title": "Given a malformed binding payload, when it arrives, then it is dropped without calling listeners.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "general-settings",
+        "title": "Extend the P8 browser settings door with the General keys and default zoom/appearance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/browser/settings.ts",
+            "src/lib/browser/navigation-gate.ts",
+            "src/dashboard/server/routes/browser-profiles.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/browserSettingsApi.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "src/lib/browser/__tests__/settings.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-profiles.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts src/lib/browser/__tests__/settings.test.ts src/dashboard/server/routes/__tests__/browser-profiles.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-config.test.ts passes",
+            "settings.test.ts passes",
+            "browser-profiles.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "FR-11",
+            "FR-12",
+            "FR-20"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-11, §6.5: the eight keys plus `executable` in the config block, normalization and error messages, P8 settings.ts door, P8 GET/PUT /api/browser/settings (file where P8 put it; grep `/api/browser/settings`), navigation-gate fallback to defaultZoom/defaultAppearance, browserSettingsApi.ts types."
+        },
+        "items": [
+          {
+            "id": "general-settings.ac1",
+            "title": "Given no browser keys in config.yaml, when the config normalizes, then searchEngine is duckduckgo, openLinksIn is overdeck, defaultZoom is 100 and downloadsDir is the home Downloads folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "general-settings.ac2",
+            "title": "Given PUT /api/browser/settings with {\"defaultZoom\":33.3}, when it is handled, then it returns 400 naming defaultZoom.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "general-settings.ac3",
+            "title": "Given a config.yaml with a comment, when PUT sets searchEngine to kagi, then only browser.search_engine changes and the comment is preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "general-settings.ac4",
+            "title": "Given a site with no display row and default_zoom 125, when a tab navigates there, then applyZoom runs with 125.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "general-settings.ac5",
+            "title": "Given an agent-scoped token, when it sends PUT /api/browser/settings, then the route refuses it with 403 and config.yaml is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-chrome-shell",
+        "title": "Restructure BrowserPane around BrowserChromeContext with feature stubs, pinned panes and the floating store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserChromeContext.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPane.module.css",
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/lib/browserFloatingStore.ts",
+            "src/dashboard/frontend/src/lib/browserTabsApi.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserReloadMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNavStatus.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserZoomIndicator.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserZoomInput.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDownloadsShelf.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPdfView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserClipboard.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDropOverlay.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserDrop.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDictation.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.test.tsx",
+            "src/dashboard/frontend/src/lib/browserFloatingStore.test.ts",
+            "src/dashboard/frontend/src/lib/panesStore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/BrowserPane.test.tsx src/dashboard/frontend/src/lib/browserFloatingStore.test.ts src/dashboard/frontend/src/lib/panesStore.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserPane.test.tsx passes",
+            "browserFloatingStore.test.ts passes",
+            "panesStore.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10",
+            "FR-16",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "tab-strip",
+            "newtab-page",
+            "omnibox",
+            "toolbar-menu",
+            "nav-status",
+            "zoom-appearance-ui",
+            "device-toolbar",
+            "find-bar",
+            "history-dialog",
+            "downloads-shelf",
+            "context-menu-ui",
+            "clipboard-ui",
+            "drop-ui",
+            "dictation",
+            "pip",
+            "floating-player",
+            "browser-shortcuts",
+            "pdf",
+            "link-routing"
+          ],
+          "parallelSafeReason": "The only item editing BrowserPane.tsx, BrowserToolbar.tsx, BrowserStreamView.tsx and panesStore.ts; the frontend feature items wait on it."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and §6.6 exactly: context value and actions (implemented in full), BrowserPane layout order, toolbar slots and the profile chip button (data-browser-profile-chip) for P8b, BrowserStreamView handler props, panesStore browserPinnedTab with sameOwnedBrowser skipping pinned panes, complete browserFloatingStore, and every stub file with its final export signature. Floating panes get owner group = paneId and closePane closes the group (D-18). Mark every stub with the comment overdeck:p3-stub. Popups now activate their tab; remove \"Return to opener\"."
+        },
+        "items": [
+          {
+            "id": "pane-chrome-shell.ac1",
+            "title": "Given a `tabs` output with two snapshots, when BrowserPane handles it, then a context consumer receives ownerTabs of length 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-chrome-shell.ac2",
+            "title": "Given the shown tab snapshot has navStatus Idle, when the pane renders, then the new-tab slot renders instead of the stream.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-chrome-shell.ac3",
+            "title": "Given a pane with browserPinnedTab true, when addPane is called for the same owner, then a second pane is created and the pinned pane renders no tab strip.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-chrome-shell.ac4",
+            "title": "Given an owner with one tab, when actions.closeTab is called for it, then the pane is closed through panesStore.closePane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-chrome-shell.ac5",
+            "title": "Given a new floating browser pane, when it is added, then its owner group equals its paneId; and closing it closes every tab listed for that group.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "owner-tabs",
+        "title": "Send the owner tab list as a tabs output on /ws/browser, including stopped tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/owner-tabs.ts",
+            "src/lib/browser/viewer.ts",
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/lib/browser/__tests__/owner-tabs.test.ts",
+            "src/dashboard/server/__tests__/browser-stream-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/owner-tabs.test.ts src/dashboard/server/__tests__/browser-stream-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "owner-tabs.test.ts passes",
+            "browser-stream-route.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-3: owner-tabs.ts ownerTabsOutput and watchOwnerTabs (100 ms trailing debounce on opened/closed/navigated/failed/lifecycle/chrome events of same-owner tabs); viewer.ts sends it on attach; the stopped-tab path in routes/browser-stream.ts sends it with the snapshot."
+        },
+        "items": [
+          {
+            "id": "owner-tabs.ac1",
+            "title": "Given an issue owner with three tabs, one hidden, when a viewer attaches, then it receives tabs with the two visible snapshots in createdAt order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-tabs.ac2",
+            "title": "Given a same-owner tab opens and navigates within 100 ms, when fake timers advance 100 ms, then exactly one new tabs output is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-tabs.ac3",
+            "title": "Given the shown tab is Crashed, when a viewer connects, then the route sends the tab snapshot and a tabs output.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-tabs.ac4",
+            "title": "Given two tabs in floating group g1 and one in g2, when a viewer of a g1 tab attaches, then tabs lists exactly the two g1 tabs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewport-setting",
+        "title": "Apply per-tab viewport settings (Fill, presets, freeform, rotate) in one size order with zoom",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-viewport.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/navigation-gate.ts",
+            "src/lib/browser/__tests__/tab-viewport.test.ts",
+            "src/lib/browser/__tests__/tab-viewport.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-viewport.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-viewport.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-viewport.test.ts passes",
+            "tab-viewport.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "parallelSafeReason": "Edits tab-viewport.ts (its own stub), viewer-input.ts and navigation-gate.ts; the shell and general-settings that also edit those files block it."
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-6: applyViewportSize (setViewportSize, then touch emulation, then applyZoom, then broadcast layout size), applySetting, feature.install (stored or default setting), feature.input for adjust.viewport (persist chrome_json, setChrome). viewer-input.ts resizeTab calls applyViewportSize and ignores resize unless Fill. Export applyDisplayZoom(tab, percent) (applyZoom then broadcast the layout size) and use it in place of the applyZoom call in P8 navigation-gate.ts."
+        },
+        "items": [
+          {
+            "id": "viewport-setting.ac1",
+            "title": "Given preset iphone-se, when applied in real Chromium, then page `innerWidth` reads 375 and `matchMedia(\"(pointer: coarse)\").matches` is true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewport-setting.ac2",
+            "title": "Given zoom 150 % and a 1500x900 Fill size, when applyViewportSize runs, then viewers receive viewport 1000x600 and applyZoom is called after setViewportSize.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewport-setting.ac3",
+            "title": "Given a Preset setting, when the controller sends resize, then the page viewport size does not change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewport-setting.ac4",
+            "title": "Given a tab with a stored Freeform 800x600 setting, when the server restarts and the tab loads, then the page viewport is 800x600.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewport-setting.ac5",
+            "title": "Given a site with a stored zoom of 200 %, when a tab navigates to it, then viewers receive a viewport output with half the page size.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zoom-appearance-host",
+        "title": "Change zoom and appearance per site through P8 site display from adjust inputs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-display.ts",
+            "src/lib/browser/__tests__/tab-display.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-display.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-display.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, D-5: tab-display.ts feature.input for adjust.zoom (step through BROWSER_ZOOM_PERCENTS; reset uses defaultZoom) and adjust.appearance: write P8 site display for (profile, siteKey), re-apply with applyDisplayZoom (tab-viewport.ts) and applyAppearance to every live tab of that profile and site, setChrome on each; write through SiteStore.setDisplay/getDisplay; a URL without a site changes only that tab."
+        },
+        "items": [
+          {
+            "id": "zoom-appearance-host.ac1",
+            "title": "Given zoom 500 %, when adjust zoom in arrives, then the percent stays 500; and at 25 % zoom out stays 25.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zoom-appearance-host.ac2",
+            "title": "Given two live tabs on localhost:5173 in profile default, when one sends adjust zoom in from 100, then both tabs get zoomPercent 110 and the site display row stores 110.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zoom-appearance-host.ac3",
+            "title": "Given a tab on the same site in another profile, when zoom changes in default, then that tab keeps its zoom.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zoom-appearance-host.ac4",
+            "title": "Given appearance dark, when applied, then Emulation.setEmulatedMedia receives prefers-color-scheme dark and the snapshot appearance is dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-audio",
+        "title": "Mute and unmute a tab page-level and report audible media",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-audio.ts",
+            "src/lib/browser/__tests__/tab-audio.test.ts",
+            "src/lib/browser/__tests__/tab-audio.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-audio.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-audio.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-audio.test.ts passes",
+            "tab-audio.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, D-13, CP-M: mute script in the overdeck-chrome world (WeakMap originals, MutationObserver, capture play listener), adjust.muted handling with chrome_json persistence and setChrome, re-apply on install, probe media events to setChrome({audible}). Record the CP-M result."
+        },
+        "items": [
+          {
+            "id": "tab-audio.ac1",
+            "title": "Given a playing audio element, when adjust muted true arrives, then page script reads element.muted as true and the snapshot muted is true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-audio.ac2",
+            "title": "Given an element the page itself muted, when the tab is muted then unmuted, then the element is still muted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-audio.ac3",
+            "title": "Given a muted tab, when it is reloaded or restored after a server restart, then new media elements start muted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-find",
+        "title": "Find in page from the isolated world with highlight ranges and result counts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-find.ts",
+            "src/lib/browser/tab-find-script.ts",
+            "src/lib/browser/__tests__/tab-find.test.ts",
+            "src/lib/browser/__tests__/tab-find.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-find.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-find.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-find.test.ts passes",
+            "tab-find.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Fills only tab-find.ts, its new script and tests."
+        },
+        "narrative": {
+          "Action": "PRD WI-11, D-8, CP-F: find script (text-node walk incl. open shadow roots, case-insensitive, up to 1000 matches, CSS.highlights overdeck-find/overdeck-find-active, adopted stylesheet, scroll active into view), find/findStop handling, findResult output, reset on main-frame navigation. Record CP-F and use its fallback if needed."
+        },
+        "items": [
+          {
+            "id": "tab-find.ac1",
+            "title": "Given a page with three occurrences of \"hello\", when find \"hello\" arrives, then the controller receives findResult total 3 and activeIndex 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-find.ac2",
+            "title": "Given activeIndex 2 of 3, when find with findNext and forward arrives, then activeIndex wraps to 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-find.ac3",
+            "title": "Given an active search, when findStop arrives, then CSS.highlights has no overdeck-find entry and the page DOM is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-find.ac4",
+            "title": "Given an active search, when the main frame navigates, then the controller receives findResult total 0 and activeIndex -1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-store",
+        "title": "Record visits per project and profile and serve the history routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/owner-project.ts",
+            "src/lib/browser/history-store.ts",
+            "src/lib/browser/tab-history.ts",
+            "src/lib/browser/profile-store.ts",
+            "src/dashboard/server/routes/browser-history.ts",
+            "src/dashboard/frontend/src/lib/browserHistoryApi.ts",
+            "src/lib/browser/__tests__/history-store.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-history.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/history-store.test.ts src/dashboard/server/routes/__tests__/browser-history.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "history-store.test.ts passes",
+            "browser-history.test.ts passes",
+            "route-scopes.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "New modules and route file; the shared route registries are chained after it by edges to downloads, drop-host and pdf."
+        },
+        "narrative": {
+          "Action": "PRD WI-12, D-7, §6.4: owner-project.ts, browser_history table and store (upsert, 50 000 cap), tab-history.ts recording rules (Success, http(s), changed URL, not ephemeral, not hidden), the four routes in routes/browser-history.ts, frontend client, profile-delete hook inside P8 deleteProfileRows, ephemeral check through P8 createSqliteProfileStore().getProfile, registry rows (route-scopes, no-loss matrix, telemetry client_route, TELEMETRY.md, server.ts layer). Locate the route-scopes test with `git ls-files | grep route-scopes.test` if the path differs."
+        },
+        "items": [
+          {
+            "id": "history-store.ac1",
+            "title": "Given a tab on profile incognito, when it loads a page, then no browser_history row is written.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac2",
+            "title": "Given the same URL visited twice from an issue tab, when GET /api/browser/history?project=<key> runs, then one entry returns with visitCount 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac3",
+            "title": "Given DELETE /api/browser/history/<id> then POST /api/browser/history with the returned entry, when GET runs, then the entry is listed again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac4",
+            "title": "Given a GET with order=frequent and q=shop, when it runs, then only entries whose url or title contains \"shop\" return, highest visitCount first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac5",
+            "title": "Given the route-scopes test, when it runs, then every new history route has an admin row and a no-loss-matrix row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "favicons",
+        "title": "Capture favicons on the host, store them per origin and show them in snapshots and history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-favicon.ts",
+            "src/lib/browser/favicon-store.ts",
+            "src/dashboard/server/routes/browser-history.ts",
+            "src/lib/browser/__tests__/tab-favicon.test.ts",
+            "src/lib/browser/__tests__/tab-favicon.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-favicon.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-favicon.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-favicon.test.ts passes",
+            "tab-favicon.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13: candidates from the isolated world, fetch through the context request (100 KB max, image type, 5 s), rasterize to 32x32 PNG in the isolated world, keep if 8192 chars or less, store per origin (never for ephemeral profiles), setChrome({favicon}), seed from store on install; GET history joins favicon by origin. Port structure/limits from t3code FaviconCapture.ts with provenance."
+        },
+        "items": [
+          {
+            "id": "favicons.ac1",
+            "title": "Given a page whose icon is an SVG, when it loads in real Chromium, then the snapshot favicon is a data:image/png URL of at most 8192 characters.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "favicons.ac2",
+            "title": "Given an icon larger than 100 KB, when capture runs, then that candidate is skipped and the next candidate is tried.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "favicons.ac3",
+            "title": "Given a stored favicon for an origin, when a restored tab on that origin installs, then its snapshot favicon is set before any network fetch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "favicons.ac4",
+            "title": "Given a history entry whose origin has a stored favicon, when GET /api/browser/history runs, then the entry carries that favicon.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "downloads",
+        "title": "Save downloads to the downloads folder and serve, cancel and reveal them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-downloads.ts",
+            "src/dashboard/server/routes/browser-downloads.ts",
+            "src/lib/browser/__tests__/tab-downloads.test.ts",
+            "src/lib/browser/__tests__/tab-downloads.slow.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-downloads.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-downloads.test.ts src/dashboard/server/routes/__tests__/browser-downloads.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-downloads.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-downloads.test.ts passes",
+            "browser-downloads.test.ts passes",
+            "tab-downloads.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-2",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Own module and route file; shared registries come after history-store and before drop-host by edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-14, D-9: page download handling with unique-name reservation via open(wx), states, 20 per tab, downloads output, aborted-navigation settle; routes GET file, POST cancel, POST reveal (services/open.ts reveal); registry rows."
+        },
+        "items": [
+          {
+            "id": "downloads.ac1",
+            "title": "Given report.pdf already exists in downloads_dir, when a page downloads report.pdf, then the file is saved as \"report (1).pdf\" and the item becomes completed with its size.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "downloads.ac2",
+            "title": "Given an in-progress download, when GET /api/browser/tabs/:tabId/downloads/:id runs, then it returns 409 download_not_ready; and POST .../cancel returns 204 and the item becomes cancelled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "downloads.ac3",
+            "title": "Given 21 downloads in one tab, when the list is sent, then it holds the newest 20 and all 21 files remain on disk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "downloads.ac4",
+            "title": "Given a link that starts a download, when it is clicked, then the tab keeps showing its previous page and its nav status is Success.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-host",
+        "title": "Accept dropped files over a route and deliver them to the page as a drop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-drop.ts",
+            "src/lib/browser/tab-drop.ts",
+            "src/lib/browser/__tests__/tab-drop.slow.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-drop.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-drop.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-drop.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "browser-drop.test.ts passes",
+            "tab-drop.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16, D-19, CP-D: dropStart input answered with dropTicket (60 s, bound to viewer and control generation), POST /api/browser/tabs/:tabId/drop/:dropId (multipart files; limits; 409 drop_gone; streamed to ~/.overdeck/tmp/browser-uploads/<random>/), tab-drop.ts dispatchDragEvent sequence on the human lane, cleanup after 60 s, registry rows. Record CP-D and use its fallback if needed."
+        },
+        "items": [
+          {
+            "id": "drop-host.ac1",
+            "title": "Given 21 files, when posted to the drop route, then it returns 413.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-host.ac2",
+            "title": "Given a drop ticket, when control moves to another viewer or 60 s pass (fake timers) before the POST, then the route returns 409 drop_gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-host.ac3",
+            "title": "Given a watching viewer, when it sends dropStart, then no dropTicket is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-host.ac4",
+            "title": "Given a page with a drop listener, when a 3-byte file is dropped at its target in real Chromium, then the listener sees the file name and size 3.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pdf",
+        "title": "Show PDF URLs in the pane, inline or through stub navigation per checkpoint CP-P",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-pdf.ts",
+            "src/lib/browser/document-fetch.ts",
+            "src/dashboard/server/routes/browser-document.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPdfView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPdfView.test.tsx",
+            "src/lib/browser/__tests__/tab-pdf.slow.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-pdf.slow.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPdfView.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-pdf.slow.test.ts passes",
+            "BrowserPdfView.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Own module, route and view stub; document-fetch.ts is edited by no other P3 item; registries come after drop-host by edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-15, CP-P. Run CP-P first and record it in docs. Inline branch: tab-pdf.ts sets pdf null and the slow test asserts a non-blank frame. Fallback branch: port the t3code PdfDocumentNavigation PDF branch into document-fetch.ts (Response stage, stub HTML, 50 MiB per tab), setChrome pdf, GET /api/browser/tabs/:tabId/document with registry rows, BrowserPdfView using explorer PdfViewer plus Save to this device and the NFR-3 failure message."
+        },
+        "items": [
+          {
+            "id": "pdf.ac1",
+            "title": "Given a tab navigated to a PDF URL, when the checkpoint branch is in place, then the tab URL stays the PDF URL and the pane shows the document (a non-blank frame inline, or BrowserPdfView rendering page 1).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pdf.ac2",
+            "title": "Given the fallback branch and a PDF over 50 MiB, when it loads, then the tab reports LoadFailed with \"This PDF is too large to show here\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pdf.ac3",
+            "title": "Given BrowserPdfView and a PDF that fails to parse, when it renders, then it shows \"This PDF can't be shown here\" with a Save to this device button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "context-menu-host",
+        "title": "Offer page context menus and run edit commands and image actions on the host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-context-menu.ts",
+            "src/lib/browser/tab-downloads.ts",
+            "src/lib/browser/__tests__/tab-context-menu.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-context-menu.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-context-menu.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17: probe contextmenu to a contextMenu output for the controller; editCommand to platform key down/up with commands; contextAction copyImage (10 MiB max) to clipboard{image}; saveImage to saveUrlAsDownload(tab, url) exported from tab-downloads.ts in this item."
+        },
+        "items": [
+          {
+            "id": "context-menu-host.ac1",
+            "title": "Given a probe contextmenu event on a link, when it arrives, then the controller receives contextMenu with that linkUrl and a fresh id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-menu-host.ac2",
+            "title": "Given editCommand copy on a Linux host, when dispatched, then Input.dispatchKeyEvent is sent with key c, Ctrl modifier and commands [\"copy\"].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-menu-host.ac3",
+            "title": "Given contextAction saveImage for an image URL, when handled, then a downloads item is created for that URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clipboard-host",
+        "title": "Send copied text to the controller and deliver rich paste to the page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-clipboard.ts",
+            "src/lib/browser/__tests__/tab-clipboard.test.ts",
+            "src/lib/browser/__tests__/tab-clipboard.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-clipboard.test.ts",
+            "npm run typecheck",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-clipboard.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-clipboard.test.ts passes",
+            "tab-clipboard.slow.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18, D-10: probe copy to clipboard{text} for the controller; paste{text, html?} to a synthetic ClipboardEvent with a DataTransfer on the focused element, falling back to Input.insertText when not defaultPrevented."
+        },
+        "items": [
+          {
+            "id": "clipboard-host.ac1",
+            "title": "Given selected text \"Order 1042\" in real Chromium, when editCommand copy runs, then the controller receives clipboard with text \"Order 1042\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard-host.ac2",
+            "title": "Given a contenteditable with a paste handler, when paste with html \"<b>x</b>\" arrives, then the handler reads that HTML from clipboardData.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard-host.ac3",
+            "title": "Given a plain input without a paste handler, when paste with text \"abc\" arrives, then the input value contains \"abc\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dev-servers-source",
+        "title": "Add the dev-server source hook for issue and conversation owners",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserDevServers.ts",
+            "src/dashboard/frontend/src/lib/browserDevServers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/browserDevServers.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browserDevServers.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-19",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-36, D-14: useBrowserDevServers(owner) from GET /api/workspaces/:issueId (services with url, else Frontend/API) and GET /api/conversations/:name/preview-ports (http://localhost:<port>)."
+        },
+        "items": [
+          {
+            "id": "dev-servers-source.ac1",
+            "title": "Given an issue whose workspace lists services web and storybook with URLs, when the hook resolves, then it returns two servers with those labels and URLs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-servers-source.ac2",
+            "title": "Given a conversation with preview port 5173, when the hook resolves, then it returns url http://localhost:5173 and port 5173.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-servers-source.ac3",
+            "title": "Given a floating owner, when the hook runs, then it returns no servers and makes no request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-strip",
+        "title": "Render the in-pane tab strip with tab menu, mute and close behavior",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserTabStrip.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-18",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19: tabs from ownerTabs with favicon or Globe, title/host/\"New tab\", spinner, --info agent dot, speaker icons, close x, \"+\", middle-click close, horizontal overflow, ContextMenuRoot menu (Move to its own pane, Mute/Unmute with the NFR-3 title, Duplicate, Close)."
+        },
+        "items": [
+          {
+            "id": "tab-strip.ac1",
+            "title": "Given two owner tabs with one Loading, when the strip renders, then it shows two tabs and a spinner on the loading one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-strip.ac2",
+            "title": "Given the tab menu, when Mute tab is chosen, then actions.setMuted is called with that tab id and true, and the item title explains streamed tabs play no sound.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-strip.ac3",
+            "title": "Given the strip, when \"+\" is clicked, then actions.newTab is called; and middle-clicking a tab calls actions.closeTab with its id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "newtab-page",
+        "title": "Show the new-tab page with dev servers, recent pages and the engine line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserNewTabPage.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20: \"This workspace\"/\"This conversation\" dev servers, Recent pages (6, recent order, pane project), engine status line, row click navigates the current tab."
+        },
+        "items": [
+          {
+            "id": "newtab-page.ac1",
+            "title": "Given an issue owner with dev server web :5173, when the page renders, then a row \"web\" with :5173 is shown and clicking it calls actions.navigate with its URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newtab-page.ac2",
+            "title": "Given six recent history entries, when the page renders, then it lists them under \"Recent pages\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "newtab-page.ac3",
+            "title": "Given host status with engine version 153, when the page renders, then the engine line reads \"Chromium 153\" followed by \"ready\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "omnibox",
+        "title": "Build the omnibox with history, switch-to-tab, dev-server and search suggestions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.test.tsx src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserOmnibox.test.tsx passes",
+            "browserOmniboxSuggestions.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Fills only its own stub and new suggestion module."
+        },
+        "narrative": {
+          "Action": "PRD WI-21: port Orca buildBrowserAddressBarSuggestions/getBrowserAddressBarInlineCompletion (provenance), host chip, 8 suggestions max in the stated order, debounced history query, keyboard handling, history row removal, load bar, focus token, disabled without control."
+        },
+        "items": [
+          {
+            "id": "omnibox.ac1",
+            "title": "Given history entries and an owner tab at the typed URL, when \"loc\" is typed, then at most 8 rows render with \"Switch to tab\" before history rows and one search row last.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "omnibox.ac2",
+            "title": "Given the engine kagi and the text \"two words\", when Enter is pressed, then the tab is sent a navigate to https://kagi.com/search?q=two%20words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "omnibox.ac3",
+            "title": "Given a history row in the list, when its remove x is clicked, then DELETE /api/browser/history/<id> is called and the row disappears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "omnibox.ac4",
+            "title": "Given canOperate false, when the omnibox renders, then its input is disabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toolbar-menu",
+        "title": "Add the toolbar menu and the reload button menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserReloadMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserMenu.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-5",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22: menu items in the stated order, each dispatching one action; Open DevTools disabled with \"Coming with P13\"; reload right-click/long-press menu with Reload and Hard reload; Open in system browser via openExternal or window.open."
+        },
+        "items": [
+          {
+            "id": "toolbar-menu.ac1",
+            "title": "Given the menu is open, when it renders, then it lists Find on page, History, Zoom, Appearance, Viewport size..., Downloads, Mute tab, Picture in picture, Float over the Stage, Dictate into page, Hard reload, Open in system browser, Open DevTools and Browser settings... in that order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar-menu.ac2",
+            "title": "Given Open DevTools, when it renders, then it is disabled with title \"Coming with P13\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar-menu.ac3",
+            "title": "Given the reload button, when right-clicked and Hard reload chosen, then actions.reload is called with true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "nav-status",
+        "title": "Show the link status bubble, the stall line and loopback auto-retry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNavStatus.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNavStatus.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNavStatus.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNavStatus.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserNavStatus.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23 with fake timers in tests: bubble from linkHover, \"Still loading... Stop\" after 30 s Loading, refused loopback auto-retry every 2 s up to 15 times with progress and Stop."
+        },
+        "items": [
+          {
+            "id": "nav-status.ac1",
+            "title": "Given linkHover \"https://a.test/x\", when it is set, then the bubble shows that URL; and null hides it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nav-status.ac2",
+            "title": "Given a tab Loading for 30 s (fake timers), when time advances, then \"Still loading\" with a Stop button renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nav-status.ac3",
+            "title": "Given LoadFailed ERR_CONNECTION_REFUSED on localhost:8080, when 2 s pass, then a reload is sent and \"Waiting for localhost:8080 to start (1/15)\" renders; after 15 attempts no further reload is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zoom-appearance-ui",
+        "title": "Zoom with Ctrl/Cmd+wheel and page-first keys and show the zoom indicator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserZoomInput.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserZoomIndicator.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserZoomIndicator.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserZoomIndicator.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserZoomIndicator.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24: Ctrl/Cmd+wheel to adjust zoom per 100 px accumulated delta (handler returns true), shortcut outputs to zoom actions, indicator for 1.5 s after a change and a toolbar chip when not 100 %."
+        },
+        "items": [
+          {
+            "id": "zoom-appearance-ui.ac1",
+            "title": "Given Ctrl held, when wheel events with deltaY -100 arrive, then one adjust zoom in is sent and no wheel input is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zoom-appearance-ui.ac2",
+            "title": "Given a shortcut zoomReset output, when handled, then actions.zoom is called with reset.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zoom-appearance-ui.ac3",
+            "title": "Given zoomPercent changes to 125, when the indicator renders, then \"125%\" shows and hides after 1.5 s (fake timers) while the toolbar chip stays.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "device-toolbar",
+        "title": "Add the device toolbar with presets, freeform size, aspect lock, rotate and drag handles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserViewportResizeHandles.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserDeviceToolbar.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Fills only its own stub and new handle component."
+        },
+        "narrative": {
+          "Action": "PRD WI-25: port t3code BrowserDeviceToolbar.tsx and BrowserViewportResizeHandles.tsx (provenance); grouped preset menu with Fill and Freeform; WxH inputs with limits; aspect lock; rotate; opening from Fill selects iPhone SE."
+        },
+        "items": [
+          {
+            "id": "device-toolbar.ac1",
+            "title": "Given the toolbar opens while the tab is Fill, when it mounts, then adjust viewport Preset iphone-se portrait is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-toolbar.ac2",
+            "title": "Given width 5000 typed, when committed, then no adjust is sent and the limit \"240-3840\" message shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-toolbar.ac3",
+            "title": "Given Preset ipad-air portrait, when rotate is clicked, then adjust viewport Preset ipad-air landscape is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "find-bar",
+        "title": "Add the find bar with count, next, previous and page-first Ctrl/Cmd+F",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserFindBar.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26: port t3code PreviewFindBar.tsx (provenance); 150 ms debounced find, Enter/Shift+Enter, count text with 1000+, close sends findStop, opens on shortcut{find}, disabled text without control."
+        },
+        "items": [
+          {
+            "id": "find-bar.ac1",
+            "title": "Given findResult activeIndex 1 total 5, when the bar renders, then it shows \"2 of 5\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-bar.ac2",
+            "title": "Given text typed, when 150 ms pass (fake timers), then one find input is sent with findNext false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-bar.ac3",
+            "title": "Given the bar is open, when Escape is pressed, then findStop is sent and the panel closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-bar.ac4",
+            "title": "Given canOperate false, when the bar renders, then it shows \"Take control to search this page\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-dialog",
+        "title": "Add the history sheet with search, groups, remove with Undo and clear",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserHistoryDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserHistoryDialog.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-27: sheet inside the pane, search, Today/Yesterday/Earlier groups, per-row remove with 6 s Undo (POST restore), Clear history with destructive confirm, cursor paging."
+        },
+        "items": [
+          {
+            "id": "history-dialog.ac1",
+            "title": "Given entries from today and two days ago, when the sheet renders, then they appear under \"Today\" and \"Earlier\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-dialog.ac2",
+            "title": "Given a removed row, when Undo is clicked within 6 s, then POST /api/browser/history is called with that entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-dialog.ac3",
+            "title": "Given Clear history confirmed, when it completes, then DELETE /api/browser/history is called with the pane project and the list empties.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "downloads-shelf",
+        "title": "Add the downloads shelf with cancel, save to device, show in folder and dismiss",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDownloadsShelf.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDownloadsShelf.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDownloadsShelf.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDownloadsShelf.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserDownloadsShelf.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-28: rows with state text, Cancel, Save to this device (GET link with download attribute), Show in folder (POST reveal), Dismiss; a new download opens the shelf."
+        },
+        "items": [
+          {
+            "id": "downloads-shelf.ac1",
+            "title": "Given an inProgress item, when the shelf renders, then it shows \"Downloading\" and a Cancel button that posts .../cancel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "downloads-shelf.ac2",
+            "title": "Given a completed item, when Save to this device renders, then it is a link to /api/browser/tabs/<tab>/downloads/<id> with a download attribute.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "downloads-shelf.ac3",
+            "title": "Given a downloads output that adds an item while the shelf is closed, when handled, then the shelf opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "context-menu-ui",
+        "title": "Render the Overdeck-drawn page context menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserContextMenu.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-29: menu anchored with pageBoxToLocal; sections per target; edit items send editCommand; paste reads the viewer clipboard; plain-text paste sends text; copy addresses locally; Inspect disabled \"Coming with P13\"."
+        },
+        "items": [
+          {
+            "id": "context-menu-ui.ac1",
+            "title": "Given a contextMenu with a linkUrl, when it renders, then it shows Open link in new tab, Open link in system browser and Copy link address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-menu-ui.ac2",
+            "title": "Given an editable target, when Paste is chosen and the clipboard holds \"abc\", then a paste input with text \"abc\" is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-menu-ui.ac3",
+            "title": "Given clipboard read is refused, when Paste is chosen, then \"Your browser blocked clipboard access\" is shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clipboard-ui",
+        "title": "Wire copy, cut and rich paste in the stream and write clipboard outputs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserClipboard.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserClipboard.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserClipboard.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useBrowserClipboard.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-30: onEditShortcut to editCommand; onRichPaste to paste{text, html} only with HTML; clipboard outputs to writeText or ClipboardItem image/png (convert non-PNG via canvas); refusal toast."
+        },
+        "items": [
+          {
+            "id": "clipboard-ui.ac1",
+            "title": "Given Ctrl+C while controlling, when onEditShortcut runs, then editCommand copy is sent and it returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard-ui.ac2",
+            "title": "Given a paste DataTransfer with only text/plain, when onRichPaste runs, then it returns false and sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard-ui.ac3",
+            "title": "Given a clipboard output with text \"x\", when handled, then navigator.clipboard.writeText is called with \"x\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-ui",
+        "title": "Show the drop overlay and post dropped files to the drop route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserDrop.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDropOverlay.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDropOverlay.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDropOverlay.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserDropOverlay.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-31, D-19: overlay text while dragging files, dropStart with page coordinates then POST /drop/<ticket id>, \"Take control to drop files\" without control."
+        },
+        "items": [
+          {
+            "id": "drop-ui.ac1",
+            "title": "Given files dragged over the stream while controlling, when dragover fires, then \"Drop to give these files to the page\" renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-ui.ac2",
+            "title": "Given a drop at a local point, when handled, then dropStart carries the page x and y and, after dropTicket arrives, the files are posted to /api/browser/tabs/<tab>/drop/<id>.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-ui.ac3",
+            "title": "Given canOperate false, when files are dropped, then no request is sent and \"Take control to drop files\" renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dictation",
+        "title": "Dictate into the page focused field through the dashboard voice client",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDictation.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDictation.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDictation.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserDictation.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-32: useVoiceTranscription onCommitted to a text input; floating bar with partial text, level meter and Stop; stops with a message when control is lost; shows the hook error."
+        },
+        "items": [
+          {
+            "id": "dictation.ac1",
+            "title": "Given dictating and a committed segment \"hello\", when onCommitted fires, then a text input \"hello\" is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dictation.ac2",
+            "title": "Given dictating, when control moves to an agent, then dictation stops and \"Take control to dictate\" renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dictation.ac3",
+            "title": "Given the voice hook reports an error, when the bar renders, then the error text is shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pip",
+        "title": "Pop the shown tab into picture-in-picture from its stream canvas",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browserPictureInPicture.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-33: port t3code serverPictureInPicture.ts (provenance); canvas captureStream to a hidden video to requestPictureInPicture in the gesture; unsupported toast."
+        },
+        "items": [
+          {
+            "id": "pip.ac1",
+            "title": "Given a canvas, when startPictureInPicture runs, then captureStream is called and requestPictureInPicture is called on the created video.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pip.ac2",
+            "title": "Given document.pictureInPictureEnabled false, when it runs, then it rejects and the toast \"Picture in picture is not available in this browser\" is shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "floating-player",
+        "title": "Float a tab over the Stage in a draggable, resizable player",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/BrowserFloatingPlayer.tsx",
+            "src/dashboard/frontend/src/components/Stage/BrowserFloatingPlayer.module.css",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/BrowserFloatingPlayer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/BrowserFloatingPlayer.test.tsx",
+            "npm run typecheck",
+            "wc -l src/dashboard/frontend/src/components/Stage/index.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserFloatingPlayer.test.tsx passes",
+            "typecheck completes without errors",
+            "Stage/index.tsx is 1000 lines or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-34, D-15: react-rnd player (min 240x160, layout limits from t3code previewMiniPlayerLayout.ts with provenance) rendered by Stage/index.tsx for its deckKey; title bar with Open in a pane, Picture in picture, Close; body is BrowserStreamView."
+        },
+        "items": [
+          {
+            "id": "floating-player.ac1",
+            "title": "Given browserFloatingStore holds a tab for the deck, when the Stage renders, then the floating player renders with that tab stream.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "floating-player.ac2",
+            "title": "Given the player, when Open in a pane is clicked, then a browser pane opens for that owner and tab and the floating entry is cleared.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "floating-player.ac3",
+            "title": "Given the player, when it is resized below 240x160, then its size stays at 240x160.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-shortcuts",
+        "title": "Register the browser pane shortcuts per the updated SPEC table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useBrowserShortcuts.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-21",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-35, D-12: global-scope defs with `when` inside this pane: New tab Ctrl+Alt+N (mac Ctrl+Alt+T), Close Ctrl+Alt+W, Reopen Ctrl+Alt+Shift+T, Focus address Ctrl+Alt+L, Reload Ctrl+Alt+R, Hard reload Ctrl+Alt+Shift+R, Back Alt+ArrowLeft (mac Meta+[), Forward Alt+ArrowRight (mac Meta+]); labels and groups for the shortcuts sheet."
+        },
+        "items": [
+          {
+            "id": "browser-shortcuts.ac1",
+            "title": "Given focus inside the browser pane, when Ctrl+Alt+W is pressed on Linux, then the browser tab closes and stage.close-tab does not run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-shortcuts.ac2",
+            "title": "Given focus outside the browser pane, when Ctrl+Alt+W is pressed, then stage.close-tab runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-shortcuts.ac3",
+            "title": "Given focus inside the pane, when Ctrl+Alt+N is pressed, then actions.newTab is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-home-card",
+        "title": "Add the Browser card and a top-level Browser button to Project Home",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserHomeCard.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-37, CP-H: card after RecentChanges with dev-server rows (up to 5 project issues with a workspace, opening openBrowserBeside with the issue owner), Recent pages (3), Open browser; HomeActions Browser moves from More to a top-level button. Record CP-H; on fallback show the stated line."
+        },
+        "items": [
+          {
+            "id": "project-home-card.ac1",
+            "title": "Given project history with three entries, when the card renders, then \"Recent pages\" lists them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-card.ac2",
+            "title": "Given a dev-server row for issue PAN-1 web, when clicked, then openBrowserBeside is called with owner issue PAN-1 and that URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-card.ac3",
+            "title": "Given the Home actions row, when it renders, then a top-level \"Browser\" button is present and the More menu no longer lists Browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-rows",
+        "title": "Add Open browser and per-dev-server rows to the command palette",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "src/dashboard/frontend/src/components/palette-browser-actions.test.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/palette-browser-actions.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/frontend/src/components/CommandPalette.tsx"
+          ],
+          "expected_outputs": [
+            "palette-browser-actions.test.ts passes",
+            "typecheck completes without errors",
+            "CommandPalette.tsx is 1124 lines or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-38: useBrowserPaletteActions(onNavigate) with \"Open browser\" (active conversation owner or floating) and \"Open <label> (:<port>)\" rows; CommandPalette.tsx spreads it (3 lines at most)."
+        },
+        "items": [
+          {
+            "id": "palette-rows.ac1",
+            "title": "Given an active conversation with dev server web :5173, when the palette opens, then rows \"Open browser\" and \"Open web (:5173)\" are listed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-rows.ac2",
+            "title": "Given \"Open web (:5173)\" is selected, when it runs, then a browser opens beside the conversation at http://localhost:5173.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-rows.ac3",
+            "title": "Given CommandPalette.tsx after the change, when wc -l runs, then it prints 1124 or less.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-routing",
+        "title": "Route conversation and terminal links into the Overdeck browser per setting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserLinkRouting.ts",
+            "src/dashboard/frontend/src/lib/browserLinkRouting.test.ts",
+            "src/dashboard/frontend/src/lib/terminalWebLinks.ts",
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.tsx",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.test.tsx",
+            "src/dashboard/frontend/package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/browserLinkRouting.test.ts src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.test.tsx",
+            "npm run typecheck",
+            "wc -l src/dashboard/frontend/src/components/XTerminal.tsx"
+          ],
+          "expected_outputs": [
+            "browserLinkRouting.test.ts passes",
+            "TranscriptPullRequestLink.test.tsx passes",
+            "typecheck completes without errors",
+            "XTerminal.tsx is 1075 lines or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-39, D-17: routeBrowserLink branches (existing tab, owner pane new tab, beside, system), Shift inverts, Ctrl/Cmd background; TranscriptLink plain-anchor onClick; @xterm/addon-web-links via terminalWebLinks.ts with the session-name owner rule; 3 lines at most in XTerminal.tsx. Record the addon license (MIT) in the PR."
+        },
+        "items": [
+          {
+            "id": "link-routing.ac1",
+            "title": "Given openLinksIn overdeck and an owner tab already showing the URL, when the link is clicked, then that tab is activated and no new tab opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-routing.ac2",
+            "title": "Given openLinksIn overdeck, when a transcript link is Shift-clicked, then it opens in the system browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-routing.ac3",
+            "title": "Given no Stage deck, when routeBrowserLink runs, then it opens the system browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-routing.ac4",
+            "title": "Given a terminal session named agent-pan-42, when a URL in its output is clicked, then routeBrowserLink receives owner issue PAN-42.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-engine-general",
+        "title": "Add the Engine and General sections to Settings → Browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/EnginePanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/GeneralPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/EnginePanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/GeneralPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/browser/__tests__/EnginePanel.test.tsx src/dashboard/frontend/src/components/Settings/browser/__tests__/GeneralPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "EnginePanel.test.tsx passes",
+            "GeneralPanel.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-20",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-40: EnginePanel (status line, missing-engine message with pan browser setup and Copy, executable override, open tabs count) and GeneralPanel (SPEC General rows, autosave PUT, custom template validation) inserted first in BROWSER_SETTINGS_SUBSECTIONS."
+        },
+        "items": [
+          {
+            "id": "settings-engine-general.ac1",
+            "title": "Given host status reports the engine missing, when EnginePanel renders, then it shows \"The browser engine is not installed on this machine.\" and the command pan browser setup with a Copy button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-engine-general.ac2",
+            "title": "Given GeneralPanel, when Search engine is changed to Custom with \"https://x.test/?q=a\", then an inline error says the template needs %s and no PUT is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-engine-general.ac3",
+            "title": "Given GeneralPanel, when Default zoom is set to 125%, then PUT /api/browser/settings is sent with defaultZoom 125.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-engine-general.ac4",
+            "title": "Given Settings Browser, when it renders, then its in-page nav starts with Engine and General.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the browser chrome for users and developers and record the moved features",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/design/browser/SPEC.md",
+            ".pan/drafts/pan-6035.md",
+            "changelog.d/PAN-6039.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -cE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md",
+            "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | sort | uniq -d",
+            "test -f changelog.d/PAN-6039.md"
+          ],
+          "expected_outputs": [
+            "the count is 105",
+            "the duplicate check prints nothing",
+            "the changelog entry exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-21"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-41: features/browser.mdx sections listed there with the shortcut table; configuration/browser.mdx the eight keys with defaults and YAML; BROWSER-ARCHITECTURE.md module rows, Chrome features section, protocol and route tables, tables, checkpoint results (CP-F, CP-P, CP-D, CP-M, CP-H); SPEC.md shortcut change and P3 deviations; epic section 7 rows gain the moves from PRD section 2; changelog.d/PAN-6039.md. No CLI reference change (P3 adds no verbs)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/browser.mdx, when read, then it has sections \"Tabs\", \"Address bar and search\", \"Downloads\" and \"Opening links in the browser\", and its shortcut table lists New tab as Ctrl+Alt+N on Linux and Windows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/browser.mdx, when read, then it lists search_engine, custom_search_url, open_links_in, home_page, default_zoom, default_appearance, default_viewport and downloads_dir with their defaults.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/BROWSER-ARCHITECTURE.md, when read, then its stream protocol tables list the adjust, find, findStop, editCommand, contextAction and paste inputs and the tabs, linkHover, shortcut, contextMenu, clipboard, findResult and downloads outputs, and it records the result of each checkpoint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given .pan/drafts/pan-6035.md, when the AC-1 duplicate grep runs, then it prints nothing, and the ORCA-51 row names P14 for spelling suggestions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-ledger",
+        "title": "Record every ported file in the upstream ledger and prove no stub survived",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'PAN-6039' docs/research/browser/UPSTREAM.md",
+            "grep -rl 'overdeck:p3-stub' src packages",
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "a count of at least 8",
+            "the stub grep prints nothing",
+            "upstream-ports lint reports every record OK"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-42: one UPSTREAM.md row per ported file (path, repo, upstream paths, SHA, divergence), and the scripts/upstream-ports.json entry if that file exists after P8. Then run the stub greps; any match that is still a stub blocks done."
+        },
+        "items": [
+          {
+            "id": "upstream-ledger.ac1",
+            "title": "Given docs/research/browser/UPSTREAM.md, when grepped for PAN-6039, then rows exist for browser-chrome.ts, browserOmniboxSuggestions.ts, BrowserFindBar.tsx, BrowserDeviceToolbar.tsx, browserPictureInPicture.ts, BrowserFloatingPlayer.tsx, tab-downloads.ts and tab-favicon.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac2",
+            "title": "Given src and packages, when grepped for the comment overdeck:p3-stub, then no file matches.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac3",
+            "title": "Given scripts/upstream-ports.json, when npm run lint:upstream-ports runs, then every PAN-6039 port record validates against its file header.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac4",
+            "title": "Given every ported file, when its first lines are read, then each carries a \"Ported from\" header with an upstream SHA.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-run",
+        "title": "Run the browser chrome UAT against a local fixture in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/browser-chrome/index.html",
+            "tests/fixtures/browser-chrome/download.txt",
+            "tests/fixtures/browser-chrome/sample.pdf",
+            ".pan/uat/PAN-6039/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "ls .pan/uat/PAN-6039/"
+          ],
+          "expected_outputs": [
+            "one PNG per SPEC state 3-12, 43 and 50"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-21"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-43: an isolated Playwright browser with its own profile against the built dashboard (npm run build first) and a local fixture server; walk SPEC states 3-12, 43, 50 and the section 2 rows; save screenshots; verify each D-12 binding with real key events on Linux and fix the SPEC/docs table for any swallowed binding."
+        },
+        "items": [
+          {
+            "id": "uat-run.ac1",
+            "title": "Given the built dashboard and the fixture server, when the UAT walks SPEC states 3-12, 43 and 50, then a screenshot for each state is saved under .pan/uat/PAN-6039/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac2",
+            "title": "Given the fixture download link, when clicked in the pane, then the shelf shows the file and it exists in the configured downloads folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-run.ac3",
+            "title": "Given real key events on Linux, when each D-12 binding is pressed with the pane focused, then its action runs, or the binding is replaced in SPEC.md and features/browser.mdx before done.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "floating-groups",
+        "title": "Give floating panes a tab group that lists, persists and closes together",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/stored-tabs.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/lib/browser/__tests__/tab-manager.test.ts",
+            "src/lib/browser/__tests__/tab-store.test.ts",
+            "src/dashboard/server/routes/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-manager.test.ts src/lib/browser/__tests__/tab-store.test.ts src/dashboard/server/routes/__tests__/browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-manager.test.ts passes",
+            "tab-store.test.ts passes",
+            "browser.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-44, D-18: tab-manager sameOwner compares the floating group; routes/browser.ts parseOwner keeps group and GET /api/browser/tabs accepts ?floatingGroup=<id> (400 with another owner filter); stored-tabs ownerColumns/decode keep the group in owner_ref."
+        },
+        "items": [
+          {
+            "id": "floating-groups.ac1",
+            "title": "Given floating tabs in groups g1 and g2, when GET /api/browser/tabs?floatingGroup=g1 runs, then only the g1 tabs return.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "floating-groups.ac2",
+            "title": "Given a floating tab in group g1, when the server restarts and the restore list loads, then the tab owner is floating with group g1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "floating-groups.ac3",
+            "title": "Given a popup adopted from a g1 tab, when it opens, then its owner is floating with group g1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-test-subset",
+        "title": "Register every new frontend test file in the CI frontend test subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T20:44:47Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6039",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'Stage/panes/browser/' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "the count includes every new browser pane test file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-45: add each new frontend test path from this plan to scripts/frontend-test-subset.txt (relative to src/dashboard/frontend, sorted). CI runs only listed frontend tests (npm run test:frontend-subset)."
+        },
+        "items": [
+          {
+            "id": "ci-test-subset.ac1",
+            "title": "Given the list of frontend test files this plan added (git diff --name-only origin/main -- src/dashboard/frontend | grep test), when compared with scripts/frontend-test-subset.txt, then every one is listed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-test-subset.ac2",
+            "title": "Given the subset file, when npm run test:frontend-subset runs, then it includes BrowserTabStrip.test.tsx and BrowserOmnibox.test.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "host-deps-extract",
+        "to": "host-chrome-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-contract",
+        "to": "floating-groups",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "floating-groups",
+        "type": "blocks"
+      },
+      {
+        "from": "floating-groups",
+        "to": "owner-tabs",
+        "type": "blocks"
+      },
+      {
+        "from": "viewport-setting",
+        "to": "zoom-appearance-host",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-strip",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "newtab-page",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar-menu",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "nav-status",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "zoom-appearance-ui",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "device-toolbar",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "find-bar",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "history-dialog",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads-shelf",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "context-menu-ui",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard-ui",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-ui",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "dictation",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "pip",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "floating-player",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-shortcuts",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "project-home-card",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "palette-rows",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "link-routing",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-engine-general",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "pdf",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "ci-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-contract",
+        "to": "host-chrome-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-contract",
+        "to": "pane-chrome-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-contract",
+        "to": "general-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "chrome-probe",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "owner-tabs",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "viewport-setting",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "zoom-appearance-host",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "tab-audio",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "tab-find",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "history-store",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "favicons",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "pdf",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "drop-host",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "context-menu-host",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "clipboard-host",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "tab-audio",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "context-menu-host",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "clipboard-host",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "nav-status",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "zoom-appearance-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "find-bar",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "viewport-setting",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "zoom-appearance-host",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "newtab-page",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "omnibox",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "link-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "settings-engine-general",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "favicons",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "history-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "newtab-page",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "omnibox",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "project-home-card",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads",
+        "to": "drop-host",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads",
+        "to": "context-menu-host",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads",
+        "to": "downloads-shelf",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-host",
+        "to": "pdf",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-host",
+        "to": "drop-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "tab-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "newtab-page",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "omnibox",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "toolbar-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "nav-status",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "zoom-appearance-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "device-toolbar",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "find-bar",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "history-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "downloads-shelf",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "context-menu-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "clipboard-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "drop-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "dictation",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "pip",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "floating-player",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "browser-shortcuts",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "pdf",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "link-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "owner-tabs",
+        "to": "tab-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "owner-tabs",
+        "to": "omnibox",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-audio",
+        "to": "tab-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "favicons",
+        "to": "tab-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "viewport-setting",
+        "to": "device-toolbar",
+        "type": "blocks"
+      },
+      {
+        "from": "zoom-appearance-host",
+        "to": "zoom-appearance-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-find",
+        "to": "find-bar",
+        "type": "blocks"
+      },
+      {
+        "from": "context-menu-host",
+        "to": "context-menu-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard-host",
+        "to": "clipboard-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "newtab-page",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "omnibox",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "project-home-card",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "palette-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "pip",
+        "to": "floating-player",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-strip",
+        "to": "browser-shortcuts",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox",
+        "to": "browser-shortcuts",
+        "type": "blocks"
+      },
+      {
+        "from": "host-deps-extract",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-contract",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "owner-tabs",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "viewport-setting",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "zoom-appearance-host",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-audio",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-find",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "favicons",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-host",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "pdf",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "context-menu-host",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard-host",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-strip",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "newtab-page",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar-menu",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "nav-status",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "zoom-appearance-ui",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "device-toolbar",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "find-bar",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "history-dialog",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads-shelf",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "context-menu-ui",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard-ui",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-ui",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "dictation",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "pip",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "floating-player",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-shortcuts",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "project-home-card",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "palette-rows",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "link-routing",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-engine-general",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "floating-groups",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-test-subset",
+        "to": "uat-run",
+        "type": "blocks"
+      },
+      {
+        "from": "host-deps-extract",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-contract",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "host-chrome-shell",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-probe",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "general-settings",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-chrome-shell",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "owner-tabs",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "viewport-setting",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "zoom-appearance-host",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-audio",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-find",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "favicons",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-host",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "pdf",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "context-menu-host",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard-host",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-source",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-strip",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "newtab-page",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar-menu",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "nav-status",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "zoom-appearance-ui",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "device-toolbar",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "find-bar",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "history-dialog",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "downloads-shelf",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "context-menu-ui",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard-ui",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-ui",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "dictation",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "pip",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "floating-player",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-shortcuts",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "project-home-card",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "palette-rows",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "link-routing",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-engine-general",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "floating-groups",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-test-subset",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "uat-run",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
