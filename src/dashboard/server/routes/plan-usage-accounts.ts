@@ -187,8 +187,8 @@ export function signInCommand(provider: 'claude' | 'codex', target: 'native' | '
   const binary = quoted(getCliproxyBinary());
   const config = quoted(getCliproxyConfigPath());
   if (binary === null || config === null) return null;
-  const login = provider === 'claude' ? '-claude-login -no-browser' : headless ? '-codex-device-login' : '-codex-login -no-browser';
-  return `${binary} -config ${config} ${login}`;
+  const login = provider === 'claude' ? '-claude-login' : headless ? '-codex-device-login' : '-codex-login';
+  return `${binary} -config ${config} ${login} -no-browser`;
 }
 
 const signInRoute = HttpRouter.add(

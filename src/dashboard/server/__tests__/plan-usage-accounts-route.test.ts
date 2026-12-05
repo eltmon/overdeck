@@ -134,7 +134,7 @@ describe('POST /api/plan-usage/accounts/sign-in', () => {
     ['codex', 'native', true, 'codex login --device-auth'],
     ['claude', 'pool', false, `${BIN} -claude-login -no-browser`],
     ['codex', 'pool', false, `${BIN} -codex-login -no-browser`],
-    ['codex', 'pool', true, `${BIN} -codex-device-login`],
+    ['codex', 'pool', true, `${BIN} -codex-device-login -no-browser`],
   ])('%s / %s (headless %s) runs the fixed command', async (provider, target, headless, command) => {
     auth.isHeadlessAuthHost.mockReturnValue(headless as boolean);
     const { status, body, headers } = await post('/api/plan-usage/accounts/sign-in', { provider, target });
