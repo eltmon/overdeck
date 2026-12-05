@@ -63,17 +63,19 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
   const [checking, setChecking] = useState(false)
   const [stillMissing, setStillMissing] = useState<string | null>(null)
 
-  const checkAgain = async () => {
+  const checkAgain = () => {
     setChecking(true)
-    try {
-      const status = await getBrowserHostStatus()
-      if (status.engine.ok) onRetry()
-      else setStillMissing(status.engine.message)
-    } catch (error) {
-      setStillMissing(error instanceof Error ? error.message : 'Could not read the browser status.')
-    } finally {
-      setChecking(false)
-    }
+    getBrowserHostStatus().then(
+      (status) => {
+        setChecking(false)
+        if (status.engine.ok) onRetry()
+        else setStillMissing(status.engine.message)
+      },
+      (error: unknown) => {
+        setChecking(false)
+        setStillMissing(error instanceof Error ? error.message : 'Could not read the browser status.')
+      },
+    )
   }
   const reloadTab = () => {
     if (tabId) void loadBrowserTab(tabId).then(onRetry, onRetry)
@@ -92,7 +94,7 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
           {state.fixCommand ? <FixCommand command={state.fixCommand} /> : null}
           {stillMissing ? <p className={styles.messageText}>{stillMissing}</p> : null}
           <div className={styles.messageActions}>
-            <button type="button" className={styles.textButton} disabled={checking} onClick={() => void checkAgain()}>
+            <button type="button" className={styles.textButton} disabled={checking} onClick={checkAgain}>
               {checking ? 'Checking…' : 'Check again'}
             </button>
           </div>
