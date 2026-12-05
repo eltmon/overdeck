@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T16:20:07.881Z",
+  "updated": "2026-12-05T16:20:50.999Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -358,6 +358,11 @@
     "pane-select-menu.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T16:20:07.880Z"
+    },
+    "pane-messages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6038",
+      "claimedAt": "2026-12-05T16:20:50.999Z"
     }
   }
 }
