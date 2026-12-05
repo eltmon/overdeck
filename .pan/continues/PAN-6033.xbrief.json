@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:59:38.580Z",
+  "updated": "2026-12-05T02:07:31.124Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -528,6 +528,11 @@
     "wi20-ratchet-baselines.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T01:59:38.580Z"
+    },
+    "wi21-narrow-width-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T02:07:31.124Z"
     }
   }
 }
