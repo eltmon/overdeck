@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:41:09.614Z",
+  "updated": "2026-12-05T02:48:43.311Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-05T02:41Z] verification-gate → FAILED — seq 2",
       "timestamp": "2026-12-05T02:41:09.613Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T02:48:43.310Z"
     }
   ],
   "items": {
@@ -634,5 +639,6 @@
       "timestamp": "2026-12-05T02:41:09Z",
       "markdownBody": "VERIFICATION FAILED for PAN-6033 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/DASHBOARD-ARCHITECTURE.md\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6033 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
     }
-  ]
+  ],
+  "agentModel": "claude-opus-5-5"
 }
