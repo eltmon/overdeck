@@ -80,6 +80,15 @@ describe('UsageSection (PAN-6054)', () => {
     expect(onSettingsChange.mock.calls[2]![0].usage.claude_polling).toBe(false);
   });
 
+  it('turns the reset-credit confirmation off and on in the viewer prefs (PAN-6058)', () => {
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    const toggle = screen.getByRole('switch', { name: 'Ask before using a Codex reset credit' });
+    fireEvent.click(toggle);
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!).confirmResetCredit).toBe(false);
+    fireEvent.click(toggle);
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!).confirmResetCredit).toBe(true);
+  });
+
   it('lists Usage in the settings navigation before Currency', () => {
     const ids = SETTINGS_NAV_ITEMS.map((item) => item.id);
     expect(ids.indexOf('usage')).toBe(ids.indexOf('currency') - 1);

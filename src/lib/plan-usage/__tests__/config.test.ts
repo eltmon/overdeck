@@ -32,7 +32,7 @@ describe('readPlanUsageConfig', () => {
   };
 
   it('returns the defaults when config.yaml is missing', () => {
-    expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], ...DEFAULT_LIMITS });
+    expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], ...DEFAULT_LIMITS, preferredAccounts: { claude: null, codex: null } });
   });
 
   // PAN-6057 config.ac1
@@ -99,6 +99,26 @@ describe('readPlanUsageConfig', () => {
   it('honours claude_polling false and a valid refresh profile', () => {
     writeFileSync(join(home, 'config.yaml'), 'usage:\n  claude_polling: false\n  refresh_minutes: 15\n');
     expect(readPlanUsageConfig()).toMatchObject({ claudePolling: false, refreshMinutes: 15, ...DEFAULT_LIMITS });
+  });
+
+  it('keeps well-formed preferred_accounts for their own provider only (PAN-6058)', () => {
+    writeFileSync(join(home, 'config.yaml'), [
+      'usage:',
+      '  preferred_accounts:',
+      '    claude: claude:native',
+      '    codex: codex:pool:work.json',
+    ].join('\n'));
+    expect(readPlanUsageConfig().preferredAccounts).toEqual({ claude: 'claude:native', codex: 'codex:pool:work.json' });
+  });
+
+  it.each([
+    ['a key of the other provider', 'codex:pool:work.json', 'claude:native'],
+    ['a malformed key', 'codex:pool:', 'codex'],
+    ['a key with whitespace', 'claude:pool:my file.json', 'codex:pool:a b.json'],
+    ['a number', '42', '7'],
+  ])('maps %s to null', (_label, claude, codex) => {
+    writeFileSync(join(home, 'config.yaml'), `usage:\n  preferred_accounts:\n    claude: "${claude}"\n    codex: "${codex}"\n`);
+    expect(readPlanUsageConfig().preferredAccounts).toEqual({ claude: null, codex: null });
   });
 
   it('caches until invalidated', () => {

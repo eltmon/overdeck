@@ -1434,3 +1434,7 @@ body::after {
 
 /* PAN-5290 FR-6: a 3 px bar left of each line the conversation beside the file changed. */
 .monaco-editor .code-changed-line { background: var(--primary); width: 3px !important; margin-left: 3px; }
+
+/* PAN-6058: the Usage popover (z-index 200) opens dialogs (reset credits, native swap) that are
+   portaled at the modal layer (100). While any modal is up, the popover drops under its scrim. */
+body:has([data-component="modal-scrim"]) #plan-usage-popover { z-index: 90; }
