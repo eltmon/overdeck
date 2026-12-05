@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T11:37:14.858Z",
+  "updated": "2026-12-05T11:37:33.683Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "drop-spawn-zero-cost-writes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "api-agents-live-fields": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:37:33.682Z"
     }
   }
 }
