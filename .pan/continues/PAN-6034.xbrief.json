@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T21:28:43.966Z",
+  "updated": "2026-12-05T21:45:08.287Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,9 +222,30 @@
       "doneAt": "2026-12-05T21:28:36.541Z"
     },
     "skill-scope-chrome": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6034",
-      "claimedAt": "2026-12-05T21:28:43.965Z"
+      "claimedAt": "2026-12-05T21:28:43.965Z",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
     }
   }
 }
