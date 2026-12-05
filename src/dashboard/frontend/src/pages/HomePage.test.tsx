@@ -252,6 +252,16 @@ describe('HomePage', () => {
     expect(screen.getByText('Needs you, Ready, Working and Finished appear here once an issue is moving.')).toBeInTheDocument();
   });
 
+  it('is not fresh while a workspace rollup has a memory status (D-7)', () => {
+    vi.stubGlobal('fetch', homeFetchStub());
+    useDashboardStore.setState({
+      statusByIssueId: { 'PAN-7': { headline: 'Waiting on a caching decision', summary: 'Summary' } },
+    } as never);
+    renderHomePage();
+    expect(screen.queryByText('Needs you, Ready, Working and Finished appear here once an issue is moving.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('advanced-rollup-row')).toHaveTextContent('Waiting on a caching decision');
+  });
+
   it('renders the home composer', async () => {
     vi.stubGlobal('fetch', homeFetchStub());
     renderHomePage();

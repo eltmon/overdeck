@@ -39,10 +39,11 @@ export function SimpleHomePage() {
   const setup = useGetSetUpReport();
   const projectsQuery = useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: 30_000, retry: false });
 
-  // D-6: an issue with an active pause renders only as its paused row.
+  // D-6: an issue with an active pause renders only as its paused row (never also as working or trouble).
   const pauses = selectActivePauses(agentsById, derivedByIssueId);
   const pausedIssueIds = new Set(pauses.map((agent) => agent.issueId?.toUpperCase()).filter((id): id is string => !!id));
   const working = unpausedWorking.filter((d) => !pausedIssueIds.has(d.issue.identifier.toUpperCase()));
+  const trouble = secondary.trouble.filter((t) => !pausedIssueIds.has(t.derivation.issue.identifier.toUpperCase()));
   const paused: SimplePausedRow[] = pauses.map((agent) => ({
     agent,
     derivation: agent.issueId ? byIdentifier.get(agent.issueId.toLowerCase()) : undefined,
@@ -58,7 +59,7 @@ export function SimpleHomePage() {
     && secondary.readyToStart.length === 0
     && filed.length === 0
     && working.length === 0
-    && secondary.trouble.length === 0
+    && trouble.length === 0
     && paused.length === 0
     && buckets.finished.length === 0;
   const noProjects = projectsQuery.isSuccess && projectsQuery.data.length === 0;
@@ -91,7 +92,7 @@ export function SimpleHomePage() {
           <>
             <SimpleNeedsYouSection cards={cards} onOpenIssue={openIssue} />
             <SimpleReadySection ready={buckets.ready} readyToStart={secondary.readyToStart} filed={filed} onOpenIssue={openIssue} />
-            <SimpleWorkingSection working={working} trouble={secondary.trouble} paused={paused} onOpenIssue={openIssue} />
+            <SimpleWorkingSection working={working} trouble={trouble} paused={paused} onOpenIssue={openIssue} />
             <SimpleFinishedSection finished={buckets.finished} onOpenIssue={openIssue} />
           </>
         )}

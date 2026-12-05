@@ -285,6 +285,17 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     expect(screen.queryByRole('button', { name: 'Watch' })).not.toBeInTheDocument();
   });
 
+  it('a paused issue that is also stuck renders only its paused row', () => {
+    seedMany(
+      [makeIssue({ title: 'Held and stuck' })],
+      { 'agent-pan-1': makeAgent({ status: 'stuck', paused: true, pausedReason: 'operator hold', pendingInputKinds: [] }) },
+      { 'PAN-1': derived('working') },
+    );
+    renderWithProviders(<SimpleHomePage />);
+    expect(screen.getAllByTestId('simple-paused-row')).toHaveLength(1);
+    expect(screen.queryByTestId('simple-trouble-row')).not.toBeInTheDocument();
+  });
+
   it('shows Get set up above the sections while Claude is not signed in', async () => {
     overrideFetch({
       '/api/prerequisites': {

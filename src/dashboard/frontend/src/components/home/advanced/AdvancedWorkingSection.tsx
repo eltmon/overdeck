@@ -27,6 +27,8 @@ import { agentsWorkingDetail, hasRollupContent, workingRoleWord, type WorkspaceR
 
 type Trouble = SimpleSecondarySections['trouble'][number];
 
+const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
+
 function RollupBody({ rollup, now }: { rollup: WorkspaceRollup | undefined; now: number }) {
   if (!hasRollupContent(rollup)) {
     return <div className="list-meta px-3.5 pb-3 pt-1 text-[12.5px] text-muted-foreground sm:pl-[124px]">No memory status yet.</div>;
@@ -90,9 +92,14 @@ export function AdvancedWorkingSection({
   const troubleById = new Map<string, Trouble>(trouble.map((t) => [t.derivation.issue.identifier.toUpperCase(), t]));
   const rowIssueIds = new Set<string>();
 
-  const recover = (agentId: string | undefined) => (
+  // Stuck → Recover; problems → today's "Tell it to fix them" nudge (FR-5).
+  const nudge = (kind: Trouble['kind'], agentId: string | undefined) => (kind === 'stuck' ? (
     <RowButton disabled={!agentId || actions.recover.isPending} onClick={() => { if (agentId) actions.recover.mutate({ agentId }); }}>Recover</RowButton>
-  );
+  ) : (
+    <RowButton disabled={!agentId || actions.tell.isPending} onClick={() => { if (agentId) actions.tell.mutate({ agentId, message: FIX_MESSAGE }); }}>
+      Tell it to fix them
+    </RowButton>
+  ));
 
   const workingRows = working.rows.map((row: WorkingRow) => {
     const issueId = row.issueId?.toUpperCase();
@@ -117,7 +124,7 @@ export function AdvancedWorkingSection({
           when={agent?.startedAt ? relativeTime(agent.startedAt, now) : undefined}
           actions={(
             <>
-              {problem && recover(problem.derivation.primaryAgent?.id ?? agent?.id)}
+              {problem && nudge(problem.kind, problem.derivation.primaryAgent?.id ?? agent?.id)}
               {issueId && row.kind === 'agent'
                 ? <RowButton variant="quiet" onClick={() => openIssueTab(issueId, 'terminal', row.id)}>Terminal</RowButton>
                 : open && <RowButton variant="quiet" onClick={open}>Open</RowButton>}
@@ -131,7 +138,7 @@ export function AdvancedWorkingSection({
   // Trouble with no working agent row gets its own row.
   const troubleRows = trouble
     .filter((t) => !rowIssueIds.has(t.derivation.issue.identifier.toUpperCase()))
-    .map(({ derivation: d }) => {
+    .map(({ derivation: d, kind }) => {
       const issueId = d.issue.identifier.toUpperCase();
       rowIssueIds.add(issueId);
       const agent = d.primaryAgent;
@@ -146,7 +153,7 @@ export function AdvancedWorkingSection({
             who={agentLabel(agent)}
             actions={(
               <>
-                {recover(agent?.id)}
+                {nudge(kind, agent?.id)}
                 {agent && <RowButton variant="quiet" onClick={() => openIssueTab(issueId, 'terminal', agent.id)}>Terminal</RowButton>}
               </>
             )}

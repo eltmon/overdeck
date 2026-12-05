@@ -132,4 +132,12 @@ describe('AdvancedWorkingSection', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Recover' }));
     expect(actions.current.recover.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-1' });
   });
+
+  it('a problems row with no working agent tells the agent to fix them', () => {
+    renderSection({ trouble: [{ derivation: d('PAN-5'), kind: 'problems' }] });
+    const row = screen.getByTestId('advanced-trouble-row');
+    expect(within(row).queryByRole('button', { name: 'Recover' })).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Tell it to fix them' }));
+    expect(actions.current.tell.mutate).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-pan-5' }));
+  });
 });

@@ -31,7 +31,7 @@ import { AdvancedFinishedSection } from '../components/home/advanced/AdvancedFin
 import { MemoryFailureAlert } from '../components/home/advanced/MemoryFailureAlert';
 import { MemoryActivity, selectActionObservations } from '../components/home/advanced/MemoryActivity';
 import { ProjectsGrid } from '../components/home/advanced/ProjectsGrid';
-import { buildWorkspaceRollups } from '../components/home/advanced/workspaceRollups';
+import { buildWorkspaceRollups, hasRollupContent } from '../components/home/advanced/workspaceRollups';
 
 interface MetricsSummaryResponse {
   today?: {
@@ -108,7 +108,9 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
     && agentsWorking.count === 0
     && secondary.trouble.length === 0
     && pauses.length === 0
-    && buckets.finished.length === 0;
+    && buckets.finished.length === 0
+    // "Other workspace status" rows are sheet rows too (D-7).
+    && ![...rollups.values()].some(hasRollupContent);
 
   const projectsGrid = (
     <ProjectsGrid
