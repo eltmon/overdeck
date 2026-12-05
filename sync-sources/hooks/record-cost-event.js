@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1 } from "node:fs";
 import { dirname as dirname$1, isAbsolute, join as join$1, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
@@ -42174,7 +42174,8 @@ function makeDbLive(dbPath = getOverdeckDatabasePath()) {
 		return raw;
 	}), (raw) => sync(() => raw.close())).pipe(map$1((raw) => Db.of({
 		q: createDrizzleNodeSqliteDatabase(raw),
-		path: dbPath
+		path: dbPath,
+		raw
 	}))));
 }
 makeDbLive();
@@ -42292,17 +42293,31 @@ succeed$1(CostArchive, CostArchive.of((() => {
 		seen = loaded;
 		return loaded;
 	};
-	return { append: (event) => sync(() => {
-		const normalized = toCostArchiveEvent(event);
-		const key = archiveKey(normalized);
+	const appendMany = (events) => sync(() => {
 		const archiveSeen = loadSeen();
-		if (key && archiveSeen.has(key)) return;
+		const lines = [];
+		const keys = [];
+		const batchKeys = /* @__PURE__ */ new Set();
+		for (const event of events) {
+			const normalized = toCostArchiveEvent(event);
+			const key = archiveKey(normalized);
+			if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
+			if (key) {
+				batchKeys.add(key);
+				keys.push(key);
+			}
+			lines.push(JSON.stringify(normalized));
+		}
+		if (lines.length === 0) return;
 		const path = costArchivePath();
 		mkdirSync$1(dirname$1(path), { recursive: true });
-		if (!existsSync$1(path)) writeFileSync$1(path, "", "utf8");
-		appendFileSync$1(path, `${JSON.stringify(normalized)}\n`, "utf8");
-		if (key) archiveSeen.add(key);
-	}) };
+		appendFileSync$1(path, `${lines.join("\n")}\n`, "utf8");
+		for (const key of keys) archiveSeen.add(key);
+	});
+	return {
+		append: (event) => appendMany([event]),
+		appendMany
+	};
 })()));
 Service()("overdeck/MemorySearch");
 Service()("overdeck/MemoryFiles");
