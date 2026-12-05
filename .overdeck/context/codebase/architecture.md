@@ -110,7 +110,13 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   Policy: `docs/PIPELINE-GATES.md` "GitHub quota policy".
 - `plan-usage/` (PAN-6054) — Claude/Codex plan-usage parsers, clients, the `usage:` config and
   live drops; `src/dashboard/server/services/plan-usage-service.ts` polls them, applies pool
-  reset-first routing and emits `plan_usage.changed`. See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
+  reset-first routing and emits `plan_usage.changed`. PAN-6058 adds `codex-account-rpc.ts`
+  (short-lived Codex app-server for rate limits and reset-credit redeem) and
+  `preferred-accounts.ts` (the pinned account in `usage.preferred_accounts`), plus the services
+  `plan-usage-reset-credits.ts` (Codex credits overlay and redeem), `plan-usage-affected.ts`
+  (conversations left on an old account), `plan-usage-records.ts`/`plan-usage-helpers.ts`
+  (extracted from the service) and the routes `plan-usage-accounts.ts`, `plan-usage-credits.ts`
+  and `plan-usage-readouts.ts`. See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
 - `agents/permission-prompt.ts` + `overdeck/conversation-permission*.ts` (PAN-4278) —
   parse Claude Code's terminal permission prompt from a pane, the in-memory
   PermissionRequest hook registry, the conversation `pendingPermission` feed field,
