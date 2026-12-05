@@ -20,6 +20,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
 import type { LaunchIsolation } from './launcher-lines.js';
+import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
@@ -88,9 +89,13 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
-  // runs outside the sandbox and must keep using the shared caches the agent cannot write.
+  // runs outside the sandbox and must keep using the shared caches the agent cannot write. So does
+  // the opted-in workspace .env, which the agent can write: the launcher never exports it here.
   const written = isClaudeCode
-    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, agentCacheEnv(agentCacheDir(owner.agentKind, id)))
+    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
+      ...workspaceEnvForLaunch(owner.cwd),
+      ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
+    })
     : undefined;
   const settingsFile = written?.settingsFile;
 

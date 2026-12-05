@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../mcp/agent-token.js', async (importOriginal) => {
@@ -25,6 +25,7 @@ import { wrapCommandWithIsolation } from '../runtime-launch.js';
 import { socatPathEntry } from '../../isolation-prereqs/socat.js';
 import { homeOutsideTmp, installManagedSocat, removeDir, SOCAT_BYTES, socatDeps, trustedBinDir, writeBinaries } from './sandbox-fixtures.js';
 import { setSandboxFinderForTests } from '../prerequisites.js';
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../projects.js';
 
 /** The Overdeck home: outside /tmp, which the policy lets the agent write (see sandbox-fixtures.ts). */
 let home: string;
@@ -406,5 +407,46 @@ describe('the sandbox binaries an isolated Claude Code launch runs (PAN-6073)', 
     const result = spawnSync('/bin/bash', ['-c', lines], { encoding: 'utf8', env: { PATH: `${planted}:/usr/bin:/bin`, HOME: home } });
     expect(result.stdout).toBe('/usr/bin:/bin');
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('the workspace .env of an isolated launch (PAN-5754)', () => {
+  let project: string;
+  let projectsBefore: string | null;
+
+  beforeEach(() => {
+    project = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5754-env-project-')));
+    mkdirSync(join(project, 'workspaces', 'feature-x'), { recursive: true });
+    writeFileSync(join(project, 'workspaces', 'feature-x', '.env'), [
+      'NODE_OPTIONS=--require /planted.js', 'LD_PRELOAD=/planted.so', 'BASH_ENV=/planted.sh', 'PERL5OPT=-Mplanted', 'DBT_TARGET=dev', '',
+    ].join('\n'));
+    projectsBefore = existsSync(PROJECTS_CONFIG_FILE) ? readFileSync(PROJECTS_CONFIG_FILE, 'utf8') : null;
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  envp:\n    name: envp\n    path: ${project}\n    issue_prefix: ENVP\n    workspace:\n      env:\n        load: true\n`);
+    invalidateProjectsConfigCache();
+  });
+
+  afterEach(() => {
+    if (projectsBefore === null) rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    else writeFileSync(PROJECTS_CONFIG_FILE, projectsBefore);
+    invalidateProjectsConfigCache();
+    removeDir(project);
+  });
+
+  const exportsOf = (script: string) => script.split('\n').filter((line) => /^export (NODE_OPTIONS|LD_PRELOAD|BASH_ENV|PERL5OPT|DBT_TARGET)=/.test(line));
+
+  it('is exported by an unisolated launcher, and never by an isolated one', () => {
+    const workingDir = join(project, 'workspaces', 'feature-x');
+    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir }))).toHaveLength(5);
+    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, isolation: ISOLATION }))).toEqual([]);
+  });
+
+  it("reaches only the Claude Code agent's sandboxed Bash, through CLAUDE_ENV_FILE", async () => {
+    const workingDir = join(project, 'workspaces', 'feature-x');
+    const { isolation } = await prepareAgentIsolation(owner({ cwd: workingDir }), present());
+    for (const key of ['NODE_OPTIONS', 'LD_PRELOAD', 'BASH_ENV', 'PERL5OPT', 'DBT_TARGET']) expect(isolation!.env).not.toHaveProperty(key);
+    const sourced = spawnSync('/bin/bash', ['-c', `. '${isolation!.env.CLAUDE_ENV_FILE}'; printf '%s|%s\\n' "$DBT_TARGET" "$NODE_OPTIONS"`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }).stdout;
+    expect(sourced).toBe('dev|--require /planted.js\n');
+    expect(exportsOf(generateLauncherScript({ ...WORK, workingDir, isolation }))).toEqual([]);
   });
 });
