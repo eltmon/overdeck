@@ -1,4 +1,4 @@
-import { useComposerEchoes } from './useComposerEchoes';
+import { useComposerEchoes, type TranscriptCheck } from './useComposerEchoes';
 import { inputTargetNotice } from '../../lib/subagentRouting';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
@@ -217,6 +217,16 @@ export function ConversationPanel({
     // staleTime: 0 forces the refetch past the app's default 30s staleTime, since
     // fetchQuery otherwise returns fresh cached data without calling queryFn.
     void queryClient.fetchQuery({ queryKey: messagesQueryKey, queryFn: messagesQueryFn, staleTime: 0 }).catch(() => {});
+  }, [queryClient, messagesQueryKey, messagesQueryFn]);
+  // The not-found timer reads the transcript from the server before it warns,
+  // because the live feed can be stale (useComposerEchoes). Null: the read failed.
+  const checkTranscriptOverHttp = useCallback(async (): Promise<TranscriptCheck | null> => {
+    try {
+      const fresh = await queryClient.fetchQuery({ queryKey: messagesQueryKey, queryFn: messagesQueryFn, staleTime: 0 });
+      return { messages: fresh.messages, subagents: fresh.subagents, streaming: fresh.streaming };
+    } catch {
+      return null;
+    }
   }, [queryClient, messagesQueryKey, messagesQueryFn]);
   const { data: messagesData, isLoading: messagesLoading } = useQuery({
     queryKey: messagesQueryKey,
@@ -447,6 +457,7 @@ export function ConversationPanel({
               streamMessagesEnabled={streamMessagesEnabled}
               receivedFirstPayload={receivedFirstPayload}
               refreshMessagesOverHttp={refreshMessagesOverHttp}
+              checkTranscriptOverHttp={checkTranscriptOverHttp}
               messagesData={messagesData}
               messagesLoading={messagesLoading}
               // PAN-6014: a host without onViewModeChange (the phone) cannot switch, so offer no button.
@@ -541,6 +552,8 @@ interface ConversationViewProps {
   receivedFirstPayload?: boolean;
   /** Re-fetches messages over HTTP through the shared queryFn (PAN-4312). */
   refreshMessagesOverHttp?: () => void;
+  /** Reads the transcript from the server before a send is called not found. */
+  checkTranscriptOverHttp?: () => Promise<TranscriptCheck | null>;
   messagesData?: MessagesResponse;
   /** PAN-3113 — switch the panel to terminal mode (pane choice card). */
   onOpenTerminal?: () => void;
@@ -553,7 +566,7 @@ interface ConversationViewProps {
 
 export type { FailedMessage } from './chat-types';
 
-function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, messagesData, messagesLoading, onOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
+function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, checkTranscriptOverHttp, messagesData, messagesLoading, onOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
   const isCompacting = useDashboardStore((s) => s.conversationsCompactingByName?.[conversation.name] ?? false);
   // PAN-5295 D2-5: one turn card per user turn, from the server messages (never
   // optimistic echoes) and the panel's shared changes query.
@@ -617,7 +630,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   });
   const { onSend: handleMessageSent, contextWindowUsage } = useStableComposerProps({ conversation, data, serverMessages, addOptimistic });
 
-  const visibleOptimistic = useComposerEchoes(conversation.name, serverMessages, data?.subagents ?? [], data?.streaming ?? false);
+  const visibleOptimistic = useComposerEchoes(conversation.name, serverMessages, data?.subagents ?? [], data?.streaming ?? false, checkTranscriptOverHttp);
   const scheduled = useScheduledMessages(conversation.name, !agentId);
   const messages = [...serverMessages, ...visibleOptimistic, ...scheduledToChatMessages(scheduled.messages), ...commandResults];
 

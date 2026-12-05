@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetComposerStore, useComposerStore } from '../../../lib/composerStore';
 import { TURN_STALL_MS } from '../../../lib/workingPhase';
-import { useComposerEchoes } from '../useComposerEchoes';
+import { useComposerEchoes, type TranscriptCheck } from '../useComposerEchoes';
 import type { ChatMessage } from '../chat-types';
 
 const CONV = 'echo-hook';
@@ -68,5 +68,61 @@ describe('transcript confirmation delays', () => {
     expect(store().byConversation[CONV].failed).toHaveLength(1);
     rerender({ name: CONV, messages: [{ id: 'echo', role: 'user', text: 'hello', createdAt: new Date().toISOString() }] });
     expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+});
+
+describe('server transcript check before not-found', () => {
+  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const accept = () => {
+    store().addOptimistic(CONV, 'hello', 0, { clientMessageId: 'id', echoBaselineIds: [] });
+    store().acknowledgeOptimistic(CONV, 'hello', 'id');
+  };
+
+  it('clears the bubble without a warning when the server transcript has the record but the live feed missed it', async () => {
+    accept();
+    const check = vi.fn(async (): Promise<TranscriptCheck> => ({
+      messages: [{ id: 'echo', role: 'user', text: 'hello', createdAt: new Date(Date.now() + 1_000).toISOString() }],
+      streaming: false,
+    }));
+    const { result } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, check));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(result.current).toEqual([]);
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+
+  it('does not warn while the server says the agent is working', async () => {
+    accept();
+    const check = vi.fn(async (): Promise<TranscriptCheck> => ({ messages: [], streaming: true }));
+    const { result } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, check));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(result.current[0]).toMatchObject({ deliveryState: 'accepted' });
+    expect(store().byConversation[CONV].failed).toEqual([]);
+  });
+
+  it('warns when the server transcript also lacks the record and the agent is idle', async () => {
+    accept();
+    const check = vi.fn(async (): Promise<TranscriptCheck> => ({ messages: [], streaming: false }));
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, check));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
+  });
+
+  it('does not warn when the server read fails, and checks again after another stall interval', async () => {
+    accept();
+    const check = vi.fn<() => Promise<TranscriptCheck | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ messages: [], streaming: false });
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, check));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV].failed).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    // The retry re-arms the timer on the re-render that act flushes; it is due at once.
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(store().byConversation[CONV].failed).toMatchObject([{ notFoundInTranscript: true }]);
   });
 });
