@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T11:21:09.611Z",
+  "updated": "2026-12-05T12:17:07.101Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,26 @@
     "frame-window.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T11:21:09.611Z"
+    },
+    "viewer-screencast": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:17:07.100Z"
+    },
+    "viewer-screencast.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:17:07.100Z"
+    },
+    "viewer-screencast.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:17:07.100Z"
+    },
+    "viewer-screencast.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:17:07.100Z"
+    },
+    "viewer-screencast.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:17:07.100Z"
     }
   }
 }
