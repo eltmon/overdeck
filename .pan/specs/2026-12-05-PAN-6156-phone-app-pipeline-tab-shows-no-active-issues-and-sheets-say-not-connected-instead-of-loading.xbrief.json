@@ -1,0 +1,1142 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T23:41:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6156: Phone app: Pipeline tab shows 'No active issues' and sheets say 'not connected' instead of loading",
+    "updated": "2026-12-05T23:50:26.645Z"
+  },
+  "plan": {
+    "id": "pan-6156",
+    "title": "Phone app: Pipeline tab shows 'No active issues' and sheets say 'not connected' instead of loading",
+    "status": "proposed",
+    "uid": "7a6a699e-db34-42d1-a4cc-49dfcc7fc6dd",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T23:41:31Z",
+    "updated": "2026-12-05T23:50:26.645Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6156",
+        "label": "PAN-6156",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6156.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "anywhere",
+      "secure-channel",
+      "telemetry",
+      "pipeline",
+      "diagnostics"
+    ],
+    "metadata": {
+      "sizeJustification": "One issue on purpose (PRD D-11): the issue body requires the H1 fix, the H2 fix, the not-connected fix and the tests together; the phone-side parts reach the operator only through one TestFlight build and are verified together on the device, and the machine-side log items (machine-rtc-close-logs, phone-rpc-tags-log-and-test) are small and give the correlation ids the phone lines need; every item is small (one to six files) and the DAG runs most of them in parallel; and the size lint counts each doc file (docs/TELEMETRY.md, docs/ANYWHERE-ARCHITECTURE.md, changelog.d/pan-6156.md) as its own subsystem.",
+      "canonicalFilename": "2026-12-05-PAN-6156-phone-app-pipeline-tab-shows-no-active-issues-and-sheets-say-not-connected-instead-of-loading.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On the TestFlight iOS app, which reaches the machine through the overdeck.ai secure channel, the Pipeline tab shows 'No active issues.' under 'Updating…' while the desktop shows issues in every phase, the app first says the machine 'did not prove the identity in the pairing code', and screens say 'Not connected to overdeck.ai.' before the connection had a chance to load. Planning evidence: the machine log has zero handshake-failed refusals, so the identity text came from a bare close that initiator.ts maps to identity-refused; the issue list is 5.4 MB, above WebKit's ~5 MB localStorage quota, so the phone caches the snapshot with issues stripped and MobilePipeline treats that empty list as 'no issues' until a slow relay bootstrap (20 s timeout) lands; MachinesScreen shows the not-connected text while the directory client is 'off' during start, and waitOnline gives up after 10 s even when no connection attempt has failed.",
+      "Proposal": "Diagnostics first, in the same build: closed-domain PostHog events phone_channel_open and phone_snapshot_loaded, session ids in phone console lines, and machine log lines naming the replaced session, RTC handshake closes and the phone's RPC tags. H1: keep the wire and server behaviour, add detail.cause 'responder-closed' to the link bare close, and have the phone retry once on a new peer connection; a responder close never shows the identity text. H2: record stripped caches and live snapshots in the connection store without changing hasSnapshot, show a Pipeline skeleton until live data arrives, and give the native app a 60 s bootstrap timeout. Not-connected: the directory client reports connecting at start and counts failed attempts, and waitOnline reports directory-offline only after a failed attempt (or 30 s). Docs, changelog and phone acceptance evidence close it out.",
+      "NonGoals": "- No new refusal code, no new ChannelOpenErrorCode and no NOISE_LINK_PROTOCOL change.\n- No change to how link-supervisor, the connector or the CLI classify identity-refused.\n- No change to the machine's session-replacement policy in rtc-transport.ts; only its log line changes.\n- No fix for directory-socket 1006 drops, dropped ice-servers requests or event-loop stalls (H3, PAN-6151).\n- No per-machine key for the snapshot cache.\n- No smaller mobile snapshot payload and no change to the server's getSnapshot.\n- No change to hasSnapshot semantics, ConnectionInputs or the desktop Pipeline.\n- No new skeleton for the issue sheet.\n- No session id, key, token, raw count or tag name sent to PostHog.\n- No TestFlight build or store upload inside this issue."
+    },
+    "autoDecisions": [
+      {
+        "summary": "H1 keeps the wire protocol: the link bare close keeps code identity-refused and gains detail.cause 'responder-closed'; the phone retries once and never shows the identity text for a responder close (a second close shows the channel-failed text); the identity text stays for a message-2 decrypt failure.",
+        "rationale": "Follows the issue comment's rule. The machine log has zero handshake-failed refusals, a refusal byte would break old phone builds (bad-frame) and server consumers branch on identity-refused. Accepted cost: a true key mismatch now shows the neutral text, and the machine logs channel refused (handshake-failed, link)."
+      },
+      {
+        "summary": "H2 adds liveSnapshot and cachedIssuesStripped to the connection store instead of changing hasSnapshot.",
+        "rationale": "Desktop code (BackendConnectionBoundary, showFirstLoadScreen, LogoSting) depends on hasSnapshot's current meaning."
+      },
+      {
+        "summary": "The native phone app's bootstrap timeout is 60 s; the browser keeps 20 s.",
+        "rationale": "The issue list measured 5.4 MB, a timed-out bootstrap restarts from zero, and the new wait telemetry will show the real time so the value can be tuned."
+      },
+      {
+        "summary": "'Not connected to overdeck.ai.' appears only after at least one failed directory attempt and 10 s, after 30 s, or at once on refused.",
+        "rationale": "The issue requires that the not-connected state never appears before the first connection attempt has failed; a 30 s cap still ends a hung first attempt."
+      },
+      {
+        "summary": "Keep the not-connected fix and machine-side logs in this issue with a sizeJustification instead of sibling issues.",
+        "rationale": "The issue body requires them, one TestFlight build verifies everything, and the items are small and parallel."
+      },
+      {
+        "summary": "The machine's session-replacement policy is not changed; the new logs decide whether a follow-up is needed.",
+        "rationale": "Code reading shows the phone re-offers on a route only after dropping its own connection there, so a policy change now would be a guess."
+      }
+    ],
+    "items": [
+      {
+        "id": "telemetry-contract",
+        "title": "Add phone_channel_open and phone_snapshot_loaded to the telemetry contract",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/contracts/telemetry-schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contracts/telemetry-schema.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "telemetry-schema.test.ts and telemetry-docs.test.ts report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Apply the 'Telemetry contract' block of .pan/drafts/PAN-6156.md to packages/contracts/src/telemetry.ts: two event names after phone_link_state, five domains (channel_open_attempt, channel_open_result, issue_count_bucket, load_wait_bucket, snapshot_source), two catalog entries, the PhoneChannelOpenProperties/PhoneSnapshotLoadedProperties/TelemetryChannelOpenResult types and the bucketIssueCount/bucketLoadWaitMs helpers with the exact thresholds in the PRD. Add the two event rows, five domain rows and two per-event sections to docs/TELEMETRY.md in the drift-test format, and extend EXPECTED_EVENTS plus bucket cases in telemetry-schema.test.ts."
+        },
+        "items": [
+          {
+            "id": "telemetry-contract.ac1",
+            "title": "Given the updated contract, TELEMETRY_EVENT_NAMES contains phone_channel_open and phone_snapshot_loaded and telemetry-schema.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-contract.ac2",
+            "title": "bucketIssueCount(5432) returns \"1000+\", bucketIssueCount(0) returns \"0\" and bucketIssueCount(10) returns \"10-99\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-contract.ac3",
+            "title": "bucketLoadWaitMs(20000) returns \"20s-59s\", bucketLoadWaitMs(999) returns \"under_1s\" and bucketLoadWaitMs(60000) returns \"60s+\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-contract.ac4",
+            "title": "docs/TELEMETRY.md contains a row for each new event and each new domain, and telemetry-docs.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialer-session-of",
+        "title": "Expose a raw channel's session id from the phone's machine dialer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/dial-machine.ts",
+            "packages/anywhere-channel/src/__tests__/dial-machine.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/dial-machine.test.ts",
+            "npm run typecheck:anywhere-channel"
+          ],
+          "expected_outputs": [
+            "dial-machine.test.ts reports all tests passed",
+            "typecheck:anywhere-channel completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add sessionOf(raw: RtcDuplexWeb): string | null to the MachineDialer interface in packages/anywhere-channel/src/dial-machine.ts and implement it with the existing owners WeakMap (owners.get(raw)?.session ?? null), so it keeps answering after the connection closed. Add the two named tests to dial-machine.test.ts."
+        },
+        "items": [
+          {
+            "id": "dialer-session-of.ac1",
+            "title": "Given a raw returned by dialMachine, dialer.sessionOf(raw) returns the 32-hex session id carried by the offer signal frame that created its connection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialer-session-of.ac2",
+            "title": "Given a raw handed out by a different dialer, dialer.sessionOf(raw) returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialer-session-of.ac3",
+            "title": "After the connection that carried a raw closes, dialer.sessionOf(raw) still returns that session id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "initiator-responder-closed-cause",
+        "title": "Mark a link-mode bare close with detail.cause responder-closed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/initiator.ts",
+            "packages/anywhere-channel/src/__tests__/initiator.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/initiator.test.ts src/lib/anywhere/channel/__tests__/channel.test.ts tests/integration/anywhere/web-channel-handshake.test.ts",
+            "npm run typecheck:anywhere-channel"
+          ],
+          "expected_outputs": [
+            "initiator.test.ts, channel.test.ts and web-channel-handshake.test.ts report all tests passed",
+            "typecheck:anywhere-channel completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In packages/anywhere-channel/src/initiator.ts export const RESPONDER_CLOSED_CAUSE = 'responder-closed' and pass { cause: RESPONDER_CLOSED_CAUSE } as the detail of the link-mode bare-close ChannelOpenError in readMessage (currently line 255). Keep the code identity-refused and leave the message-2 decrypt failure (line 194) without a cause. Add the two named tests to initiator.test.ts; server tests asserting only the code stay unchanged."
+        },
+        "items": [
+          {
+            "id": "initiator-responder-closed-cause.ac1",
+            "title": "Given a link responder that closes before message 2, the open rejects with code identity-refused and detail.cause equal to 'responder-closed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initiator-responder-closed-cause.ac2",
+            "title": "Given a message 2 that fails to decrypt, the open rejects with code identity-refused and detail.cause undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initiator-responder-closed-cause.ac3",
+            "title": "channel.test.ts and web-channel-handshake.test.ts each passes with no edit to its identity-refused assertion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initiator-responder-closed-cause.ac4",
+            "title": "RESPONDER_CLOSED_CAUSE is importable from @overdeck/anywhere-channel/web and returns the string 'responder-closed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-retry-responder-closed",
+        "title": "Retry a responder-closed link open once on a new peer connection (H1 fix)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/connection.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "connection.test.ts reports all tests passed",
+            "typecheck:mobile completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "phone-channel-telemetry",
+            "wait-online-first-failure"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and decision D-3. In apps/mobile/src/shell/connection.ts split secure() so the original ChannelOpenError reaches openLink, add respondsClosed(error), and make openLink run one attempt, then on identity-refused with detail.cause RESPONDER_CLOSED_CAUSE evict that raw's peer connection (keep the remembered route, so a relay retry does not wait out the direct attempt) and run exactly one more attempt on a new connection. In channelError, identity-refused with that cause maps to kind other and the channel-failed text, so a responder-closed failure never shows the identity text; the identity text stays for a message-2 decrypt failure only. Other errors map through channelError as today. openPairing is unchanged. Use fake timers in the new tests."
+        },
+        "items": [
+          {
+            "id": "phone-retry-responder-closed.ac1",
+            "title": "Given a first open rejecting responder-closed and a second open succeeding, openLink resolves the stream, dials twice, calls dialer.evict once with the first raw and publishes no ConnectionError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-retry-responder-closed.ac2",
+            "title": "Given two responder-closed rejections in a row, openLink rejects with a ConnectionError of kind other and the text 'Could not open a secure channel to <label>.', never the identity text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-retry-responder-closed.ac3",
+            "title": "Given an identity-refused rejection without a cause, openLink dials once and rejects with kind identity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-retry-responder-closed.ac4",
+            "title": "Given a responder-closed rejection then a timeout, openLink rejects with kind other and the channel-failed text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-retry-responder-closed.ac5",
+            "title": "Given a first attempt over the relay route that rejects responder-closed, the retry dials with relay: true first and makes no direct dial",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-channel-telemetry",
+        "title": "Report phone_channel_open and log session ids for every link open (diagnostics)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts",
+            "apps/mobile/src/shell/linkTelemetry.ts",
+            "apps/mobile/src/shell/__tests__/linkTelemetry.test.ts",
+            "apps/mobile/src/shell/ShellApp.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/connection.test.ts src/shell/__tests__/linkTelemetry.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "connection.test.ts and linkTelemetry.test.ts report all tests passed",
+            "typecheck:mobile completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add the onChannelOpen dep and exported channelOpenResultOf mapping to apps/mobile/src/shell/connection.ts and call it once per openLink attempt (first or retry) with result, route and attempt; put the 8-hex session id from dialer.sessionOf into the failure, retry and success log lines, and add sessionOf (returning null) to every fake dialer in connection.test.ts. In linkTelemetry.ts add channelOpened (current machine only, failures throttled per result and attempt for LINK_FAILURE_THROTTLE_MS, ok once per route) sending phone_channel_open, plus firstLinkOpenedAt() measured with a pageNow dep defaulting to performance.now(). Wire onChannelOpen in ShellApp.tsx."
+        },
+        "items": [
+          {
+            "id": "phone-channel-telemetry.ac1",
+            "title": "Given a retried open, onChannelOpen receives {result: 'responder_closed', attempt: 'first'} then {result: 'ok', attempt: 'retry'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-channel-telemetry.ac2",
+            "title": "linkTelemetry sends phone_channel_open only when the environment id equals currentEnvironmentId() and sends a repeated failure result at most once per 60 s (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-channel-telemetry.ac3",
+            "title": "Given a failed secure open, the connection logs a line containing 'session ' followed by the first 8 hex of dialer.sessionOf(raw)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-channel-telemetry.ac4",
+            "title": "A report function that throws does not reject openLink and does not stop later reports",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-cache-stripped-marker",
+        "title": "Record stripped snapshot caches and live snapshots in the connection store (H2 foundation)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/snapshotCache.ts",
+            "src/dashboard/frontend/src/lib/__tests__/snapshotCache.test.ts",
+            "src/dashboard/frontend/src/lib/connectionState.ts",
+            "src/dashboard/frontend/src/lib/__tests__/connectionState.test.ts",
+            "src/dashboard/frontend/src/components/EventRouter.tsx",
+            "src/dashboard/frontend/src/components/EventRouter.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/snapshotCache.test.ts src/lib/__tests__/connectionState.test.ts src/components/EventRouter.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "snapshotCache.test.ts, connectionState.test.ts and EventRouter.test.tsx report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "mobile-pipeline-skeleton",
+            "native-bootstrap-timeout",
+            "phone-load-telemetry"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 with decisions D-4 and D-6. Add issuesStripped to the snapshot cache entry (true on the quota retry; an old entry without the flag and with zero issues loads as stripped). Add liveSnapshot (set by setStreamLive(true), never reset) and cachedIssuesStripped to ConnectionStore only, never to ConnectionInputs, and give markSnapshotCached an issuesStripped parameter. EventRouter passes cached.issuesStripped when it loads the cache. hasSnapshot semantics stay unchanged."
+        },
+        "items": [
+          {
+            "id": "snapshot-cache-stripped-marker.ac1",
+            "title": "Given a save that hits QuotaExceededError, loadSnapshotCacheEntry returns issuesStripped true and data.issues empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-cache-stripped-marker.ac2",
+            "title": "Given a cache entry with no issuesStripped field and zero issues, loadSnapshotCacheEntry returns issuesStripped true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-cache-stripped-marker.ac3",
+            "title": "setStreamLive(true) sets liveSnapshot true, a following setStreamLive(false) preserves liveSnapshot true, and markSnapshotCached(ts, true) sets cachedIssuesStripped and hasSnapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-cache-stripped-marker.ac4",
+            "title": "Given a stripped cached entry, EventRouter marks cachedIssuesStripped true in the connection store and the ConnectionInputs interface contains no new field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mobile-pipeline-skeleton",
+        "title": "Show a Pipeline skeleton until live data arrives on the phone (H2 fix)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobilePipeline.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobilePipeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/MobilePipeline.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobilePipeline.test.tsx reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and decision D-5. In MobilePipeline.tsx read liveSnapshot, compute nonEmptyPhases before the early returns, and render a local MobilePipelineSkeleton (section with aria-busy, data-component mobile-pipeline-skeleton, sr-only 'Loading pipeline…', muted animate-pulse bars) when there is no snapshot or when the list is empty and no live snapshot has arrived. Show 'No active issues.' only after a live snapshot. Update the existing empty-state tests to set liveSnapshot true."
+        },
+        "items": [
+          {
+            "id": "mobile-pipeline-skeleton.ac1",
+            "title": "Given hasSnapshot false, MobilePipeline renders [data-component=\"mobile-pipeline-skeleton\"] with aria-busy=\"true\" and the text 'Loading pipeline…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-pipeline-skeleton.ac2",
+            "title": "Given hasSnapshot true, liveSnapshot false and no issues, MobilePipeline renders the skeleton and does not render 'No active issues.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-pipeline-skeleton.ac3",
+            "title": "Given liveSnapshot true and no active issues, MobilePipeline renders 'No active issues.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-pipeline-skeleton.ac4",
+            "title": "Given liveSnapshot true and issues in pipeline phases, MobilePipeline renders one [data-issue-id] row per issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native-bootstrap-timeout",
+        "title": "Use a 60 s bootstrap timeout in the native phone app (H2 fix)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/EventRouter.tsx",
+            "src/dashboard/frontend/src/components/EventRouter.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/EventRouter.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "EventRouter.test.tsx reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and decision D-7. In EventRouter.tsx add NATIVE_BOOTSTRAP_TIMEOUT_MS = 60_000 and an exported bootstrapTimeoutMs() that returns it when isNativeShell() is true and BOOTSTRAP_TIMEOUT_MS (20 000) otherwise; use it for the getSnapshot timeout and its error message. Test both values by setting and deleting globalThis.__OVERDECK_NATIVE__, with fake timers for any pending-bootstrap test."
+        },
+        "items": [
+          {
+            "id": "native-bootstrap-timeout.ac1",
+            "title": "bootstrapTimeoutMs() returns 60000 when globalThis.__OVERDECK_NATIVE__ is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-bootstrap-timeout.ac2",
+            "title": "bootstrapTimeoutMs() returns 20000 when globalThis.__OVERDECK_NATIVE__ is unset",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-bootstrap-timeout.ac3",
+            "title": "The getSnapshot timeout error message names the timeout that bootstrapTimeoutMs() returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-load-telemetry",
+        "title": "Report phone_snapshot_loaded for the first cached and first live snapshot (diagnostics)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/loadTelemetry.ts",
+            "apps/mobile/src/shell/__tests__/loadTelemetry.test.ts",
+            "apps/mobile/src/shell/ShellApp.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/loadTelemetry.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "loadTelemetry.test.ts reports all tests passed",
+            "typecheck:mobile completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Create apps/mobile/src/shell/loadTelemetry.ts exporting installLoadTelemetry(deps) that reports phone_snapshot_loaded once for the first cached snapshot (cache or cache_stripped, wait from page start) and once for the first live snapshot (wait from firstLinkOpenedAt), only while a machine is open, with issue_count and active_issue_count buckets, and logs the raw counts and milliseconds to the console only. Wire it in ShellApp.tsx next to installLinkTelemetry and uninstall it in the cleanup; both its now and firstLinkOpenedAt are page-relative performance.now() milliseconds."
+        },
+        "items": [
+          {
+            "id": "phone-load-telemetry.ac1",
+            "title": "Given a stripped cache then a live snapshot, installLoadTelemetry sends exactly two events, source 'cache_stripped' then source 'live'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-load-telemetry.ac2",
+            "title": "Given currentEnvironmentId() returns null, installLoadTelemetry sends no event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-load-telemetry.ac3",
+            "title": "The live event's wait bucket is computed from firstLinkOpenedAt() (fake clock: 12 s after the link open returns '10s-19s')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-load-telemetry.ac4",
+            "title": "A report function that throws does not stop the live event from being sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-rtc-close-logs",
+        "title": "Log which session the machine closed and why, and RTC handshake closes (diagnostics)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/anywhere/channel/rtc-transport.ts",
+            "src/lib/anywhere/channel/rtc-duplex.ts",
+            "src/lib/anywhere/channel/__tests__/rtc-transport.test.ts",
+            "src/dashboard/server/channel-listener.ts",
+            "src/dashboard/server/__tests__/channel-listener.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/channel/__tests__/rtc-transport.test.ts src/dashboard/server/__tests__/channel-listener.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "rtc-transport.test.ts and channel-listener.test.ts report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Give PeerEntry a createdAt, and make the replace log line in RtcTransport.accept name the old and new session ids, the old session's age in seconds, its connection state and whether a channel ever opened. Add an optional session to RtcDuplex and pass it at both construction sites. In channel-listener.ts log closed or timeout link handshakes on raws that carry a session through the always-on log with remoteAddress and the 8-hex session; other transports keep debug. Use fake timers for the age."
+        },
+        "items": [
+          {
+            "id": "machine-rtc-close-logs.ac1",
+            "title": "Given a second offer from the same peer and route, the machine logs a line containing both 8-hex session ids, 'age ', the old connection state and 'channel opened:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-rtc-close-logs.ac2",
+            "title": "Given an RtcDuplex whose link handshake ends closed, channel-listener logs the refusal through log (always-on) with its 8-hex session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-rtc-close-logs.ac3",
+            "title": "Given a plain duplex whose handshake ends closed, channel-listener logs the line through debug only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-rpc-tags-log-and-test",
+        "title": "Log a phone credential's RPC tags and test the Pipeline tags are allowed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-rpc-auth.ts",
+            "src/dashboard/server/__tests__/ws-rpc-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-auth.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ws-rpc-auth.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In selectRpcHandler (ws-rpc-auth.ts) log one line for a phone credential, '[ws-rpc] phone <tokenId 8> rpc tags: <allowed tags>; omitted <n>', through an optional log seam inside Effect.sync. Add a test next to the machine-credential test asserting that a phone credential with PHONE_TOKEN_SCOPES keeps getSnapshot, replayEvents, subscribeDomainEvents, subscribeUiCommands and subscribeConversationMessages, and a test for the log line."
+        },
+        "items": [
+          {
+            "id": "phone-rpc-tags-log-and-test.ac1",
+            "title": "Given a phone credential with PHONE_TOKEN_SCOPES, omittedRpcTags returns a list that contains none of pan.getSnapshot, pan.replayEvents, pan.subscribeDomainEvents, pan.subscribeUiCommands and pan.subscribeConversationMessages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-rpc-tags-log-and-test.ac2",
+            "title": "restrictedRpcGroup(omittedRpcTags(phone)).requests contains pan.getSnapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-rpc-tags-log-and-test.ac3",
+            "title": "Selecting the handler for a phone credential logs a line starting '[ws-rpc] phone ' that contains 'pan.getSnapshot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "directory-connecting-on-start",
+        "title": "Directory client reports connecting at start and counts failed attempts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/directory-web.ts",
+            "packages/anywhere-channel/src/__tests__/directory-web.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/directory-web.test.ts",
+            "npm run typecheck:anywhere-channel"
+          ],
+          "expected_outputs": [
+            "directory-web.test.ts reports all tests passed",
+            "typecheck:anywhere-channel completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 and decision D-8. In DirectoryWebClient.start() reset a new _failedAttempts counter and set state connecting synchronously before awaiting connect(). Expose get failedAttempts(). Reset the counter on welcome-client; in scheduleReconnect increment it and call setState('connecting', true) so listeners hear every failed attempt. Add the four named tests with fake timers."
+        },
+        "items": [
+          {
+            "id": "directory-connecting-on-start.ac1",
+            "title": "Given a pending account token, client.state returns 'connecting' synchronously after client.start() is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-connecting-on-start.ac2",
+            "title": "Given a socket that closes before welcome-client, failedAttempts increments by 1 and the state listener is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-connecting-on-start.ac3",
+            "title": "Given a welcome-client frame, failedAttempts returns 0 and the state is online",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-connecting-on-start.ac4",
+            "title": "Given stop() then start() in one tick, the last state a listener receives is connecting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wait-online-first-failure",
+        "title": "Show 'Not connected' only after a failed directory attempt or 30 s",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/connection.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "connection.test.ts reports all tests passed",
+            "typecheck:mobile completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 and decision D-8. Add failedAttempts to the ConnectionDirectory client Pick and DIRECTORY_MAX_WAIT_MS = 30_000, then rewrite waitOnline: resolve on online, reject at once on refused, reject with directory-offline after DIRECTORY_WAIT_MS only once failedAttempts >= 1 (re-checked on each state notification), and reject at DIRECTORY_MAX_WAIT_MS regardless. Clear both timers and the listener in finish, log which rule fired, and update the module header. Fake timers only."
+        },
+        "items": [
+          {
+            "id": "wait-online-first-failure.ac1",
+            "title": "Given failedAttempts 0 and a connecting directory, a dial is still pending at 29 999 ms and lastDialError() returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-online-first-failure.ac2",
+            "title": "Given 10 s elapsed and then one failed attempt notified, openLink rejects with a ConnectionError of kind directory-offline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-online-first-failure.ac3",
+            "title": "Given no failed attempt, openLink rejects with kind directory-offline at 30 000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-online-first-failure.ac4",
+            "title": "Given the directory state becomes refused, openLink rejects with kind directory-offline at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-acceptance",
+        "title": "Document the retry, wait rule and diagnostics; add changelog and phone acceptance evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:41:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6156",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "apps/mobile/acceptance/PAN-6156.md",
+            "changelog.d/pan-6156.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. In docs/ANYWHERE-ARCHITECTURE.md add the responder-closed cause to handshake step 2, the one-retry rule and the D-8 directory wait rule to the phone paragraph (replacing the old 10 s sentence), and a 'Phone diagnostics (PAN-6156)' paragraph naming the two events and the session-id log lines on both ends. Create apps/mobile/acceptance/PAN-6156.md with the unit test names and results plus a TestFlight checklist marked pending, and changelog.d/pan-6156.md with the exact Fixed entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-acceptance.ac1",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md contains 'responder-closed', the one-retry rule and the 30 s directory wait rule, and no longer contains the sentence saying a dial waits up to 10 s for an off or connecting socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-acceptance.ac2",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md contains a 'Phone diagnostics (PAN-6156)' paragraph that names phone_channel_open, phone_snapshot_loaded and the machine's 'replaced it (age' log line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-acceptance.ac3",
+            "title": "apps/mobile/acceptance/PAN-6156.md contains the test names for the H1, H2 and not-connected fixes and a TestFlight checklist, and changelog.d/pan-6156.md contains a '#### Fixed' entry linking #6156",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-acceptance.ac4",
+            "title": "npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "telemetry-contract",
+        "to": "phone-channel-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "telemetry-contract",
+        "to": "phone-load-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "dialer-session-of",
+        "to": "phone-channel-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "initiator-responder-closed-cause",
+        "to": "phone-retry-responder-closed",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-retry-responder-closed",
+        "to": "phone-channel-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-channel-telemetry",
+        "to": "wait-online-first-failure",
+        "type": "blocks"
+      },
+      {
+        "from": "directory-connecting-on-start",
+        "to": "wait-online-first-failure",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-cache-stripped-marker",
+        "to": "mobile-pipeline-skeleton",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-cache-stripped-marker",
+        "to": "native-bootstrap-timeout",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-cache-stripped-marker",
+        "to": "phone-load-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-channel-telemetry",
+        "to": "phone-load-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-retry-responder-closed",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-channel-telemetry",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-pipeline-skeleton",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "native-bootstrap-timeout",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-load-telemetry",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-rtc-close-logs",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-rpc-tags-log-and-test",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "wait-online-first-failure",
+        "to": "docs-changelog-acceptance",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
