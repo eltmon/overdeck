@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Simple · mockup</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  .needs-q .row-body { color: var(--foreground); }
+  .setup-steps { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .setup-steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); }
+  .setup-steps li:first-child { border-top: 0; }
+  .setup-steps .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 500; background: color-mix(in srgb, var(--state-needs-you) 14%, transparent); color: var(--state-needs-you-foreground); }
+  .setup-steps .n.ok { background: color-mix(in srgb, var(--state-done) 12%, transparent); color: var(--state-done-foreground); }
+  .setup-steps .t { font-weight: 500; }
+  .setup-steps .d { color: var(--muted-foreground); font-size: 12.5px; }
+  .cmd { margin-top: 8px; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--foreground) 5%, transparent); font-family: var(--font-mono); font-size: 12px; max-width: 360px; }
+  .cmd span { flex: 1; }
+  .starters { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .starter { height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-raised); font-size: 13px; }
+  .starter:hover { border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+  .starter .i { color: var(--muted-foreground); }
+  .empty-line { margin-top: 12px; padding: 14px 16px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted-foreground); font-size: 12.5px; }
+  .fresh-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; margin-top: 32px; align-items: start; }
+  @media (max-width: 760px) { .fresh-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .row.compact > .mono { display: none; } }
+</style>
+</head>
+<body>
+<main class="main">
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">How can I help you?</h1>
+        <div class="status-line" data-hide="fresh">
+          <a href="#needs"><span><span class="dot needs"></span><b>5</b> need you</span></a>
+          <a href="#working"><span><span class="dot live pulse"></span><b>4</b> being worked on</span></a>
+          <a href="#ready"><span><b>1</b> ready to merge</span></a>
+          <a href="#finished"><span><b>4</b> finished this week</span></a>
+        </div>
+        <div class="status-line" data-show="fresh"><span>Welcome to Overdeck. One step left before agents can start.</span></div>
+      </div>
+      <nav class="mode-toggle" aria-label="Home mode"><a data-mode-link="simple" aria-current="page">Simple</a><a data-mode-link="advanced">Advanced</a></nav>
+    </div>
+
+    <div data-composer></div>
+
+    <!-- ── Fresh install ─────────────────────────────── -->
+    <div data-show="fresh">
+      <div class="fresh-grid">
+        <section class="list" style="margin-top:0;padding:16px 18px" aria-labelledby="setup-h">
+          <div class="section-head"><h2 id="setup-h">Finish setting up</h2><span class="count">4 of 5 done</span>
+            <span class="act"><button class="btn quiet"><i data-icon="refresh"></i>Re-check</button></span></div>
+          <div class="section-sub">Nothing here stops you from asking. Agents need step 1 before they can start.</div>
+          <ol class="setup-steps">
+            <li><span class="n">1</span><div><div class="t">Sign in to Claude</div><div class="d">Run this in a terminal, then press Re-check:</div>
+              <div class="cmd"><span>claude</span><button class="icon-btn" aria-label="Copy" data-act><i data-icon="copy" data-cls="i-14"></i></button></div>
+              <div class="cmd"><span>/login</span><button class="icon-btn" aria-label="Copy" data-act><i data-icon="copy" data-cls="i-14"></i></button></div></div><span></span></li>
+            <li><span class="n ok"><i data-icon="check" data-cls="i-12"></i></span><div><div class="t">GitHub is connected</div></div><span></span></li>
+            <li><span class="n ok"><i data-icon="check" data-cls="i-12"></i></span><div><div class="t">Agents can start</div><div class="d">Once Claude is signed in.</div></div><span></span></li>
+            <li><span class="n ok"><i data-icon="check" data-cls="i-12"></i></span><div><div class="t">Plain terminals are ready</div></div><span></span></li>
+            <li><span class="n ok"><i data-icon="check" data-cls="i-12"></i></span><div><div class="t">Docker is running</div><div class="d">Optional. Used for apps that need a database.</div></div><span></span></li>
+            <li><span></span><div><div class="d">Free memory: 31.2 GB, plenty for several agents at once.</div></div><span></span></li>
+          </ol>
+        </section>
+        <section class="soft-card" aria-labelledby="first-h">
+          <div class="section-head"><h2 id="first-h">Add your first project</h2></div>
+          <p class="row-body" style="margin:6px 0 0">A project is a code folder or a GitHub repo. Agents work inside it, on their own branch, so your checkout stays untouched.</p>
+          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn primary" data-act>Add a project</button>
+            <button class="btn" data-act>Clone from GitHub</button>
+          </div>
+          <p class="row-meta" style="margin-top:12px">You can still ask questions without one. They run in your home folder.</p>
+        </section>
+      </div>
+      <section class="section" aria-labelledby="try-h">
+        <div class="section-head"><h2 id="try-h">Things to try</h2></div>
+        <div class="starters">
+          <button class="starter" data-act><i data-icon="talk" data-cls="i-14"></i>Explain how this project is organised</button>
+          <button class="starter" data-act><i data-icon="talk" data-cls="i-14"></i>Find and fix a failing test</button>
+          <button class="starter" data-act><i data-icon="talk" data-cls="i-14"></i>Plan a small feature with me first</button>
+        </div>
+        <div class="empty-line" style="margin-top:28px">Work you start shows up here: what needs you first, then what is running, then what finished.</div>
+      </section>
+    </div>
+
+    <!-- ── Busy day (also behind the composer states) ── -->
+    <div data-hide="fresh">
+      <section class="section" id="needs" aria-labelledby="needs-h">
+        <div class="section-head"><h2 id="needs-h">Needs you</h2><span class="count">5</span></div>
+        <div class="section-sub">Work pauses until you answer. Everything else keeps going.</div>
+        <div class="list">
+          <div class="row needs-q">
+            <span class="lead"><span class="dot needs"></span></span>
+            <div>
+              <div class="row-kind"><span class="needs-word">Question</span><span class="id">PAN-9131</span></div>
+              <a class="row-title" href="#">Release notes for v0.94</a>
+              <div class="row-body">Should the 14 fixes be grouped by area (Dashboard, CLI, Pipeline), or listed by date?</div>
+              <div class="answer"><input placeholder="Type your answer…" aria-label="Your answer"><button class="btn primary">Answer</button></div>
+              <div class="row-meta">One sentence is enough. It carries on as soon as you answer.</div>
+            </div>
+            <div class="row-actions"><button class="btn quiet">Open</button></div>
+          </div>
+          <div class="row">
+            <span class="lead"><span class="dot needs"></span></span>
+            <div>
+              <div class="row-kind"><span class="needs-word">Permission</span><span class="id">PAN-9118</span></div>
+              <a class="row-title" href="#">Codex wants to run a command</a>
+              <div class="row-body"><span class="code">npm install @tanstack/react-virtual</span> in Settings search: show nested sections</div>
+            </div>
+            <div class="row-actions"><button class="btn">Allow once</button><button class="btn quiet">Open</button></div>
+          </div>
+          <div class="row">
+            <span class="lead"><span class="dot stuck"></span></span>
+            <div>
+              <div class="row-kind"><span class="stuck-word">Stuck for 40 min</span><span class="id">PAN-9190</span></div>
+              <a class="row-title" href="#">Agents page: sort by last activity</a>
+              <div class="row-body">The agent stopped writing code and hasn't recovered on its own.</div>
+            </div>
+            <div class="row-actions"><button class="btn">Get it unstuck</button><button class="btn quiet">Open</button></div>
+          </div>
+          <div class="row">
+            <span class="lead"><span class="dot needs"></span></span>
+            <div>
+              <div class="row-kind"><span class="needs-word">Review found 2 problems</span><span class="id">PAN-9102</span></div>
+              <a class="row-title" href="#">Settings search misses nested sections</a>
+              <div class="row-body">A test is missing, and one search result opens the wrong tab.</div>
+            </div>
+            <div class="row-actions"><button class="btn">Tell it to fix them</button><button class="btn quiet">Open</button></div>
+          </div>
+          <div class="row">
+            <span class="lead"><span class="dot needs"></span></span>
+            <div>
+              <div class="row-kind"><span class="needs-word">A decision is waiting</span><span class="id">PAN-5848</span></div>
+              <a class="row-title" href="#">Accept and close the Resources overhaul epic</a>
+              <div class="row-body">All 10 items shipped. Closing it removes it from the pipeline.</div>
+            </div>
+            <div class="row-actions"><button class="btn quiet">Open</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="ready" aria-labelledby="ready-h">
+        <div class="section-head"><h2 id="ready-h">Ready when you are</h2><span class="count">22</span></div>
+        <div class="section-sub">Nothing here is blocked. Each one waits for your go-ahead, and nothing starts or merges by itself.</div>
+        <div class="list">
+          <div class="subgroup"><b>Ready to merge</b><span>1 · all checks passed</span></div>
+          <div class="row compact">
+            <span class="lead muted"><i data-icon="merge" data-cls="i-14"></i></span>
+            <div><a class="row-title trunc" href="#">Design: isolate agents from the operator credential</a><div class="row-meta"><span class="mono">PAN-5754</span> · approved, checks green</div></div>
+            <div class="row-actions"><button class="btn">See the changes</button><button class="btn">Merge to main</button></div>
+          </div>
+          <div class="subgroup"><b>Plan is written</b><span>17 · press Start work when you want it built</span></div>
+          <div class="row compact">
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Command palette: add "Open last conversation"</a><div class="row-meta"><span class="mono">PAN-9178</span> · 4 tasks</div></div>
+            <div class="row-actions"><button class="btn">Start work</button></div>
+          </div>
+          <div class="row compact">
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Flywheel page: explain order books in place</a><div class="row-meta"><span class="mono">PAN-9161</span> · 3 tasks</div></div>
+            <div class="row-actions"><button class="btn">Start work</button></div>
+          </div>
+          <div class="row compact" data-group="plans" hidden>
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Terminal panel: remember font size per project</a><div class="row-meta"><span class="mono">PAN-9144</span> · 2 tasks</div></div>
+            <div class="row-actions"><button class="btn">Start work</button></div>
+          </div>
+          <button class="show-more" data-expand="plans" data-label="Show 15 more plans">Show 15 more plans</button>
+          <div class="subgroup"><b>Just filed</b><span>4 · from your conversations today</span></div>
+          <div class="row compact">
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Costs page shows a large total under an issue named "null"</a><div class="row-meta"><span class="mono">PAN-6030</span> · filed 4h ago</div></div>
+            <div class="row-actions"><button class="btn">Start planning</button></div>
+          </div>
+          <div class="row compact">
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Hand off doesn't open the new conversation</a><div class="row-meta"><span class="mono">PAN-6026</span> · filed 6h ago</div></div>
+            <div class="row-actions"><button class="btn">Start planning</button></div>
+          </div>
+                    <div class="row compact" data-group="filed" hidden>
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Handoff notes record the wrong working folder</a><div class="row-meta"><span class="mono">PAN-6027</span> · filed 6h ago</div></div>
+            <div class="row-actions"><button class="btn">Start planning</button></div>
+          </div>
+          <div class="row compact" data-group="filed" hidden>
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Archive from the CLI fails with "Missing origin"</a><div class="row-meta"><span class="mono">PAN-6024</span> · filed 6h ago</div></div>
+            <div class="row-actions"><button class="btn">Start planning</button></div>
+          </div>
+          <button class="show-more" data-expand="filed" data-label="Show 2 more">Show 2 more</button>
+        </div>
+      </section>
+
+      <section class="section" id="working" aria-labelledby="working-h">
+        <div class="section-head"><h2 id="working-h">Working now</h2><span class="count">5</span></div>
+        <div class="section-sub">Nothing for you to answer. A row that hit a problem has a button to nudge it.</div>
+        <div class="list">
+          <div class="row compact">
+            <span class="lead"><span class="dot live pulse"></span></span>
+            <div><a class="row-title trunc" href="#">Pending secret requests survive a dashboard restart</a>
+              <div class="row-meta"><span class="live-word">Writing code</span> · task 3 of 6 · started 2h ago</div>
+              <div class="progress"><i style="width:50%"></i></div></div>
+            <div class="row-actions"><button class="btn quiet">Watch</button></div>
+          </div>
+          <div class="row compact">
+            <span class="lead"><span class="dot live pulse"></span></span>
+            <div><a class="row-title trunc" href="#">Create summary fork opens the new conversation</a>
+              <div class="row-meta"><span class="live-word">Being checked</span> · all 7 tasks done · review running</div>
+              <div class="progress"><i style="width:100%"></i></div></div>
+            <div class="row-actions"><button class="btn quiet">Watch</button></div>
+          </div>
+          <div class="row compact">
+            <span class="lead"><span class="dot live pulse"></span></span>
+            <div><a class="row-title trunc" href="#">Fresh install shows a Linear error when GitHub is the tracker</a>
+              <div class="row-meta"><span class="live-word">Writing the plan</span> · started 12 min ago</div></div>
+            <div class="row-actions"><button class="btn quiet">Watch</button></div>
+          </div>
+          <div class="row compact">
+            <span class="lead"><span class="dot stuck"></span></span>
+            <div><a class="row-title trunc" href="#">Order books: show which issue runs next</a>
+              <div class="row-meta"><span class="stuck-word">Hit a problem</span> · checks failed twice · no answer needed</div></div>
+            <div class="row-actions"><button class="btn">Get it unstuck</button></div>
+          </div>
+          <div class="row compact">
+            <span class="lead"><span class="dot"></span></span>
+            <div><a class="row-title trunc" href="#">Archive from the CLI fails with "Missing origin"</a>
+              <div class="row-meta">Paused by you · task 0 of 4</div></div>
+            <div class="row-actions"><button class="btn">Resume</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="finished" aria-labelledby="fin-h">
+        <div class="section-head"><h2 id="fin-h">Finished this week</h2><span class="count">4</span><span class="act"><button class="linkish">See all</button></span></div>
+        <div class="list">
+          <div class="row compact"><span class="lead"><i data-icon="check" data-cls="done-check"></i></span><div><a class="row-title trunc" href="#">Docs: move the public API docs into their own repo</a></div><span class="mono muted" style="font-size:11px">PAN-9001</span></div>
+          <div class="row compact"><span class="lead"><i data-icon="check" data-cls="done-check"></i></span><div><a class="row-title trunc" href="#">Resources page: show memory per agent</a></div><span class="mono muted" style="font-size:11px">PAN-9002</span></div>
+          <div class="row compact" data-group="fin" hidden><span class="lead"><i data-icon="check" data-cls="done-check"></i></span><div><a class="row-title trunc" href="#">Order books: reorder by drag</a></div><span class="mono muted" style="font-size:11px">PAN-9004</span></div>
+          <div class="row compact" data-group="fin" hidden><span class="lead"><i data-icon="check" data-cls="done-check"></i></span><div><a class="row-title trunc" href="#">Agents page: group by project</a></div><span class="mono muted" style="font-size:11px">PAN-9003</span></div>
+          <button class="show-more" data-expand="fin" data-label="Show 2 more">Show 2 more</button>
+        </div>
+      </section>
+
+      <div class="quiet-strip" aria-label="Setup">
+        <span class="ok"><i data-icon="check" data-cls="i-14"></i>Set up: Claude, GitHub, agents, terminals, Docker</span>
+        <span>38.9 GB free memory</span>
+        <button class="linkish">Re-check</button>
+        <span style="margin-left:auto">Reach this machine from your phone <button class="linkish">Set up Anywhere</button></span>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="shared.js"></script>
+<script>mountHome({ mode: 'simple', file: 'simple' });</script>
+</body>
+</html>
