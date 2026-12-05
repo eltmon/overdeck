@@ -199,6 +199,8 @@ export interface ComposerPromptEditorProps {
   conversationName: string;
   harness?: Harness;
   slashCommandsEnabled?: boolean;
+  /** Home (PAN-6034): the / menu leaves out commands that need an open conversation. */
+  excludeConversationOnlyCommands?: boolean;
   /** The open conversation's skill scope (PAN-5347); the / menu's Skills group fetches from it. */
   skillContext?: SkillSlashContext;
   /** Explorer root the @ menu searches (PAN-5662); null/undefined = no @ menu. */
@@ -353,6 +355,7 @@ function mentionKey(context: TriggerContext | null): string | null {
 
 export function ComposerPromptEditor({
   slashCommandsEnabled = true,
+  excludeConversationOnlyCommands = false,
   conversationName,
   harness = 'claude-code',
   skillContext,
@@ -448,8 +451,8 @@ export function ComposerPromptEditor({
   const slashContext = useMemo(() => slashTriggerContext(text), [text]);
 
   const slashCommands = useMemo(
-    () => slashCommandsEnabled ? getSlashCommands(harness, skillCommands) : [],
-    [harness, slashCommandsEnabled, skillCommands],
+    () => slashCommandsEnabled ? getSlashCommands(harness, skillCommands, { excludeConversationOnly: excludeConversationOnlyCommands }) : [],
+    [harness, slashCommandsEnabled, skillCommands, excludeConversationOnlyCommands],
   );
   const filteredCommands = useMemo(
     () => filterCommands(slashCommands, slashContext?.filter ?? ''),
