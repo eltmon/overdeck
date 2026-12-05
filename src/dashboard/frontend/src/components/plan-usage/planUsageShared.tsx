@@ -8,6 +8,7 @@ import type { PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@ove
 import { ArrowUpDown, ChevronRight, Gauge, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { openSettingsSection } from '../../lib/settingsSection';
+import { navigateToUsage } from '../usage/navigateToUsage';
 import { ProviderLogo } from '../shared/branding';
 import { activeAccount, paceTick, shownPercent, type PaceKey, type UsageUnit } from './usageFormat';
 
@@ -87,6 +88,9 @@ export function UnitToggle({ unit, onToggle }: { unit: UsageUnit; onToggle: () =
 export function PopoverFooter({ settingsLink = true }: { settingsLink?: boolean }) {
   return (
     <div className="flex shrink-0 flex-col border-t border-border p-1">
+      <button type="button" className="list-row flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px]" onClick={() => navigateToUsage('metric=limits')} data-testid="plan-usage-open-usage">
+        Usage details &amp; history <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+      </button>
       <button type="button" className="list-row flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px]" onClick={() => openSettingsSection('providers')}>
         Manage accounts <ChevronRight className="h-3.5 w-3.5" aria-hidden />
       </button>

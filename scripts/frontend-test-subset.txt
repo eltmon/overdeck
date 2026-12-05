@@ -12,6 +12,7 @@ src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx
 src/App/__tests__/countAgreement.test.tsx
 src/App/api.test.ts
 src/App/appChromeLabels.test.ts
+src/App/hooks/__tests__/useAppShortcuts.usage.test.ts
 src/App/hooks/pendingInputNotification.test.ts
 src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
@@ -686,5 +687,6 @@ src/components/chat/messagesTimeline/__tests__/toolBodyLoader.test.tsx
 src/components/chat/__tests__/MessagesTimeline.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
 src/components/__tests__/palette-computer-use-actions.test.ts
+src/components/__tests__/palette-usage-actions.test.ts
 src/components/chat/__tests__/UsageLimitCard.test.tsx
 src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx

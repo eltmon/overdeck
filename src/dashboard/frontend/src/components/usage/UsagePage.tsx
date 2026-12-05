@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { registerShortcut } from '../../lib/shortcuts/registry';
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { requestPlanUsageRefresh } from '../plan-usage/planUsageShared';
 import { ViewToggle } from '../shared/ViewToggle';
@@ -92,9 +93,28 @@ function MenuCheckbox({ checked, onChange, children }: { checked: boolean; onCha
   );
 }
 
+const METRIC_KEYS: ReadonlyArray<{ id: string; key: string; metric: UsageMetric; label: string }> = [
+  { id: 'usage.metric-cost', key: 'C', metric: 'cost', label: 'Usage: show cost' },
+  { id: 'usage.metric-tokens', key: 'T', metric: 'tokens', label: 'Usage: show tokens' },
+  { id: 'usage.metric-limits', key: 'L', metric: 'limits', label: 'Usage: show limits' },
+];
+
 export function UsagePage() {
   const state = useUsageUrlState();
   const { metric, period, hiddenProviders, machines, update } = state;
+
+  // C / T / L switch the metric while the page is open (not while typing; no modifier letters).
+  useEffect(() => {
+    const unregister = METRIC_KEYS.map((entry) => registerShortcut({
+      id: entry.id,
+      keys: { mac: entry.key, other: entry.key },
+      scope: 'not-editing',
+      label: entry.label,
+      group: 'Navigation',
+      run: () => update({ metric: entry.metric }),
+    }));
+    return () => unregister.forEach((off) => off());
+  }, [update]);
   const queryClient = useQueryClient();
   const snapshot = useDashboardStore(selectPlanUsage);
   const isSpend = metric !== 'limits';

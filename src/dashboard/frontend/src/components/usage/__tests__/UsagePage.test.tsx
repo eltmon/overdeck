@@ -10,6 +10,7 @@ vi.mock('chart.js', () => {
   return { Chart, CategoryScale: {}, Filler: {}, LinearScale: {}, LineController: {}, LineElement: {}, PointElement: {}, Tooltip: {} };
 });
 
+import { installShortcutListener, registerShortcut, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
 import { useDashboardStore } from '../../../lib/store';
 import { fleetUsageAnswer, spendAnswer } from './spendFixture';
 import { UsagePage } from '../UsagePage';
@@ -31,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetShortcutsForTests();
   vi.unstubAllGlobals();
   window.localStorage.removeItem(USAGE_PREFS_KEY);
   window.history.replaceState(null, '', '/');
@@ -61,5 +63,25 @@ describe('UsagePage', () => {
     show('/usage?metric=tokens&period=7d');
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/usage/spend?period=7d'));
     expect(await screen.findByTestId('usage-total')).toBeTruthy();
+  });
+
+  it('switches the metric with C, T and L, and leaves G C to the lens chord', () => {
+    const uninstall = installShortcutListener();
+    const goCommandDeck = vi.fn();
+    const offLens = registerShortcut({ id: 'test.lens-command-deck', keys: { mac: 'G C', other: 'G C' }, scope: 'not-editing', label: 'Go to Command Deck', group: 'Navigation', run: goCommandDeck });
+    show('/usage?metric=limits');
+    const press = (key: string) => fireEvent.keyDown(window, { key, code: `Key${key.toUpperCase()}` });
+    press('c');
+    expect(window.location.search).toContain('metric=cost');
+    press('t');
+    expect(window.location.search).toContain('metric=tokens');
+    press('l');
+    expect(window.location.search).toContain('metric=limits');
+    press('g');
+    press('c');
+    expect(goCommandDeck).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toContain('metric=limits');
+    offLens();
+    uninstall();
   });
 });
