@@ -157,7 +157,9 @@ example "Ask anything. @ files, &#36; skills, / commands".
 - Type `$` at the start of a word to pick one of the conversation's enabled
   skills. It is inserted the way the harness runs a skill: `/<skill-name>` on
   Claude Code and `$<skill-name>` on Codex. Other harnesses show no `$` menu.
-- Type `/` at the start of a word for commands.
+- Type `/` at the start of a word for commands. `/usage-limits` is answered by the
+  dashboard, not sent to the agent: it opens a banner with the conversation's
+  plan windows, **Open usage** and **Manage usage**.
 
 Arrow keys move through a menu, Enter or Tab inserts the selected row, and
 Escape closes it. In the `/` menu, Tab closes the menu instead. A trigger
@@ -273,6 +275,62 @@ ends a run before its next session. Overdeck never picks **Switch to usage
 credits**. To turn off the automatic resumes on a machine, start the dashboard
 with `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`; the row and **Resume all
 now** still work.
+
+#### Usage limits on every harness
+
+Overdeck detects a usage limit for Claude Code, Codex, OpenCode, Grok, ACP and
+Kimi Code sessions, not only Claude Code's menu. Claude Code is read from its
+menu, or from its transcript when no menu is on screen (for example a Kimi
+model that answers HTTP 403 "usage limit"). Codex, OpenCode, Grok and ACP are
+read from the transcript: Codex's `usage_limit_exceeded` turn, and an ACP
+`prompt_failed` record whose text names a usage or rate limit. Kimi Code
+prints the error to its terminal only, so Overdeck reads the pane. Pi, Muse
+and Prime Agent have no detection.
+
+The reset time comes from the most precise source: Claude's `quotaLimits` or
+the Codex rollout's window at 100 %, then the plan-usage snapshot's used-up
+window, then the error text ("resets 9am", "try again at 2:48 PM", "try again
+in 5 minutes"). A reset more than 31 days ahead counts as unknown.
+
+A held conversation shows a **Usage limit reached** card at the end of its
+timeline: the provider and window, when it resets and how long that is, and
+**Resume now** (once the reset has passed, or when it is unknown), **Switch
+model**, **Hand off**, **Copy error** and **Snooze until reset** / **Wake
+now**. A started conversation cannot change model, so **Switch model** opens
+the handoff dialog with the launch model set to your fallback model (or the
+first model whose plan still has room). A ChatGPT workspace cap or used-up
+ChatGPT credits get their own copy, with **Copy request for admin** and
+**Manage usage**. Under Claude Code's own menu card, the same actions appear
+without **Resume now**, because the menu's choices already resume.
+
+Conversations continue automatically at the reset, like agents: a minute after
+the reset Overdeck sends "The usage limit has reset; continue where you
+stopped." The card says "Auto-continue is on · Overdeck will continue this
+conversation at …" with **Cancel**; a cancelled entry says "Auto-continue is
+off · Turn on", and the choice survives a dashboard restart. Set
+`usage.auto_continue: false` to make your own conversations wait for you
+again. Nothing resumes automatically when the reset time is unknown, when the
+limit record was already older than 30 minutes past its reset when Overdeck
+first saw it, or after three automatic resumes of one session within 24 hours.
+With `usage.snooze_limited: true`, a held conversation is snoozed until its
+reset.
+
+Held conversation rows read **Limited** with a gauge mark, and agent rows show
+the same mark; its tooltip says when the session continues. A new hold also
+raises a toast, one activity entry and, with `usage.notify` on, a desktop
+notification and a spoken line.
+
+#### Compact and send
+
+A Claude Code conversation's prompt cache lasts 60 minutes. When an idle
+conversation has 200,000 or more context tokens and its last turn is older
+than that, the next message re-reads the whole history at full price. The
+composer then offers **Keep 250k** / **Compact 250k**, on Keep by default.
+Choose Compact and the send becomes **Compact and send**: Overdeck sends
+`/compact`, waits for the compaction to finish (at most 10 minutes) and then
+sends your message. With `usage.idle_compaction: before_cache_expiry` Overdeck
+compacts such a conversation by itself when its last turn is 50 to 60 minutes
+old; `never` turns the offer off.
 
 ### Changing effort while a conversation runs
 

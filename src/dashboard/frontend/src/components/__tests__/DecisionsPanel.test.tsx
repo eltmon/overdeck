@@ -496,4 +496,16 @@ describe('DecisionsPanel connector notice (PAN-5070 W-11)', () => {
     expect(fetchMock.mock.calls.some(([input, init]) =>
       input.toString() === '/api/connectors/conn-1' && (init as RequestInit | undefined)?.method === 'DELETE')).toBe(true);
   });
+
+  // PAN-6057 near-limit-needs-you.ac3
+  it('renders a near-limit row as a PlanUsageAlertCard', () => {
+    const window = { id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 84, resetsAt: null, windowMinutes: 10080, modelScope: null, limitReached: false };
+    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([{
+      id: 'plan-usage-near:claude:native:weekly:none', source: 'agent', label: 'Claude weekly at 84%', kinds: ['planUsageAlert'],
+      since: '2026-12-05T12:00:00.000Z', blocking: false, planUsageAlert: { provider: 'claude', providerName: 'Claude', window },
+    }]);
+    renderWithQuery(<DecisionsPanel />);
+    expect(screen.getByTestId('plan-usage-alert-card')).toHaveTextContent('Claude weekly at 84%');
+    expect(screen.getByRole('button', { name: 'Open usage' })).toBeTruthy();
+  });
 });

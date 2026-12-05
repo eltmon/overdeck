@@ -171,6 +171,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.backendRestart) return <p className="px-4 pb-3 text-xs text-muted-foreground">Resume all from the desktop dashboard.</p>;
   // PAN-5856: held sessions resume by themselves at the reset, or from the desktop card's Resume all now.
   if (decision.usageLimitHold) return <p className="px-4 pb-3 text-xs text-muted-foreground">Resume all now from the desktop dashboard.</p>;
+  // PAN-6057: a plan near its limit is a warning; nothing to answer.
+  if (decision.planUsageAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">Plan usage details are on the desktop dashboard.</p>;
   // PAN-5070 — a connector notice is revoked or dismissed only under Settings → Anywhere → Bots.
   if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under Settings → Anywhere → Bots.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.

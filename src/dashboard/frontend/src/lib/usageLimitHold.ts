@@ -28,6 +28,25 @@ export async function postUsageLimitHold(action: 'resume-all' | 'stop'): Promise
   }
 }
 
+/** PAN-6057: POST one entry's action; resolves with the route's error text, or null on success. */
+export async function postUsageLimitHoldEntry(
+  id: string,
+  action: 'resume' | 'auto-continue',
+  body?: { enabled: boolean },
+): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/usage-limit-hold/${encodeURIComponent(id)}/${action}`, {
+      method: 'POST',
+      ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    });
+    if (res.ok) return null;
+    const payload = await res.json().catch(() => null) as { error?: string } | null;
+    return payload?.error ?? `HTTP ${res.status}`;
+  } catch {
+    return 'Could not reach the dashboard';
+  }
+}
+
 export function formatResetTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     weekday: 'short',

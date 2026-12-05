@@ -99,3 +99,53 @@ export function parseLimitResetText(text: string, at: Date): string | null {
   if (result <= atMs) result = wallTimeToUtc(today.year, today.month, today.day + 1, hour, minute, zone);
   return new Date(result).toISOString();
 }
+
+const TRY_AGAIN_IN_PATTERN = /try again in\s+(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/i;
+
+const TRY_AGAIN_AT_PATTERN =
+  /try again at\s+(?:([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4}),?\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i;
+
+const UNIT_MS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/** The text names a time to the minute; the provider's real reset lands within that minute. */
+const MINUTE_SLACK_MS = 60_000;
+
+/**
+ * PAN-6057: the reset instant in a Codex or ACP limit message — "try again at
+ * 2:48 PM.", "try again at Jan 2nd, 2027 3:05 PM." (server local time, plus
+ * 60 s because the text drops seconds; a bare time rolls to the next future
+ * instant after `at`) or "try again in 5 minutes" (relative to `at`). Null
+ * when the text has no "try again" phrase. Pure, no I/O.
+ */
+export function parseTryAgainText(text: string, at: Date): string | null {
+  const atMs = at.getTime();
+  const relative = TRY_AGAIN_IN_PATTERN.exec(text);
+  if (relative) {
+    const unit = relative[2]!.toLowerCase();
+    const unitMs = UNIT_MS[unit.startsWith('min') ? 'm' : unit[0]!];
+    if (unitMs === undefined) return null;
+    return new Date(atMs + Number(relative[1]) * unitMs).toISOString();
+  }
+
+  const match = TRY_AGAIN_AT_PATTERN.exec(text);
+  if (!match) return null;
+  const [, monthName, dayText, yearText, hourText, minuteText, meridiem] = match;
+  const hour = (Number(hourText) % 12) + (meridiem!.toLowerCase() === 'pm' ? 12 : 0);
+  const minute = minuteText ? Number(minuteText) : 0;
+  const zone = resolveZone(undefined);
+  const today = wallParts(atMs, zone);
+
+  let result: number;
+  if (monthName) {
+    const month = MONTHS.indexOf(monthName.toLowerCase());
+    if (month < 0) return null;
+    const day = Number(dayText);
+    const year = yearText ? Number(yearText) : today.year;
+    result = wallTimeToUtc(year, month, day, hour, minute, zone);
+    if (!yearText && result <= atMs) result = wallTimeToUtc(year + 1, month, day, hour, minute, zone);
+  } else {
+    result = wallTimeToUtc(today.year, today.month, today.day, hour, minute, zone);
+    if (result <= atMs) result = wallTimeToUtc(today.year, today.month, today.day + 1, hour, minute, zone);
+  }
+  return new Date(result + MINUTE_SLACK_MS).toISOString();
+}

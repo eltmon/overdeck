@@ -9,6 +9,7 @@ import {
   holdResumeMode,
   isDueForAutoResume,
   resolveHoldResetAt,
+  isStaleHoldEntry,
   stopAndWaitOptionIndex,
   usageLimitWindowOf,
 } from '../../../src/lib/usage-limit-hold.js';
@@ -94,6 +95,57 @@ describe('resolveHoldResetAt', () => {
       source: null,
     });
   });
+
+  // PAN-6057 WI-9 (D-5)
+  const SNAPSHOT = '2026-12-06T19:00:00.000Z';
+
+  it('prefers a rollout reset over the snapshot (hold-reset.ac1)', () => {
+    expect(
+      resolveHoldResetAt({
+        transcript: { resetsAt: '2026-12-03T01:48:19.000Z', source: 'rollout-rate-limits' },
+        snapshotResetsAt: SNAPSHOT,
+        paneResetsText: null,
+        firstSeenAtMs,
+      }),
+    ).toEqual({ resetsAt: '2026-12-03T01:48:19.000Z', source: 'rollout-rate-limits' });
+  });
+
+  it('prefers the snapshot over message text and pane text (hold-reset.ac2)', () => {
+    expect(
+      resolveHoldResetAt({
+        transcript: { resetsAt: '2026-12-03T01:49:00.000Z', source: 'message-text' },
+        snapshotResetsAt: SNAPSHOT,
+        paneResetsText: 'Dec 6, 8pm (America/New_York)',
+        firstSeenAtMs,
+      }),
+    ).toEqual({ resetsAt: SNAPSHOT, source: 'snapshot' });
+  });
+
+  it('uses message text over pane text without a snapshot', () => {
+    expect(
+      resolveHoldResetAt({
+        transcript: { resetsAt: '2026-12-03T01:49:00.000Z', source: 'message-text' },
+        snapshotResetsAt: null,
+        paneResetsText: 'Dec 6, 8pm (America/New_York)',
+        firstSeenAtMs,
+      }),
+    ).toEqual({ resetsAt: '2026-12-03T01:49:00.000Z', source: 'message-text' });
+  });
+
+  it('skips a candidate more than 31 days after first sight and uses the next source (hold-reset.ac3)', () => {
+    const fortyDaysOut = new Date(firstSeenAtMs + 40 * 24 * 60 * 60 * 1000).toISOString();
+    expect(
+      resolveHoldResetAt({
+        transcript: { resetsAt: fortyDaysOut, source: 'quota-limits' },
+        snapshotResetsAt: SNAPSHOT,
+        paneResetsText: null,
+        firstSeenAtMs,
+      }),
+    ).toEqual({ resetsAt: SNAPSHOT, source: 'snapshot' });
+    expect(
+      resolveHoldResetAt({ transcript: null, snapshotResetsAt: fortyDaysOut, paneResetsText: null, firstSeenAtMs }),
+    ).toEqual({ resetsAt: null, source: null });
+  });
 });
 
 describe('holdResumeMode', () => {
@@ -107,6 +159,26 @@ describe('holdResumeMode', () => {
     expect(holdResumeMode({ kind: 'conversation', tmuxSession: 'conv-myn-coordinator', laneKey: null })).toBe(
       'operator',
     );
+  });
+
+  // PAN-6057 WI-11
+  const conv = { kind: 'conversation', tmuxSession: 'conv-a', laneKey: null } as const;
+
+  it('resumes conversations automatically when auto_continue is on', () => {
+    expect(holdResumeMode(conv, { autoContinueConversations: true })).toBe('auto');
+  });
+
+  it('waits for the operator when cancelled, stale or after three automatic resumes in 24 h', () => {
+    expect(holdResumeMode({ kind: 'agent' }, { cancelled: true })).toBe('operator');
+    expect(holdResumeMode(conv, { autoContinueConversations: true, stale: true })).toBe('operator');
+    expect(holdResumeMode({ kind: 'agent' }, { autoResumesInLast24h: 3 })).toBe('operator');
+    expect(holdResumeMode({ kind: 'agent' }, { autoResumesInLast24h: 2 })).toBe('auto');
+  });
+
+  it('marks an entry first seen more than 30 minutes after its reset as stale', () => {
+    expect(isStaleHoldEntry({ since: '2026-12-05T12:45:00.000Z', resetsAt: '2026-12-05T12:00:00.000Z' })).toBe(true);
+    expect(isStaleHoldEntry({ since: '2026-12-05T12:20:00.000Z', resetsAt: '2026-12-05T12:00:00.000Z' })).toBe(false);
+    expect(isStaleHoldEntry({ since: '2026-12-05T12:45:00.000Z', resetsAt: null })).toBe(false);
   });
 });
 

@@ -21,6 +21,8 @@ export interface PlanUsagePrefs {
   emptyDismissed: boolean;
   dismissedNotices: string[];
   template: string;
+  /** PAN-6057: the limits readout beside the composer's context meter. */
+  composerReadout: boolean;
 }
 
 export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
@@ -30,6 +32,7 @@ export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = {
   emptyDismissed: false,
   dismissedNotices: [],
   template: '',
+  composerReadout: true,
 };
 
 function strings(value: unknown): string[] {
@@ -59,6 +62,7 @@ function parse(raw: string | null): PlanUsagePrefs {
       emptyDismissed: value.emptyDismissed === true,
       dismissedNotices: strings(value.dismissedNotices),
       template: typeof value.template === 'string' ? value.template : '',
+      composerReadout: value.composerReadout !== false,
     };
   } catch {
     return DEFAULT_PLAN_USAGE_PREFS;
