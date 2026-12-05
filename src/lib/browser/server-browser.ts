@@ -250,6 +250,7 @@ const navStatusUrl = (snapshot: BrowserTabSnapshot): string | null => {
 const COMMIT = { waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS } as const;
 export const RESTORE_SAVE_DEBOUNCE_MS = 1_000;
 const STOP_SAVE_BUDGET_MS = 2_000;
+const STOP_CLOSE_BUDGET_MS = 5_000;
 
 /** A dispose closure for the one live host; `stopServerBrowser` runs it (§5.11). */
 let disposeActiveHost: (() => Promise<void>) | null = null;
@@ -273,6 +274,13 @@ export const make = (deps: ServerBrowserDeps) =>
     let lastFailure: BrowserEngineFailure | null = null;
     let lockHeld = false;
     let pendingOpens = 0;
+    /**
+     * In-flight page creation per tab (upstream `pendingTabs`): a load, a crash replacement or an
+     * open. A second load of the same tab waits for it instead of opening a second page.
+     */
+    const loads = new Map<string, Promise<ServerTab>>();
+    /** Tabs closed in this process; a page created for one is closed instead of registered. */
+    const closedTabIds = new Set<string>();
     let stopping = false;
     const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
     const ignore = <A, E>(effect: Effect.Effect<A, E>) => void Effect.runPromise(Effect.ignore(effect));
@@ -288,6 +296,7 @@ export const make = (deps: ServerBrowserDeps) =>
       // A crashed page never answers `beforeunload`; no P1 tab handles dialogs, so none is run.
       if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
       if (options.closeTab) {
+        closedTabIds.add(tab.tabId);
         dormant.delete(tab.tabId);
         ignore(manager.close(tab.tabId));
         void deps.store.remove(tab.tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
@@ -348,7 +357,19 @@ export const make = (deps: ServerBrowserDeps) =>
       return starting;
     };
 
-    const createTab: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
+    const createTab: BrowserHostInternals['createTab'] = (snapshot, options = {}) => {
+      const creating = createTabNow(snapshot, options);
+      if (!loads.has(snapshot.tabId)) {
+        loads.set(snapshot.tabId, creating);
+        const forget = () => {
+          if (loads.get(snapshot.tabId) === creating) loads.delete(snapshot.tabId);
+        };
+        creating.then(forget, forget);
+      }
+      return creating;
+    };
+
+    const createTabNow: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       const contexts = await ensureEngine(false);
       const context = options.adopted?.context() ?? (await contexts.contextFor(snapshot.profileId));
       const page = options.adopted ?? (await context.newPage());
@@ -387,7 +408,10 @@ export const make = (deps: ServerBrowserDeps) =>
           restoredHistory: null,
         };
         wirePage(internals, hooks, tab);
-        if (stopping || tab.page.isClosed()) throw new BrowserTabNotFoundError({ tabId: tab.tabId });
+        // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
+        if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
+          throw new BrowserTabNotFoundError({ tabId: tab.tabId });
+        }
         tabs.set(tab.tabId, tab);
         await run(manager.setLifecycle({ tabId: tab.tabId, lifecycle: { _tag: 'Live' } })).catch(() => undefined);
         hooks.onTabLive(tab);
@@ -525,12 +549,19 @@ export const make = (deps: ServerBrowserDeps) =>
       const url = input.url === undefined ? undefined : normalizeUrl(input.url);
       const { maxTabs } = deps.readConfig();
       if (await atTabLimit()) throw new BrowserTabLimitError({ maxTabs });
+      // A reservation until the tab is published; after that the tab itself counts.
       pendingOpens += 1;
+      let reserved = true;
+      const release = () => {
+        if (reserved) pendingOpens -= 1;
+        reserved = false;
+      };
       try {
         await ensureEngine(input.force === true);
         const snapshot = await run(
           manager.open({ owner, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
         );
+        release();
         let tab: ServerTab;
         try {
           tab = await createTab(snapshot);
@@ -542,19 +573,32 @@ export const make = (deps: ServerBrowserDeps) =>
         if (url !== undefined) await startNavigation(tab, url);
         return await run(manager.get(snapshot.tabId));
       } finally {
-        pendingOpens -= 1;
+        release();
       }
     };
 
-    const loadTab = async (tabId: string, force: boolean): Promise<ServerTab> => {
+    /** Single-flight: concurrent loads of one tab share one page. */
+    const loadTab = (tabId: string, force: boolean): Promise<ServerTab> => {
       const live = tabs.get(tabId);
-      if (live) return live;
+      if (live) return Promise.resolve(live);
+      const pending = loads.get(tabId);
+      if (pending) return pending;
+      const loading = loadTabNow(tabId, force);
+      loads.set(tabId, loading);
+      const forget = () => {
+        if (loads.get(tabId) === loading) loads.delete(tabId);
+      };
+      loading.then(forget, forget);
+      return loading;
+    };
+
+    const loadTabNow = async (tabId: string, force: boolean): Promise<ServerTab> => {
       const snapshot = await run(manager.get(tabId));
       await ensureEngine(force);
       const again = tabs.get(tabId);
       if (again) return again;
       const saved = dormant.get(tabId);
-      const tab = await createTab(snapshot);
+      const tab = await createTabNow(snapshot);
       dormant.delete(tabId);
       const history = saved?.history ?? null;
       const url = history ? history.entries[history.index]! : navStatusUrl(snapshot);
@@ -646,7 +690,11 @@ export const make = (deps: ServerBrowserDeps) =>
       engine = null;
       for (const tab of tabs.values()) tab.closing = true;
       tabs.clear();
-      await contexts?.close().catch((error: unknown) => deps.warn('[browser] could not close Chromium:', error));
+      // A hung Chromium must not stall dashboard shutdown.
+      await Promise.race([
+        contexts?.close().catch((error: unknown) => deps.warn('[browser] could not close Chromium:', error)),
+        new Promise((resolve) => setTimeout(resolve, STOP_CLOSE_BUDGET_MS).unref?.()),
+      ]);
       if (lockHeld) await releaseHostLock(deps.lockDeps()).catch(() => undefined);
       lockHeld = false;
     };
@@ -719,6 +767,8 @@ export const make = (deps: ServerBrowserDeps) =>
               const tab = tabs.get(tabId);
               if (tab) dropTab(tab, { closeTab: true });
               else {
+                // A load in flight sees this and closes its page instead of registering it.
+                closedTabIds.add(tabId);
                 dormant.delete(tabId);
                 ignore(manager.close(tabId));
                 void deps.store.remove(tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));

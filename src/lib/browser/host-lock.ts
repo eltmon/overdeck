@@ -151,7 +151,7 @@ export async function acquireHostLock(deps: HostLockDeps = defaultHostLockDeps()
     return {
       ok: false,
       reason: 'profile_in_use',
-      message: `Another Overdeck server (pid ${holder}) owns the browser profile in ${dirname(deps.profilesDir)}. Stop it, or run this dashboard with its own OVERDECK_HOME.`,
+      message: `Another Overdeck server (pid ${holder}) owns the browser profile in ${dirname(deps.profilesDir)}. Stop it, or run this dashboard with its own OVERDECK_HOME. If no other Overdeck server runs (pid ${holder} is now another program), remove ${deps.lockPath}.`,
       fixCommand: null,
     };
   }

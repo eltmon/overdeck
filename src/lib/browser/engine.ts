@@ -85,7 +85,15 @@ export const chromePlatform = (platform: NodeJS.Platform, arch: NodeJS.Architect
   }
 };
 
+let cachedLibc: 'gnu' | 'musl' | undefined;
+
+/** The C library, read once per process (`process.report` builds a full diagnostic report). */
 function linuxLibc(): 'gnu' | 'musl' {
+  cachedLibc ??= readLinuxLibc();
+  return cachedLibc;
+}
+
+function readLinuxLibc(): 'gnu' | 'musl' {
   try {
     const report = process.report?.getReport() as { header?: { glibcVersionRuntime?: unknown } } | undefined;
     return typeof report?.header?.glibcVersionRuntime === 'string' ? 'gnu' : 'musl';

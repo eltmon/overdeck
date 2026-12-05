@@ -143,7 +143,10 @@ export class FakePage extends EventEmitter {
 export class FakeContext extends EventEmitter {
   readonly pagesOpened: FakePage[] = [];
   readonly cdps = new Map<FakePage, FakeCdp>();
+  /** When set, newPage waits for it, so a test can overlap two operations on one tab. */
+  gate: Promise<void> | null = null;
   async newPage() {
+    if (this.gate) await this.gate;
     const page = new FakePage(this);
     this.pagesOpened.push(page);
     return page as unknown as Page;

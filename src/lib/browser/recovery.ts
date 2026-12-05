@@ -92,12 +92,14 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
           }),
         ),
       );
+      const snapshot = await run(internals.manager.get(tab.tabId));
       internals.dropTab(tab, { closeTab: false });
       if (tab.crashTimes.length >= CRASH_LOOP_LIMIT) {
         setLifecycle(tab.tabId, crashedLifecycle(tab));
         return;
       }
-      const snapshot = await run(internals.manager.get(tab.tabId));
+      // No await between the drop and createTab, which registers the replacement as the tab's
+      // in-flight load, so a concurrent load waits for it instead of opening a second page.
       const next = await internals.createTab(snapshot, { crashedUrl: url, previous: tab });
       if (url !== 'about:blank') await next.page.goto(url, { waitUntil: 'commit', timeout: NAVIGATION_TIMEOUT_MS }).catch(() => undefined);
     } catch (error) {

@@ -195,4 +195,82 @@ describe('ServerBrowser core (PAN-6037)', () => {
     expect(harness.warnings[0]).toContain('broken');
     expect(harness.createContexts).not.toHaveBeenCalled();
   });
+
+  describe('single-flight loads (review of b51fa68b)', () => {
+    const restoredStore = () => ({
+      listRows: async (): Promise<StoredTabRow[]> => [
+        {
+          tab_id: 'restored',
+          owner_kind: 'issue',
+          owner_ref: 'PAN-1',
+          profile_id: 'default',
+          url: 'https://a.test/',
+          title: 'A',
+          history_json: null,
+          scroll_json: null,
+          viewport_json: '{"width":1280,"height":800}',
+          hidden: 0,
+          opener_tab_id: null,
+          position: 0,
+          created_at: 0,
+          updated_at: 0,
+        },
+      ],
+      insert: async () => {},
+      update: async () => {},
+      remove: async () => {},
+    });
+
+    it('opens one page for two concurrent loads of an unloaded tab', async () => {
+      const harness = hostHarness({ deps: { store: restoredStore() } });
+      const host = await harness.host();
+      let release = () => {};
+      harness.context.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const first = Effect.runPromise(host.loadTab('restored'));
+      await settle();
+      const second = Effect.runPromise(host.navigate('restored', 'https://b.test/'));
+      await settle();
+      release();
+      await Promise.all([first, second]);
+      expect(harness.context.pagesOpened).toHaveLength(1);
+      await Effect.runPromise(host.closeTab('restored'));
+      expect(harness.context.pagesOpened.filter((page) => !page.closed)).toHaveLength(0);
+    });
+
+    it('leaves no page running when the tab closes while it loads', async () => {
+      const harness = hostHarness({ deps: { store: restoredStore() } });
+      const host = await harness.host();
+      const loading = Effect.runPromise(Effect.flip(host.loadTab('restored')));
+      await Effect.runPromise(host.closeTab('restored'));
+      expect(await loading).toMatchObject({ _tag: 'BrowserTabNotFoundError' });
+      await settle();
+      expect(harness.context.pagesOpened.filter((page) => !page.closed)).toHaveLength(0);
+      expect((await Effect.runPromise(host.status)).tabs).toMatchObject({ total: 0, live: 0 });
+    });
+
+    it('counts an open once, so the cap admits exactly max_tabs tabs', async () => {
+      const harness = hostHarness({ config: { maxTabs: 3 } });
+      const host = await harness.host();
+      await Effect.runPromise(host.openTab({ owner: issue }));
+      let release = () => {};
+      harness.context.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const outcomes: Array<Promise<string>> = [];
+      for (let attempt = 0; attempt < 4; attempt++) {
+        outcomes.push(
+          Effect.runPromise(host.openTab({ owner: issue, url: 'https://a.test' })).then(
+            () => 'ok',
+            (error: unknown) => (error as { _tag?: string })._tag ?? 'error',
+          ),
+        );
+        await settle();
+      }
+      release();
+      expect(await Promise.all(outcomes)).toEqual(['ok', 'ok', 'BrowserTabLimitError', 'BrowserTabLimitError']);
+    });
+  });
 });
+
