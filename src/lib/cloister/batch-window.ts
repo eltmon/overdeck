@@ -63,15 +63,33 @@ export function chooseBatch(input: ChooseBatchInput): BatchChoice {
 }
 
 /**
+ * A `0001-01-01T00:00:00Z` completedAt is Go's zero time, which `gh` returns
+ * for a check that has not finished — never a real 1971-or-earlier
+ * completion.
+ */
+const MIN_COMPLETED_AT_MS = Date.UTC(1971, 0, 1);
+
+type RollupCheck = NonNullable<GhPrRow['statusCheckRollup']>[number];
+
+/** Restates the merge gate's pending rule (`summarizeStatusCheckRollup` in pr-facts.ts) without importing it — this module stays pure. */
+function checkStillRunning(check: RollupCheck): boolean {
+  const status = (check.status ?? '').toUpperCase();
+  const state = (check.state ?? '').toUpperCase();
+  return (status !== '' && status !== 'COMPLETED') || state === 'PENDING' || state === 'EXPECTED';
+}
+
+/**
  * When a PR became ready, derived from the forge: the newest `completedAt`
  * among its head's `statusCheckRollup` rows. A new push resets it (the new
- * head's checks complete later). Null when no row reports a completion time.
+ * head's checks complete later). Null while any check is still running, or
+ * when no row reports a real completion time.
  */
 export function readySinceFromRollup(row: Pick<GhPrRow, 'statusCheckRollup'>): number | null {
   let newest: number | null = null;
   for (const check of row.statusCheckRollup ?? []) {
+    if (checkStillRunning(check)) return null;
     const at = Date.parse(check.completedAt ?? '');
-    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+    if (Number.isFinite(at) && at >= MIN_COMPLETED_AT_MS && (newest === null || at > newest)) newest = at;
   }
   return newest;
 }
