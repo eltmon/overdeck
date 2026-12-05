@@ -1081,4 +1081,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
+- **The snapshot cache drops issues on a large install** (PAN-6156 planning) — `saveSnapshotToCache`
+  (`src/dashboard/frontend/src/lib/snapshotCache.ts`) retries a `QuotaExceededError` with `issues: []`.
+  An issue list of ~5.4 MB (measured 2026-12-05) passes WebKit's ~5 MB `localStorage` quota, so the
+  phone app's cache loads with no issues and `hasSnapshot` is still true. Never treat a cached empty
+  issue list as "no issues" before a live bootstrap.
+- **A link-mode bare close reads as a key mismatch** (PAN-6156 planning) — `initiator.ts` maps any
+  responder close before message 2 to `identity-refused`, and `accept.ts` closes without a refusal when
+  IK message 1 does not decrypt. A closed or replaced WebRTC connection looks the same as a wrong key.
+  A real mismatch shows on the machine as `channel refused (handshake-failed, link)`.
 <!-- last-verified: 2026-11-04 -->
