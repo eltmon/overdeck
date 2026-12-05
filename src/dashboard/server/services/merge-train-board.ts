@@ -47,7 +47,7 @@ import type {
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { approvalProvenAtHead } from '../../../lib/cloister/approval-at-head.js';
 import { autoMergeFromLabels } from '../../../lib/cloister/auto-merge-eligibility.js';
-import { projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
+import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
 import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js';
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
@@ -188,6 +188,7 @@ function projectIdentity(key: string, config: ProjectConfig, deps: BoardDeps, ma
     env: deps.env ?? process.env,
     workspaceType: config.workspace?.type,
     forge: () => forge ?? 'github',
+    polyrepoAutoMerge: polyrepoAutoMergeOptedIn(config),
   });
   return {
     projectKey: key,

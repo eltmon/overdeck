@@ -481,6 +481,8 @@ export interface ProjectConfig {
    * Unset = fall through to the global require-UAT setting.
    */
   auto_merge_default?: 'auto' | 'hold';
+  /** PAN-6070: `true` opts a polyrepo project in to automatic merge-set merges; unset, none merge on their own. */
+  auto_merge_polyrepo?: boolean;
   /**
    * PAN-1696: per-project merge-train opt-out. The global merge_train.enabled
    * flag is the master switch (PAN-4753 R6): 'disabled' turns the train off for

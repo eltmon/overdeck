@@ -34,7 +34,11 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   file) and `allowAllUnixSockets` (only with `allow_docker`). A deny on a missing path makes it unreadable inside
   the sandbox, and git reads missing `commondir` and `shallow`, so `commondir` gets a `.` placeholder
   (created with noclobber, never overwritten or followed through a symlink; `.` names the git dir itself) and is
-  denied, `shallow` gets none, and no other missing name is denied (R-13). `commondirProblem`
+  denied, `shallow` gets none, and no other missing name is denied (R-13). A `*.lock` entry in the snapshot is never
+  denied (`isGitLockName`, #6110): it is a host git's transient lock, and a deny on it after git removed it makes the
+  sandbox leave an empty read-only mount point on the host that blocks every host git taking that lock.
+  `resolveIsolationPolicyInput` removes such a leftover at launch (`removeStaleLockPlaceholders`: a top-level `*.lock`
+  that is a regular file, 0 bytes, with no write bit, older than 10 s; git's own locks are owner-writable). `commondirProblem`
   (`agent-isolation/commondir-check.ts`) refuses an isolated launch when a repo's main git dir holds a
   `commondir` that is not a regular file holding `.` (a trailing newline is fine): `prepareAgentLaunchAccess` runs
   it before the MCP token and `prepareAgentIsolation` before the isolation token, so a refused launch mints

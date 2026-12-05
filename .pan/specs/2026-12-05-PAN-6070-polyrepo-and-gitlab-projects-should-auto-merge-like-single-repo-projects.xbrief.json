@@ -1,0 +1,779 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T11:07:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6070: Polyrepo and GitLab projects should auto-merge like single-repo projects",
+    "updated": "2026-12-05T12:42:17.620Z"
+  },
+  "plan": {
+    "id": "pan-6070",
+    "title": "Polyrepo and GitLab projects should auto-merge like single-repo projects",
+    "status": "running",
+    "uid": "63b8eafa-31a3-45bb-b817-bc34b7327f6b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T11:07:53Z",
+    "updated": "2026-12-05T12:42:17.620Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6070",
+        "label": "PAN-6070",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6075",
+        "label": "PAN-6075 (single-repo GitLab split)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6070.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "merge-train",
+      "auto-merge",
+      "polyrepo",
+      "gitlab",
+      "merge-door"
+    ],
+    "metadata": {
+      "sizeJustification": "One behavior change, polyrepo auto-merge, that must reach every caller of the single-PR gate at once (scheduler, schedule door, executor, merge door, merge-path owner, board) plus the docs that describe it. Shipping any slice alone leaves the board saying Auto-merge while the door refuses, or the scheduler writing rows the executor or door refuses. The subsystem count is inflated because each doc file counts as its own subsystem (docs/, configuration/, features/, changelog.d/). The 30 files include 12 test and 8 doc files. Single-repo GitLab was already split out to PAN-6075.",
+      "canonicalFilename": "2026-12-05-PAN-6070-polyrepo-and-gitlab-projects-should-auto-merge-like-single-repo-projects.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A polyrepo project (Mind Your Now: frontend and backend on GitLab, plugins on GitHub) never merges on its own even with policy Auto. merge-ops.ts refuses every automatic polyrepo merge with a reason (#4066: the gate judged one PR) that PAN-5786/PAN-5814 made obsolete, the scheduler reads PRs at the wrapper root (always empty) and skips GitLab, every automatic caller judges one PR with an at-head rule a polyrepo GitHub marker cannot meet, and manualMergeReason returns 'polyrepo' so the board shows Merges by hand.",
+      "Proposal": "Add a merge-set gate (src/dashboard/server/services/merge-set-gate.ts) that judges every active member of a polyrepo issue: the door's own member preflight (extracted to polyrepo-merge-members.ts), the server's reviewed-heads record, per-member forge facts (approved, checks pass honoring ci: none, mergeable) and polyrepoMergeStart. Identify an automatic polyrepo merge by the merge-set head sha1(reviewed anchor) in pending_auto_merges.head_sha and expectedHeadSha. Dispatchers automaticMergeGate/automaticMergeEligibility route polyrepo non-strike issues to it and everything else to the unchanged single-PR gate; the scheduler, schedule door and executor default to them. The door drops the polyrepo refusal, gates automatic polyrepo requests with the merge-set gate, re-checks the merge-set head after reading reviewed heads, and classifies outcomes (refused / deferred / retryable / failed). manualMergeReason stops returning 'polyrepo'; merge-path-owner and the board follow; docs and changelog describe it.",
+      "NonGoals": "- Single-repo GitLab auto-merge: manualMergeReason keeps 'gitlab' and the scheduler keeps skipping single-repo GitLab projects (split to PAN-6075 because GitLab approval is not head-bound)\n- Batch window or batch auto-promote for polyrepo or GitLab projects; with the train on, a normal-priority polyrepo feature still routes to a batch the operator merges\n- Automatic polyrepo strike merges (strike/<id> branches are not listed for polyrepo projects)\n- Stale-approval re-review for polyrepo members\n- Changing awaitPolyrepoMergeReady, polyrepoMergeStart, bringMembersUpToDate, or review verdict recording\n- Any database schema change; pending_auto_merges columns stay as they are\n- Any behavior change for single-repo GitHub projects (the dispatcher passes the original arguments through)\n- Raising any file-size allowlist cap\n- Changing the merge-train board's per-car facts for polyrepo issues (cars still read one PR's facts); only the project chip and intro copy change"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split single-repo GitLab auto-merge into sibling issue PAN-6075; keep manualMergeReason 'gitlab' and the scheduler's single-repo GitLab skip in this issue.",
+        "rationale": "A GitLab approval names no commit and the server records reviewed heads only for polyrepo reviews, so auto-merging single-repo GitLab would let a push after approval merge unreviewed code (#3983's at-head rule). Polyrepo GitLab members are pinned by the server's reviewed-heads record, so they are safe here. No single-repo GitLab project is configured on this host."
+      },
+      {
+        "summary": "Identify an automatic polyrepo merge by the merge-set head sha1(reviewed anchor), stored in pending_auto_merges.head_sha and sent as expectedHeadSha.",
+        "rationale": "No schema change; it changes only when a new review approval is recorded, so the door's own target-merge pushes do not re-arm a failed row, while a new review re-arms it, matching the single-repo 'failed at the same head' rule."
+      },
+      {
+        "summary": "Leave train-on routing and batch auto-promote unchanged for polyrepo; only the board copy states it.",
+        "rationale": "The issue scope lists per-issue scheduling, not batches; extending auto-promote to polyrepo needs batch CI across repos. Mind Your Now runs with merge_train: disabled, so its features route per-PR and auto-merge."
+      },
+      {
+        "summary": "Classify automatic polyrepo door outcomes: gate refusal or merge-set head mismatch -> refused; readiness timeout with members pending -> deferred; infra-unavailable verification gate -> retryable; everything else failed.",
+        "rationale": "The executor marks any other 409 failed and never re-arms it; a pipeline still running after the door's target merge must not fail the row, and refusals the gate cannot see must not loop every cooldown."
+      },
+      {
+        "summary": "Place the merge-set gate in src/dashboard/server/services/ and inject readiness into lib's isAutoMergeEligible.",
+        "rationale": "The gate reuses door helpers under routes/workspaces; src/lib must not import src/dashboard (lint:circular)."
+      },
+      {
+        "summary": "Keep forge approval required for every polyrepo member; never waive it for a door-advanced head.",
+        "rationale": "The reviewed-heads design (reviewed-heads.ts header) treats the server record as a restriction on top of the forge approval. Waiving it would change a security rule silently. The cost: a GitHub member whose marker went stale because the door pushed a target merge, in an attempt that then stopped, needs a new review; within one attempt the door merges anyway."
+      }
+    ],
+    "items": [
+      {
+        "id": "members-preflight",
+        "title": "Extract the polyrepo member preflight from the merge door into polyrepo-merge-members.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6070",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "merge-set-gate",
+            "door-automatic-polyrepo"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/polyrepo-merge-members.test.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/polyrepo-merge-members.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-completeness.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors",
+            "file-size guard passes and merge-ops.ts is shorter than its origin/main count"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create resolveMergeSetMembers(issueId, deps) and unknownReviewedRepos(reviewed, mergeSet) in src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts by moving merge-ops.ts lines 395-450 (from 'let mergeSet = ensureMergeSetForIssue(issueId);' through the activeRepos sort) without behavior change. It returns { mergeSet, alreadyLanded, activeRepos, blockers } or { missing }, and never calls upsertMergeSet. The door keeps its own upserts, statuses and return values. Replace both inline unknown-repo computations (lines 403-406 and 474-475) with unknownReviewedRepos. Deps injectable: ensureMergeSet, discoverArtifact, assess. Also export mergeSetHead(anchor) = createHash('sha1').update(anchor).digest('hex') (40 lowercase hex) from this module; it is the leaf both the door helpers and merge-set-gate.ts use, so no cycle forms. This module may import only src/lib/**, merge-target.ts and polyrepo-member-update.ts."
+        },
+        "items": [
+          {
+            "id": "members-preflight.ac1",
+            "title": "Given a merge set with a required repo lacking an artifact URL, when resolveMergeSetMembers runs with a discoverArtifact dep returning a URL, then the returned mergeSet carries that URL and the repo appears in activeRepos sorted by mergeOrder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-preflight.ac2",
+            "title": "Given an assess dep that reports a repo merged, resolveMergeSetMembers returns that repo key in alreadyLanded and excludes it from activeRepos; given a required repo with no artifact that is not merged, it returns the assess reason in blockers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-preflight.ac3",
+            "title": "Given a polyrepo merge, when triggerMerge runs, then merge-ops.ts calls resolveMergeSetMembers and unknownReviewedRepos, and each existing merge-ops-polyrepo-door and merge-ops-polyrepo-completeness test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-preflight.ac4",
+            "title": "wc -l reports merge-ops.ts below its origin/main line count after this item, and mergeSetHead('fe@a api@b') returns 40 hex starting with the first 8 hex of sha1('fe@a api@b')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eligibility-readiness",
+        "title": "Add an injectable readiness dep to isAutoMergeEligible",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "src/lib/cloister/__tests__/auto-merge-eligibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/auto-merge-eligibility.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "auto-merge-eligibility.test.ts passes including the new readiness cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `readiness?: (issueId: string) => Promise<MergeReadiness>` to AutoMergeEligibilityDeps (auto-merge-eligibility.ts:40). When set, isAutoMergeEligible calls it instead of the PR-facts read and evaluateMergeReadiness (lines 187-197) and uses its ready/reason; the blocker-label, UAT-hold and train-route checks after it run unchanged. Without it, behavior is unchanged."
+        },
+        "items": [
+          {
+            "id": "eligibility-readiness.ac1",
+            "title": "Given readiness returns { ready: false, reason: 'x' }, isAutoMergeEligible returns { eligible: false, reason: 'x' } and the getFacts dep is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eligibility-readiness.ac2",
+            "title": "Given readiness returns ready and the issue carries a blocker label, isAutoMergeEligible rejects it with the blocker-label reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eligibility-readiness.ac3",
+            "title": "Without a readiness dep, every pre-existing auto-merge-eligibility test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-set-gate",
+        "title": "Add the merge-set gate and the automatic-merge dispatchers in merge-set-gate.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "scheduler-merge-sets",
+            "door-executor-defaults",
+            "door-automatic-polyrepo",
+            "manual-merge-reason"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/merge-set-gate.ts",
+            "src/dashboard/server/services/__tests__/merge-set-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-set-gate.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-set-gate.test.ts passes",
+            "typecheck completes without errors",
+            "no new circular dependency is reported"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-11",
+            "NFR-2"
+          ],
+          "acJustification": "Six criteria: the gate is the foundation for four items and each criterion pins a distinct rule (ready shape, per-member failure, review-first ordering, dispatch, door-gate refusal, D9 approval).",
+          "parallelSafeReason": "It runs alone in its wave (after members-preflight and eligibility-readiness) and writes only two new files that no other item touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/dashboard/server/services/merge-set-gate.ts re-exporting mergeSetHead from polyrepo-merge-members.ts and exporting isPolyrepoIssue(issueId), evaluateMergeSetGate(issueId, deps), automaticMergeGate(issueId, options), automaticMergeEligibility(issueId, options), mergeSetPrOf(issueId) and mergeSetDoorGate(issueId, expectedHead). Follow the PRD's six-step algorithm exactly: reviewedHeadsForMerge FIRST (a DB read, so an unreviewed issue costs no forge or git call); then resolveMergeSetMembers plus unknownReviewedRepos; getIssueWorkspacePath; per active member in mergeOrder: readMemberMrFacts with readGitHubMemberReadyFacts, withMemberCi using memberReposForProject ciNone, evaluateMergeReadiness with requireApprovalAtHead false and requireApproval true, polyrepoMergeStart with an async repoGit (DOOR_GIT_ENV), forge head equals pushed head; then one evaluateRepoMergeGuards call on the first active member; ready facts = { url: first active artifact, headSha: mergeSetHead(anchor), headBranch: feature/<id>, forge }. Dispatchers: a polyrepo issue without a strike/ preferBranch goes to the merge-set gate (eligibility via isAutoMergeEligible with readiness injected); every other call goes to evaluateIssueMergeGate / isAutoMergeEligible with the original arguments. mergeSetDoorGate returns { refusal } with 'Cannot merge: <reason>' when not ready and 'Cannot merge automatically: the review approval changed since the auto-merge was scheduled (merge-set head <new8>, scheduled <old8>)' when the head differs, else { refusal: null, facts }. Never throws; all reads injectable; no execSync. D9: forge approval is required for every member and is never waived, even for a door-advanced head that polyrepoMergeStart accepts. Imports: only src/lib/**, merge-target.ts, polyrepo-member-update.ts and polyrepo-merge-members.ts; never merge-ops.ts, merge-strike.ts, routes/merge-train.ts, the scheduler, the executor, uat-train.ts or merge-path-owner.ts (madge counts dynamic imports)."
+        },
+        "items": [
+          {
+            "id": "merge-set-gate.ac1",
+            "title": "Given a two-member set (one GitHub, one GitLab) whose injected reads are all ready, evaluateMergeSetGate returns ready: true with facts.headSha equal to mergeSetHead(anchor) and facts.url equal to the lower-mergeOrder member's artifact URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-gate.ac2",
+            "title": "When any one member has red checks, an unapproved MR, a polyrepoMergeStart refusal, or a forge head different from its pushed head, evaluateMergeSetGate returns ready: false with a reason that starts with that member's repo key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-gate.ac3",
+            "title": "A reviewedHeadsForMerge refusal makes evaluateMergeSetGate return ready: false with the refusal text before any member-facts read is called, and a ci: none member whose checks are 'none' passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-gate.ac4",
+            "title": "automaticMergeGate and automaticMergeEligibility routes a single-repo issue, and a polyrepo issue with a strike/ preferBranch, to the injected single-PR gate/eligibility with the original arguments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-gate.ac5",
+            "title": "mergeSetDoorGate returns a refusal naming both heads when the merge-set head differs from the expected head, and returns refusal: null when they match and the gate is ready",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-gate.ac6",
+            "title": "Given a member whose polyrepoMergeStart accepts a door-advanced head but whose forge facts report approved: false, evaluateMergeSetGate returns ready: false with a reason containing '<repoKey>: PR is not approved'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scheduler-merge-sets",
+        "title": "Scheduler lists polyrepo member repos and schedules merge sets through automaticMergeGate",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "auto-merge-scheduler.test.ts passes including the new polyrepo cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add listMergeSetCandidates(projectPath, deps) in auto-merge-scheduler.ts: read projectListingRepos(projectPath); GitLab members with readRepoMergeRequests, GitHub members with readOpenRepoPullRequests; any member read returning null makes the whole listing null. Map open rows to issues with issueIdForBranch(branch, repo.branchPrefix); one feature candidate per issue (branch feature/<id>); a draft row, a GitHub row whose checks do not pass checksPass({ checks: toChecksState(row.statusCheckRollup), ciNone: repo.ciNone }) or that is CONFLICTING, or a GitLab row with has_conflicts moves the issue to dropped with reason '<repoKey>: <why> at <head8>'. In scheduleReadyAutoMerges: skip only non-polyrepo GitLab projects (same log line); a polyrepo project uses listMergeSetCandidates (new optional dep); the default mergeGate becomes automaticMergeGate (dynamic import of merge-set-gate.js); do not call rereview for a polyrepo project's candidates. Nothing else in the walk changes."
+        },
+        "items": [
+          {
+            "id": "scheduler-merge-sets.ac1",
+            "title": "Given a polyrepo project whose two member listings both hold an open PR/MR for PAN-1 and a ready gate, scheduleReadyAutoMerges returns one scheduled outcome for PAN-1 and calls schedule once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scheduler-merge-sets.ac2",
+            "title": "Given one member listing read returns null, the pass emits a project-scope outcome with PR_LISTING_UNAVAILABLE_REASON and schedules nothing in that project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scheduler-merge-sets.ac3",
+            "title": "Given a draft member PR, the issue is skipped with a reason that names that member's repo key; a ci: none GitHub member with no checks stays a candidate; given a refusing gate on a polyrepo candidate, rereview is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scheduler-merge-sets.ac4",
+            "title": "A single-repo GitLab project is still skipped with the GitLab log line, and every pre-existing scheduler test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-executor-defaults",
+        "title": "Schedule door and executor default to automaticMergeGate and automaticMergeEligibility",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/merge-train.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "src/dashboard/server/routes/__tests__/merge-train-config-auto-merge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:circular",
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-executor.test.ts src/dashboard/server/routes/__tests__/merge-train-config-auto-merge.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "no new circular dependency is reported",
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In routes/merge-train.ts postAutoMergeSchedulePayload, the default mergeGate (line 660) becomes automaticMergeGate(id, options) and the default isEligible (line 669) becomes automaticMergeEligibility(id, options), both imported from ../services/merge-set-gate.js (static or dynamic; the gate never imports back). In services/auto-merge-executor.ts, the default isEligible (lines 293-294) and mergeGate (lines 316-317) become the same dispatchers. defaultMergeIssue stays unchanged. merge-train.ts must stay under 1000 lines. Tests: in each of the two test files add one case that vi.mocks merge-set-gate.js (automaticMergeGate and automaticMergeEligibility as spies) and calls the function with NO injected mergeGate/isEligible."
+        },
+        "items": [
+          {
+            "id": "door-executor-defaults.ac1",
+            "title": "Given merge-set-gate.js is mocked and no deps are injected, when postAutoMergeSchedulePayload runs, then it calls the mocked automaticMergeGate and automaticMergeEligibility with the issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-executor-defaults.ac2",
+            "title": "With merge-set-gate.js mocked and no injected deps, tickAutoMergeExecutor given a pending row with headSha 'a'x40 and a mocked gate answering ready with facts.headSha 'b'x40 marks the row blocked with a reason containing 'PR head moved'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-executor-defaults.ac3",
+            "title": "npm run lint:circular exits 0 with no new cycle, and the existing executor and schedule-door test files still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-automatic-polyrepo",
+        "title": "Merge door accepts automatic polyrepo merges pinned to the merge-set head",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-completeness.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "grep -rn \"lands more than the one PR\" src/dashboard/server/routes/workspaces/merge-ops.ts || echo absent"
+          ],
+          "expected_outputs": [
+            "both polyrepo door test files pass",
+            "typecheck completes without errors",
+            "file-size guard passes",
+            "grep prints 'absent'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its shared files with members-preflight are ordered by the blocks edge; in its own wave it shares no file with scheduler-merge-sets, door-executor-defaults or manual-merge-reason."
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In triggerMerge: compute approvedHead before the gate; for request.kind 'normal' with approvedHead and isPolyrepoIssue(issueId), call mergeSetDoorGate(issueId, approvedHead) instead of forgeMergeGate (its refusal then returns refused: true through the existing gate.refusal line). Delete merge-ops.ts lines 385-386 (the #4066 automatic polyrepo refusal). After the reviewedHeadsForMerge read (line 471) and its refusal, return refused: true when approvedHead is set and mergeSetHead(reviewed.anchor) differs; the reviewed-heads refusal also returns refused: true for automatic requests. When approvedHead is set: an awaitPolyrepoMergeReady result starting 'Cannot merge: after ' returns deferred: true, outcome 'queued', run phase 'queued'; a required verification gate failure with infraUnavailable returns retryable: true with phase 'queued'. All other outcomes are unchanged (failed). Manual polyrepo merges keep forgeMergeGate and today's behavior. Do not edit polyrepo-merge-readiness.ts. Keep merge-ops.ts at or below its origin/main line count; move helpers into polyrepo-merge-members.ts if needed. Use fake timers in tests that reach awaitPolyrepoMergeReady. Keep merge-ops.ts at or below its origin/main line count; helpers moved into polyrepo-merge-members.ts may use mergeSetHead from there."
+        },
+        "items": [
+          {
+            "id": "door-automatic-polyrepo.ac1",
+            "title": "Given a polyrepo issue, a ready merge-set gate and expectedHeadSha equal to the merge-set head, triggerMerge reaches the member merge and calls mergeReviewArtifact once per active member with matchHeadCommit set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-automatic-polyrepo.ac2",
+            "title": "Given expectedHeadSha different from mergeSetHead(reviewed.anchor), triggerMerge returns refused: true and calls no mergeReviewArtifact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-automatic-polyrepo.ac3",
+            "title": "Given an automatic request whose awaitPolyrepoMergeReady times out with members pending, triggerMerge returns deferred: true with outcome 'queued'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-automatic-polyrepo.ac4",
+            "title": "Given a manual polyrepo merge (no expectedHeadSha), when triggerMerge runs, then it still calls forgeMergeGate; and grep for 'lands more than the one PR' in merge-ops.ts returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-automatic-polyrepo.ac5",
+            "title": "Given an automatic request, an infraUnavailable required verification gate failure returns retryable: true, and a reviewedHeadsForMerge refusal returns refused: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manual-merge-reason",
+        "title": "manualMergeReason and mergePathOwner stop treating polyrepo projects as manual-merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/manual-merge-reason.ts",
+            "src/dashboard/server/services/merge-path-owner.ts",
+            "src/dashboard/server/services/__tests__/merge-path-owner.test.ts",
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-path-owner.test.ts src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. manual-merge-reason.ts: ManualMergeReason becomes 'disabled' | 'gitlab'; a polyrepo workspace returns null without reading the forge; a single-repo GitLab forge still returns 'gitlab'; update the doc comment (cite PAN-6075). merge-path-owner.ts: update the module doc (rules 5-6 become 'the project is single-repo GitLab'); defaultPrOf returns mergeSetPrOf(issueId) (dynamic import of merge-set-gate.js) for a polyrepo project config, unchanged otherwise. Update tests that expected 'polyrepo'."
+        },
+        "items": [
+          {
+            "id": "manual-merge-reason.ac1",
+            "title": "manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge: gitlab }) returns null, the kill switch still returns 'disabled', and a single-repo GitLab forge still returns 'gitlab'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-merge-reason.ac2",
+            "title": "perPrTrainActiveForProject returns true for a polyrepo config and mergePathOwner returns 'per-pr' for a polyrepo issue with no auto-merge row and no policy refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-merge-reason.ac3",
+            "title": "The merge-train board returns manualMerge null for a polyrepo project and 'gitlab' for a single-repo GitLab project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-copy",
+        "title": "Merge-train board shows polyrepo Auto projects as Auto-merge with an accurate intro line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/boardTypes.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/trainCopy.test.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/merge-train/train/__tests__/trainCopy.test.ts src/dashboard/frontend/src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. boardTypes.ts: ManualMergeReason = 'disabled' | 'gitlab'. trainCopy.ts: delete MANUAL_MERGE_REASON.polyrepo and the 'polyrepo' mention in the OFF_AUTO comment; add 'enabled' to introLine's Pick and, before the window branch, return the PRD's train-on polyrepo sentence when project.enabled && !project.window && (project.polyrepo?.length ?? 0) > 1. Train off falls through to the existing per-feature line. Update tests that used manualMerge 'polyrepo'."
+        },
+        "items": [
+          {
+            "id": "board-copy.ac1",
+            "title": "modeChip({ mode: 'auto', manualMerge: null }) returns 'Auto-merge' and ProjectTrainCard renders the Auto-merge chip for a polyrepo auto project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-copy.ac2",
+            "title": "introLine for an enabled polyrepo auto project with window null returns text containing 'two or more ready features'; with enabled false it ends with 'Cancel stops it.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-copy.ac3",
+            "title": "MANUAL_MERGE_REASON has exactly the keys 'disabled' and 'gitlab', and the frontend typecheck accepts no 'polyrepo' manualMerge value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document polyrepo auto-merge in the merge docs, user pages, changelog and codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:07:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6070",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-TRAIN.md",
+            "docs/MERGE-WORKFLOW.md",
+            "configuration/polyrepo.mdx",
+            "configuration/auto-merge.mdx",
+            "features/merge-batches.mdx",
+            "features/specialists.mdx",
+            "changelog.d/pan-6070.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"Automatic merging skips polyrepo\" configuration/polyrepo.mdx || echo absent",
+            "grep -n \"Automatic merges are refused for polyrepo\" docs/MERGE-WORKFLOW.md || echo absent",
+            "test -f changelog.d/pan-6070.md && echo present"
+          ],
+          "expected_outputs": [
+            "first grep prints 'absent'",
+            "second grep prints 'absent'",
+            "test prints 'present'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Edit each file as the PRD's WI-9 lists: MERGE-TRAIN.md line 18 (manual-merge reasons are the kill switch and single-repo GitLab) plus a 'Polyrepo merge sets' paragraph; MERGE-WORKFLOW.md lines 17-18, 37, 166, 340-343 (automatic polyrepo path, merge-set head pin, D6 outcomes); polyrepo.mdx lines 317 and 325 (automatic merging supported, table row text given in the PRD); auto-merge.mdx lines 175-179; merge-batches.mdx lines 24 and 41-46; add changelog.d/pan-6070.md with the PRD's entry; rewrite the concerns.md entry near line 812 (keep the one last-verified line unchanged). Also features/specialists.mdx line 16: GitHub single-repo and polyrepo projects merge on their own after the cooldown; only single-repo GitLab never does. MERGE-WORKFLOW.md and MERGE-TRAIN.md also state D9 (a GitHub member advanced by the door's own target merge needs a new review if the attempt stopped)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "configuration/polyrepo.mdx renders an 'Automatic merging' row marked Supported, and the phrase 'Automatic merging skips polyrepo issues' no longer exists there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/MERGE-TRAIN.md contains a manual-merge definition naming only the kill switch and a single-repo GitLab forge, and contains the merge-set head sha1(anchor) as the polyrepo row identity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "docs/MERGE-WORKFLOW.md no longer contains 'Automatic merges are refused for polyrepo' and describes the refused/deferred/retryable/failed outcomes of an automatic polyrepo merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "changelog.d/pan-6070.md contains an '#### Improved' entry linking #6070, concerns.md contains merge-set-gate.ts and PAN-6075, and features/specialists.mdx no longer contains the claim that polyrepo projects never merge on their own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "members-preflight",
+        "to": "merge-set-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "members-preflight",
+        "to": "door-automatic-polyrepo",
+        "type": "blocks"
+      },
+      {
+        "from": "eligibility-readiness",
+        "to": "merge-set-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-gate",
+        "to": "scheduler-merge-sets",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-gate",
+        "to": "door-executor-defaults",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-gate",
+        "to": "door-automatic-polyrepo",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-gate",
+        "to": "manual-merge-reason",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
