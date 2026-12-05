@@ -17,7 +17,7 @@
  * file-size ceiling (PAN-5986 D-11).
  */
 import type { SqliteDatabase } from '../database/driver.js';
-import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
+import { getOverdeckDatabase } from './infra.js';
 
 export type StoredAgentRequestKind = 'secret' | 'machine-link';
 export type StoredAgentRequestStatus = 'pending' | 'delivered' | 'declined' | 'expired' | 'linked';
@@ -80,11 +80,15 @@ const CREATE_TABLE = 'CREATE TABLE IF NOT EXISTS `agent_requests` (`id` text PRI
 
 const tableReady = new WeakSet<SqliteDatabase>();
 
-/** The database at call time (a test's `OVERDECK_HOME` switch is honoured), with the table created. */
+/**
+ * The database at call time (a test's `OVERDECK_HOME` switch is honoured), with
+ * the table created. A failed creation (for example a locked database) throws to
+ * the caller and leaves the handle unmarked, so the next call tries again.
+ */
 function database(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!tableReady.has(db)) {
-    runSchemaTopUp(db, CREATE_TABLE);
+    db.exec(CREATE_TABLE);
     tableReady.add(db);
   }
   return db;
