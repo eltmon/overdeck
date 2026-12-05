@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6066",
   "created": "2026-12-05T10:51:44.423Z",
-  "updated": "2026-12-05T12:37:06.152Z",
+  "updated": "2026-12-05T12:37:15.877Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "slow-reaper-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T12:37:06.152Z"
+    },
+    "routine-timing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6066",
+      "claimedAt": "2026-12-05T12:37:15.877Z"
     }
   }
 }
