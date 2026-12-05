@@ -523,6 +523,7 @@ src/components/plan-usage/__tests__/AccountsSection.test.tsx
 src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx
 src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx
 src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx
+src/components/plan-usage/__tests__/SwitchNotice.test.tsx
 src/components/plan-usage/__tests__/usageFormat.test.ts
 src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts
 src/components/primitives/VerbBadge.test.tsx

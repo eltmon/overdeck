@@ -17,7 +17,8 @@ import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { popoutTerminal } from '../TerminalPanel';
-import { startSignIn, switchAccount, type SwitchResult } from './planUsageActions';
+import { startSignIn, switchAccount, type StillOnOldConversation, type SwitchResult } from './planUsageActions';
+import { SwitchNotice } from './SwitchNotice';
 import { accountGroup, headline, health, healthFill, initials, shownPercent, type AccountGroup, type UsageUnit } from './usageFormat';
 
 export interface AccountsSectionProps {
@@ -81,10 +82,13 @@ const GROUP_TITLE: Record<Exclude<AccountGroup, 'main'>, string> = {
 
 export function AccountsSection({ provider, unit, readOnly = false, onSwitched, onNativeSwap }: AccountsSectionProps) {
   const [switching, setSwitching] = useState<string | null>(null);
+  /** The last switch's conversations still on the old account (cleared when the drill-in remounts). */
+  const [notice, setNotice] = useState<{ fromLabel: string; stillOnOld: StillOnOldConversation[] } | null>(null);
   const groups: Record<AccountGroup, PlanUsageAccount[]> = { main: [], 'not-checked': [], 'signed-out': [], unavailable: [] };
   for (const account of provider.accounts) groups[accountGroup(account)].push(account);
 
   const doSwitch = async (accountKey: string | null) => {
+    const fromLabel = provider.accounts.find((account) => account.key === provider.activeAccountKey)?.label ?? 'the previous account';
     setSwitching(accountKey ?? 'automatic');
     const result = await switchAccount({ provider: provider.id as 'claude' | 'codex', accountKey });
     setSwitching(null);
@@ -94,6 +98,7 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched, 
     }
     onSwitched?.(result.body);
     if (result.body.note) toast(result.body.note);
+    setNotice(result.body.stillOnOld.length > 0 ? { fromLabel, stillOnOld: result.body.stillOnOld } : null);
   };
 
   const signIn = async (target: 'native' | 'pool', title: string) => {
@@ -172,6 +177,11 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched, 
 
   return (
     <div className="mx-1 mb-1 mt-2.5" data-testid="plan-usage-accounts">
+      {notice && !readOnly && (
+        <div className="-mx-2 mb-2">
+          <SwitchNotice providerName={provider.name} fromLabel={notice.fromLabel} stillOnOld={notice.stillOnOld} onDone={() => setNotice(null)} />
+        </div>
+      )}
       <div className="flex items-center justify-between px-2 pb-1">
         <span className="eyebrow">Accounts</span>
         <span className="text-[11.5px] text-muted-foreground">{unit === 'left' ? 'Left' : 'Used'}</span>
