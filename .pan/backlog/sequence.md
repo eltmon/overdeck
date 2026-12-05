@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T15:52:22Z · model: claude-opus-5-5 · open: 742_
+_Last sequenced: 2026-12-05T16:16:27Z · model: claude-opus-5-5 · open: 741_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -660,7 +660,6 @@ _Last sequenced: 2026-12-05T15:52:22Z · model: claude-opus-5-5 · open: 742_
 | 753 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
 | 754 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
 | 755 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 757 | PAN-832 | M | low | needs-refinement |  |  | state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity |
 | 758 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
 | 759 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 760 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
@@ -1077,10 +1076,10 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T15:52:22Z",
+  "generatedAt": "2026-12-05T16:16:27Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 742,
+  "openCount": 741,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -9393,19 +9392,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "planning": "interactive"
     },
     {
-      "issue": "PAN-832",
-      "rank": 757,
-      "size": "M",
-      "importance": "low",
-      "score": 18,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity",
-      "rationale": "Triage: references the pre-rename hook pipeline; verify against liveness.ts, which now owns state.json exclusively. Rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4347",
       "rank": 758,
       "size": "S",
@@ -11834,13 +11820,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-832",
-      "to": "PAN-6093",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     }
   ]
 }
