@@ -117,6 +117,18 @@ describe('publishAgentLiveFigures', () => {
     expect(emitOnly).toHaveBeenCalledTimes(1)
   })
 
+  it('emits the real sub-cent value, never a rounded-to-zero false absence (D-4)', async () => {
+    const agents = [agent('agent-a')]
+    await publishAgentLiveFigures(state, { emitOnly }, agents, {
+      readFigures: async () => new Map([['agent-a', { costSoFar: 0.003 }]]),
+      now: () => 0,
+    })
+
+    expect(emitOnly).toHaveBeenCalledTimes(1)
+    const event = emitOnly.mock.calls[0]![0] as { payload: { costSoFar: number | null } }
+    expect(event.payload.costSoFar).toBe(0.003)
+  })
+
   it('re-emits unchanged figures once 60s have passed since the last emission', async () => {
     const agents = [agent('agent-a')]
     const figures = async () => new Map([['agent-a', { costSoFar: 1, lastActivity: '2026-12-05T06:00:00.000Z' }]])

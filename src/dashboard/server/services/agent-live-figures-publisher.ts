@@ -80,13 +80,15 @@ export async function publishAgentLiveFigures(
 
     if (!shouldEmit(prev, costCents, lastActivityMs, nowMs)) continue
 
+    // Emit the raw resolved value, not costCents / 100 — a run cost under
+    // half a cent rounds to 0 cents, and D-4 says absent, never zero.
     const event: Omit<AgentLiveFiguresChangedEvent, 'sequence'> = {
       type: 'agent.live_figures_changed',
       timestamp: new Date(nowMs).toISOString(),
       payload: {
         agentId: agent.id,
-        costSoFar: costCents !== null ? costCents / 100 : null,
-        lastActivity: lastActivityMs !== null ? new Date(lastActivityMs).toISOString() : null,
+        costSoFar: figures.costSoFar ?? null,
+        lastActivity: figures.lastActivity ?? null,
       },
     }
     eventStore.emitOnly(event as never)
