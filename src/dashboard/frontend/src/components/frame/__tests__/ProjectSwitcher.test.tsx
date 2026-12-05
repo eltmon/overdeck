@@ -173,6 +173,15 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     expect(screen.queryByTestId('project-switcher-filter')).not.toBeInTheDocument();
   });
 
+  it('matches the filter against key as well as name', () => {
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+    const projects = [...names.map((name) => project(name)), { ...project('Zeta'), key: 'zz-repo' }];
+    renderSwitcher(projects);
+    fireEvent.change(screen.getByTestId('project-switcher-filter'), { target: { value: 'repo' } });
+    expect(screen.getByTestId('project-switcher-row-Zeta')).toBeInTheDocument();
+    for (const name of names) expect(screen.queryByTestId(`project-switcher-row-${name}`)).not.toBeInTheDocument();
+  });
+
   it('Add a project and New workspace call their callbacks', () => {
     renderSwitcher([project('Overdeck')], 'Overdeck');
     fireEvent.click(screen.getByTestId('project-switcher-add-project'));
