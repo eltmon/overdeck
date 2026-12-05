@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T01:50:50.506Z",
+  "updated": "2026-12-05T01:53:44.869Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "contracts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T01:50:50.505Z"
+    },
+    "config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T01:53:44.869Z"
     }
   }
 }
