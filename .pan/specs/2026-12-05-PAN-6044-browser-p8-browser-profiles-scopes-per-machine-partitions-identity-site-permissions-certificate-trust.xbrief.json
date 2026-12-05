@@ -1,0 +1,1776 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T11:02:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6044: Browser P8: browser profiles, scopes, per-machine partitions, identity, site permissions, certificate trust",
+    "updated": "2026-12-05T11:08:02.637Z"
+  },
+  "plan": {
+    "id": "pan-6044",
+    "title": "Browser P8: browser profiles, scopes, per-machine partitions, identity, site permissions, certificate trust",
+    "status": "proposed",
+    "uid": "d637a134-0d53-482d-99ce-312373765e1f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T11:02:45Z",
+    "updated": "2026-12-05T11:08:02.637Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6044",
+        "label": "PAN-6044",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 epic",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6071",
+        "label": "PAN-6071 P8b in-pane UI",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6044.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": "docs/design/browser/SPEC.md",
+        "label": "Approved browser design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "profiles",
+      "site-settings",
+      "certificates",
+      "settings-ui",
+      "epic-6035"
+    ],
+    "metadata": {
+      "sizeJustification": "P8 is one pillar of the already-decomposed browser epic (16 pillar issues). Its eleven catalog features (ORCA-11/13/14/16/17/18/19/34, T3-42/45/46) share one profile model, one set of overdeck.db stores, one per-tab guard install in the host, one route-registry update set and one Settings → Browser section; the issue AC requires all of them. The only separable part, the in-pane UI that needs P2/P3, was split out as PAN-6071 during planning. Further sibling issues would edit the same host file, stores, contracts and registries in parallel PRDs and conflict; inside one plan the DAG serializes those edits.",
+      "canonicalFilename": "2026-12-05-PAN-6044-browser-p8-browser-profiles-scopes-per-machine-partitions-identity-site-permissions-certificate-trust.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's server-owned browser (P1) runs every tab in one 'default' cookie jar with a fixed Chrome identity. Operators cannot keep separate sign-ins per project or workspace, agents share the operator's cookies, pages cannot ask for camera/location/notifications, per-site zoom and appearance are not remembered, staging servers with private certificate authorities cannot be opened, and there is no way to clear cookies. P9 (cookie import), P10 (passwords), P12 (extensions) and P6 (agent profiles) all need a profile model first.",
+      "Proposal": "Per PRD .pan/drafts/PAN-6044.md: profiles stored in overdeck.db (built-in Default and Incognito, user, imported, managed), resolved for each new tab by binding, project binding, scope rule (shared/project/workspace) and default; one Chromium persistent context per (profile, execution host) partition with idle close and narrowed engine-loss handling; identity modes Standard/Chrome-compatible with ported per-site rules; a CDP Fetch document gate that applies identity, appearance and zoom before each document's scripts; a page shim plus CDP binding that asks for the five permissions and applies decisions with Playwright grants; per-request certificate-error override with fingerprint-bound per-profile trust; whole and Google-only cookie clearing; routes, CLI verbs and Settings → Browser panels; docs. The in-pane UI (profile chip menu, certificate interstitial, permission prompt) ships in PAN-6071 after P2/P3.",
+      "NonGoals": "- In-pane UI: the toolbar profile chip menu, the chip's New profile choices, the certificate interstitial and the permission prompt (PAN-6071, P8b)\n- Cookie import, the session-cookie persistence toggle and the import rows of Session & cookies (P9, PAN-6045)\n- Passwords, passkeys and extensions per profile (P10 PAN-6046, P12 PAN-6048)\n- Opening tabs whose traffic leaves through a linked machine; P8 ships only the partition identity, layout and cleanup (P11, PAN-6047)\n- Agent profile commands, MCP browser tools and the agents' default-profile policy (P6, PAN-6042)\n- Toolbar zoom/appearance controls, default zoom, default appearance and device presets (P3, PAN-6039)\n- Engine and General sections of Settings → Browser (P3 and a P1 follow-up)\n- Prompts for permissions beyond camera, microphone, geolocation, notifications and clipboard-read; external-app protocol prompts (P2)\n- Showing page notifications in Overdeck: granting notifications only stops the page from asking\n- Creating features/browser.mdx (P2 creates it; P8b extends it)\n- Raising any entry in scripts/file-size-allowlist.txt or editing src/lib/overdeck/infra.ts"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the four in-pane P8 states into sibling issue PAN-6071 (P8b), depending on P2, P3 and P8.",
+        "rationale": "The approved design draws profiles.menu, pane.cert-error and pane.permission inside the stream pane under P3's profile chip; P2 is being planned and P3 has not started, so P8 would otherwise block on them. P8 ships every server mechanism, snapshot field and route those states read."
+      },
+      {
+        "summary": "Identity mode Standard is the default; Standard sends Chromium brands, Chrome-compatible adds the Google Chrome brand (P1's current behaviour).",
+        "rationale": "The approved mockup selects Standard; Overdeck has no Electron token, so the brand list is the honest difference between the modes."
+      },
+      {
+        "summary": "Per-site zoom and appearance are keyed by URL host including a non-default port.",
+        "rationale": "The approved mockup lists localhost:6006 as its own site; dev servers on different ports are different apps."
+      },
+      {
+        "summary": "Certificate trust follows t3code: three errors, any host, persisted per profile, bound to the leaf SHA-256 fingerprint, forgotten when cookies are cleared.",
+        "rationale": "The approved design shows trust for staging.acme.test with a Forget list; Orca's localhost-only, per-session rule would not cover it."
+      },
+      {
+        "summary": "Permission prompts use a page-world shim and a CDP binding; Allow is applied with Playwright grantPermissions; Block is no grant.",
+        "rationale": "A planning probe on Chromium 153 confirmed CDP has no permission-request event, headless auto-denies prompts and CDP permission overrides do not persist across relaunch."
+      },
+      {
+        "summary": "Certificate errors are handled with Security.setOverrideCertificateErrors per tab, details from a Node TLS fingerprint probe, and forget restarts the profile's partition.",
+        "rationale": "The probe showed a cancelled certificate error surfaces as ERR_ABORTED without details and Chromium caches a continue for the partition process's lifetime."
+      },
+      {
+        "summary": "ORCA-16 ships as partition identity, directory layout and cleanup; opening linked-host tabs is left to P11.",
+        "rationale": "Routing a tab's traffic through a linked machine is P11's scope; without it a linked partition would browse through the local network and mislead."
+      },
+      {
+        "summary": "All new routes use the admin scope and P8 adds no MCP tools.",
+        "rationale": "P1 set browser tab routes to admin until P6 designs agent access; P6 owns the agent tool surface."
+      },
+      {
+        "summary": "P8 creates Settings → Browser (nav item and section shell) if it does not exist when the work runs.",
+        "rationale": "P3 owns Engine/General but has not started; the approved design fixes the nav position, so whichever pillar lands first creates the shell and the other adds sub-sections."
+      },
+      {
+        "summary": "User docs go into configuration/browser.mdx; features/browser.mdx is left to P2 and P8b.",
+        "rationale": "P2 creates features/browser.mdx in parallel; creating it in P8 would cause an add/add conflict."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts",
+        "title": "Add browser profile, site settings and tab site-state schemas to contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6044",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-profile.ts",
+            "packages/contracts/src/browser.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/browser-profile.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-profile.test.ts packages/contracts/src/__tests__/browser.test.ts",
+            "npm run typecheck:contracts"
+          ],
+          "expected_outputs": [
+            "browser-profile.test.ts and browser.test.ts pass",
+            "typecheck:contracts completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10",
+            "FR-11"
+          ],
+          "foundationFor": [
+            "host-partitions",
+            "profiles-service",
+            "permissions",
+            "certificates",
+            "profile-routes",
+            "site-routes",
+            "settings-profiles",
+            "settings-sites"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 and §5.2. Create packages/contracts/src/browser-profile.ts by porting t3code packages/contracts/src/browserProfile.ts (fetch upstream first, provenance header with the origin/main SHA) and adding every export listed in §5.2 verbatim by name: limits (48, 24), DEFAULT/INCOGNITO ids, BrowserProfileId, BrowserProfileKind (persistent|ephemeral|imported|managed), BrowserProfileScope, BrowserIdentityMode, BrowserProfileBindingScope, BrowserProfileSource, BrowserProfileView, BrowserProfileList, BROWSER_SITE_PERMISSIONS (camera, microphone, geolocation, notifications, clipboard-read), BrowserSitePermission, BrowserSitePermissionDecision, BrowserAppearance, BROWSER_ZOOM_PERCENTS, BrowserSitePermissionRow, BrowserSiteDisplayRow, BrowserTrustedCertificate, BrowserSiteSettings, BrowserCertificateError, BrowserPermissionRequest. In packages/contracts/src/browser.ts add optional certificateError and permissionRequest to BrowserTabSnapshot and a new 'siteState' event (both fields nullable) to the BrowserTabEvent union. Re-export from packages/contracts/src/index.ts. Write packages/contracts/src/__tests__/browser-profile.test.ts."
+        },
+        "items": [
+          {
+            "id": "contracts.ac1",
+            "title": "Given a P1-shaped BrowserTabSnapshot without the new fields, when decoded with the updated schema, then decoding succeeds; and a snapshot carrying certificateError and permissionRequest also decodes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac2",
+            "title": "BrowserProfileId rejects an id containing a control character and an id of 65 characters; the profile name schema rejects a 49-character name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac3",
+            "title": "Given a 'siteState' event with certificateError: null and permissionRequest: null, when decoded through the BrowserTabEvent union, then decoding returns a siteState event.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac4",
+            "title": "npm run typecheck:contracts exits 0 and browser-profile.test.ts passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-settings",
+        "title": "Add default_profile, profile_scope and identity config keys with a path-scoped writer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/browser/settings.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "src/lib/browser/__tests__/settings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts src/lib/browser/__tests__/settings.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 and §5.3 (config part). In src/lib/config-yaml/browser.ts extend YamlBrowserConfig and NormalizedBrowserConfig with default_profile/defaultProfile ('default'), profile_scope/profileScope ('shared'), identity ('standard'); validate in normalizeBrowserConfig with the existing message style. Create src/lib/browser/settings.ts exporting saveBrowserProfileSettings(input, deps?) and readBrowserProfileSettings, copying the parseDocument + setIn + writeFileAtomic pattern of src/lib/computer-use/settings.ts lines 30-93; it writes only browser.default_profile, browser.profile_scope and browser.identity. Tests: extend src/lib/config-yaml/__tests__/browser-config.test.ts; new src/lib/browser/__tests__/settings.test.ts."
+        },
+        "items": [
+          {
+            "id": "config-settings.ac1",
+            "title": "Given config.yaml with browser.identity: firefox, when the config loads, then it throws 'config.yaml: browser.identity must be one of standard, chrome (got: firefox)'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-settings.ac2",
+            "title": "Given no browser block, the normalized config defaults to defaultProfile 'default', profileScope 'shared' and identity 'standard'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-settings.ac3",
+            "title": "Given a config.yaml with a comment and other keys, when saveBrowserProfileSettings({ identity: 'chrome' }) runs, then only browser.identity changes, the comment survives and the file mode is 0600.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stores",
+        "title": "Create the profile and site-settings stores in overdeck.db",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/profile-store.ts",
+            "src/lib/browser/site-store.ts",
+            "src/lib/browser/__tests__/profile-store.test.ts",
+            "src/lib/browser/__tests__/site-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/profile-store.test.ts src/lib/browser/__tests__/site-store.test.ts"
+          ],
+          "expected_outputs": [
+            "profile-store.test.ts and site-store.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3 and §5.3 (tables). Create src/lib/browser/profile-store.ts (browser_profiles, browser_profile_bindings) and src/lib/browser/site-store.ts (browser_site_permissions, browser_site_display, browser_certificate_trust + unique index on (profile_id, origin, error)) with the exact SQL in §5.3, created lazily with runSchemaTopUp once per database handle like src/lib/browser/tab-store.ts lines 12-25. Do not edit src/lib/overdeck/infra.ts. Implement: CRUD for profiles; binding upsert/delete/list; permission upsert/delete/list; display upsert/delete/list; trust insert (replace same triple; cap 200 per profile dropping the oldest), list, delete; deleteProfileRows(profileId) across all five tables. Rows decode one at a time; a damaged row is skipped with one warning. Tests follow src/lib/browser/__tests__/tab-store.test.ts."
+        },
+        "items": [
+          {
+            "id": "stores.ac1",
+            "title": "Inserting a trust record for an existing (profile, origin, error) replaces the row; inserting the 201st record for one profile deletes the oldest by created_at.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stores.ac2",
+            "title": "deleteProfileRows('p-12345678') deletes that profile's rows from all five tables and preserves another profile's rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stores.ac3",
+            "title": "Given a browser_profiles row with invalid source_json, the store logs exactly one warning and the list returns the other rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "partitions",
+        "title": "Key browser contexts by partition and add closeContext and onContextOpen",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/partitions.ts",
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/__tests__/partitions.test.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/partitions.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts"
+          ],
+          "expected_outputs": [
+            "partitions.test.ts and server-browser-contexts.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4 and §5.5 plus the contexts part of §5.12. Create src/lib/browser/partitions.ts (ExecutionHost, LOCAL_EXECUTION_HOST, partitionKey, partitionDirectory with the '@<16 hex of sha256(environmentId)>' sibling layout, sweepUnlinkedPartitions with injected readdir/rm, EXECUTION_HOST_UNSUPPORTED_MESSAGE). In src/lib/browser/server-browser-contexts.ts (ported file: add a PAN-6044 adaptation note to its header) replace profileDirectory (lines 300-306) with partitionDirectory for the local host, key the persistent cache with partitionKey, add closeContext(profileId) (closes and forgets the cached context, deletes no files) and an onContextOpen(context, profileId) option fired once per created context. Tests: new partitions.test.ts; extend server-browser-contexts.test.ts."
+        },
+        "items": [
+          {
+            "id": "partitions.ac1",
+            "title": "partitionDirectory(dir, 'default', LOCAL_EXECUTION_HOST) returns the same path P1 uses today (dir/default), and a linked host returns a sibling dir/default@<16 hex chars>.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partitions.ac2",
+            "title": "sweepUnlinkedPartitions deletes an '@' directory whose environment is not linked, keeps one whose environment is linked, and skips a directory listed in inUse.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partitions.ac3",
+            "title": "closeContext('p-1') closes that context and a later contextFor('p-1') creates a new one; onContextOpen fires exactly once per created context.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-partitions",
+        "title": "Run one Chromium per profile partition without treating a partition close as engine loss",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/recovery.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/partition-lifecycle.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/lib/browser/__tests__/recovery.test.ts",
+            "src/lib/browser/__tests__/tab-manager.test.ts",
+            "src/lib/browser/__tests__/browser-host-fakes.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/server-browser.test.ts src/lib/browser/__tests__/recovery.test.ts src/lib/browser/__tests__/tab-manager.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/browser/server-browser.ts"
+          ],
+          "expected_outputs": [
+            "the three host test files pass",
+            "typecheck completes without errors",
+            "server-browser.ts line count is 1000 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-3",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "profiles-service",
+            "identity",
+            "site-display",
+            "navigation-gate",
+            "permissions",
+            "certificates",
+            "cookie-clear"
+          ],
+          "parallelSafeReason": "Runs alone in its slot: it is the only item editing the host lifecycle at that point of the DAG; its blockers (contracts, partitions) finish first and its dependents wait on it."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5, D-3, D-4 and §5.6/§5.12 host parts. In src/lib/browser/server-browser.ts: narrow onContextClosed (lines 515-520) so a deliberate close or an unexpected close of any partition except the default local one calls the new recovery.onPartitionClosed (src/lib/browser/recovery.ts; marks only that context's live tabs Unloaded{restored}, keeps pool); keep the engine-loss path for the default local partition. Add openTab input profileId with deps.profileExists/deps.resolveProfile (ServerBrowserDeps; fakes default to 'default'/true), BrowserProfileNotFoundError, cold-partition assertLaunchHeadroom gate, incognito tabs never inserted by persistNewTab (lines 429-449), idle close of non-default persistent partitions after PARTITION_IDLE_CLOSE_MS = 60_000 and incognito close after its last tab (new src/lib/browser/partition-lifecycle.ts), pass idleBrowserMs: 60_000 to the contexts, seams partitionContext, restartPartition (returns unloaded-tab count), closeProfileTabs, tabsForProfile, setSiteState. Add ServerTab fields zoomFactor (default 1) and certificateCancels in host-types.ts; add setSiteState and the 'siteState' event to src/lib/browser/tab-manager.ts. Keep server-browser.ts at or under 1000 lines (it is 842 on main). Tests with browser-host-fakes.ts and vi.useFakeTimers(). Until profiles-service lands, defaultServerBrowserDeps uses resolveProfile: async () => 'default' and profileExists: async (id) => id === 'default' || id === 'incognito'."
+        },
+        "items": [
+          {
+            "id": "host-partitions.ac1",
+            "title": "Given tabs in 'default' and 'p-1', when the 'p-1' context closes unexpectedly, then only the 'p-1' tabs report lifecycle Unloaded{restored}, the 'default' tabs stay Live and no engine-loss hook fires; an unexpected close of the default local context still reports engine loss.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-partitions.ac2",
+            "title": "Given a non-default persistent partition whose last live tab closed, the host closes its context at 60 s and not at 59 s (fake timers).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-partitions.ac3",
+            "title": "Opening a tab with profileId 'incognito' inserts no browser_tabs row, and closing the last incognito tab closes the incognito context.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-partitions.ac4",
+            "title": "openTab without profileId calls deps.resolveProfile with the normalized owner; openTab with an unknown profileId fails with BrowserProfileNotFoundError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-partitions.ac5",
+            "title": "wc -l src/lib/browser/server-browser.ts prints 1000 or less and the touched host tests pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "profiles-service",
+        "title": "Add profile resolution and the BrowserProfiles service (CRUD, scopes, managed profiles, GC)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/profile-resolution.ts",
+            "src/lib/browser/profiles.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/dashboard/server/server.ts",
+            "src/lib/browser/__tests__/profile-resolution.test.ts",
+            "src/lib/browser/__tests__/profiles.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/profile-resolution.test.ts src/lib/browser/__tests__/profiles.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "Its shared files (server-browser.ts deps, server.ts) are edited only after host-partitions; no ready sibling touches profiles.ts or profile-resolution.ts at the same time."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6, §5.4 and §5.6. Create src/lib/browser/profile-resolution.ts (resolveProfileForOwner, profileExists, managed-profile creation; plain async functions with injected deps; no ServerBrowser import) and wire it as resolveProfile/profileExists in defaultServerBrowserDeps (src/lib/browser/server-browser.ts line 208). Create src/lib/browser/profiles.ts: BrowserProfiles Context.Service + layer depending on ServerBrowser with list (live cookie counts, open-tab counts, bindings), create/rename/delete with the §5.6 rules and error codes, bindings set/remove, settings read/write (settings.ts), reopen, sweepManagedProfiles and the sweepUnlinkedPartitions call (listLinks from src/lib/anywhere/link-store.ts) on list and engine start. Provide the layer in src/dashboard/server/server.ts next to ServerBrowserLive (line 622). Tests: profile-resolution.test.ts and profiles.test.ts."
+        },
+        "items": [
+          {
+            "id": "profiles-service.ac1",
+            "title": "Resolution picks, in order: the owner's own binding, then the owner's project binding, then the scope rule's managed profile, then browser.default_profile, and falls back to 'default' when the configured default profile does not exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profiles-service.ac2",
+            "title": "With profile_scope 'workspace', two resolutions for issue PAN-1 create exactly one managed profile 'm-issue-PAN-1'; GC deletes a managed profile whose workspace directory is gone and keeps one that still has tabs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profiles-service.ac3",
+            "title": "Creating a 25th user profile returns profile_limit_reached; a name differing only by case from an existing one returns invalid_name; renaming or deleting 'default' returns profile_read_only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profiles-service.ac4",
+            "title": "When the profile named by browser.default_profile is deleted, then the config defaults to 'default' again and the response returns the number of closed tabs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cookie-clear",
+        "title": "Clear a profile's cookies (all or Google only) and forget its trusted certificates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-clear.ts",
+            "src/lib/browser/profiles.ts",
+            "src/lib/browser/__tests__/cookie-clear.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/cookie-clear.test.ts src/lib/browser/__tests__/profiles.test.ts"
+          ],
+          "expected_outputs": [
+            "cookie-clear.test.ts and profiles.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-7 and §5.11. Create src/lib/browser/cookie-clear.ts porting Orca's NON_TRANSPLANTABLE_DOMAINS rule (src/main/browser/cookies/policy/cookie-import-exclusions.ts; provenance header) as GOOGLE_COOKIE_DOMAINS and isGoogleCookieDomain, plus clearProfileCookies(context, 'all'|'google') returning { removed }. Add BrowserProfiles.clearCookies(profileId, scope) in src/lib/browser/profiles.ts: launch the local partition context if needed (gated), incognito closes the incognito context instead, scope 'all' deletes the profile's trust records and restarts the partition only when records existed; answers { removed, reloadedTabs }. Test: src/lib/browser/__tests__/cookie-clear.test.ts with a fake context."
+        },
+        "items": [
+          {
+            "id": "cookie-clear.ac1",
+            "title": "Given cookies on accounts.google.com, .google.com, youtube.com and notgoogle.com, when clearProfileCookies runs with 'google', then the two google.com cookies are removed, the others remain and removed is 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookie-clear.ac2",
+            "title": "Given a profile with two trust records, when clearCookies(profileId, 'all') runs, then both records are deleted and restartPartition is called once; with no records, restartPartition is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookie-clear.ac3",
+            "title": "Clearing 'incognito' closes the incognito context and reports the cookie count read before the close.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "identity",
+        "title": "Add Standard and Chrome-compatible identity modes with ported per-site rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/site-identity.ts",
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/site-identity.test.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/site-identity.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-8 and §5.7. Create src/lib/browser/site-identity.ts porting Orca src/shared/browser/identity/browser-site-hosts.ts and the decision functions of src/main/browser/identity/browser-site-user-agent.ts (provenance header naming both; drop the Teams rule and say why): siteIdentityOverride (the four-row rule table), isGoogleAuthHost, identityFor(kind, browser, host), rewriteIdentityHeaders. In src/lib/browser/server-browser-contexts.ts replace presentAsChrome with presentIdentity(cdp, host, mode) built on identityFor; the launch --user-agent flag is unchanged. Update the createTabNow call site in src/lib/browser/server-browser.ts to pass readConfig().identity. Tests: new site-identity.test.ts; update server-browser-contexts.test.ts."
+        },
+        "items": [
+          {
+            "id": "identity.ac1",
+            "title": "identityFor('standard', …) returns sec-ch-ua brands without 'Google Chrome' and a user agent without 'HeadlessChrome'; identityFor('chrome', …) returns exactly what P1's chromeIdentity returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity.ac2",
+            "title": "siteIdentityOverride returns 'chrome' for a chase.com iframe in standard mode, null for a coupang.com iframe, 'chrome' for a coupang.com main frame, and 'standard' for accounts.google.com in chrome mode.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity.ac3",
+            "title": "rewriteIdentityHeaders returns headers with User-Agent and sec-ch-ua replaced regardless of header-name case and preserves every other header.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "site-display",
+        "title": "Add per-site key, zoom presets, applyZoom and applyAppearance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/site-display.ts",
+            "src/lib/browser/__tests__/site-display.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/site-display.test.ts"
+          ],
+          "expected_outputs": [
+            "site-display.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-9 and the site-display part of §5.8. Create src/lib/browser/site-display.ts porting Orca's zoom presets (src/shared/browser/site-settings/browser-page-zoom.ts) and site-key idea (browser-site-display.ts, adapted to keep non-default ports) and t3code's applyZoom (apps/server/src/preview/ServerBrowser.ts): siteKey(url), normalizeZoomPercent(n), applyZoom(tab, percent) using Emulation.setDeviceMetricsOverride with deviceScaleFactor 2 x factor and the viewport divided by the factor (factor 1 restores with page.setViewportSize), storing tab.zoomFactor, and applyAppearance(tab, appearance) using Emulation.setEmulatedMedia prefers-color-scheme. Test: src/lib/browser/__tests__/site-display.test.ts with a fake CDP session."
+        },
+        "items": [
+          {
+            "id": "site-display.ac1",
+            "title": "siteKey('http://localhost:6006/x') returns 'localhost:6006', siteKey('https://a.test:443/') returns 'a.test', and siteKey('file:///x') returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-display.ac2",
+            "title": "normalizeZoomPercent(105) returns 110 and normalizeZoomPercent(0) returns 25.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-display.ac3",
+            "title": "applyZoom(tab, 125) sends Emulation.setDeviceMetricsOverride with deviceScaleFactor 2.5 and width/height divided by 1.25; applyZoom(tab, 100) calls page.setViewportSize and sets tab.zoomFactor to 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "navigation-gate",
+        "title": "Apply site identity, appearance and zoom per document request through a Fetch gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/navigation-gate.ts",
+            "src/lib/browser/tab-guards.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/navigation-gate.test.ts",
+            "src/lib/browser/__tests__/site-guards.slow.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/navigation-gate.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "navigation-gate.test.ts passes",
+            "site-guards.slow.test.ts gate case passes on a machine with the engine installed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "New modules plus a one-line host call; identity and site-display finish first and permissions waits on it, so no parallel item edits tab-guards.ts or server-browser.ts."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-10, D-6 and §5.8. Create src/lib/browser/navigation-gate.ts (installNavigationGate(tab, deps)): read the main frame id with Page.getFrameTree, Fetch.enable for Document requests, and on Fetch.requestPaused apply identity (Emulation.setUserAgentOverride), appearance and zoom for main-frame requests and rewritten identity headers for iframes whose site rule differs, always calling Fetch.continueRequest exactly once in a finally; re-apply display on main-frame framenavigated. Create src/lib/browser/tab-guards.ts with installTabGuards(tab, deps) that installs the gate (later items add the shim and certificate handler) and stores a TabGuards handle on tab.guards; failures warn and never fail the tab. Add the one-line installTabGuards call after presentIdentity in createTabNow (src/lib/browser/server-browser.ts). Unit test navigation-gate.test.ts; create src/lib/browser/__tests__/site-guards.slow.test.ts with the 'gate keeps navigation working' case (real Chromium, local http server). Run CP-A from PRD §8; if it fails, implement the stated fallback and record it. If CP-A forces the fallback, the unit tests assert the same settings applied on Page.frameStartedNavigating/framenavigated instead of Fetch.requestPaused, and the PR states which mechanism shipped."
+        },
+        "items": [
+          {
+            "id": "navigation-gate.ac1",
+            "title": "Given a paused main-frame document request, when the gate handles it, then Emulation.setUserAgentOverride, the appearance and the zoom are sent before Fetch.continueRequest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "navigation-gate.ac2",
+            "title": "When Emulation.setUserAgentOverride throws, Fetch.continueRequest is still sent exactly once for that request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "navigation-gate.ac3",
+            "title": "Given a chase.com iframe document request in standard mode, the gate sends Fetch.continueRequest with rewritten User-Agent and sec-ch-ua headers and sends no Emulation command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "navigation-gate.ac4",
+            "title": "With VITEST_INCLUDE_SLOW=1, when the slow case runs, then the page loads through the gate, navigator.userAgentData.brands lacks 'Google Chrome' in standard mode, and a site stored as dark reports matchMedia('(prefers-color-scheme: dark)').matches === true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "permissions",
+        "title": "Ask for site permissions through a page shim and apply decisions with Playwright grants",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/permission-shim.ts",
+            "src/lib/browser/site-permissions.ts",
+            "src/lib/browser/tab-guards.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/permission-shim.test.ts",
+            "src/lib/browser/__tests__/site-permissions.test.ts",
+            "src/lib/browser/__tests__/site-guards.slow.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/permission-shim.test.ts src/lib/browser/__tests__/site-permissions.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both unit test files pass",
+            "site-guards.slow.test.ts permission cases pass on a machine with the engine installed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-2",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "New modules; its shared files (tab-guards.ts, server-browser.ts, the slow test) are edited only after navigation-gate and before certificates."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-11, D-7 and §5.9. Create src/lib/browser/permission-shim.ts (per-process random binding and resolver names, Runtime.addBinding, Page.addScriptToEvaluateOnNewDocument with runImmediately, wrappers on MediaDevices.getUserMedia, Geolocation.getCurrentPosition/watchPosition, Notification.requestPermission, Clipboard.readText/read, getDisplayMedia rejected with NotAllowedError; origin taken from the tab's main frame URL, never from the payload; FIFO queue with join-on-duplicate; 60 s timeout; main-frame navigation dismisses; darwin camera/microphone platformNote; publishes via setSiteState). Create src/lib/browser/site-permissions.ts (applyPartitionPermissions: clearPermissions, baseline grant clipboard-write, one grant per allow row and session allow; module-level session decisions cleared when the partition closes). Install the shim from tab-guards.ts, call applyPartitionPermissions from the host's onContextOpen, and add ServerBrowser.answerPermission(tabId, requestId, decision, remember) delegating to tab.guards. Tests: permission-shim.test.ts, site-permissions.test.ts (fake timers for the timeout), plus the CP-B cases in site-guards.slow.test.ts."
+        },
+        "items": [
+          {
+            "id": "permissions.ac1",
+            "title": "Given a binding call whose payload carries origin 'https://evil.test' from a tab whose main frame is https://app.test, then the permission request's origin is 'https://app.test'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permissions.ac2",
+            "title": "Given a stored allow for (profile, origin, notifications), the request resolves without publishing a permissionRequest; with no decision, a permissionRequest is published through setSiteState and is dismissed after 60 s (fake timers).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permissions.ac3",
+            "title": "applyPartitionPermissions sends clearPermissions, then grants clipboard-write to all origins and exactly one permission per allow row; a block row produces no grant.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permissions.ac4",
+            "title": "With VITEST_INCLUDE_SLOW=1, answering allow for notifications makes Notification.requestPermission() resolve 'granted' and navigator.mediaDevices.getDisplayMedia() rejects with NotAllowedError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "certificates",
+        "title": "Record certificate failures and trust a certificate per profile by fingerprint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/certificate-trust.ts",
+            "src/lib/browser/tab-guards.ts",
+            "src/lib/browser/tab-page.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/certificate-trust.test.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/lib/browser/__tests__/site-guards.slow.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/certificate-trust.test.ts src/lib/browser/__tests__/server-browser.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/browser/server-browser.ts"
+          ],
+          "expected_outputs": [
+            "both unit test files pass",
+            "site-guards.slow.test.ts certificate cases pass on a machine with the engine and openssl installed",
+            "typecheck completes without errors",
+            "server-browser.ts line count is 1000 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1",
+            "NFR-2",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "site-routes",
+            "settings-sites",
+            "live-checkpoints"
+          ],
+          "parallelSafeReason": "New module plus tab-page.ts; shared files are edited only after permissions; no parallel item touches them."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-12, D-8 and §5.10. Create src/lib/browser/certificate-trust.ts: per page Security.enable + Security.setOverrideCertificateErrors({ override: true }); on Security.certificateError continue only for a supported error (-202/-200/-201) with a trust record for (profile, origin, error) whose fingerprint matches the async fingerprint probe (tls.connect, rejectUnauthorized false, 5 s timeout, 60 s cache per origin), else cancel and remember main-frame cancels in tab.certificateCancels (10 s). In src/lib/browser/tab-page.ts, before the ERR_ABORTED early return (line 116), turn a main-frame cancel into LoadFailed with 'net::<error>' and set the snapshot certificateError (trustable only for supported errors with a successful probe, otherwise a reason). Clear it on the next main-frame navigation. Add ServerBrowser.trustCertificate(tabId) (insert record, clear failure, navigate, reload other same-profile tabs with the same failure) and the forget operation (delete record, restartPartition). Install from tab-guards.ts. Tests: certificate-trust.test.ts, host/tab-page test for the correlation, CP-C cases in site-guards.slow.test.ts (generate the self-signed certificate at test time with openssl; never commit a key)."
+        },
+        "items": [
+          {
+            "id": "certificates.ac1",
+            "title": "Given a trust record for (default, https://localhost:8443, ERR_CERT_AUTHORITY_INVALID), a certificateError whose probe fingerprint matches is answered continue, and one whose fingerprint differs is answered cancel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "certificates.ac2",
+            "title": "Given a main-frame request that fails with net::ERR_ABORTED and matches a recorded certificate cancel, then the host records LoadFailed with description 'net::ERR_CERT_AUTHORITY_INVALID' and sets certificateError; given an ordinary ERR_ABORTED, then no status is reported.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "certificates.ac3",
+            "title": "An unsupported certificate error, or a probe that cannot connect, sets certificateError with trustable false and a non-empty reason, and trustCertificate on that tab fails with certificate_not_trustable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "certificates.ac4",
+            "title": "With VITEST_INCLUDE_SLOW=1, a self-signed https page first records a certificate error with the probe's fingerprint, loads after trust, and fails again after forget plus partition restart.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "profile-routes",
+        "title": "Add the profile, binding, settings, clear-cookies and reopen routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-profiles.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/routes/__tests__/browser-profiles.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-profiles.test.ts src/dashboard/server/routes/__tests__/browser.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/dashboard/no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route tests pass",
+            "route-scopes, telemetry and no-loss tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-12",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-13 and the browser-profiles.ts rows of §5.13. Create src/dashboard/server/routes/browser-profiles.ts (GET/POST /api/browser/profiles, PATCH/DELETE /api/browser/profiles/:profileId, POST /api/browser/profiles/:profileId/clear-cookies, PUT /api/browser/profile-bindings, GET/PUT /api/browser/settings, POST /api/browser/tabs/:tabId/reopen), all admin, mutations guarded by rejectUnsafeDashboardMutationRequest (copy guardedBody from routes/browser.ts lines 115-120). Add profileId to POST /api/browser/tabs in routes/browser.ts and map BrowserProfileNotFoundError to 404 profile_not_found in browserErrorResponse. Register the layer in src/dashboard/server/server.ts. Add one row per route to src/dashboard/server/route-scopes.ts (after line 313), tests/unit/lib/overdeck/no-loss-matrix.ts (after line 825), TELEMETRY_PROPERTY_DOMAINS.client_route in packages/contracts/src/telemetry.ts and the client_route row of docs/TELEMETRY.md. Test: src/dashboard/server/routes/__tests__/browser-profiles.test.ts (pattern: routes/__tests__/browser.test.ts)."
+        },
+        "items": [
+          {
+            "id": "profile-routes.ac1",
+            "title": "POST /api/browser/profiles with a 49-character name returns 400 invalid_name; a 25th profile returns 409 profile_limit_reached; a valid name returns 201 with a BrowserProfileView whose id starts with 'p-'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profile-routes.ac2",
+            "title": "PUT /api/browser/profile-bindings with profileId null removes the binding and returns { ok: true }; POST /api/browser/tabs with an unknown profileId returns 404 profile_not_found.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profile-routes.ac3",
+            "title": "The mutation guard rejects a mutation without a valid dashboard session before the handler runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profile-routes.ac4",
+            "title": "route-scopes.test.ts, telemetry-docs.test.ts and the no-loss matrix test pass with the new routes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "site-routes",
+        "title": "Add the site settings, permission answer and certificate trust/forget routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/site-settings.ts",
+            "src/dashboard/server/routes/browser-sites.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/routes/__tests__/browser-sites.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-sites.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/dashboard/no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-sites.test.ts passes",
+            "route-scopes, telemetry and no-loss tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-14 and the browser-sites.ts rows of §5.13. Create src/lib/browser/site-settings.ts (plain functions over site-store, site-display normalization and the ServerBrowser seams: list for a profile, set permission (ask deletes) then re-apply grants on the live partition, set display (both null deletes), forget certificate then restartPartition) and src/dashboard/server/routes/browser-sites.ts (GET /api/browser/sites, PUT /api/browser/sites/permissions, PUT /api/browser/sites/display, DELETE /api/browser/sites/certificates/:id, POST /api/browser/tabs/:tabId/permission, POST /api/browser/tabs/:tabId/certificate/trust), all admin and guarded. Register in server.ts and add the four registry rows per route as in profile-routes. Test: src/dashboard/server/routes/__tests__/browser-sites.test.ts."
+        },
+        "items": [
+          {
+            "id": "site-routes.ac1",
+            "title": "PUT /api/browser/sites/permissions with decision 'ask' deletes the stored row and the response's permissions list no longer contains it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-routes.ac2",
+            "title": "PUT /api/browser/sites/display with zoomPercent null and appearance null deletes the row; zoomPercent 105 is stored as 110.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-routes.ac3",
+            "title": "POST /api/browser/tabs/:tabId/certificate/trust on a tab whose certificateError is not trustable returns 409 certificate_not_trustable; POST …/permission with an unknown requestId returns 409 request_not_pending.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-routes.ac4",
+            "title": "DELETE /api/browser/sites/certificates/:id returns { reloadedTabs } equal to the number of live tabs the partition restart unloaded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-profiles",
+        "title": "Add pan browser profile verbs, open --profile and reopen",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-profiles.ts",
+            "src/cli/commands/browser.ts",
+            "src/cli/commands/__tests__/browser-profiles.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-profiles.test.ts src/cli/commands/__tests__/browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both CLI test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-15 and the profile rows of §5.14. Create src/cli/commands/browser-profiles.ts exporting registerBrowserProfileCommands(browser: Command) with: profiles [--json], profile create <name> [--project|--issue|--conversation], profile rename, profile delete, profile clear <id> [--google], profile default <id>, profile scope shared|project|workspace, profile use <project:KEY|issue:ID|conversation:NAME> <id|inherit>, reopen <tabId> --profile <id>; reuse browserRequest/printFailure from src/cli/commands/browser.ts. In browser.ts call the register function from registerBrowserCommands (line 201) and add --profile to the open verb (line 228). Test: src/cli/commands/__tests__/browser-profiles.test.ts with a fake callDashboard."
+        },
+        "items": [
+          {
+            "id": "cli-profiles.ac1",
+            "title": "'pan browser profile use issue:PAN-1 inherit' sends PUT /api/browser/profile-bindings with scope { kind: 'issue', issueId: 'PAN-1' } and profileId null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-profiles.ac2",
+            "title": "'pan browser open https://a.test --profile p-1' sends POST /api/browser/tabs with profileId 'p-1'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-profiles.ac3",
+            "title": "When the route answers 409 profile_read_only, the verb prints the route's message and sets process.exitCode to 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-sites",
+        "title": "Add pan browser identity, site, cert and permission verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-sites.ts",
+            "src/cli/commands/browser.ts",
+            "src/cli/commands/__tests__/browser-sites.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-sites.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-sites.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-16 and the site rows of §5.14. Create src/cli/commands/browser-sites.ts exporting registerBrowserSiteCommands(browser: Command) with: identity [standard|chrome], sites [--profile] [--json], site permission <origin> <permission> allow|block|ask [--profile], site zoom <site> <percent|reset> [--profile], site appearance <site> system|light|dark|reset [--profile], cert forget <id>, cert trust <tabId>, permission <tabId> allow|block|dismiss [--remember] (reads the tab's permissionRequest.requestId first). Register it from registerBrowserCommands in src/cli/commands/browser.ts. Test: src/cli/commands/__tests__/browser-sites.test.ts."
+        },
+        "items": [
+          {
+            "id": "cli-sites.ac1",
+            "title": "'pan browser identity chrome' sends PUT /api/browser/settings with { identity: 'chrome' }; 'pan browser identity' with no argument prints the current mode from GET /api/browser/settings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-sites.ac2",
+            "title": "'pan browser site zoom localhost:6006 reset' sends PUT /api/browser/sites/display with zoomPercent null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-sites.ac3",
+            "title": "'pan browser permission <tabId> allow' prints 'No permission request is waiting on tab <tabId>.' and exits 1 when the tab snapshot has no permissionRequest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-profiles",
+        "title": "Add Settings → Browser with the Profiles panel and the New profile dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/BrowserSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/browserSettingsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/ProfilesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/NewProfileDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both component test files pass",
+            "typecheck completes without errors (frontend lane included)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-13"
+          ],
+          "parallelSafeReason": "Frontend-only files under components/Settings; no backend item edits them and the later settings items wait on it."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-17 and §5.15 (shell, Profiles, NewProfileDialog). Add { id: 'browser', label: 'Browser', icon: Globe } between terminal and tts in settingsPageConstants.ts; render <BrowserSection /> between TerminalSection and TtsConfigurationSection in SettingsPage.tsx. Create sections/BrowserSection.tsx (id 'browser', h2, in-page anchor nav from BROWSER_SETTINGS_SUBSECTIONS), browser/subsections.ts, browser/browserSettingsApi.ts (TanStack Query hooks; types from @overdeck/contracts; fetchWithTimeout and wsTransport mutation headers), browser/ProfilesPanel.tsx (table, source texts, Rename, Clear data, Delete with useConfirm, Add profile, Default profile select, New tabs use segmented control, linked-machine note) and browser/NewProfileDialog.tsx (Name, Use for: Choose later / New tabs in a project with a registered-projects select; extraUseFor prop for P8b). If Settings → Browser already exists on main (P3 merged first), add these panels to it instead of creating a second section (D-11). Append each new test file to scripts/frontend-test-subset.txt. Follow /pan-style-guide."
+        },
+        "items": [
+          {
+            "id": "settings-profiles.ac1",
+            "title": "The Settings nav shows 'Browser' between 'Terminal' and 'TTS', and clicking it scrolls to the section with id 'browser'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-profiles.ac2",
+            "title": "Given profiles of kinds persistent, ephemeral, imported and managed, the Profiles table renders each source text from PRD §5.15 and the Delete button of a built-in profile is disabled with title 'Built-in profiles cannot be deleted'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-profiles.ac3",
+            "title": "Choosing 'One per workspace' sends PUT /api/browser/settings with { scope: 'workspace' }; creating a profile posts { name, bindTo } and a 400 invalid_name message renders under the Name field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-profiles.ac4",
+            "title": "scripts/frontend-test-subset.txt contains both new test paths and ProfilesPanel.test.tsx and NewProfileDialog.test.tsx pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-cookies",
+        "title": "Add the Clear cookies rows and the clear-cookies confirmation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/CookiesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/ClearCookiesDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/ProfilesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ClearCookiesDialog.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-18 and the CookiesPanel/ClearCookiesDialog parts of §5.15. Create browser/CookiesPanel.tsx (row 'Clear cookies', copy 'Signs the Default profile out of every site.', buttons 'Clear cookies…' and 'Clear Google cookies…') and browser/ClearCookiesDialog.tsx (title 'Clear all cookies in <name>?', the three approved bullets, Cancel and destructive 'Clear cookies', success toast 'Cleared <n> cookies from <name>'); wire 'Clear data' in ProfilesPanel to the dialog; add the panel to browser/subsections.ts. Append new test files to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "settings-cookies.ac1",
+            "title": "Opening the dialog for profile 'ACME staging' shows the title 'Clear all cookies in ACME staging?' and the three bullets from the approved design.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-cookies.ac2",
+            "title": "Confirming posts { scope: 'all' } to /api/browser/profiles/<id>/clear-cookies and shows the toast 'Cleared <n> cookies from <name>' with the returned count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-cookies.ac3",
+            "title": "'Clear Google cookies…' asks for confirmation and then posts { scope: 'google' }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-sites",
+        "title": "Add the Site settings tables and the Browser identity row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/SiteSettingsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/IdentityPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/IdentityPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx src/components/Settings/browser/__tests__/IdentityPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both component test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-19 and the SiteSettingsPanel/IdentityPanel parts of §5.15. Create browser/SiteSettingsPanel.tsx (profile select, Permissions table with an Ask/Allow/Block select per cell, Zoom and appearance table with Reset, Trusted certificates table with Forget and its toast, empty-state lines) and browser/IdentityPanel.tsx (User agent: Standard / Chrome-compatible, 'Takes effect for new tabs.'); add both to browser/subsections.ts. Append new test files to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "settings-sites.ac1",
+            "title": "Changing the Camera cell of a site from Ask to Allow sends PUT /api/browser/sites/permissions with decision 'allow' for that origin and the selected profile.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-sites.ac2",
+            "title": "Reset on a zoom row sends PUT /api/browser/sites/display with zoomPercent null and appearance null; Forget on a certificate row sends DELETE and shows 'Forgot the certificate for <host>; <n> open tabs reloaded.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-sites.ac3",
+            "title": "With no rows, each table shows its muted empty-state line; selecting Chrome-compatible sends PUT /api/browser/settings with { identity: 'chrome' }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-checkpoints",
+        "title": "Run checkpoints CP-A, CP-B and CP-C against real Chromium and record the results",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "src/lib/browser/__tests__/site-guards.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts",
+            "grep -n 'P8 checkpoint results' docs/BROWSER-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "site-guards.slow.test.ts passes",
+            "grep prints the section heading"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-20 and §8. After `pan browser setup`, run VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts. Add a 'P8 checkpoint results' section to docs/BROWSER-ARCHITECTURE.md (model: the existing 'CP-1 result' section) with the date, platform, Chromium revision, each check of CP-A, CP-B and CP-C, its result, and any fallback taken with the reason. If a check fails, apply the fallback written in PRD §8 in the owning module before recording."
+        },
+        "items": [
+          {
+            "id": "live-checkpoints.ac1",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains a 'P8 checkpoint results' section that names CP-A, CP-B and CP-C, each with pass or the fallback taken.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-checkpoints.ac2",
+            "title": "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/site-guards.slow.test.ts exits 0 on the work machine.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document profiles, site settings, certificates, identity and the new CLI verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T11:02:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/browser.mdx",
+            "cli/core-commands.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "CLAUDE.md",
+            "changelog.d/pan-6044.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '^## Profiles\\|^## Site settings\\|^## Certificates\\|^## Browser identity\\|^## Clear cookies' configuration/browser.mdx",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "grep prints the five headings",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-21. configuration/browser.mdx: add sections Profiles, Site settings, Certificates, Browser identity and Clear cookies with the content listed in WI-21, and add browser.default_profile, browser.profile_scope and browser.identity to the Config table. cli/core-commands.mdx: every verb of PRD §5.14 with one example each. docs/BROWSER-ARCHITECTURE.md: module-map rows for every new file, the five tables' SQL, partition layout, D-4 close semantics, navigation gate, permission shim protocol, certificate override flow, the setViewportSize→applyZoom hazard for P2/P3, seams for P8b/P9/P11/P6, and the new route rows. docs/research/browser/UPSTREAM.md: one row per ported file with SHA and divergence. CLAUDE.md Topic Index browser row text. changelog.d/pan-6044.md per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/browser.mdx contains headings 'Profiles', 'Site settings', 'Certificates', 'Browser identity' and 'Clear cookies', and its config table lists browser.default_profile, browser.profile_scope and browser.identity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "cli/core-commands.mdx shows an example for 'pan browser profile create', 'pan browser identity', 'pan browser site permission' and 'pan browser cert forget'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/research/browser/UPSTREAM.md contains a row with an upstream SHA for browser-profile.ts, site-identity.ts, site-display.ts and cookie-clear.ts, and changelog.d/pan-6044.md contains the user-facing summary.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint exits 0 (docs lint included).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts",
+        "to": "host-partitions",
+        "type": "blocks"
+      },
+      {
+        "from": "partitions",
+        "to": "host-partitions",
+        "type": "blocks"
+      },
+      {
+        "from": "host-partitions",
+        "to": "profiles-service",
+        "type": "blocks"
+      },
+      {
+        "from": "stores",
+        "to": "profiles-service",
+        "type": "blocks"
+      },
+      {
+        "from": "config-settings",
+        "to": "profiles-service",
+        "type": "blocks"
+      },
+      {
+        "from": "profiles-service",
+        "to": "cookie-clear",
+        "type": "blocks"
+      },
+      {
+        "from": "stores",
+        "to": "cookie-clear",
+        "type": "blocks"
+      },
+      {
+        "from": "partitions",
+        "to": "identity",
+        "type": "blocks"
+      },
+      {
+        "from": "config-settings",
+        "to": "identity",
+        "type": "blocks"
+      },
+      {
+        "from": "host-partitions",
+        "to": "identity",
+        "type": "blocks"
+      },
+      {
+        "from": "profiles-service",
+        "to": "identity",
+        "type": "blocks"
+      },
+      {
+        "from": "host-partitions",
+        "to": "site-display",
+        "type": "blocks"
+      },
+      {
+        "from": "identity",
+        "to": "navigation-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "site-display",
+        "to": "navigation-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "stores",
+        "to": "navigation-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "navigation-gate",
+        "to": "permissions",
+        "type": "blocks"
+      },
+      {
+        "from": "permissions",
+        "to": "certificates",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-clear",
+        "to": "profile-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "profiles-service",
+        "to": "profile-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "profile-routes",
+        "to": "site-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "certificates",
+        "to": "site-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "site-display",
+        "to": "site-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "profile-routes",
+        "to": "cli-profiles",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-profiles",
+        "to": "cli-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "site-routes",
+        "to": "cli-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "settings-profiles",
+        "type": "blocks"
+      },
+      {
+        "from": "profile-routes",
+        "to": "settings-profiles",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-profiles",
+        "to": "settings-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-cookies",
+        "to": "settings-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "site-routes",
+        "to": "settings-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "certificates",
+        "to": "live-checkpoints",
+        "type": "blocks"
+      },
+      {
+        "from": "live-checkpoints",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-sites",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-sites",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "site-routes",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
