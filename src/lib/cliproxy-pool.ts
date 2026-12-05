@@ -17,10 +17,15 @@
  * Every request has a 15-second timeout (AbortController + setTimeout, so
  * Vitest fake timers drive it). A failed usage read marks only that account.
  *
- * Leaf module: it imports only `./cliproxy.js` and built-ins.
+ * Imports `./cliproxy.js`, the per-provider usage parsers in
+ * `./plan-usage/claude.js` and `./plan-usage/codex.js` (PAN-6054: one parser
+ * per provider, shared with the native readers), contract types and built-ins.
  */
 
+import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageWindow } from '@overdeck/contracts';
 import { CLIPROXY_BASE_URL, CliproxyError, readManagementKey } from './cliproxy.js';
+import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage } from './plan-usage/claude.js';
+import { CODEX_WHAM_USAGE_URL, parseCodexWhamUsage } from './plan-usage/codex.js';
 
 export type PoolProvider = 'codex' | 'claude' | string;
 
@@ -45,10 +50,18 @@ export interface PoolAccount {
   windows: PoolWindow[];
   weeklyResetsAt: string | null;
   exhausted: boolean;
+  /** PAN-6054: the full plan-usage reading behind `windows`; null until usage is read. */
+  usage: PoolUsage | null;
   /** Short reason when usage could not be read; never contains upstream body text. */
   error: string | null;
   /** False for providers whose usage is not read (gemini, …) and for disabled accounts. */
   usageRead: boolean;
+}
+
+export interface PoolUsage {
+  windows: PlanUsageWindow[];
+  credits: PlanUsageCredits | null;
+  breakdown: PlanUsageBreakdownRow[];
 }
 
 export interface PoolSnapshot {
@@ -64,13 +77,6 @@ export interface PoolAccountList {
 
 export const POOL_REQUEST_TIMEOUT_MS = 15_000;
 const USAGE_READ_CONCURRENCY = 4;
-
-const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
-const CLAUDE_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
-const CLAUDE_USAGE_USER_AGENT = 'claude-code/2.1.273';
-
-const WEEKLY_MIN_SECONDS = 6 * 86_400;
-const FIVE_HOUR_MAX_SECONDS = 6 * 3_600;
 
 function managementUrl(path: string): string {
   return `${CLIPROXY_BASE_URL}/v0/management/${path}`;
@@ -130,6 +136,7 @@ function decodeAuthFile(row: unknown): ListedAccount | null {
       windows: [],
       weeklyResetsAt: null,
       exhausted: false,
+      usage: null,
       error: null,
       usageRead: false,
     },
@@ -180,10 +187,10 @@ function usageRequest(entry: ListedAccount): { url: string; header: Record<strin
       Originator: 'Codex Desktop',
     };
     if (entry.chatgptAccountId) header['Chatgpt-Account-Id'] = entry.chatgptAccountId;
-    return { url: CODEX_USAGE_URL, header };
+    return { url: CODEX_WHAM_USAGE_URL, header };
   }
   return {
-    url: CLAUDE_USAGE_URL,
+    url: CLAUDE_OAUTH_USAGE_URL,
     header: {
       Authorization: 'Bearer $TOKEN$',
       'anthropic-beta': 'oauth-2025-04-20',
@@ -192,72 +199,31 @@ function usageRequest(entry: ListedAccount): { url: string; header: Record<strin
   };
 }
 
-interface UsageResult {
-  windows: PoolWindow[];
-  weeklyResetsAt: string | null;
-  exhausted: boolean;
-  plan: string | null;
-}
-
-function codexWindow(raw: unknown, slot: 'primary' | 'secondary'): PoolWindow | null {
-  if (!isRecord(raw)) return null;
-  const usedPercent = numberOrNull(raw.used_percent);
-  if (usedPercent === null) return null;
-  const windowSeconds = numberOrNull(raw.limit_window_seconds);
-  const resetAt = numberOrNull(raw.reset_at);
-  let label: string = slot;
-  if (windowSeconds !== null && windowSeconds >= WEEKLY_MIN_SECONDS) label = 'weekly';
-  else if (windowSeconds !== null && windowSeconds <= FIVE_HOUR_MAX_SECONDS) label = '5-hour';
-  return {
-    label,
-    usedPercent,
-    resetsAt: resetAt === null ? null : new Date(resetAt * 1000).toISOString(),
-    windowSeconds,
-  };
-}
-
-function parseCodexUsage(body: unknown): UsageResult | null {
-  if (!isRecord(body)) return null;
-  const rateLimit = isRecord(body.rate_limit) ? body.rate_limit : {};
-  const windows = [
-    codexWindow(rateLimit.primary_window, 'primary'),
-    codexWindow(rateLimit.secondary_window, 'secondary'),
-  ].filter((window): window is PoolWindow => window !== null);
-
-  let weekly: PoolWindow | null = null;
+/**
+ * Adapt a plan-usage reading to the pool's display windows, so routing and
+ * the CLIProxy accounts panel keep working unchanged. `weeklyResetsAt` is the
+ * weekly window's reset, else the longest window's.
+ */
+export function toPoolWindows(
+  windows: readonly PlanUsageWindow[],
+  limitReached: boolean,
+): { windows: PoolWindow[]; weeklyResetsAt: string | null; exhausted: boolean } {
+  const pool = windows.map((window): PoolWindow => ({
+    label: window.kind === 'session' ? '5-hour' : window.kind === 'weekly' ? 'weekly' : window.label,
+    usedPercent: window.usedPercent,
+    resetsAt: window.resetsAt,
+    windowSeconds: window.windowMinutes === null ? null : window.windowMinutes * 60,
+  }));
+  let longest: PlanUsageWindow | null = null;
   for (const window of windows) {
-    if (window.windowSeconds === null) continue;
-    if (!weekly || window.windowSeconds > (weekly.windowSeconds ?? 0)) weekly = window;
+    if (window.windowMinutes === null) continue;
+    if (!longest || window.windowMinutes > (longest.windowMinutes ?? 0)) longest = window;
   }
-
-  const exhausted = rateLimit.limit_reached === true
-    || rateLimit.allowed === false
-    || windows.some((window) => window.usedPercent >= 100);
+  const weekly = windows.find((window) => window.kind === 'weekly') ?? longest;
   return {
-    windows,
+    windows: pool,
     weeklyResetsAt: weekly?.resetsAt ?? null,
-    exhausted,
-    plan: stringOrNull(body.plan_type),
-  };
-}
-
-function claudeWindow(raw: unknown, label: string, windowSeconds: number): PoolWindow | null {
-  if (!isRecord(raw)) return null;
-  const usedPercent = numberOrNull(raw.utilization);
-  if (usedPercent === null) return null;
-  return { label, usedPercent, resetsAt: stringOrNull(raw.resets_at), windowSeconds };
-}
-
-function parseClaudeUsage(body: unknown): UsageResult | null {
-  if (!isRecord(body)) return null;
-  const fiveHour = claudeWindow(body.five_hour, '5-hour', 5 * 3_600);
-  const sevenDay = claudeWindow(body.seven_day, 'weekly', 7 * 86_400);
-  const windows = [fiveHour, sevenDay].filter((window): window is PoolWindow => window !== null);
-  return {
-    windows,
-    weeklyResetsAt: sevenDay?.resetsAt ?? null,
-    exhausted: windows.some((window) => window.usedPercent >= 100),
-    plan: 'Claude subscription',
+    exhausted: limitReached || windows.some((window) => window.limitReached || window.usedPercent >= 100),
   };
 }
 
@@ -291,14 +257,16 @@ async function readUsage(managementKey: string, entry: ListedAccount): Promise<P
   } catch {
     return { ...account, error: 'unreadable usage response' };
   }
-  const usage = account.provider === 'codex' ? parseCodexUsage(body) : parseClaudeUsage(body);
-  if (!usage) return { ...account, error: 'unreadable usage response' };
+  const reading = account.provider === 'codex' ? parseCodexWhamUsage(body) : parseClaudeOAuthUsage(body, Date.now());
+  if (!reading) return { ...account, error: 'unreadable usage response' };
+  const breakdown = 'breakdown' in reading ? reading.breakdown : [];
+  // Codex keeps the raw plan_type the panel already shows; Claude rows carry no plan.
+  const plan = account.provider === 'codex' && isRecord(body) ? stringOrNull(body.plan_type) ?? account.plan : account.plan;
   return {
     ...account,
-    windows: usage.windows,
-    weeklyResetsAt: usage.weeklyResetsAt,
-    exhausted: usage.exhausted,
-    plan: usage.plan ?? account.plan,
+    ...toPoolWindows(reading.windows, reading.limitReached),
+    usage: { windows: reading.windows, credits: reading.credits, breakdown },
+    plan,
   };
 }
 

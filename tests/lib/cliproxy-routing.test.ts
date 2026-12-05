@@ -35,6 +35,7 @@ function account(name: string, overrides: Partial<PoolAccount> & { resetInDays?:
     windows: [{ label: 'weekly', usedPercent: used, resetsAt, windowSeconds: 604800 }],
     weeklyResetsAt: resetsAt,
     exhausted: false,
+    usage: null,
     error: null,
     usageRead: true,
     ...rest,

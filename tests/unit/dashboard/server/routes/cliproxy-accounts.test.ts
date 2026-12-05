@@ -43,6 +43,7 @@ function snapshot(ageMs: number, label: string): PoolSnapshot {
       windows: [],
       weeklyResetsAt: null,
       exhausted: false,
+      usage: null,
       error: null,
       usageRead: true,
     }],
