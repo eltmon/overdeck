@@ -482,6 +482,19 @@ describe('readPool against an external hub (PAN-6055)', () => {
     expect(await readPool({ baseUrl: HUB, managementKey: HUB_KEY })).toMatchObject({ managementAvailable: false, managementError: 'unreachable' });
   });
 
+  it('stops a hub read when its signal aborts', async () => {
+    const fetchMock = stubFetch([authFile({ name: 'codex-a.json', auth_index: 'a1' })], { a1: 'hang' });
+    const controller = new AbortController();
+    const reading = readPool({ baseUrl: HUB, managementKey: HUB_KEY, signal: controller.signal });
+    await vi.waitFor(() => expect(apiCallBodies(fetchMock)).toHaveLength(1));
+    controller.abort();
+    const snapshot = await reading;
+    expect(snapshot.accounts[0]).toMatchObject({ error: 'usage request failed or timed out' });
+    expect(await readPool({ baseUrl: HUB, managementKey: HUB_KEY, signal: controller.signal })).toMatchObject({
+      managementAvailable: false, managementError: 'unreachable',
+    });
+  });
+
   it('never follows a 302 from a real hub to its target', async () => {
     vi.unstubAllGlobals();
     const { createServer } = await import('node:http');

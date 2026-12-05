@@ -359,7 +359,8 @@ describe('hubs', () => {
     const { h, readHub, applyPoolRouting, setPoolSnapshot } = hubHarness(async () =>
       snapshotOf([poolAccount({ name: 'codex-dana@example.com.json', email: 'dana@example.com' })]));
     await start(h);
-    expect(readHub).toHaveBeenCalledWith({ baseUrl: 'https://hub.example.ts.net:8318', managementKey: 'hub-key', readGrok: true });
+    expect(readHub).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'https://hub.example.ts.net:8318', managementKey: 'hub-key', readGrok: true }));
+    expect(readHub.mock.calls[0]![0].signal).toBeInstanceOf(AbortSignal);
     const codex = getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'codex')!;
     const hubAccount = codex.accounts.find((entry) => entry.key.startsWith(`codex:hub:${HUB_ID}:`))!;
     expect(hubAccount).toMatchObject({ routingRank: null, isNative: false, status: 'ok', source: 'hub', email: null });
@@ -390,6 +391,31 @@ describe('hubs', () => {
     });
     expect(snapshot.providers.find((entry) => entry.id === `hub:${HUB_ID}`)!.name).toBe('Home hub');
     expect(JSON.stringify(snapshot)).not.toContain('hub.example.ts.net');
+  });
+
+  it('never starts a second read of a hub while the first is still running, and aborts it at the cap', async () => {
+    let signal: AbortSignal | undefined;
+    const { h, readHub } = hubHarness((options) => {
+      signal = options.signal;
+      return new Promise<PoolSnapshot>(() => {});
+    });
+    await start(h);
+    expect(readHub).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signal!.aborted).toBe(true);
+    expect(getPlanUsageSourceStatus(HUB_ID)).toMatchObject({ status: 'error' });
+    // The first read never settles: the retry after backoff refuses to overlap it.
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    expect(readHub).toHaveBeenCalledTimes(1);
+    expect(getPlanUsageSourceStatus(HUB_ID)).toMatchObject({ status: 'error', error: 'Hub unreachable' });
+  });
+
+  it('lists at most 50 hub accounts', async () => {
+    const accounts = Array.from({ length: 60 }, (_, i) => poolAccount({ name: `codex-${i}.json` }));
+    const { h } = hubHarness(async () => snapshotOf(accounts));
+    await start(h);
+    const codex = getPlanUsageSnapshot()!.providers.find((entry) => entry.id === 'codex')!;
+    expect(codex.accounts.filter((entry) => entry.key.includes(':hub:'))).toHaveLength(50);
   });
 
   it('reports a rejected management key', async () => {

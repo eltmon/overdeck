@@ -92,22 +92,31 @@ interface ManagementTarget {
   baseUrl: string;
   /** Hubs refuse redirects, so a redirect cannot carry the key elsewhere. */
   hub: boolean;
+  /** Aborts every request of this read (the hub unit's read cap). */
+  signal?: AbortSignal;
 }
 
 function managementUrl(path: string, baseUrl: string = CLIPROXY_BASE_URL): string {
   return `${baseUrl}/v0/management/${path}`;
 }
 
-/** fetch with a 15-second abort. Resolves null on a network error, a refused redirect or a timeout. */
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response | null> {
+/**
+ * fetch with a 15-second abort, also aborted by `outer` (a hub read's cap).
+ * Resolves null on a network error, a refused redirect, a timeout or an abort.
+ */
+async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal): Promise<Response | null> {
+  if (outer?.aborted) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), POOL_REQUEST_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  outer?.addEventListener('abort', onAbort, { once: true });
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -169,7 +178,7 @@ async function listAccounts(
     method: 'GET',
     headers: { Authorization: `Bearer ${managementKey}` },
     ...(target?.hub ? { redirect: 'error' as const } : {}),
-  });
+  }, target?.signal);
   if (!response || !response.ok) {
     onRefused?.(response ? response.status : null);
     return null;
@@ -278,7 +287,7 @@ async function readUsage(managementKey: string, entry: ListedAccount, target?: M
     headers: { Authorization: `Bearer ${managementKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ auth_index: entry.account.authIndex, method: 'GET', url, header }),
     ...(target?.hub ? { redirect: 'error' as const } : {}),
-  });
+  }, target?.signal);
   if (!response) return { ...account, error: 'usage request failed or timed out' };
   if (!response.ok) return { ...account, error: `HTTP ${response.status} from management API` };
 
@@ -349,6 +358,8 @@ export interface ReadPoolOptions {
   managementKey?: string;
   /** PAN-6055: also read Grok/xAI accounts (hubs only). */
   readGrok?: boolean;
+  /** PAN-6055: aborts every request of a hub read (with `baseUrl` only). */
+  signal?: AbortSignal;
 }
 
 export async function readPool(options: ReadPoolOptions = {}): Promise<PoolSnapshot> {
@@ -357,7 +368,7 @@ export async function readPool(options: ReadPoolOptions = {}): Promise<PoolSnaps
   if (!managementKey) return { checkedAt, managementAvailable: false, accounts: [] };
   const target: ManagementTarget | undefined = options.baseUrl === undefined
     ? undefined
-    : { baseUrl: options.baseUrl, hub: true };
+    : { baseUrl: options.baseUrl, hub: true, ...(options.signal ? { signal: options.signal } : {}) };
   let refusedStatus: number | null = null;
   const listed = await listAccounts(managementKey, target, (status) => { refusedStatus = status; });
   if (!listed) {

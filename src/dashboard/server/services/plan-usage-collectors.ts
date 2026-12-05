@@ -68,6 +68,8 @@ export const HUB_KEY_REJECTED = 'Hub management key rejected';
 export const HUB_UNREACHABLE = 'Hub unreachable';
 /** A whole hub read (list plus up to 4 usage reads at a time) gives up after this, like the local pool. */
 const HUB_READ_TIMEOUT_MS = 60_000;
+/** A hub lists at most this many accounts, like an HTTP quota source. */
+export const HUB_MAX_ACCOUNTS = 50;
 
 
 export interface PlanUsageSourceStatus {
@@ -402,15 +404,22 @@ function hubAccount(source: PlanUsageSourceConfig, name: string, account: PoolAc
  * rejected"; no answer (including a refused redirect) is "Hub unreachable".
  */
 export function createHubPoller(read: (options: ReadPoolOptions) => Promise<PoolSnapshot>): SourcePoller {
+  /** Reads still running, by source id: a read abandoned at its cap must not overlap the next one. */
+  const pending = new Map<string, Promise<PoolSnapshot>>();
   return async (source, ctx) => {
     const key = await ctx.readCredential(`source-${source.id}`);
-    if (key === null) throw new SourceReadError(HUB_KEY_REJECTED);
-    const snapshot = await read({ baseUrl: source.url, managementKey: key, readGrok: true });
+    if (key === null) throw new SourceReadError(HUB_KEY_REJECTED, 401);
+    if (pending.has(source.id)) throw new SourceReadError(HUB_UNREACHABLE);
+    const reading = read({ baseUrl: source.url, managementKey: key, readGrok: true, signal: ctx.signal });
+    pending.set(source.id, reading);
+    void reading.catch(() => undefined).finally(() => { if (pending.get(source.id) === reading) pending.delete(source.id); });
+    const snapshot = await reading;
     if (!snapshot.managementAvailable) {
-      throw new SourceReadError(snapshot.managementError === 'rejected' ? HUB_KEY_REJECTED : HUB_UNREACHABLE);
+      if (snapshot.managementError === 'rejected') throw new SourceReadError(HUB_KEY_REJECTED, 401);
+      throw new SourceReadError(HUB_UNREACHABLE);
     }
     const name = hubName(source, ctx.config);
-    return snapshot.accounts.map((account) => hubAccount(source, name, account));
+    return snapshot.accounts.slice(0, HUB_MAX_ACCOUNTS).map((account) => hubAccount(source, name, account));
   };
 }
 
