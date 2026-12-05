@@ -144,6 +144,9 @@ function ComposerFooterInput({
   const usageLimitsBanner = useUsageLimitsBanner(model, harness); // PAN-6057 /usage-limits
   const { idleCompaction } = useCachedUsageSettings();
   const compactSend = useCompactAndSend({ conversationName: conversation.name, idleCompaction, harness, isWorking: Boolean(conversation.isWorking), usage: contextWindowUsage }); // PAN-6057
+  // Plain values for handleSubmit: a method call on the objects would make the compiler infer the whole object as a dependency.
+  const showUsageLimitsBanner = usageLimitsBanner.show;
+  const { compact: compactBeforeSend, send: compactAndSend, tokensLabel: compactTokensLabel } = compactSend;
   const [deliverAs, setDeliverAs] = useState<DeliverAs>('auto');
   const [compactPending, setCompactPending] = useState(false);
   const fileRootId = useConversationChangesContext()?.rootId ?? null;
@@ -455,18 +458,18 @@ function ComposerFooterInput({
     // and pre-fills the dialog's Focus textarea.
     // PAN-6057: /usage-limits opens the limits banner; nothing is sent to the agent.
     if (USAGE_LIMITS_COMMAND.test(messageText)) {
-      usageLimitsBanner.show();
+      showUsageLimitsBanner();
       editor.update(() => { $getRoot().clear(); });
       setText('');
       return;
     }
     // PAN-6057 D-16: Compact chosen on an idle large conversation — /compact first, then this message.
-    if (compactSend.compact && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0) {
-      const failure = await compactSend.send(messageText);
+    if (compactBeforeSend && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0) {
+      const failure = await compactAndSend(messageText);
       if (failure) { toast.error(`Compact and send failed: ${failure}`); return; }
       editor.update(() => { $getRoot().clear(); });
       setText('');
-      toast.success(`Compacting ${compactSend.tokensLabel} tokens; your message is sent when it finishes`);
+      toast.success(`Compacting ${compactTokensLabel} tokens; your message is sent when it finishes`);
       return;
     }
     const handoffMatch = messageText.match(/^\/(?:pan[\s-])?handoff(?:\s+(.+))?$/i);
@@ -674,7 +677,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, usageLimitsBanner.show, compactSend.compact, compactSend.send, compactSend.tokensLabel, pendingAttachments.length]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel, pendingAttachments.length]);
 
   useEffect(() => {
     const previousConversationName = previousConversationNameRef.current;
