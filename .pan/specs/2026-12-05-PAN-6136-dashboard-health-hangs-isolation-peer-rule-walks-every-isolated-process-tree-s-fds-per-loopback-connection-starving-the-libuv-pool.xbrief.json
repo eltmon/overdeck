@@ -4,17 +4,17 @@
     "created": "2026-12-05T21:48:48Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6136: Dashboard health hangs: isolation peer rule walks every isolated process tree's fds per loopback connection, starving the libuv pool",
-    "updated": "2026-12-05T22:01:24.092Z"
+    "updated": "2026-12-05T22:07:12.135Z"
   },
   "plan": {
     "id": "pan-6136",
     "title": "Dashboard health hangs: isolation peer rule walks every isolated process tree's fds per loopback connection, starving the libuv pool",
-    "status": "proposed",
+    "status": "running",
     "uid": "b2dfe0b7-dd2c-4a5b-8fa4-28a190bde676",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T21:48:48Z",
-    "updated": "2026-12-05T22:01:24.092Z",
+    "updated": "2026-12-05T22:07:12.135Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6136",
@@ -447,5 +447,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
