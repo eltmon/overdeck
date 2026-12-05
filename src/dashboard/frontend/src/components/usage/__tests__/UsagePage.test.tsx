@@ -2,7 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('chart.js', () => {
+  class Chart {
+    static register() {}
+    destroy() {}
+  }
+  return { Chart, CategoryScale: {}, Filler: {}, LinearScale: {}, LineController: {}, LineElement: {}, PointElement: {}, Tooltip: {} };
+});
+
 import { useDashboardStore } from '../../../lib/store';
+import { spendAnswer } from './spendFixture';
 import { UsagePage } from '../UsagePage';
 import { USAGE_PREFS_KEY } from '../useUsageUrlState';
 
@@ -13,7 +22,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn(async (url: string) => {
     if (url.startsWith('/api/fleet/machines')) return Response.json([{ environmentId: 'env-self', label: 'laptop', thisMachine: true, state: 'online' }]);
-    if (url.startsWith('/api/usage/spend')) return Response.json({ providers: [] });
+    if (url.startsWith('/api/usage/spend')) return Response.json(spendAnswer());
     return Response.json({});
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -49,7 +58,7 @@ describe('UsagePage', () => {
 
   it('loads spend for the selected period without polling', async () => {
     show('/usage?metric=tokens&period=7d');
-    await screen.findByTestId('usage-spend-view');
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/usage/spend?period=7d'));
+    expect(await screen.findByTestId('usage-total')).toBeTruthy();
   });
 });

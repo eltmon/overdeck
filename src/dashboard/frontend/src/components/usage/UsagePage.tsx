@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { requestPlanUsageRefresh } from '../plan-usage/planUsageShared';
 import { ViewToggle } from '../shared/ViewToggle';
+import { providerName } from './format';
 import { LimitsView } from './limits/LimitsView';
 import { SpendView } from './spend/SpendView';
 import { USAGE_SPEND_QUERY_KEY, useUsageSpend } from './useUsageSpend';
@@ -32,18 +33,6 @@ const METRIC_OPTIONS: Array<{ id: UsageMetric; label: string }> = [
   { id: 'cost', label: 'Cost' },
   { id: 'tokens', label: 'Tokens' },
 ];
-
-/** Display names for spend providers (event `provider`) and plan providers (snapshot ids). */
-export const USAGE_PROVIDER_NAMES: Record<string, string> = {
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  google: 'Google',
-  custom: 'Other',
-  claude: 'Claude',
-  codex: 'Codex',
-};
-
-export const providerName = (id: string) => USAGE_PROVIDER_NAMES[id] ?? id;
 
 interface FleetMachine { environmentId: string; label: string; thisMachine: boolean; state: string }
 
