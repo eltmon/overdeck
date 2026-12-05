@@ -470,6 +470,7 @@ src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx
 src/components/issue-detail/issueTabs.test.ts
+src/components/issue-view/ActiveAgentPanel.test.tsx
 src/components/issue-view/IssueBannerSlot.test.tsx
 src/components/issue-view/IssueChecksChip.test.tsx
 src/components/issue-view/IssueChecksPanel.test.tsx
