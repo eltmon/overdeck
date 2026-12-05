@@ -1,0 +1,1834 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T01:23:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6034: Home composer parity: attach, every / command, $ skills and Send mode",
+    "updated": "2026-12-05T01:23:18.336Z"
+  },
+  "plan": {
+    "id": "pan-6034",
+    "title": "Home composer parity: attach, every / command, $ skills and Send mode",
+    "status": "proposed",
+    "uid": "b23f35f5-2447-4ffa-9f53-bd8b066b5b9c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T01:23:08Z",
+    "updated": "2026-12-05T01:23:18.336Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6034",
+        "label": "PAN-6034",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6034/.pan/drafts/pan-6034.md",
+        "label": "PRD draft (.pan/drafts/pan-6034.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6032",
+        "label": "PAN-6032 (dependency)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "home",
+      "composer",
+      "attachments",
+      "skills",
+      "slash-commands",
+      "send-mode"
+    ],
+    "metadata": {
+      "sizeJustification": "One parity change the operator widened into a single issue. Every frontend slice mutates HomeComposer.tsx and would serialize as sibling issues anyway; the server items (draft routes, create, schedule fallback) exist only to serve those slices. The surface is broad because reuse (D-1) touches the shared chat components additively instead of duplicating them.",
+      "canonicalFilename": "2026-12-05-PAN-6034-home-composer-parity-attach-every-command-skills-and-send-mode.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Home's composer (rebuilt by PAN-6032) cannot attach files, has no / command menu, no $ skills and no Send mode, so it does less than a conversation's composer. The operator expects Home to support everything the conversation composer does.",
+      "Proposal": "Reuse the conversation composer's pieces on Home. Draft attachments upload to new /api/conversation-drafts routes and move into the conversation folder at create, where the message route's attachment stage composes the first message (raw delivery unchanged). /pan commands are handed to the new conversation's own composer through a sessionStorage record and its draft, so results show exactly as if typed there. Skills scope to the project chip with recents, a yours tag, menu header/footer, a Codex mention rewrite and a turned-off warning. Send mode on Home offers normally and when the limit resets, which schedules after create and falls back to the account usage-limit hold for a transcript-less conversation. A pure planHomeSend implements the PRD's message x route x send-mode table.",
+      "NonGoals": "- No /handoff, /pan-handoff, /pan handoff or /pan fork on Home (inline error instead)\n- No interrupt-now or after-this-turn send modes and no context ring on Home\n- No server-side execution of /pan commands at conversation create\n- No change to startConversationRuntime's raw first-message delivery or initialPromptMustLand semantics\n- No change to POST /api/conversations behavior when draftId/attachments/deliverFirstMessage are absent\n- No persistence of Home attachments or picked skills across a page reload (the draft text persists via PAN-6032)\n- No attachments on the terminal route\n- No empty-state row in the $ menu when no skill matches\n- No raise of any scripts/file-size-allowlist.txt cap\n- No change to the conversation composer's behavior beyond consuming a pending composer command"
+    },
+    "autoDecisions": [
+      {
+        "summary": "PRD corrected in place instead of lowered as written (see its Planning corrections section)",
+        "rationale": "Several FRs contradicted the code: server-side /pan routing would show no result after Home's hard navigation; SendModeMenu disables itself without a session; scheduling on a transcript-less conversation sends at once; the orphan sweep deletes draft folders within 60 s."
+      },
+      {
+        "summary": "/pan first messages are handed to the conversation composer via saveDraft + a sessionStorage pending record, sent when sessionAlive turns true",
+        "rationale": "Command results live only in the in-memory composer store; reusing the conversation's own submit path keeps confirmations and ui actions identical and leaves the text as a visible draft if the session never starts."
+      },
+      {
+        "summary": "Attachments are composed at create with the exported attachment-stage functions; first-message delivery stays raw",
+        "rationale": "Keeps initialPromptMustLand and the initial-message envelope untouched (D-3) while giving the agent the same @path / Read-tool text the message route produces."
+      },
+      {
+        "summary": "Terminal route leaves attachments out; files are reaped by the 24-hour sweep",
+        "rationale": "The terminal route hard-navigates and the attachment store is in memory, so 'stay in the draft' was not achievable."
+      },
+      {
+        "summary": "'When the limit resets' falls back to the usage-limit hold's latest future reset when the conversation has no limit record",
+        "rationale": "A new conversation has no transcript, so without the fallback the mode would send immediately and be useless on Home."
+      },
+      {
+        "summary": "Send mode is shown on Home only when the selected harness has a usage-limit reader; it applies to the conversation and talk routes",
+        "rationale": "With no reader the only mode is 'normally', so the picker would be dead weight; Codex cannot be scheduled server-side."
+      },
+      {
+        "summary": "Conversation-only commands are /handoff, /pan-handoff, /pan handoff and /pan fork, matching the server's UI_COMMAND_PATTERNS",
+        "rationale": "All four act on the current conversation; the PRD named only /handoff."
+      },
+      {
+        "summary": "One plan with sizeJustification rather than sibling issues",
+        "rationale": "Every frontend slice mutates HomeComposer.tsx and the operator widened this issue to one parity change."
+      },
+      {
+        "summary": "USAGE_LIMIT_READER moves into packages/contracts (C-2)",
+        "rationale": "Support depends only on the harness transcriptKind; one source of truth for server and Home."
+      }
+    ],
+    "items": [
+      {
+        "id": "draft-routes",
+        "title": "Draft attachment upload and delete routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6034",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-drafts.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/dashboard/server/routes/attachment-upload.ts",
+            "src/dashboard/server/routes/conversation-drafts.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/conversation-drafts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-drafts.test.ts src/dashboard/server/routes/__tests__/conversations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "conversation-drafts.test.ts and conversations.test.ts pass",
+            "no-loss matrix tests pass",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "draft-sweep",
+            "create-attachments",
+            "home-attach"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (read it whole; it lists every step). Create src/lib/overdeck/conversation-drafts.ts with DRAFT_ID_PATTERN, isValidDraftId, draftAttachmentDirName(id) = `draft-${id}`, DRAFT_ATTACHMENT_MAX_AGE_MS = 24h. In conversation-message.ts split handleConversationImageUpload (line 217): conversation lookup stays, the validation-and-write body moves into exported storeAttachmentUpload(dirName, filename, bytes, mimeType); add handleDraftImageUploadFile and handleDraftImageDelete (400 Invalid draftId on a bad id). Move the multipart parsing of postConversationUploadImageRoute (routes/conversations.ts lines 537-590) into a shared Effect readAttachmentUploadRequest in new routes/attachment-upload.ts used by both routes, so routes/conversations.ts shrinks. New routes/conversation-drafts.ts exports conversationDraftsRouteLayer with POST /api/conversation-drafts/:draftId/upload-image and /delete-image, registered in server.ts next to conversationScheduledMessagesRouteLayer (line 470). Add both routes to route-scopes.ts (scope tell, next to line 230) and the no-loss matrix next to line 242 (disposition WRITE, doors \"conversation-message.handleDraftImageUploadFile (PAN-6034)\" and \"conversation-message.handleDraftImageDelete (PAN-6034)\", the form of the scheduled-messages rows at lines 287-290). Conversation upload behavior must not change. No execSync; fs.promises only."
+        },
+        "items": [
+          {
+            "id": "draft-routes.ac1",
+            "title": "Given a valid draftId, POST /api/conversation-drafts/<id>/upload-image with a PNG returns 200 with a path inside conversation-attachments/draft-<id>/ and the file exists there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-routes.ac2",
+            "title": "Given that path, POST /api/conversation-drafts/<id>/delete-image removes the file and returns { ok: true }; an unknown path returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-routes.ac3",
+            "title": "Given draftId \"not-a-uuid\", both draft routes return 400 with { error: \"Invalid draftId\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-routes.ac4",
+            "title": "route-scopes.ts lists both draft routes with scope tell and the no-loss matrix test passes with both rows present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-routes.ac5",
+            "title": "conversations.test.ts passes without edits to its upload cases and routes/conversations.ts contains fewer lines than before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "draft-sweep",
+        "title": "Orphan sweep keeps young draft folders and re-checks rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-attachments.ts",
+            "src/dashboard/server/services/__tests__/conversation-attachments-sweep.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-attachments-sweep.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-attachments-sweep.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. cleanupOrphanedConversationAttachments (conversation-attachments.ts line 83) gains deps = { now: Date.now }. A folder named draft-<valid id> (isValidDraftId from src/lib/overdeck/conversation-drafts.ts) is kept while its newest file mtime (the folder mtime when empty) is within DRAFT_ATTACHMENT_MAX_AGE_MS of now(), and deleted when older. Every other folder not in the conversation-name snapshot is re-checked with getConversationByName right before rm and skipped when the row now exists. Tests inject now; never real waits."
+        },
+        "items": [
+          {
+            "id": "draft-sweep.ac1",
+            "title": "Given a draft-<id> folder whose newest file is 23 hours old, the sweep leaves it in place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-sweep.ac2",
+            "title": "Given a draft-<id> folder whose newest file is 25 hours old, the sweep deletes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-sweep.ac3",
+            "title": "Given a folder whose conversation row is created after the name snapshot is taken, the sweep does not delete it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "draft-sweep.ac4",
+            "title": "Given a folder with no conversation row and no draft- prefix, the sweep deletes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "create-attachments",
+        "title": "Create accepts draft attachments and deliverFirstMessage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6034",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/conversation-first-message.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/__tests__/conversation-first-message.test.ts",
+            "src/lib/overdeck/__tests__/conversation-create-draft.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-first-message.test.ts src/lib/overdeck/__tests__/conversation-create-draft.test.ts src/lib/overdeck/__tests__/conversation-runtime-start.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors",
+            "lint:circular passes",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-14",
+            "FR-18",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "home-attach",
+            "home-send-mode",
+            "home-send-plan"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (read it whole; the six-step order is normative). New src/lib/overdeck/conversation-first-message.ts exports prepareFirstMessage({ body, conversationName, harness, model }) returning { ok: true, message, titleText, moveDraft } or { ok: false, response }. It lazily imports transformMessageForHarness, partitionAttachmentsForModel and MAX_ATTACHMENT_PATHS_PER_MESSAGE (export it, conversation-message.ts line 66) with await import(...) so conversation-runtime.ts gains no static import of the message module. Validation (deliverFirstMessage:false with a non-empty message -> 400 checked first even without attachments, bad draftId, >64 paths, any path not in draft-<id>, deliverFirstMessage:false with a message, no-vision 422) runs before createConversation. Compose like ComposerFooter: @path lines, then the text. titleText excludes the @ lines. In handleConversationCreate (line 1045) add at most 10 lines: call prepareFirstMessage after the name is generated, return its response on failure, use titleText for title and generateAiTitle, await moveDraft BEFORE createConversation (a failed rename returns 500 with no row and the draft intact), include moved paths as attachments in the 201 JSON. startConversationRuntime stays unchanged (raw delivery, D-3)."
+        },
+        "items": [
+          {
+            "id": "create-attachments.ac1",
+            "title": "Given an uploaded draft file, POST /api/conversations with draftId and attachments moves the file into the conversation folder and the message passed to deliver starts with @<new path>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-attachments.ac2",
+            "title": "Given an attachments path outside draft-<draftId>, the create returns 400 and no conversation row is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-attachments.ac3",
+            "title": "Given deliverFirstMessage:false with attachments, the create returns 201 with the moved paths in attachments and deliver is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-attachments.ac4",
+            "title": "Given no attachments, the first message reaching deliver is byte-identical to the request message, and deliverFirstMessage:false with a message returns 400 even without attachments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-attachments.ac5",
+            "title": "conversation-runtime.ts grows by at most 10 lines and npm run lint:circular passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "schedule-contract",
+        "title": "Move the usage-limit reader map into contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-usage-limit.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/harness-usage-limit.test.ts",
+            "src/lib/overdeck/conversation-usage-limit.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/contracts && npx vitest run --configLoader runner --config vitest.config.ts src/__tests__/harness-usage-limit.test.ts",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "harness-usage-limit.test.ts passes",
+            "conversation-scheduled-messages.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Move USAGE_LIMIT_READER (conversation-usage-limit.ts line 47) and harnessHasUsageLimitReader (line 58) into new packages/contracts/src/harness-usage-limit.ts using the contracts getHarnessBehavior; export from the contracts index; conversation-usage-limit.ts imports it from @overdeck/contracts and re-exports harnessHasUsageLimitReader so existing importers keep working. npm run typecheck rebuilds contracts (pretypecheck)."
+        },
+        "items": [
+          {
+            "id": "schedule-contract.ac1",
+            "title": "harnessHasUsageLimitReader(\"claude-code\") returns true and harnessHasUsageLimitReader(\"codex\") and (\"pi\") return false in the contracts test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schedule-contract.ac2",
+            "title": "src/lib/overdeck/conversation-usage-limit.ts contains no reader map and imports harnessHasUsageLimitReader from @overdeck/contracts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schedule-contract.ac3",
+            "title": "npm run typecheck exits 0 after the move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit-fallback",
+        "title": "Schedule falls back to the usage-limit hold",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-usage-limit.ts",
+            "src/dashboard/server/routes/conversation-scheduled-messages.ts",
+            "src/lib/overdeck/__tests__/conversation-usage-limit-hold-fallback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-usage-limit-hold-fallback.test.ts src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and FR-19. Add pure accountLimitFromHold(snapshot: UsageLimitHoldSnapshot, now): ConversationLimitState | null to conversation-usage-limit.ts with the three cases in WI-4 (first drop entries whose resetsAt is past, mirroring readConversationUsageLimit; none left -> null; any future resetsAt -> limited with the latest, source mapped quota-limits->quota-limits, message-text/pane-text->message-text, null->null; only null resetsAt -> limited with resetsAt null). In the POST route of routes/conversation-scheduled-messages.ts (line 72) pass readUsageLimit: async (conv) => (await readConversationUsageLimit(conv)) ?? accountLimitFromHold(getUsageLimitHoldSnapshot(), Date.now()) to scheduleConversationMessage."
+        },
+        "items": [
+          {
+            "id": "limit-fallback.ac1",
+            "title": "Given a hold snapshot with no entries, accountLimitFromHold returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-fallback.ac2",
+            "title": "Given two held entries with future resetsAt values, accountLimitFromHold returns limited:true with the later resetsAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-fallback.ac3",
+            "title": "Given only held entries whose resetsAt is in the past, accountLimitFromHold returns null; given an entry with resetsAt null, it returns limited:true with resetsAt null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-fallback.ac4",
+            "title": "Given a conversation with no usage-limit record and a held entry resetting at T, scheduleConversationMessage stores notBefore = T + the existing grace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upload-endpoint",
+        "title": "Attachment uploads pick their endpoint from the slice key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/attachmentEndpoint.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/attachmentEndpoint.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/attachmentEndpoint.test.ts",
+            "wc -l src/dashboard/frontend/src/lib/composerStore.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "attachmentEndpoint.test.ts passes",
+            "composerStore.ts line count is 995 or less",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. attachmentEndpoint(key): home-draft:<uuid> -> /api/conversation-drafts/<uuid>; any other key -> /api/conversations/<encodeURIComponent(key)>. Export HOME_DRAFT_KEY_PREFIX = \"home-draft:\". composerStore.ts lines 210 and 237 use `${attachmentEndpoint(conversationName)}/upload-image` and /delete-image; one import line; composerStore.ts must stay at or under 995 lines (ceiling 1000). Add the new test to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "upload-endpoint.ac1",
+            "title": "attachmentEndpoint(\"home-draft:0b1c...\") returns \"/api/conversation-drafts/0b1c...\" in the unit test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-endpoint.ac2",
+            "title": "attachmentEndpoint(\"swift-otter\") returns \"/api/conversations/swift-otter\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-endpoint.ac3",
+            "title": "composerStore.ts contains at most 995 lines and still sends conversation uploads to /api/conversations/<name>/upload-image",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attachments-hook",
+        "title": "Extract useComposerAttachments from ComposerFooter",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6034",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useComposerAttachments.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every test under src/components/chat/__tests__ passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "home-attach"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Move enqueueAttachments, handleAttachClick, handleFileInputChange, removePendingAttachment, handlePaste, handleDrop and handleDragOver (ComposerFooter.tsx lines 201-405) into useComposerAttachments({ storeKey, model, pasteBlocked, dropBlocked, editorRef }) returning them plus fileInputRef and pendingAttachments. ComposerFooter passes storeKey: conversation.name, pasteBlocked: sending, dropBlocked: sending || !conversation.sessionAlive. Every toast text and branch stays identical (including explorer path drops via readDragPaths). Do not add useMemo/useCallback in the new hook beyond what the moved code already has."
+        },
+        "items": [
+          {
+            "id": "attachments-hook.ac1",
+            "title": "ComposerFooter.tsx contains a call to useComposerAttachments and contains no handlePaste or handleDrop definition of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachments-hook.ac2",
+            "title": "Every existing ComposerFooter*.test.tsx file (including ComposerFooter.path-drop.test.tsx) passes without edits to the test files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachments-hook.ac3",
+            "title": "ComposerFooter.tsx contains fewer lines than before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pending-command",
+        "title": "Pending composer command hand-off and command predicates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/composerCommandText.ts",
+            "src/dashboard/frontend/src/lib/pendingComposerCommand.ts",
+            "src/dashboard/frontend/src/components/chat/usePendingComposerCommand.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/composerCommandText.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/pendingComposerCommand.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/usePendingComposerCommand.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerCommandText.test.ts src/lib/__tests__/pendingComposerCommand.test.ts src/components/chat/__tests__/usePendingComposerCommand.test.tsx src/components/chat/__tests__/",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three new test files pass",
+            "existing chat tests pass unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-16",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and D-7. composerCommandText.ts exports isPortableComposerCommand (/^\\/pan(?:\\s|$)/i) and isConversationOnlyCommand (/^\\/(?:handoff|pan-handoff|pan\\s+handoff|pan\\s+fork)(?:\\s|$)/i); ComposerFooter line 515 uses isPortableComposerCommand. pendingComposerCommand.ts mirrors components/home/pendingTerminal.ts: sessionStorage key overdeck:pending-composer-command, PENDING_COMPOSER_COMMAND_MAX_AGE_MS = 120000, writePendingComposerCommand({ conversationName, command }), takePendingComposerCommand(conversationName). usePendingComposerCommand(conversationName, sessionAlive, submit) calls submit() once when sessionAlive is true and a fresh record for this conversation exists; ComposerFooter calls it with () => void handleSubmit(). Tests use fake timers or an injected clock. Add new tests to the frontend test subset."
+        },
+        "items": [
+          {
+            "id": "pending-command.ac1",
+            "title": "Given a fresh record for conversation A, takePendingComposerCommand(\"A\") returns the command once and then null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-command.ac2",
+            "title": "Given a record for conversation A, takePendingComposerCommand(\"B\") returns null and leaves the record in sessionStorage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-command.ac3",
+            "title": "Given a record written 121 seconds earlier, takePendingComposerCommand returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-command.ac4",
+            "title": "Given sessionAlive false then true, usePendingComposerCommand calls submit exactly once after it turns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-command.ac5",
+            "title": "isConversationOnlyCommand returns true for \"/pan fork\" and \"/handoff x\" and false for \"/pan status\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "command-filter",
+        "title": "Slash menu option that drops conversation-only commands",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/slashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/slashCommands.home.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/slashCommands.home.test.ts src/components/chat/__tests__/slashCommands.skills.test.ts src/components/chat/__tests__/slashCommands.no-loss.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three slashCommands test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. getSlashCommands(harness, skillCommands = [], options = {}) gains { excludeConversationOnly?: boolean }: with it, leave out STATIC_SLASH_COMMANDS and every manifest/variant row whose path[0] is handoff or fork (keep path in a local tuple while building; SlashCommand gets no path field). ComposerPromptEditor gains excludeConversationOnlyCommands?: boolean and passes it to getSlashCommands."
+        },
+        "items": [
+          {
+            "id": "command-filter.ac1",
+            "title": "getSlashCommands(\"claude-code\") without options returns a list deep-equal to SLASH_COMMANDS as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-filter.ac2",
+            "title": "getSlashCommands(\"claude-code\", [], { excludeConversationOnly: true }) returns no row whose label starts with /handoff, /pan handoff or /pan fork",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-filter.ac3",
+            "title": "getSlashCommands(\"claude-code\", [], { excludeConversationOnly: true }) still contains /pan and /pan status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-scope-chrome",
+        "title": "Project/global skill scope, yours tag and menu chrome",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/skillSlashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/slashCommandTypes.ts",
+            "src/dashboard/frontend/src/components/chat/TriggerMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/skillSlashCommands.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/TriggerMenu.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/skillSlashCommands.test.ts src/components/chat/__tests__/TriggerMenu.test.tsx src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. SkillSlashContext gains projectKey?: string and global?: true; skillContextQuery sets project; useSkillCommandsFetch uses cache key \"global\" for a global context so it is enabled. SlashCommand gains tag?: string; toSkillSlashCommands sets tag \"yours\" when origin === \"personal\" (read origin from the response). TriggerMenu renders tag as a muted span (text-muted-foreground, no badge classes) and gains optional header and footer ReactNode props rendered inside the menu container. ComposerPromptEditor gains menuChrome?: ({ char, filter, skillRowsShown, skillTotal }) => { header?, footer? } (skillTotal = skills in the editor own fetched list) and passes the result to both menus. Without the new props nothing renders differently."
+        },
+        "items": [
+          {
+            "id": "skill-scope-chrome.ac1",
+            "title": "skillContextQuery({ projectKey: \"overdeck\" }).toString() returns \"project=overdeck\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-scope-chrome.ac2",
+            "title": "Given skillContext { global: true } and the / menu opening, the editor fetches /api/skills/overrides once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-scope-chrome.ac3",
+            "title": "toSkillSlashCommands marks a skill with origin \"personal\" with tag \"yours\" and leaves an overdeck skill untagged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-scope-chrome.ac4",
+            "title": "TriggerMenu renders the header and footer nodes only when passed, and renders a row tag as plain text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-scope-chrome.ac5",
+            "title": "Given no menuChrome, header or tag props, the existing skillSlashCommands, TriggerMenu and ComposerPromptEditor test files pass without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-recents",
+        "title": "Recent skills grouping and onSkillInserted in the editor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/composerTriggers.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/composerTriggers.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/composerTriggers.test.ts src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. ComposerPromptEditor gains skillRecents?: readonly string[] and onSkillInserted?: (name) => void. With skillRecents and an empty filter: $ menu rows for recent skills come first with category \"Recently used\", the rest get \"All skills\"; in the / menu recent skills come first inside the Skills group. With a filter, no recents grouping. toSkillMentionItems keeps the incoming tag. Selecting a row whose id starts with skill- or mention- calls onSkillInserted(name) after the insert."
+        },
+        "items": [
+          {
+            "id": "skill-recents.ac1",
+            "title": "Given skillRecents [\"pan-plan\"] and an empty $ filter, the first $ menu row is $pan-plan or /pan-plan under \"Recently used\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-recents.ac2",
+            "title": "Given a non-empty filter, no row has category \"Recently used\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-recents.ac3",
+            "title": "When a skill is selected from the $ menu or from the / menu Skills group, onSkillInserted receives the bare skill name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-recents.ac4",
+            "title": "Given no skillRecents or onSkillInserted, the existing composerTriggers and ComposerPromptEditor skill test files pass without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-mode-prop",
+        "title": "SendModeMenu newConversation prop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/SendModeMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/SendModeMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/SendModeMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SendModeMenu.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add newConversation?: boolean to SendModeMenu. When true the modes are \"normally\" plus \"when the limit resets\" when scheduleAvailable, and the button is enabled regardless of sessionAlive. Without the prop nothing changes."
+        },
+        "items": [
+          {
+            "id": "send-mode-prop.ac1",
+            "title": "Given newConversation and sessionAlive false, the Send button is enabled and opens a menu listing \"normally\" and \"when the limit resets\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-mode-prop.ac2",
+            "title": "Given newConversation, the menu never lists \"interrupt now\" or \"after this turn\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-mode-prop.ac3",
+            "title": "Given no newConversation prop and sessionAlive false, the Send button stays disabled as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-skills-lib",
+        "title": "Home skill helpers: recents, picked tokens, mention rewrite",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/homeSkills.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeSkills.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/homeSkills.test.ts"
+          ],
+          "expected_outputs": [
+            "homeSkills.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Pure functions in homeSkills.ts: loadRecentSkills(), rememberSkill(name) (localStorage overdeck:home-recent-skills, five max, no duplicates, tolerate storage errors), pickedInText(picked, text) (whole tokens /name or $name), rewriteSkillMentions(text, picked, toForm) (replace (^|\\s)[/$]name(?=\\s|$) for picked names only with $1 + skillMentionInsert(name, toForm).trimEnd(); toForm null returns text unchanged). Add the test to the frontend subset."
+        },
+        "items": [
+          {
+            "id": "home-skills-lib.ac1",
+            "title": "Given six rememberSkill calls, loadRecentSkills returns the five most recent names, newest first, with no duplicates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skills-lib.ac2",
+            "title": "rewriteSkillMentions(\"/bug-fix see /usr\", [\"bug-fix\"], \"dollar\") returns \"$bug-fix see /usr\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skills-lib.ac3",
+            "title": "rewriteSkillMentions(\"$bug-fix x\", [\"bug-fix\"], \"slash\") returns \"/bug-fix x\" and leaves an unpicked \"/review\" unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skills-lib.ac4",
+            "title": "pickedInText([\"bug-fix\"], \"fix /bug-fixes\") returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-send-plan",
+        "title": "Home send plan implements the decision table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/homeSendPlan.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeSendPlan.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/homeSendPlan.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "homeSendPlan.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-9",
+            "FR-14",
+            "FR-16",
+            "FR-17",
+            "FR-18",
+            "FR-20"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 and the \"Message kind x route x send mode\" table (normative). Pure planHomeSend(input) returning refuse | noop | terminal | create { body, then: navigate | handoff-command | schedule }. Uses isPortableComposerCommand, isConversationOnlyCommand, rewriteSkillMentions, seedDiscussPrompt (homeComposerIntents.ts line 51) and harnessHasUsageLimitReader. Body carries draftId and attachments only with uploaded files; then: schedule bodies carry deliverFirstMessage:false and no message. Uploads in flight -> refuse with toast \"Please wait for uploads to finish\"; failed uploads -> \"Remove failed uploads before sending\". One test per table cell."
+        },
+        "items": [
+          {
+            "id": "home-send-plan.ac1",
+            "title": "Given \"/pan status\" on the conversation route, planHomeSend returns create without message and then \"handoff-command\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-plan.ac2",
+            "title": "Given \"/pan fork\" on the codex route, planHomeSend returns refuse with the FR-16 error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-plan.ac3",
+            "title": "Given \"/pan status\" with one uploaded attachment on the conversation route, planHomeSend returns refuse with the FR-17 error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-plan.ac4",
+            "title": "Given picked \"bug-fix\" and text \"/bug-fix x\" on the codex route, the create body has harness \"codex\" and message \"$bug-fix x\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-plan.ac5",
+            "title": "Given sendMode when_limit_resets on the conversation route with a claude-code harness, the create body has deliverFirstMessage false and then \"schedule\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-attach",
+        "title": "Attach on Home: +, paste, drop and draft uploads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/home/homeComposerIntents.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeComposerIntents.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/homeComposerIntents.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "HomeComposer.test.tsx and homeComposerIntents.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-17",
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Requires PAN-6032 merged: sync main first and confirm components/home/HomeSendButton.tsx exists. Hold draftId (crypto.randomUUID()) in state; store key `${HOME_DRAFT_KEY_PREFIX}${draftId}`. Use useComposerAttachments (pasteBlocked and dropBlocked = spawn.isPending). Render the + button first in the toolbar (ComposerToolbar Plus markup), a hidden file input (getAttachmentAccept(), data-testid home-composer-attach-input), ComposerAttachmentStrip inside the card above the editor, onDrop/onDragOver on the card. Route every send through planHomeSend, including PAN-6032 sendText(id, text) used by the mic direct send. After a successful create, consumeAttachments(storeKey) and a new draftId. homeSendRoutes gains an attachments count input that sets the terminal subtitle to \"A terminal can't read attachments, so they are left out\"."
+        },
+        "items": [
+          {
+            "id": "home-attach.ac1",
+            "title": "Given a file chosen through home-composer-attach-input, the upload POST goes to /api/conversation-drafts/<draftId>/upload-image",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-attach.ac2",
+            "title": "Given an uploaded attachment and Enter, the POST /api/conversations body contains draftId and attachments with the uploaded path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-attach.ac3",
+            "title": "Given an upload still in flight, Enter shows the toast \"Please wait for uploads to finish\" and posts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-attach.ac4",
+            "title": "Given an uploaded attachment, the terminal route posts no create and its menu subtitle reads \"A terminal can't read attachments, so they are left out\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-commands",
+        "title": "Every / command on Home and the /pan hand-off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/chat/composerTriggers.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/composerTriggers.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx src/components/chat/__tests__/composerTriggers.test.ts src/components/chat/__tests__/ComposerPromptEditor.promptHint.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the listed test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-15",
+            "FR-16",
+            "FR-20"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Pass slashCommandsEnabled (true) and excludeConversationOnlyCommands to the editor (PAN-6032 passed false). For plan then \"handoff-command\": after create, saveDraft(<name>, text), writePendingComposerCommand({ conversationName: <name>, command: text }), clear the Home draft, navigate. Show plan errors in PAN-6032's role=\"alert\" paragraph. composerPromptHint gains an optional second argument lead = \"Ask anything\"; Home passes \"Ask anything, or describe what to build\" and drops PAN-6032's fixed homeEditorHint strings."
+        },
+        "items": [
+          {
+            "id": "home-commands.ac1",
+            "title": "Given \"/pan status\" and Enter, the create body has no message, localStorage holds the draft under the new conversation name, and sessionStorage holds the pending composer command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-commands.ac2",
+            "title": "Given \"/pan fork\" and Enter, no create is posted and the alert reads \"/pan fork works only inside a conversation that is already open.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-commands.ac3",
+            "title": "Given a project and a claude-code harness, the editor hint text reads \"Ask anything, or describe what to build. @ files, $ skills, / commands\"; with no project it omits \"@ files\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-commands.ac4",
+            "title": "composerPromptHint called without a lead returns \"Ask anything. @ files, $ skills, / commands\" for all three triggers, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-skill-menus",
+        "title": "Skills menus on Home follow the project chip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/home/useHomeSkillStates.ts",
+            "src/dashboard/frontend/src/components/home/HomeSkillMenuChrome.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeSkillMenuChrome.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeSkillMenuChrome.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17 and FR-8. Pass skillContext={projectKey ? { projectKey } : { global: true }}, skillRecents and onSkillInserted (adds to picked, calls rememberSkill, refreshes recents) to the editor. useHomeSkillStates(projectKey, enabled) is a React Query fetch of the full GET /api/skills/overrides[?project=] list including disabled skills (key [\"home-skill-states\", projectKey ?? \"global\"], retry false), enabled only while a picked skill is in the text, used only by the warning. The menu count comes from the menuChrome skillTotal. HomeSkillMenuChrome builds header (\"Skills in <project>\" / \"Skills turned on everywhere\" / \"Commands and skills in <project>\" / \"Commands and skills\", with \"<shown> of <total>\" while filtering) and footer (keys + \"Skill settings\" link to /skills; no project: \"Pick a project to add its project skills.\") and is passed as menuChrome."
+        },
+        "items": [
+          {
+            "id": "home-skill-menus.ac1",
+            "title": "Given project overdeck, the editor receives skillContext { projectKey: \"overdeck\" }; given no project, { global: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skill-menus.ac2",
+            "title": "HomeSkillMenuChrome renders \"Skills in overdeck\" and \"3 of 12\" for the $ menu with filter \"rev\", skillRowsShown 3 and skillTotal 12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skill-menus.ac3",
+            "title": "HomeSkillMenuChrome with no project renders \"Skills turned on everywhere\" and the note \"Pick a project to add its project skills.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skill-menus.ac4",
+            "title": "When a skill is inserted, localStorage overdeck:home-recent-skills stores it first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-picked-skills",
+        "title": "Picked skills: hint line, Codex rewrite and route subtitles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/home/homeComposerIntents.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeComposerIntents.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/homeComposerIntents.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18, FR-9, FR-10. Pass picked and target forms into planHomeSend. The hint line appends \" and runs <skills>\" from pickedInText (selected harness form). homeSendRoutes gains pickedSkills and skillForm inputs: the Ask Codex subtitle reads \"Sends /bug-fix as $bug-fix\" when the selected form is slash and skills are picked; the terminal subtitle reads \"Skills only run in a conversation\" (the attachments subtitle wins when both apply). Clear picked after a successful send."
+        },
+        "items": [
+          {
+            "id": "home-picked-skills.ac1",
+            "title": "Given picked bug-fix and Ctrl+Shift+Enter, the create body has harness \"codex\" and the message contains \"$bug-fix\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picked-skills.ac2",
+            "title": "Given picked bug-fix and Enter on claude-code, the message contains \"/bug-fix\" unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picked-skills.ac3",
+            "title": "Given picked bug-fix in the text, the hint line contains \"and runs /bug-fix\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-picked-skills.ac4",
+            "title": "Given picked bug-fix, the Ask Codex subtitle reads \"Sends /bug-fix as $bug-fix\" and the terminal subtitle reads \"Skills only run in a conversation\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-skill-warning",
+        "title": "Warning for a picked skill that is turned off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/home/SkillOffWarning.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/SkillOffWarning.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/SkillOffWarning.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19 and FR-11. SkillOffWarning({ skills, states, projectKey, form }) shows the first picked-and-in-text skill whose state is enabled:false: \"<skill> is turned off in <project>, so the agent gets it as plain text. Turn it on\" (no project: \"turned off everywhere\", link to /skills). Icon color var(--state-needs-you). \"Turn it on\" sends PUT /api/skills/overrides { level: \"project\", skill, enabled: true, projectKey } with dashboardMutationJsonHeaders(\"/api/skills/overrides\") and invalidates [\"home-skill-states\"]. Render it under the hint line."
+        },
+        "items": [
+          {
+            "id": "home-skill-warning.ac1",
+            "title": "Given picked myn-release disabled in botland, the warning reads \"/myn-release is turned off in botland, so the agent gets it as plain text.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skill-warning.ac2",
+            "title": "Clicking \"Turn it on\" sends PUT /api/skills/overrides with body { level: \"project\", skill: \"myn-release\", enabled: true, projectKey: \"botland\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skill-warning.ac3",
+            "title": "Given the picked skill is enabled or absent from the list, no warning renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-skill-warning.ac4",
+            "title": "Given no project, \"Turn it on\" is a link to /skills and no PUT is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-send-mode",
+        "title": "Send mode on Home with scheduling",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "HomeComposer.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-13",
+            "FR-14",
+            "FR-20"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20, FR-13, FR-14. Render SendModeMenu with newConversation, the selected harness steerKind, sessionAlive={false} and scheduleAvailable={harnessHasUsageLimitReader(harness)}, after EffortPicker, only when scheduleAvailable; reset to \"auto\" when the harness changes to one without a reader. For plan then \"schedule\": create (deliverFirstMessage:false + draft attachments), then POST /api/conversations/<name>/scheduled-messages { message: <@moved path lines>\\n<text> } using the create response attachments; on failure saveDraft(<name>, composed); navigate either way. Hint line appends \" when the limit resets\" while that mode applies."
+        },
+        "items": [
+          {
+            "id": "home-send-mode.ac1",
+            "title": "Given a claude-code harness, the toolbar shows the Send mode button; given codex, it does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-mode.ac2",
+            "title": "Given \"when the limit resets\" and Enter, the create body has deliverFirstMessage false and no message, then a POST to /api/conversations/<name>/scheduled-messages carries the text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-mode.ac3",
+            "title": "Given the scheduled-messages POST returns 500, Home saves the composed text as the new conversation draft and still navigates to /conv/<name>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-mode.ac4",
+            "title": "Given \"normally\", Enter posts a create with the message as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "narrow-widths",
+        "title": "Home composer menus fit a 390 px viewport",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/tests/home-composer-menus.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/home-composer-menus.spec.ts --list",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "playwright lists home-composer-menus.spec.ts tests (the test role runs them against a dashboard)",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 and NFR-2. At 640 px and below the skills and commands menus span the composer card, rows stack the description under the name, attachment chips wrap. New Playwright spec in an isolated browser context and profile (no shared browser state): at 390 x 844 open the $ menu, the / menu and the Send mode menu in turn and assert each menu bounding box is inside the viewport and document.documentElement.scrollWidth <= 390."
+        },
+        "items": [
+          {
+            "id": "narrow-widths.ac1",
+            "title": "Given a 390 x 844 viewport in an isolated Playwright context, each of the $ menu, / menu and Send mode menu renders with its bounding box inside the viewport",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-widths.ac2",
+            "title": "Given each menu open at 390 px, document.documentElement.scrollWidth is 390 or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs, changelog and closing the PAN-6032 attach follow-up",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:23:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6034",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6034.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-9",
+            "FR-11",
+            "FR-13",
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. features/dashboard-views.mdx \"## Home\" (line 55, composer paragraph line 75): Home composer parity, the exceptions and why, skills follow the project chip, Codex rewrite, turned-off warning, draft attachments and the 24-hour cleanup, /pan commands run when the new conversation opens, \"when the limit resets\" uses the account usage-limit hold. docs/DASHBOARD-ARCHITECTURE.md Home composer paragraph (line 208): draft routes and the move at create, deliverFirstMessage, pending composer command, editor props (excludeConversationOnlyCommands, skillRecents, onSkillInserted, menuChrome), Send mode on Home and the hold fallback. changelog.d/pan-6034.md under #### New. Close PAN-6032's follow-up issue \"Home composer: attach files before a conversation exists\" (if it exists) with a comment linking the PAN-6034 PR."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/dashboard-views.mdx Home section contains the conversation-only exceptions and the 24-hour deletion of draft attachments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains POST /api/conversation-drafts/:draftId/upload-image and the deliverFirstMessage create field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6034.md exists with a #### New entry linking #6034 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "draft-routes",
+        "to": "draft-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "draft-routes",
+        "to": "create-attachments",
+        "type": "blocks"
+      },
+      {
+        "from": "schedule-contract",
+        "to": "limit-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "attachments-hook",
+        "to": "pending-command",
+        "type": "blocks"
+      },
+      {
+        "from": "command-filter",
+        "to": "skill-scope-chrome",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-scope-chrome",
+        "to": "skill-recents",
+        "type": "blocks"
+      },
+      {
+        "from": "home-skills-lib",
+        "to": "home-send-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "schedule-contract",
+        "to": "home-send-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "pending-command",
+        "to": "home-send-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "create-attachments",
+        "to": "home-attach",
+        "type": "blocks"
+      },
+      {
+        "from": "upload-endpoint",
+        "to": "home-attach",
+        "type": "blocks"
+      },
+      {
+        "from": "attachments-hook",
+        "to": "home-attach",
+        "type": "blocks"
+      },
+      {
+        "from": "home-send-plan",
+        "to": "home-attach",
+        "type": "blocks"
+      },
+      {
+        "from": "draft-routes",
+        "to": "home-attach",
+        "type": "blocks"
+      },
+      {
+        "from": "home-attach",
+        "to": "home-commands",
+        "type": "blocks"
+      },
+      {
+        "from": "pending-command",
+        "to": "home-commands",
+        "type": "blocks"
+      },
+      {
+        "from": "command-filter",
+        "to": "home-commands",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-recents",
+        "to": "home-commands",
+        "type": "blocks"
+      },
+      {
+        "from": "home-commands",
+        "to": "home-skill-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-scope-chrome",
+        "to": "home-skill-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-recents",
+        "to": "home-skill-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "home-skills-lib",
+        "to": "home-skill-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "home-skill-menus",
+        "to": "home-picked-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "home-picked-skills",
+        "to": "home-skill-warning",
+        "type": "blocks"
+      },
+      {
+        "from": "home-skill-warning",
+        "to": "home-send-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "send-mode-prop",
+        "to": "home-send-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "create-attachments",
+        "to": "home-send-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "home-send-mode",
+        "to": "narrow-widths",
+        "type": "blocks"
+      },
+      {
+        "from": "narrow-widths",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-fallback",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "draft-sweep",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
