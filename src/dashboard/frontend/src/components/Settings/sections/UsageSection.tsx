@@ -1,7 +1,13 @@
+import type { PlanUsageSetup } from '@overdeck/contracts';
+import { useEffect, useState } from 'react';
+
 import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
 import { usePlanUsagePrefs } from '../../plan-usage/usePlanUsagePrefs';
 import { Toggle } from '../Shared/Toggle';
 import { type SettingsConfig } from '../types';
+import { UsageAccessList } from './UsageAccessList';
+import { UsageCredentialsList } from './UsageCredentialsList';
+import { loadUsageSetup } from './usageSetupApi';
 import { UsageTemplateEditor } from './UsageTemplateEditor';
 
 interface UsageSectionProps {
@@ -40,15 +46,26 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
  * PAN-6054 (FR-8): Settings → Usage. Display prefs (unit, widget style,
  * sidebar providers) are this viewer's, in localStorage; Claude polling and
  * the refresh interval are server config (`usage:` in config.yaml).
+ *
+ * PAN-6055: the widget's provider list is every provider in the snapshot;
+ * usage access and provider keys come from `GET /api/plan-usage/setup`,
+ * read on mount and replaced by each change's answer (no polling, NFR-8).
  */
 export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) {
   const [prefs, setPrefs] = usePlanUsagePrefs();
   const snapshot = useDashboardStore(selectPlanUsage);
+  const [setup, setSetup] = useState<PlanUsageSetup | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadUsageSetup().then((body) => { if (live && Array.isArray(body.providers)) setSetup(body); }, () => undefined);
+    return () => { live = false; };
+  }, []);
   const providers = snapshot && snapshot.providers.length > 0
     ? snapshot.providers.map((provider) => ({ id: provider.id, name: provider.name }))
     : PROVIDERS;
   const claudePolling = formData.usage?.claude_polling ?? true;
   const refreshMinutes = formData.usage?.refresh_minutes ?? 5;
+  const zaiSite = formData.usage?.zai_site ?? setup?.zaiSite ?? 'z.ai';
   const setUsage = (patch: NonNullable<SettingsConfig['usage']>) =>
     onSettingsChange({ ...formData, usage: { ...formData.usage, ...patch } });
 
@@ -84,12 +101,12 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
 
         <UsageTemplateEditor />
 
-        <div className={ROW}>
+        <div className="list-row rounded-lg px-4 py-3">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Show in the sidebar</span>
-            <p className="text-xs text-muted-foreground mt-0.5">Hidden providers still appear in the Usage popover.</p>
+            <span className="text-sm font-medium text-foreground">Providers in the widget</span>
+            <p className="text-xs text-muted-foreground mt-0.5">Hidden providers, and providers that are not set up, still appear in the Usage popover.</p>
           </div>
-          <div className="flex shrink-0 items-center gap-3 text-xs">
+          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3" data-testid="usage-widget-providers">
             {providers.map((provider) => (
               <label key={provider.id} className="inline-flex items-center gap-1.5">
                 <input
@@ -133,6 +150,13 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
             onChange={(minutes) => setUsage({ refresh_minutes: minutes })}
           />
         </div>
+
+        {setup && (
+          <>
+            <UsageAccessList setup={setup} onSetup={setSetup} />
+            <UsageCredentialsList setup={setup} onSetup={setSetup} zaiSite={zaiSite} onZaiSite={(site) => setUsage({ zai_site: site })} />
+          </>
+        )}
       </div>
     </section>
   );

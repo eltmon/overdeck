@@ -5,7 +5,8 @@ import type { SettingsConfig } from '../../types';
 import { useDashboardStore } from '../../../../lib/store';
 import { PlanUsageWidget } from '../../../plan-usage/PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../../../plan-usage/usePlanUsagePrefs';
-import { mixedSnapshot } from '../../../plan-usage/__tests__/fixtures';
+import { antigravityProvider, copilotConsentProvider, cursorProvider, deepseekProvider, kimiProvider, mixedSnapshot, s2Provider, snapshot } from '../../../plan-usage/__tests__/fixtures';
+import { usageSetup } from './usageSetupFixture';
 import { SETTINGS_NAV_ITEMS } from '../../settingsPageConstants';
 import { UsageSection } from '../UsageSection';
 
@@ -76,3 +77,36 @@ describe('UsageSection (PAN-6054)', () => {
     expect(ids.indexOf('usage')).toBe(ids.indexOf('currency') - 1);
   });
 });
+
+describe('UsageSection S2 (PAN-6055)', () => {
+  it('lists every snapshot provider in the widget list and the access list from the setup route', async () => {
+    const twelve = snapshot([
+      ...mixedSnapshot().providers,
+      kimiProvider(),
+      s2Provider('grok', 'Grok', []),
+      s2Provider('zai', 'z.ai', []),
+      s2Provider('opencode-go', 'OpenCode Go', []),
+      cursorProvider(),
+      copilotConsentProvider(),
+      s2Provider('minimax', 'MiniMax', []),
+      deepseekProvider(),
+      antigravityProvider(),
+      s2Provider('muse', 'Muse', []),
+    ]);
+    useDashboardStore.setState({ planUsage: twelve });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(usageSetup())));
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    expect(within(screen.getByTestId('usage-widget-providers')).getAllByRole('checkbox')).toHaveLength(12);
+    const access = await screen.findByTestId('usage-access-list');
+    expect(within(access).getAllByRole('radiogroup')).toHaveLength(11);
+  });
+
+  it('saves the z.ai host through onSettingsChange', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(usageSetup())));
+    const onSettingsChange = vi.fn();
+    render(<UsageSection formData={settings({ claude_polling: true, refresh_minutes: 5 })} onSettingsChange={onSettingsChange} />);
+    fireEvent.click(within(await screen.findByTestId('usage-credential-zai')).getByRole('radio', { name: 'bigmodel.cn' }));
+    expect(onSettingsChange.mock.calls.at(-1)![0].usage).toEqual({ claude_polling: true, refresh_minutes: 5, zai_site: 'bigmodel' });
+  });
+});
+
