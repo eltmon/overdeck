@@ -4,17 +4,17 @@
     "created": "2026-12-05T02:42:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6054: Plan usage S1: usage snapshot, Claude + Codex native readers, lower-left widget, popover and drill-in",
-    "updated": "2026-12-05T02:48:35.295Z"
+    "updated": "2026-12-05T04:17:37.879Z"
   },
   "plan": {
     "id": "pan-6054",
     "title": "Plan usage S1: usage snapshot, Claude + Codex native readers, lower-left widget, popover and drill-in",
-    "status": "proposed",
+    "status": "running",
     "uid": "e3b66c2d-6d64-4555-a4ac-e120a1774da6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T02:42:25Z",
-    "updated": "2026-12-05T02:48:35.295Z",
+    "updated": "2026-12-05T04:17:37.879Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6054",
@@ -1856,5 +1856,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
