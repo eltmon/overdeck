@@ -6,6 +6,9 @@ import {
   CODEX_RESET_CREDIT_DROP,
   CODEX_RESET_CREDITS_MAX_AGE_MS,
   getCodexResetCreditsOverlay,
+  RedeemLoginError,
+  RedeemTransportError,
+  redeemCodexResetCredit,
   refreshCodexResetCredits,
   resetPlanUsageResetCreditsForTests,
   type PlanUsageResetCreditsDeps,
@@ -49,6 +52,9 @@ function deps(overrides: Partial<PlanUsageResetCreditsDeps> = {}) {
     republish,
     isFixtureMode: () => false,
     now: () => Date.now(),
+    consume: vi.fn(async () => 'reset' as const),
+    getSnapshot: () => null,
+    publishOverride: vi.fn(),
     ...overrides,
   };
   return { all, readAccount, writeDrop, republish, setToken: (next: NativeCodexToken | null) => { token = next; } };
@@ -176,5 +182,107 @@ describe('refreshCodexResetCredits', () => {
     const codexNative = getPlanUsageSnapshot()!.providers.find((p) => p.id === 'codex')!.accounts.find((a) => a.key === 'codex:native')!;
     expect(codexNative.resetCredits?.availableCount).toBe(2);
     expect(codexNative.windows.find((w) => w.usedPercent === 12)).toBeDefined();
+  });
+});
+
+// PAN-6058 WI-13: the redeem coordinator. consume is always injected; nothing reaches a real app-server.
+describe('redeemCodexResetCredit', () => {
+  const KEY = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+  async function primed(overrides: Partial<PlanUsageResetCreditsDeps> = {}) {
+    const d = deps(overrides);
+    resetPlanUsageResetCreditsForTests(d.all);
+    await refreshCodexResetCredits();
+    expect(getCodexResetCreditsOverlay()?.availableCount).toBe(2);
+    d.readAccount.mockClear();
+    return d;
+  }
+
+  it('calls consume once for two concurrent redeems with one key, and both get the same outcome', async () => {
+    let release!: (outcome: 'nothingToReset') => void;
+    const consume = vi.fn(() => new Promise<'nothingToReset'>((resolve) => { release = resolve; }));
+    await primed({ consume });
+    const first = redeemCodexResetCredit(KEY);
+    const second = redeemCodexResetCredit(KEY);
+    await vi.advanceTimersByTimeAsync(0);
+    release('nothingToReset');
+    const [a, b] = await Promise.all([first, second]);
+    expect(consume).toHaveBeenCalledOnce();
+    expect(a).toEqual(b);
+    expect(a.outcome).toBe('nothingToReset');
+  });
+
+  it('answers a completed key from memory without a second consume', async () => {
+    const consume = vi.fn(async () => 'noCredit' as const);
+    await primed({ consume });
+    expect((await redeemCodexResetCredit(KEY)).message).toBe('No reset credit is left on this account.');
+    expect((await redeemCodexResetCredit(KEY)).outcome).toBe('noCredit');
+    expect(consume).toHaveBeenCalledOnce();
+  });
+
+  it('stores nothing on a transport error, so the retry sends the same key again', async () => {
+    const consume = vi.fn<(key: string) => Promise<'alreadyRedeemed'>>()
+      .mockRejectedValueOnce(new Error('request timed out'))
+      .mockResolvedValueOnce('alreadyRedeemed');
+    await primed({ consume });
+    await expect(redeemCodexResetCredit(KEY)).rejects.toBeInstanceOf(RedeemTransportError);
+    const retry = redeemCodexResetCredit(KEY);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await retry).outcome).toBe('alreadyRedeemed');
+    expect(consume.mock.calls).toEqual([[KEY], [KEY]]);
+  });
+
+  it.each(['reset', 'alreadyRedeemed'] as const)('after %s re-reads at +1 s and +3 s and stops once the count drops', async (outcome) => {
+    const d = await primed({ consume: vi.fn(async () => outcome) });
+    d.readAccount.mockResolvedValueOnce(reading(2)).mockResolvedValueOnce(reading(1));
+    const pending = redeemCodexResetCredit(KEY);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(d.readAccount).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(d.readAccount).toHaveBeenCalledTimes(2);
+    expect((await pending).outcome).toBe(outcome);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(d.readAccount).toHaveBeenCalledTimes(2);
+    expect(getCodexResetCreditsOverlay()?.availableCount).toBe(1);
+    expect(d.writeDrop).toHaveBeenCalledWith(CODEX_RESET_CREDIT_DROP, RAW);
+    expect(d.republish).toHaveBeenCalled();
+  });
+
+  it('refuses without consuming when the Codex login changed since the count was read', async () => {
+    const consume = vi.fn(async () => 'reset' as const);
+    const d = await primed({ consume });
+    d.setToken({ ...OAUTH, accountId: 'acct-2' });
+    await expect(redeemCodexResetCredit(KEY)).rejects.toBeInstanceOf(RedeemLoginError);
+    expect(consume).not.toHaveBeenCalled();
+    expect(getCodexResetCreditsOverlay()).toBeNull();
+    d.setToken({ mode: 'api-key' });
+    await expect(redeemCodexResetCredit(KEY)).rejects.toThrow('Codex is not signed in with a ChatGPT account');
+  });
+
+  it('in fixture mode drops the published count by one, answers a repeated key alreadyRedeemed, and never consumes', async () => {
+    const consume = vi.fn(async () => 'reset' as const);
+    let published: PlanUsageSnapshot = {
+      generatedAt: new Date(T0).toISOString(), refreshMinutes: 5, claudePolling: true,
+      providers: [{
+        id: 'codex', name: 'Codex', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'codex:native', preferredAccountKey: null,
+        accounts: [{
+          key: 'codex:native', provider: 'codex', label: 'Codex sign-in', email: null, isNative: true, plan: null, status: 'ok',
+          error: null, stale: false, source: 'fixture', checkedAt: null, lastGoodAt: null, windows: [], credits: null, breakdown: [],
+          routingRank: 1, resetCredits: credits(2), needsSignIn: false,
+        }],
+      }],
+    };
+    const d = deps({
+      isFixtureMode: () => true,
+      consume,
+      getSnapshot: () => published,
+      publishOverride: vi.fn((snapshot: PlanUsageSnapshot) => { published = snapshot; }),
+    });
+    resetPlanUsageResetCreditsForTests(d.all);
+    expect((await redeemCodexResetCredit(KEY)).outcome).toBe('reset');
+    expect(published.providers[0]!.accounts[0]!.resetCredits).toMatchObject({ availableCount: 1, options: [{ availableCount: 1 }] });
+    expect((await redeemCodexResetCredit(KEY)).outcome).toBe('alreadyRedeemed');
+    expect(consume).not.toHaveBeenCalled();
+    expect(d.readAccount).not.toHaveBeenCalled();
   });
 });
