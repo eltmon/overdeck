@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T23:03:58.921Z",
+  "updated": "2026-12-05T23:19:09.176Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -448,6 +448,18 @@
     "home-send-mode.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T23:03:58.920Z"
+    },
+    "narrow-widths": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:19:09.176Z"
+    },
+    "narrow-widths.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:19:09.176Z"
+    },
+    "narrow-widths.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:19:09.176Z"
     }
   }
 }
