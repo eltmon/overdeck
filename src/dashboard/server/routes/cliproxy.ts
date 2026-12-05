@@ -15,8 +15,8 @@ import {
 import {
   getPoolSnapshot,
   readPoolSnapshot,
-  startCliproxyRoutingController,
 } from '../../../lib/cliproxy-routing.js';
+import { PLAN_USAGE_FIXTURE_ENV, startPlanUsageService } from '../services/plan-usage-service.js';
 
 /** Run one cliproxy lifecycle step in a route, keeping its message in a 500 body. */
 const cliproxyStep = (operation: string, run: () => Promise<void>) =>
@@ -93,15 +93,21 @@ export function startCliproxyWatchdog(): void {
 }
 
 /**
- * Host dashboards supervise CLIProxy and run the reset-first routing
- * controller (PAN-5278); read-only peer dashboards do neither.
+ * Host dashboards supervise CLIProxy and run the plan-usage service, which
+ * reads the pool and applies reset-first routing (PAN-5278, PAN-6054).
+ * Read-only peer dashboards do neither, except that a peer started with
+ * OVERDECK_PLAN_USAGE_FIXTURE runs the service in fixture mode (no upstream
+ * calls, no routing) so UAT can screenshot the usage widget (D-17).
  */
 export function startCliproxyWatchdogForDashboard(
   isPeerDashboard: boolean,
   startWatchdog: () => void = startCliproxyWatchdog,
-  startRouting: () => void = startCliproxyRoutingController,
+  startRouting: () => void = startPlanUsageService,
 ): boolean {
-  if (isPeerDashboard) return false;
+  if (isPeerDashboard) {
+    if (process.env[PLAN_USAGE_FIXTURE_ENV]) startRouting();
+    return false;
+  }
   startWatchdog();
   startRouting();
   return true;
