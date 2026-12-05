@@ -39,6 +39,7 @@
         "mustache": "^4.2.0",
         "noise-handshake": "4.2.0",
         "ora": "^8.2.0",
+        "playwright-core": "1.63.0",
         "posthog-node": "^5.53.0",
         "smee-client": "^5.0.0",
         "sodium-native": "5.2.0",

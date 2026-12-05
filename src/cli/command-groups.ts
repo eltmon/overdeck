@@ -229,6 +229,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/computer.js'),
     register: (mod, program) => mod.registerComputerCommands(program),
   }),
+  browser: group({
+    names: ['browser'],
+    load: () => import('./commands/browser.js'),
+    register: (mod, program) => mod.registerBrowserCommands(program),
+  }),
 };
 
 export type CommandGroupKey = keyof typeof COMMAND_GROUPS;

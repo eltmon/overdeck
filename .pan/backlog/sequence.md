@@ -1,14 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
-| 1 | PAN-6033 | L | medium | ok |  |  | In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge. |
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6037 | L | medium | ok |  |  | In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on. |
 | 1 | PAN-6054 | L | medium | ok |  |  | In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -20,7 +18,6 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
-| 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -71,6 +68,7 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 33 | PAN-6064 | S | high | ok |  |  | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
 | 35 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 36 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
 | 38 | PAN-3946 | S | critical | ok |  |  | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
@@ -175,6 +173,7 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
 | 150 | PAN-2421 | XS | high | ok |  |  | dashboard server route tests flake under full-suite verification load |
+| 150 | PAN-6038 | L | medium | ok |  |  | /ws/browser stream protocol and BrowserPane viewer with take/release; P1 host merged, so this is the next browser pillar. |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
@@ -289,8 +288,7 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host already in pipeline. |
-| 297 | PAN-6038 | L | medium | ok |  | PAN-6037 | /ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16. |
+| 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6039 | L | medium | ok |  | PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
@@ -299,7 +297,7 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
 | 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
-| 304 | PAN-6044 | L | medium | ok |  | PAN-6037 | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 merged, needs P1. |
+| 304 | PAN-6044 | L | medium | ok |  |  | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
 | 308 | PAN-6045 | L | medium | ok |  | PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
@@ -740,17 +738,9 @@ _Last sequenced: 2026-12-05T04:03:22Z · model: claude-opus-5-5 · open: 728_
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
 
-### PAN-6033 (rank 1)
-
-New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 1 per the in-pipeline rule. It mounts the PAN-6032 composer but can run in parallel.
-
 ### PAN-6034 (rank 1)
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
-
-### PAN-6037 (rank 1)
-
-New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.
 
 ### PAN-6054 (rank 1)
 
@@ -795,10 +785,6 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 ### PAN-5987 (rank 10)
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
-
-### PAN-5925 (rank 11)
-
-New, split out of PAN-5814. Every dashboard restart can strand a PR in review because the resumed-dispatch tree check counts an uncommitted continue file as dirt (seen on PAN-5813 twice on 2026-12-02). The fix is small: skip isBookkeepingPath paths in that check. It stalls the pipeline itself, so it ranks critical, directly behind PAN-5814. The body leaves one decision open (relax only the resumed dispatch, or the door too); the default is to relax only the resumed dispatch.
 
 ### PAN-5926 (rank 11)
 
@@ -1000,6 +986,10 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
 
 New pipeline bug found while planning PAN-5468: the review.approved event has no producer, so the reactive test-role dispatch is dead and the failed-UAT merge block can never fire. CI tests still gate merge, so it is high rather than critical. It sits beside PAN-3566 (test-role launcher boots an idle REPL), since both must be fixed before the test role does anything; the plan agent picks between re-emitting the event and retiring the step.
 
+### PAN-6064 (rank 33)
+
+Raised from 106 to 33 because its dependency PAN-6037 merged (#6061): the unsafe process kill and non-atomic lock are now live on main, so this small substrate fix joins the other small substrate bugs.
+
 ### PAN-3524 (rank 35)
 
 Triage: verify the --changed verification-loop relaunch against deacon-lite's smaller suppression surface. Kept in the critical band: an unstoppable server-owned test loop is the worst kind of runaway.
@@ -1056,6 +1046,14 @@ New this pass. computeWorkspaceRepoRoots builds its fallback candidate by joinin
 
 New substrate bug placed in a freed critical-tier slot. One transient fetch failure leaves a merged issue in_review with a live agent and needs manual kill plus pan close --force, the same failure class as PAN-4675.
 
+### PAN-3085 (rank 50)
+
+New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
+
+### PAN-3653 (rank 51)
+
+New this pass, labelled blocks-main. A strike that correctly stops because its gate is blocked by red main has no owner that wakes it when main goes green: the session stays alive, so liveness calls it healthy and pan recover refuses with 'already has a live harness runtime'. The urgent path exists precisely to unblock the pipeline fast, so a strike that silently idles through the clearing of its own blocker defeats the mechanism.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,10 +1061,10 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T04:03:22Z",
+  "generatedAt": "2026-12-05T06:13:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 726,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1082,19 +1080,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "planning": "auto"
     },
     {
-      "issue": "PAN-6033",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge.",
-      "rationale": "New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 1 per the in-pipeline rule. It mounts the PAN-6032 composer but can run in parallel.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6034",
       "rank": 1,
       "size": "L",
@@ -1104,19 +1089,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6037",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on.",
-      "rationale": "New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1260,19 +1232,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
       "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5925",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs.",
-      "rationale": "New, split out of PAN-5814. Every dashboard restart can strand a PR in review because the resumed-dispatch tree check counts an uncommitted continue file as dirt (seen on PAN-5813 twice on 2026-12-02). The fix is small: skip isBookkeepingPath paths in that check. It stalls the pipeline itself, so it ranks critical, directly behind PAN-5814. The body leaves one decision open (relax only the resumed dispatch, or the door too); the default is to relax only the resumed dispatch.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1923,6 +1882,19 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step.",
       "rationale": "New pipeline bug found while planning PAN-5468: the review.approved event has no producer, so the reactive test-role dispatch is dead and the failed-UAT merge block can never fire. CI tests still gate merge, so it is high rather than critical. It sits beside PAN-3566 (test-role launcher boots an idle REPL), since both must be fixed before the test role does anything; the plan agent picks between re-emitting the event and retiring the step.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6064",
+      "rank": 33,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic.",
+      "rationale": "Raised from 106 to 33 because its dependency PAN-6037 merged (#6061): the unsafe process kill and non-atomic lock are now live on main, so this small substrate fix joins the other small substrate bugs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3271,6 +3243,19 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "dependsOn": [],
       "why": "dashboard server route tests flake under full-suite verification load",
       "rationale": "Dashboard server route tests flake under full-suite verification load.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6038",
+      "rank": 150,
+      "size": "L",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "/ws/browser stream protocol and BrowserPane viewer with take/release; P1 host merged, so this is the next browser pillar.",
+      "rationale": "Raised from 297 to 150 because PAN-6037 (browser host) merged in #6061, leaving this as the unblocked next pillar of the PAN-6035 browser epic.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4726,26 +4711,11 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "score": 58,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host already in pipeline.",
+      "why": "Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next.",
       "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6038",
-      "rank": 297,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6037"
-      ],
-      "why": "/ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-1766",
@@ -4837,7 +4807,7 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
         "PAN-6038"
       ],
       "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
-      "rationale": "Agent control of the shared tab is a main reason for a server-owned browser; ranked right after P3/P4 and unblocks P7, P11, P14.",
+      "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4863,11 +4833,9 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6037"
-      ],
-      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 merged, needs P1.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
+      "dependsOn": [],
+      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged.",
+      "rationale": "Rank unchanged; dropped PAN-6037 from dependsOn because the browser host merged (#6061).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11284,13 +11252,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "confidence": 0.9
     },
     {
-      "from": "PAN-5925",
-      "to": "PAN-6062",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -11338,13 +11299,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6037",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6035",
@@ -11450,20 +11404,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6037",
-      "to": "PAN-6038",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6037",
-      "to": "PAN-6044",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6038",
@@ -11611,6 +11551,13 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6064",
+      "to": "PAN-6042",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",

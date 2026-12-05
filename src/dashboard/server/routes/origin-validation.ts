@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -5,6 +6,7 @@ import yaml from 'js-yaml';
 import type { HttpServerRequest } from 'effect/unstable/http';
 
 import { ACCESS_TOKEN_PREFIX } from '../../../lib/access-tokens.js';
+import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
 import { readSavedTrustedOriginsSync } from '../../../lib/remote-access/trusted-origins.js';
 
 export type HeaderMap = Record<string, string | string[] | undefined>;
@@ -191,4 +193,18 @@ export function isTrustedOriginForHost(
   const normalized = normalizeOrigin(origin);
   if (!normalized) return false;
   return getTrustedOrigins().includes(normalized);
+}
+
+/**
+ * PAN-5925: whether a request carries the dashboard's internal token, as
+ * Overdeck's own in-process callers (deacon-lite's `requestReviewThroughRoute`)
+ * send it. A constant-time compare.
+ */
+export function hasInternalToken(headers: HeaderMap): boolean {
+  const expected = getInternalToken();
+  const provided = getHeaderFromMap(headers, INTERNAL_TOKEN_HEADER);
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
 }

@@ -927,7 +927,19 @@ worker already ran:
   modified for a moment. Instead, after the pass and before the push,
   `cloister/verification-resume-dispatch.ts` checks that the head still equals
   `dispatchOwed.head` and that the tree is clean (an unreadable tree counts as
-  dirty). For a polyrepo issue the tree check runs in every member repo root
+  dirty). Since PAN-5925 this check judges each `git status --porcelain` path
+  and skips exactly one file: the issue's own continue file,
+  `.pan/continues/<ISSUE>.xbrief.json` (`overdeckContinueFilePath` in
+  `cloister/bookkeeping-paths.ts`). Overdeck writes it itself — `resumeAgent`
+  appends a `resume` entry, the reviewer's own resume included — and no
+  reviewer reads it: the review manifest, reviewer prompts and plan lookups read
+  `.pan/specs`, never `.pan/continues`. The one reader is the test agent, whose
+  prompt (`test-agent-queue.ts`) points it at this file for checklist state.
+  That is harmless: the file is review-free bookkeeping the agent could commit
+  as it is anyway, so leaving it uncommitted grants nothing. Every other path still declines,
+  including other `.pan/` files, because reviewers do not read only committed
+  HEAD: `review-context.ts` reads the spec from the working tree. A conflict
+  entry or a line that cannot be parsed declines too. For a polyrepo issue the tree check runs in every member repo root
   (`resolveWorkspaceRepoRoots`), never in the wrapper directory, which is not a
   git repository; the manual door's dirty check does the same (PAN-5881). A pass with no marker has no head to compare, so only the tree is
   checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason (naming
@@ -936,6 +948,18 @@ worker already ran:
   undispatched `verification.passed`: it re-requests the review through the
   normal door once the entry is 5 minutes old and the head still matches. The
   marker stays, so that request dispatches without re-running the gates.
+- **Only Overdeck's own requests skip the continue file (PAN-5925).** The
+  door's dirty check stays strict for every request an agent or a person makes
+  (`pan review request`, `pan done`, the webhook, the API): `.pan/` is tracked
+  content the agent commits itself (PAN-3917). It skips the issue's own
+  continue file only for the resumed dispatch above (in process) and for
+  deacon-lite's re-request, which must carry the internal token; the body's
+  `source` alone grants nothing. Overdeck wrote that file, and the agent may
+  not be running to commit it. Before this, the same continue-file entry that
+  declined the resumed dispatch also refused every deacon-lite re-request, so
+  the review never ran. Because no reviewer reads the skipped file, and the
+  test agent's read of it sees nothing the agent could not commit, a request
+  that wrongly qualifies changes nothing about what is reviewed or tested.
 - **A dispatch skipped as merged is recorded once (PAN-5851).** The review
   dispatch refuses a branch whose PR is merged (`shouldSkipDispatchAsMerged`
   in `cloister/merge-verification.ts`) unless the same branch carries an open
@@ -980,9 +1004,10 @@ from which `recoverUndispatchedReviews` can re-request the review:
   keep the bounded rebuild with host fallback.
 - **No uncommitted tracked writes.** Dispatch clears only the gitignored
   feedback mirror, never the continue file's `feedback[]`, and a no-op
-  continue-file update writes nothing (see [XBRIEF.md](XBRIEF.md)). Otherwise
-  the dirty-tree gate refuses the dispatched review and every deacon-lite
-  re-request of it.
+  continue-file update writes nothing (see [XBRIEF.md](XBRIEF.md)). Before
+  PAN-5925 that dirt refused the dispatched review and every deacon-lite
+  re-request of it. Both now skip the issue's own continue file and nothing
+  else; an agent's own request still refuses it.
 
 ## Verification artifacts (FR-8)
 
@@ -2498,6 +2523,10 @@ rules keep it from stalling:
   workspace to the PR head with the PAN-4810 rule (`syncWorkspaceRootsToPrHead`):
   fast-forward when behind, reset when the only local-only commits are machine
   merges, refuse when the tree is dirty or both sides have real commits. A
+  fast-forward is not refused when the only uncommitted change is the issue's
+  own continue file (PAN-5925): `merge --ff-only` keeps that change, and
+  refuses by itself if the incoming commits touch the file. A reset still
+  refuses it, because a reset would discard it. A
   moved head is a new head, so the gates run on it. A refusal reuses nothing:
   a fresh run reports it as a failed `sync-target-branch` check. The move
   never runs while a worker is still verifying (no result on disk yet).
@@ -3001,7 +3030,11 @@ unreachable route is not retried every tick) and a cap of 3 deacon-lite
 `review.requested` entries since the last `review.requested` from any other
 source (`UNDISPATCHED_REVIEW_ATTEMPT_CAP`) stop an hourly re-verify loop once
 each dispatch keeps coming back gated — the cap is logged once, not every tick.
-Recovery goes through the same guarded route `rerequestHaltedReview` uses
+A request the route refuses (a dirty tree, for example) journals nothing, so
+the cap never counts it; since PAN-5925 the first refusal for a given journal
+tail is announced once, as a `warn` activity entry and a deacon.log action
+line, instead of repeating hourly as a console line only. An unreachable
+dashboard is transient and is not announced. Recovery goes through the same guarded route `rerequestHaltedReview` uses
 (`requestReviewThroughRoute`, source `deacon-lite`), never a skip-verification
 door: the route re-verifies against current main and journals
 `review.requested` itself, which moves the tail and makes the recovery

@@ -24,7 +24,7 @@ import {
   isFeatureRegistryClassificationProvider,
   mergeCavemanConfig,
   mergeDashboardConfig,
-  mergeHarnessesConfig,
+  mergeHostConfigs,
   mergeDocsConfig,
   mergeRemoteConfig,
   mergeRtkConfig,
@@ -1005,7 +1005,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
 
     // Merge dashboard access settings (PAN-4435)
     mergeDashboardConfig(result, config);
-    mergeHarnessesConfig(result, config); // PAN-5108
+    mergeHostConfigs(result, config); // PAN-5108 harnesses, PAN-6037 browser
 
     // Merge conversationSearch configuration
     if (config.conversationSearch) {
