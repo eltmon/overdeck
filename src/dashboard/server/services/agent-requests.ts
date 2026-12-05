@@ -34,8 +34,13 @@ import { chmod, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import { getAgentDir } from '../../../lib/agents/agent-state-read.js';
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
-import type { AgentRequestPersistence, StoredAgentRequest } from '../../../lib/overdeck/agent-request-records.js';
+import {
+  type AgentRequestPersistence,
+  agentRequestRecords,
+  type StoredAgentRequest,
+} from '../../../lib/overdeck/agent-request-records.js';
 import { conversationStateDir } from '../../../lib/overdeck/conversation-pane-role.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import type { SelfCaller } from '../self-caller.js';
@@ -417,8 +422,10 @@ export function createAgentRequests(
   };
 }
 
-/** The dashboard's one agent request store. */
-export const agentRequests: AgentRequests = createAgentRequests();
+/** The dashboard's one agent request store; a peer dashboard (PAN-5986 D-7) keeps it in memory only. */
+export const agentRequests: AgentRequests = createAgentRequests(
+  isPeerDashboardProcess() ? {} : { persistence: agentRequestRecords },
+);
 
 /** Write a delivered secret: <ownerDir>/secrets/<name>, dir 0700, file 0600, temp + rename. Returns the file path. Errors carry no value. */
 export async function writeAgentSecretFile(ownerDir: string, name: string, value: string): Promise<string> {
