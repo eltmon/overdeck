@@ -251,6 +251,8 @@ let lastInterestAt = Number.NEGATIVE_INFINITY;
 let fixtureMode = false;
 let published: PlanUsageSnapshot | null = null;
 let publishedKey: string | null = null;
+/** Account emails by redacted account key; never published. */
+let publishedEmails: Record<string, string | null> = {};
 let lastRolloutScanAt = Number.NEGATIVE_INFINITY;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
 const seenDrops = new Map<string, number>();
@@ -291,6 +293,7 @@ function resetState(): void {
   fixtureMode = false;
   published = null;
   publishedKey = null;
+  publishedEmails = {};
   lastRolloutScanAt = Number.NEGATIVE_INFINITY;
   seenDrops.clear();
 }
@@ -376,14 +379,31 @@ function changeKey(snapshot: PlanUsageSnapshot): string {
   return JSON.stringify(rest);
 }
 
-function publish(): void {
-  if (fixtureMode) return;
-  const next = buildSnapshot(deps.now());
+/**
+ * Publish `full` without emails: the read model, its events (`/ws/rpc`,
+ * `/events/stream`) and every route see only the redacted copy, so no
+ * non-admin credential can receive an email. The emails stay in this
+ * process, keyed by the redacted account key, for the admin-only
+ * `GET /api/plan-usage/emails`.
+ */
+function publishSnapshot(full: PlanUsageSnapshot, force = false): PlanUsageSnapshot {
+  const emails: Record<string, string | null> = {};
+  for (const provider of full.providers) {
+    for (const account of provider.accounts) emails[maskEmails(account.key)] = account.email;
+  }
+  publishedEmails = emails;
+  const next = redactSnapshotEmails(full);
   const key = changeKey(next);
-  if (published !== null && key === publishedKey) return;
+  if (!force && published !== null && key === publishedKey) return published;
   published = next;
   publishedKey = key;
   deps.emit(next);
+  return next;
+}
+
+function publish(): void {
+  if (fixtureMode) return;
+  publishSnapshot(buildSnapshot(deps.now()));
 }
 
 /**
@@ -822,10 +842,7 @@ async function publishFixture(path: string): Promise<PlanUsageSnapshot | null> {
         accounts: provider.accounts.map((account) => ({ ...account, source: 'fixture' as const })),
       })),
     };
-    published = snapshot;
-    publishedKey = changeKey(snapshot);
-    deps.emit(snapshot);
-    return snapshot;
+    return publishSnapshot(snapshot, true);
   } catch (err) {
     console.warn('[plan-usage] fixture unreadable:', err instanceof Error ? err.message : String(err));
     return null;
@@ -834,7 +851,12 @@ async function publishFixture(path: string): Promise<PlanUsageSnapshot | null> {
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
-/** The latest published snapshot; null before the service first publishes. */
+/** Account emails by redacted account key, for the admin-only emails route (D-16). */
+export function getPlanUsageAccountEmails(): Record<string, string | null> {
+  return { ...publishedEmails };
+}
+
+/** The latest published snapshot (no emails); null before the service first publishes. */
 export function getPlanUsageSnapshot(): PlanUsageSnapshot | null {
   return published;
 }

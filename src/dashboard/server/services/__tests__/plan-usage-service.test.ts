@@ -7,6 +7,7 @@ import type { PlanUsageAccount, PlanUsageSnapshot } from '@overdeck/contracts';
 import type { PoolSnapshot } from '../../../../lib/cliproxy-pool.js';
 import {
   PLAN_USAGE_TICK_MS,
+  getPlanUsageAccountEmails,
   getPlanUsageSnapshot,
   listLiveDropsIn,
   writeClaudeNativeCache,
@@ -131,7 +132,8 @@ describe('start and first tick', () => {
     expect(h.readPool).toHaveBeenCalledTimes(1);
 
     const snapshot = getPlanUsageSnapshot();
-    expect(account(snapshot, 'claude:native')).toMatchObject({ status: 'ok', source: 'oauth', plan: 'Max 20x', email: 'someone@example.com' });
+    expect(account(snapshot, 'claude:native')).toMatchObject({ status: 'ok', source: 'oauth', plan: 'Max 20x', email: null });
+    expect(getPlanUsageAccountEmails()).toMatchObject({ 'claude:native': 'someone@example.com', 'codex:native': 'codex@example.com' });
     expect(account(snapshot, 'claude:native').windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 40], ['weekly', 20]]);
     expect(account(snapshot, 'codex:native')).toMatchObject({ status: 'ok', plan: 'Pro 200' });
     expect(snapshot!.providers.map((p) => [p.id, p.plan, p.planLong, p.activeAccountKey])).toEqual([
@@ -373,6 +375,30 @@ describe('pool accounts', () => {
   });
 });
 
+describe('emails stay off the published snapshot (D-16)', () => {
+  it('emits no email anywhere, pool file names included, and keeps them for the admin route', async () => {
+    const usage = { windows: [], credits: null, breakdown: [] };
+    const reading: PoolSnapshot = {
+      checkedAt: new Date(T0).toISOString(),
+      managementAvailable: true,
+      accounts: [{
+        name: 'claude-7b41f809-pool.user@example.org.json', authIndex: 'p1', provider: 'claude', email: 'pool.user@example.org',
+        plan: null, disabled: false, priority: 10, windows: [], weeklyResetsAt: null, exhausted: false, usage, error: null, usageRead: true,
+      }],
+    };
+    const h = harness({ readPool: vi.fn(async () => reading) });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.emitted.length).toBeGreaterThan(0);
+    for (const payload of h.emitted) expect(JSON.stringify(payload)).not.toMatch(/@/);
+    expect(JSON.stringify(getPlanUsageSnapshot())).not.toMatch(/@/);
+    expect(getPlanUsageAccountEmails()).toMatchObject({
+      'claude:native': 'someone@example.com',
+      'claude:pool:claude-7b41f809-•••.json': 'pool.user@example.org',
+    });
+  });
+});
+
 describe('login changes', () => {
   it('forgets the old reading when the login disappears', async () => {
     let signedIn = true;
@@ -588,7 +614,8 @@ describe('fixture mode and redaction', () => {
     expect(h.fetchCodex).not.toHaveBeenCalled();
     expect(h.readPool).not.toHaveBeenCalled();
     expect(h.emitted.length).toBeGreaterThanOrEqual(1);
-    expect(account(h.emitted[0]!, 'claude:native')).toMatchObject({ source: 'fixture', windows: fixture.providers[0]!.accounts[0]!.windows });
+    expect(account(h.emitted[0]!, 'claude:native')).toMatchObject({ source: 'fixture', email: null, windows: fixture.providers[0]!.accounts[0]!.windows });
+    expect(getPlanUsageAccountEmails()['claude:native']).toBe('someone@example.com');
   });
 
   it.each(['mixed.json', 'exhausted.json'])('publishes the committed UAT fixture %s', async (name) => {

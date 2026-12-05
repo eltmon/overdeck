@@ -4,7 +4,8 @@
  * health-coloured bar (the only place health colour appears, FR-6), its
  * reset countdown and clock time, the pace line, credits with the provider's
  * Manage usage link, Claude's weekly breakdown by surface, and a read-only
- * accounts list. The email stays redacted until clicked.
+ * accounts list. The snapshot carries no emails (D-16): clicking the account
+ * fetches its email from the admin-only `GET /api/plan-usage/emails`.
  */
 import type { PlanUsageAccount, PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
 import { Check, ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
@@ -22,7 +23,6 @@ import {
   minutesToReset,
   pace,
   paceTick,
-  redactEmail,
   shownPercent,
   unitWord,
   type PaceKey,
@@ -161,7 +161,20 @@ function AccountRow({ account, active, unit }: { account: PlanUsageAccount; acti
 }
 
 export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBack }: ProviderUsageDetailProps) {
-  const [revealed, setRevealed] = useState(false);
+  /** undefined: not asked yet; null: none on record or not readable. */
+  const [email, setEmail] = useState<string | null | undefined>(undefined);
+  const [emailError, setEmailError] = useState(false);
+  const revealEmail = async (key: string) => {
+    try {
+      const res = await fetch('/api/plan-usage/emails');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { emails?: Record<string, string | null> };
+      setEmail(body.emails?.[key] ?? null);
+      setEmailError(false);
+    } catch {
+      setEmailError(true);
+    }
+  };
   const account = activeAccount(provider);
   const updated = minutesSince(account?.checkedAt ?? null, nowMs);
   const lastGood = minutesSince(account?.lastGoodAt ?? null, nowMs);
@@ -188,12 +201,21 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
             <button
               type="button"
               className="text-foreground hover:underline"
-              title={revealed ? undefined : 'Click to reveal email'}
-              onClick={() => setRevealed(true)}
+              title={email === undefined ? 'Click to reveal email' : undefined}
+              onClick={() => { if (email === undefined) void revealEmail(account.key); }}
               data-testid="plan-usage-email"
             >
               {account.label}
-              {account.email && <> · <span className="font-mono-ui">{revealed ? account.email : redactEmail(account.email)}</span></>}
+              <span className="text-muted-foreground">
+                {' · '}
+                {emailError
+                  ? 'email unavailable'
+                  : email === undefined
+                    ? 'show email'
+                    : email === null
+                      ? 'no email on record'
+                      : <span className="font-mono-ui text-foreground">{email}</span>}
+              </span>
             </button>
             <UnitToggle unit={unit} onToggle={onToggleUnit} />
           </div>

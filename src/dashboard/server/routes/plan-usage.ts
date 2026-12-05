@@ -9,6 +9,11 @@
  *   has published (a peer dashboard) it answers 200 with no providers.
  * - `POST /api/plan-usage/refresh` (`operate`): refresh now (each source at
  *   most once per 60 s) and answer with the snapshot, waiting at most 20 s.
+ * - `GET /api/plan-usage/emails` (`admin`: deliberately not in ROUTE_SCOPES,
+ *   so the unlisted-route default applies): `{ emails }`, each account's email
+ *   by its redacted key, for the drill-in's reveal-on-click. Nothing else
+ *   carries an email: the published snapshot, the read model and its events
+ *   are email-free.
  *
  * Modeled on `routes/github-quota.ts` (PAN-4264).
  */
@@ -18,6 +23,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import {
+  getPlanUsageAccountEmails,
   getPlanUsageSnapshot,
   notePlanUsageInterest,
   redactSnapshotEmails,
@@ -71,4 +77,10 @@ const refreshPlanUsageRoute = HttpRouter.add(
   })),
 );
 
-export const planUsageRouteLayer = Layer.mergeAll(getPlanUsageRoute, refreshPlanUsageRoute);
+const getPlanUsageEmailsRoute = HttpRouter.add(
+  'GET',
+  '/api/plan-usage/emails',
+  httpHandler(Effect.sync(() => jsonResponse({ emails: getPlanUsageAccountEmails() }))),
+);
+
+export const planUsageRouteLayer = Layer.mergeAll(getPlanUsageRoute, refreshPlanUsageRoute, getPlanUsageEmailsRoute);

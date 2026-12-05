@@ -8,6 +8,7 @@ import type { PlanUsageSnapshot } from '@overdeck/contracts';
 
 const service = vi.hoisted(() => ({
   getPlanUsageSnapshot: vi.fn<() => PlanUsageSnapshot | null>(),
+  getPlanUsageAccountEmails: vi.fn<() => Record<string, string | null>>(),
   notePlanUsageInterest: vi.fn(),
   refreshPlanUsage: vi.fn<(opts: { manual: boolean }) => Promise<PlanUsageSnapshot | null>>(),
   redactSnapshotEmails: (snapshot: PlanUsageSnapshot): PlanUsageSnapshot => ({
@@ -40,7 +41,7 @@ const SNAPSHOT: PlanUsageSnapshot = {
   }],
 };
 
-async function call(method: 'GET' | 'POST', path: string): Promise<{ status: number; body: PlanUsageSnapshot }> {
+async function call<T = PlanUsageSnapshot>(method: 'GET' | 'POST', path: string): Promise<{ status: number; body: T }> {
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method }));
   const response = await Effect.runPromise(Effect.scoped(
     Effect.flatMap(HttpRouter.toHttpEffect(planUsageRouteLayer), (app) =>
@@ -48,7 +49,7 @@ async function call(method: 'GET' | 'POST', path: string): Promise<{ status: num
   ));
   const responseBody = response.body as { body?: Uint8Array } | null;
   const text = responseBody?.body ? new TextDecoder().decode(responseBody.body) : '{}';
-  return { status: response.status, body: JSON.parse(text) as PlanUsageSnapshot };
+  return { status: response.status, body: JSON.parse(text) as T };
 }
 
 afterEach(() => {
@@ -87,5 +88,12 @@ describe('plan-usage routes (PAN-6054)', () => {
     const { status } = await call('POST', '/api/plan-usage/refresh');
     expect(status).toBe(403);
     expect(service.refreshPlanUsage).not.toHaveBeenCalled();
+  });
+
+  it('GET emails returns the account emails by redacted key', async () => {
+    service.getPlanUsageAccountEmails.mockReturnValue({ 'claude:native': 'someone@example.com' });
+    const { status, body } = await call<{ emails: Record<string, string | null> }>('GET', '/api/plan-usage/emails');
+    expect(status).toBe(200);
+    expect(body.emails).toEqual({ 'claude:native': 'someone@example.com' });
   });
 });

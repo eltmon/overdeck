@@ -47,6 +47,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/restart-gate/approve',                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'RestartGate service; operator approval, outside 8 remodel domains' },
   { surface: 'GET /api/restart-gate',                         kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'RestartGate service; read door for the current gate, outside 8 remodel domains' },
   { surface: 'GET /api/plan-usage',                           kind: 'http', disposition: 'READ',       door: 'getPlanUsageSnapshot (PAN-6054): the same snapshot as the read model planUsage, emails redacted' },
+  { surface: 'GET /api/plan-usage/emails',                    kind: 'http', disposition: 'READ',       door: 'getPlanUsageAccountEmails (PAN-6054): admin-only account emails for the drill-in; the snapshot and read model carry none' },
   { surface: 'POST /api/plan-usage/refresh',                  kind: 'http', disposition: 'WRITE',      door: 'refreshPlanUsage (PAN-6054): manual refresh, at most once per 60 s per account' },
   { surface: 'GET /api/github-quota',                         kind: 'http', disposition: 'READ',       door: 'refreshGitHubQuotaSnapshot (PAN-4264); the same snapshot as the read model githubQuota' },
   { surface: 'GET /api/github/identities',                   kind: 'http', disposition: 'READ',       door: 'collectGitHubIdentities (PAN-5153); derived per request from projects.yaml, the App installation lookup and the gh login' },

@@ -8,4 +8,8 @@ describe('plan-usage route scopes', () => {
     expect(requiredScopeFor('GET', '/api/plan-usage')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/plan-usage/refresh')).toBe('operate');
   });
+
+  it('keeps GET /api/plan-usage/emails admin-only', () => {
+    expect(requiredScopeFor('GET', '/api/plan-usage/emails')).toBe('admin');
+  });
 });

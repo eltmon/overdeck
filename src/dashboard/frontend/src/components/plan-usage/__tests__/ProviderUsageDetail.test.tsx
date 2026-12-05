@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../../lib/store';
@@ -67,12 +67,18 @@ describe('ProviderUsageDetail (PAN-6054)', () => {
     expect(within(detail).getByTestId('plan-usage-window-weekly')).toHaveTextContent('resets in 3h 54m');
   });
 
-  it('redacts the email until it is clicked', () => {
+  it('shows no email until clicked, then fetches it from the admin-only route', async () => {
+    const fetchMock = vi.fn(async (url: string) => (url === '/api/plan-usage/emails'
+      ? Response.json({ emails: { 'claude:native': 'dana@overdeck.local' } })
+      : Response.json({})));
+    vi.stubGlobal('fetch', fetchMock);
     const detail = openDetail();
     const email = within(detail).getByTestId('plan-usage-email');
-    expect(email).toHaveTextContent('d•••@overdeck.local');
+    expect(email).toHaveTextContent('show email');
+    expect(email).not.toHaveTextContent('@');
     fireEvent.click(email);
-    expect(email).toHaveTextContent('dana@overdeck.local');
+    await waitFor(() => expect(email).toHaveTextContent('dana@overdeck.local'));
+    expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/emails');
   });
 
   it('shows credits, the Manage usage link, the breakdown and the accounts', () => {
