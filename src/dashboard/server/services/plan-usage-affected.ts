@@ -10,6 +10,9 @@
  *   harness `claude-code` (or none), no or Anthropic → claude-native
  *   anything else                                    → none
  *
+ * The harness side comes from its `planAccountRoute` capability, never a
+ * harness-name comparison.
+ *
  * A change selects routes: claude+native → claude-native; claude+pool → none
  * (Overdeck never sends Anthropic models through CLIProxy); codex+pool →
  * codex-cliproxy; codex+native → codex-native and codex-cliproxy (the auth
@@ -19,6 +22,8 @@
  * spawn. `busy` is "not at a turn boundary"; the restart route never
  * restarts a busy one.
  */
+import { getHarnessBehavior } from '@overdeck/contracts';
+
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
 import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
@@ -51,8 +56,9 @@ export const AFFECTED_CONVERSATIONS_MAX = 50;
 
 /** The route a conversation's model traffic takes; null when it uses neither plan. */
 export function conversationRoute(conv: Pick<LegacyConversation, 'harness' | 'model'>): TrafficRoute | null {
-  if (conv.harness === 'codex') return 'codex-native';
-  if (conv.harness !== null && conv.harness !== 'claude-code') return null;
+  const route = getHarnessBehavior(conv.harness).capabilities.planAccountRoute;
+  if (route === 'codex-native') return 'codex-native';
+  if (route === null) return null;
   if (conv.model === null) return 'claude-native';
   let provider: string;
   try {

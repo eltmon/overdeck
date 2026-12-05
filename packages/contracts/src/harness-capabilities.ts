@@ -17,6 +17,12 @@ export type HarnessLaunchPreflight = "claude-code-model-minimum"
 export type HarnessAskAnswerDelivery = "message" | "pi-ask-modal" | "codex-approval"
 /** claude-project-hash = resolve via HashResolver; agent-dir = first-message cwd, else the agent dir; first-message-only = first-message cwd, else null. */
 export type HarnessWorkspaceResolution = "claude-project-hash" | "agent-dir" | "first-message-only"
+/**
+ * Which plan sign-in a conversation's model traffic spends (PAN-6058): `codex-native` = the
+ * native Codex login; `by-model` = OpenAI models go through CLIProxy's Codex pool, Anthropic
+ * models (or none) use the native Claude Code sign-in.
+ */
+export type HarnessPlanAccountRoute = "codex-native" | "by-model"
 /** hot-reload = pack skills load into the running session with /reload-plugins; restart = they load only on a resume (PAN-5465). */
 export type HarnessConversationSkillApply = "hot-reload" | "restart"
 /** How a typed skill mention is written: slash = /<name> (the harness runs a typed /<skill>), dollar = $<name> (Codex skill mention). */
@@ -95,6 +101,11 @@ export interface HarnessCapabilities {
    * transcript line.
    */
   readonly startupMenuStallSignal: boolean
+  /**
+   * Which plan sign-in this harness's traffic uses, so an account switch can list the
+   * conversations still on the old account (PAN-6058); null = neither plan's login.
+   */
+  readonly planAccountRoute: HarnessPlanAccountRoute | null
 }
 
 export const HARNESS_CAPABILITY_KEYS = [
@@ -125,6 +136,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "skillMention",
   "conversationSkillApply",
   "startupMenuStallSignal",
+  "planAccountRoute",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -155,6 +167,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   skillMention: "slash",
   conversationSkillApply: "hot-reload",
   startupMenuStallSignal: true,
+  planAccountRoute: "by-model",
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -185,6 +198,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  planAccountRoute: null,
 }
 
 /**
@@ -232,6 +246,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   skillMention: "dollar",
   conversationSkillApply: "restart",
   startupMenuStallSignal: false,
+  planAccountRoute: "codex-native",
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -262,6 +277,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  planAccountRoute: null,
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -294,6 +310,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  planAccountRoute: null,
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -324,6 +341,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  planAccountRoute: null,
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -370,6 +388,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  planAccountRoute: null,
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -400,4 +419,5 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
+  planAccountRoute: null,
 }
