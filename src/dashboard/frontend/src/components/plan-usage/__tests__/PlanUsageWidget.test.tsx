@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { NOW, account, mixedSnapshot, provider, snapshot, win } from './fixtures';
+import { NOW, account, antigravityProvider, cursorProvider, deepseekProvider, groupedProvider, kimiProvider, mixedSnapshot, provider, snapshot, win } from './fixtures';
 
 // PAN-6054 WI-13: the lower-left plan-usage widget.
 
@@ -144,3 +144,48 @@ describe('PlanUsageWidget (PAN-6054)', () => {
     expect(ring).toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+describe('PlanUsageWidget S2 providers (PAN-6055)', () => {
+  it('shows a prepaid account as its balances, with no percent', () => {
+    show(snapshot([deepseekProvider()]));
+    const chip = screen.getByTestId('plan-usage-chip-deepseek');
+    expect(chip.querySelector('.font-mono-ui')!.textContent).toBe('¥110.00 · $4.20');
+    expect(chip.textContent).not.toContain('%');
+  });
+
+  it('hides an unavailable provider from the widget', () => {
+    show(snapshot([kimiProvider(), antigravityProvider()]));
+    expect(screen.getByTestId('plan-usage-chip-kimi')).toBeTruthy();
+    expect(screen.queryByTestId('plan-usage-chip-antigravity')).toBeNull();
+  });
+
+  it("shows a pool headline name first, preferring the provider's preferred window", () => {
+    show(snapshot([cursorProvider()]));
+    expect(screen.getByTestId('plan-usage-chip-cursor').querySelector('.font-mono-ui')!.textContent).toBe('Cursor 64%');
+  });
+
+  it('splits grouped windows in the detailed row with a divider between groups', () => {
+    setPrefs({ mode: 'detailed' });
+    show(snapshot([groupedProvider()]));
+    const row = screen.getByTestId('plan-usage-row-http:0a1b2c3d');
+    const groups = row.querySelectorAll('[data-testid="plan-usage-window-group"]');
+    expect(groups).toHaveLength(2);
+    expect([...row.querySelectorAll('[data-testid="plan-usage-group-name"]')].map((name) => name.textContent)).toEqual(['Gemini', 'Claude']);
+    expect(row.querySelectorAll('[data-testid="plan-usage-group-divider"]')).toHaveLength(1);
+  });
+
+  it('renders nothing when every provider has nothing to show', () => {
+    const { container } = show(snapshot([antigravityProvider()]));
+    expect(container.querySelector('[data-testid="plan-usage-widget"]')).toBeNull();
+  });
+
+  it('shows Codex when its active account comes from an HTTP source', () => {
+    const codex = provider('codex', [
+      account({ key: 'codex:native', status: 'not_configured', windows: [] }),
+      account({ key: 'http:0a1b2c3d:codex', label: 'Team', source: 'http', isNative: false, windows: [win({ id: 'weekly', usedPercent: 33 })] }),
+    ], { activeAccountKey: 'http:0a1b2c3d:codex' });
+    show(snapshot([codex]));
+    expect(screen.getByTestId('plan-usage-chip-codex').textContent).toContain('33');
+  });
+});
+
