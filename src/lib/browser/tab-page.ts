@@ -69,6 +69,9 @@ export async function reportLoaded(internals: Pick<BrowserHostInternals, 'manage
   report(internals, tab, { _tag: 'Success', url: withoutDataPayload(url), title });
 }
 
+/** Schemes a tab can load; a main-frame request to any other hands off to an app. */
+const TAB_SCHEMES = /^(?:https?|about|data|blob|file|filesystem|chrome|chrome-error|devtools|view-source|javascript):/i;
+
 /** Registers the page listeners P1 owns on a tab's page. */
 export function wirePage(
   internals: Pick<BrowserHostInternals, 'manager' | 'warn'>,
@@ -86,6 +89,9 @@ export function wirePage(
   const navigationGenerations = new WeakMap<object, number>();
   page.on('request', (request) => {
     if (!isMainNavigation(request)) return;
+    // PAN-6038: a request to another app's scheme (mailto:, slack:) never commits here;
+    // external-app.ts prompts for it, and the tab stays on its page.
+    if (!TAB_SCHEMES.test(request.url())) return;
     tab.pendingInitialRequestUrl = null;
     navigationGenerations.set(request, ++tab.navigationGeneration);
     tab.loading = true;

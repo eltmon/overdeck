@@ -8,14 +8,22 @@
  * Ported subset of t3code's `ServerTab`: page, CDP session, crash, navigation generation,
  * loading and load error, last report, initial navigation, viewers and closing. Overdeck adds
  * the owner, hidden flag, page generation, crash times, protections, the main-frame POST mark
- * and restored history. Viewers are a count until P2 streams them.
+ * and restored history. P2 (PAN-6038) adds the attached stream viewers and their output.
  */
-import type { BrowserNavStatus, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
-import type { BrowserContext, CDPSession, Page } from 'playwright-core';
+import type {
+  BrowserNavStatus,
+  BrowserStreamDialog,
+  BrowserTabOwner,
+  BrowserTabSnapshot,
+  BrowserViewerOutput,
+} from '@overdeck/contracts';
+import type { Effect } from 'effect';
+import type { BrowserContext, CDPSession, FileChooser, Page } from 'playwright-core';
 
 import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
+import type { SessionControl } from './session-control.js';
 import type { BrowserTabManager, BrowserTabStatusInput } from './tab-manager.js';
 import type { StoredTabPatch, TabStore } from './stored-tabs.js';
 
@@ -23,6 +31,92 @@ export interface ServerTabLoadError {
   readonly url: string;
   readonly code: number;
   readonly description: string;
+}
+
+/**
+ * What a viewer's output queue carries: the contract's JSON messages unchanged, plus a frame
+ * (JPEG bytes and the effect that acks it to Chromium) and the two terminal signals the stream
+ * route turns into close codes (`gone` 4404, `reconnect` 1012).
+ */
+export type ViewerOutput =
+  | BrowserViewerOutput
+  | { readonly type: 'frame'; readonly data: Uint8Array; readonly ack: Effect.Effect<void> }
+  | { readonly type: 'gone' }
+  | { readonly type: 'reconnect' };
+
+/** A `<select>` menu offered to one viewer; only that offer's id answers it (WI-7). */
+export interface OfferedSelect {
+  readonly id: string;
+  /** Remote handle for the select and its options, released when the offer ends. */
+  readonly objectId: string;
+  readonly session: CDPSession;
+}
+
+/** One attached `/ws/browser` viewer, as the tab's modules see it. */
+export interface ViewerHandle {
+  readonly id: string;
+  /** False for a read-only viewer; it never controls the tab. */
+  readonly canOperate: boolean;
+  /** Queues an output; a full queue drops frames and compacts to the latest state. */
+  readonly push: (output: ViewerOutput) => void;
+  /** The `<select>` menu this viewer was last offered, if still open. */
+  selectMenu: OfferedSelect | null;
+}
+
+/** A viewer as the control and input modules see it (viewer.ts makes it). */
+export interface ViewerState extends ViewerHandle {
+  /** The viewer's own CDP session; its screencast and input go through it. */
+  readonly session: CDPSession;
+  /** When the viewer last scrolled; frames soon after it switch the screencast to motion quality. */
+  scrolledAt: number;
+  /** Keys and buttons held down, lifted when the viewer loses control. */
+  readonly pressedKeys: Map<string, { readonly key: string; readonly code: string }>;
+  readonly pressedButtons: Map<'left' | 'middle' | 'right' | 'back' | 'forward', { readonly x: number; readonly y: number }>;
+  /** Handle for the guarded `<select>` under a held left press; its release offers the menu (WI-7). */
+  selectPress: string | null;
+}
+
+/** The controller's answer to the pending dialog. Credentials go to Chromium only (NFR-3). */
+export interface DialogResponse {
+  readonly accept: boolean;
+  readonly promptText?: string | undefined;
+  readonly authChallengeId?: string | undefined;
+  readonly username?: string | undefined;
+  readonly password?: string | undefined;
+}
+
+/** The tab's one pending modal page prompt (WI-8 JS dialogs, WI-9 HTTP auth). */
+export interface PendingDialog {
+  readonly type: BrowserStreamDialog['type'];
+  readonly message: string;
+  readonly defaultValue: string;
+  /** The page origin, or `''` for `about:` pages. */
+  readonly origin: string;
+  readonly authChallengeId?: string;
+  readonly accept: (input: DialogResponse) => Promise<void>;
+  readonly dismiss: () => Promise<void>;
+}
+
+/** A page file chooser waiting for the controller's upload (WI-10). */
+export interface PendingFileChooser {
+  /** Changes every time the chooser is offered to a new controller. */
+  readonly id: string;
+  readonly chooser: FileChooser;
+  readonly multiple: boolean;
+  /** The input's `accept` list, cut to 1024 characters. */
+  readonly accept: string;
+  /** The viewer it was last offered to, or null before any offer. */
+  readonly offeredTo: string | null;
+}
+
+/** A main-frame navigation to an external-app scheme waiting for the controller (WI-11). */
+export interface PendingExternalApp {
+  readonly id: string;
+  readonly url: string;
+  /** Without the trailing colon, e.g. `mailto`. */
+  readonly scheme: string;
+  readonly origin: string;
+  readonly offeredTo: string | null;
 }
 
 export interface ServerTab {
@@ -48,8 +142,17 @@ export interface ServerTab {
   pendingInitialRequestUrl: string | null;
   initialNavigation: Promise<unknown> | null;
   closing: boolean;
-  /** Attached viewers (P2 attaches them; P1 exposes the seam). */
+  /** Attached viewers; what Memory Saver reads. Carried over to a replacement page. */
   viewers: number;
+  /** The viewers streaming this page; a replacement page starts with none (they reconnect). */
+  readonly viewerSet: Set<ViewerHandle>;
+  /** Who may send input, and the ordered work queue every page mutation joins (PRD D-5). */
+  readonly control: SessionControl;
+  dialog: PendingDialog | null;
+  /** Navigations waiting with `settleOnAuth`; an auth dialog ends their wait (WI-9). */
+  readonly authWaiters: Set<() => void>;
+  fileChooser: PendingFileChooser | null;
+  externalApp: PendingExternalApp | null;
   lastViewedAt: number;
   /** Discard protections from `protect(tabId, reason)`, keyed by their release handle. */
   readonly protections: Map<symbol, string>;
