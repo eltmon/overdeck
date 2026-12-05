@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T16:16:27Z · model: claude-opus-5-5 · open: 741_
+_Last sequenced: 2026-12-05T16:44:45Z · model: claude-opus-5-5 · open: 742_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -203,6 +203,7 @@ _Last sequenced: 2026-12-05T16:16:27Z · model: claude-opus-5-5 · open: 741_
 | 176 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
 | 178 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
 | 179 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
+| 180 | PAN-6102 | S | high | ok |  | PAN-6055 | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
 | 181 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
 | 182 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
@@ -1076,10 +1077,10 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T16:16:27Z",
+  "generatedAt": "2026-12-05T16:44:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 741,
+  "openCount": 742,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -3646,6 +3647,21 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "rationale": "Re-ranked up. It carries the substrate-improvement label, which the ranking rules floor at high importance regardless of how small the change reads. The substance is modest — a stale commitlint scope-enum — but it warns on the majority of legitimate commits and trains every agent to ignore commitlint output, which quietly disarms a gate.",
       "gate": "auto",
       "planning": "skip"
+    },
+    {
+      "issue": "PAN-6102",
+      "rank": 180,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6055"
+      ],
+      "why": "Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests.",
+      "rationale": "New follow-up from the PAN-6055 review (PR #6096, still open): a substrate-labeled bug with exact file pointers, ranked high but after PAN-6055 lands.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-2642",
@@ -11736,6 +11752,13 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6055",
+      "to": "PAN-6102",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6056",
