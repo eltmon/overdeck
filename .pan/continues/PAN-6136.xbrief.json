@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6136",
   "created": "2026-12-05T22:07:43.516Z",
-  "updated": "2026-12-05T22:07:43.516Z",
+  "updated": "2026-12-05T22:17:24.128Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "wi1-switch-off-skip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6136",
-      "claimedAt": "2026-12-05T22:07:43.516Z"
+      "claimedAt": "2026-12-05T22:07:43.516Z",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi1-switch-off-skip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi1-switch-off-skip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi1-switch-off-skip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:17:24.127Z"
     }
   }
 }
