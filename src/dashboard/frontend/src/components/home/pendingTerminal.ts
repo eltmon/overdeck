@@ -38,18 +38,24 @@ function isFresh(record: PendingTerminalRecord): boolean {
   return Date.now() - record.at < PENDING_TERMINAL_MAX_AGE_MS;
 }
 
-export function writePendingTerminal(entry: { deckKey: string; command: string }): void {
+/**
+ * Store the hand-off and tell an open drawer. Returns false when storage is
+ * unavailable, so the caller can keep the typed text instead of navigating
+ * away with nothing to run (PAN-6032).
+ */
+export function writePendingTerminal(entry: { deckKey: string; command: string }): boolean {
   try {
     const record: PendingTerminalRecord = { deckKey: entry.deckKey, command: entry.command, at: Date.now() };
     sessionStorage.setItem(PENDING_TERMINAL_KEY, JSON.stringify(record));
   } catch {
-    // storage unavailable — the hand-off is simply lost
+    return false;
   }
   try {
     window.dispatchEvent(new CustomEvent(PENDING_TERMINAL_EVENT, { detail: { deckKey: entry.deckKey } }));
   } catch {
     // ignore
   }
+  return true;
 }
 
 /** Read the hand-off for `deckKey`, never deleting it. */

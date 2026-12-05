@@ -1,0 +1,1149 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T00:48:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6032: Home composer: the compact conversation composer, adapted for Home",
+    "updated": "2026-12-05T00:53:47.093Z"
+  },
+  "plan": {
+    "id": "pan-6032",
+    "title": "Home composer: the compact conversation composer, adapted for Home",
+    "status": "running",
+    "uid": "f8d4e422-58e3-487c-893d-f88f2033a0fe",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T00:48:14Z",
+    "updated": "2026-12-05T00:53:47.093Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6032",
+        "label": "PAN-6032",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6032/.pan/drafts/pan-6032.md",
+        "label": "PRD draft (.pan/drafts/pan-6032.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "home",
+      "composer",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "Home's composer is the Launcher omnibox, whose routes hide in a type-ahead dropdown. The operator approved (2026-12-04, direction A 'One sheet') the compact conversation composer instead: a prompt-editor card with a toolbar, keyboard routes, a send menu and a hint line.",
+      "Proposal": "Rebuild HomeComposer on ComposerPromptEditor (draft key 'home-composer', slash menu off, @ files only with a project) inside the conversation composer's card styles. Enter starts a conversation, Ctrl/Cmd+Enter runs in a terminal, Ctrl/Cmd+Shift+Enter asks Codex; a split HomeSendButton lists every route; a hint line names the Enter route and project. The project chip gains search, Recent with active counts and Show all. The mic works through VoiceWidget without a conversation; attach stays off Home because uploads need an existing conversation (C-1, resolved in planning).",
+      "NonGoals": "- No + attach button on Home and no new server route for pre-conversation uploads (follow-up issue filed by the docs item)\n- No / command menu, $ skill menu or Skills group on Home (PAN-6034 owns skills)\n- No Send mode menu and no context-window ring on Home\n- No Ctrl+Shift+M voice shortcut on Home\n- No change to ComposerFooter, ComposerToolbar, Launcher or ModelPicker behavior\n- No public API for other components to fill the Home composer (PAN-6033's starter chips are its concern)\n- No interception of '/pan' text typed on Home; it is sent as plain text\n- No edit to pan-4266-model-picker.spec.ts\n- No Home page layout changes outside the composer (PAN-6033)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "C-1 resolved in planning: mic in, attach out",
+        "rationale": "handleConversationCreate ignores a client name and upload-image 404s without a conversation row, so attach fails the PRD's own check; VoiceWidget uses conversation only for a label, so the mic passes."
+      },
+      {
+        "summary": "Send menu order: conversation, talk, terminal, codex",
+        "rationale": "FR-5 lists that order and the mockup's route menu matches; the old buildHomeIntents order (talk last) is replaced."
+      },
+      {
+        "summary": "Chip copy 'Not in a project' in both modes",
+        "rationale": "FR-7 was written after the mockup's Advanced 'No project (home folder)' label, and the hint line already says 'home folder'."
+      },
+      {
+        "summary": "Composer copy lives in homeComposerIntents.ts, not strings.ts",
+        "rationale": "The banned-words lint scans only components/simple, and PAN-6033 edits strings.ts; fewer shared lines means fewer merge conflicts."
+      },
+      {
+        "summary": "useTypeToFocus takes a callback",
+        "rationale": "The editor is Lexical, not an input; a callback keeps the hook testable with vi.fn() and Lexical-free."
+      },
+      {
+        "summary": "HomeComposer unit tests stub ComposerPromptEditor and lexical",
+        "rationale": "The prompt editor's own tests mock Lexical; ComposerFooter.test.tsx already uses this stub pattern; real typing is covered by Playwright."
+      },
+      {
+        "summary": "All routes no-op on empty trimmed text",
+        "rationale": "The Launcher never sent empty text; today's openTerminal lacks the check, and a blank terminal command is never wanted."
+      },
+      {
+        "summary": "Operator amendment folded in: slashCommandsEnabled=false, new placeholders, D-2 cites PAN-6034",
+        "rationale": "Operator message 2026-12-04 in this planning session."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One frontend subsystem (Home composer) plus its docs; 23 files, most of them tests the swap must rewrite.",
+      "canonicalFilename": "2026-12-05-PAN-6032-home-composer-the-compact-conversation-composer-adapted-for-home.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "editor-props",
+        "title": "Prompt editor: optional onShiftCommandEnter and contentEditableTestId props",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ComposerPromptEditor.test.tsx src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ComposerPromptEditor test files pass",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In ComposerPromptEditor.tsx add optional prop onShiftCommandEnter?: () => void to ComposerPromptEditorProps and InnerPluginProps, pass it to ComposerPlugin, add it to the KEY_ENTER_COMMAND effect deps, and check the chord first in the handler: if event.shiftKey && (ctrlKey||metaKey) && onShiftCommandEnter -> preventDefault, call it, return true; else the existing Shift+Enter (return false) and Enter/SteerEnter logic is unchanged. Add optional contentEditableTestId?: string rendered as data-testid on <ContentEditable>. No useMemo/useCallback. Tests go in the existing 'ComposerPromptEditor Enter keys (PAN-4292)' describe block (line 784), which captures the registered enter handler from mockEditor.registerCommand."
+        },
+        "items": [
+          {
+            "id": "editor-props.ac1",
+            "title": "Given onShiftCommandEnter is passed, when the Enter handler receives {shiftKey:true, ctrlKey:true} or {shiftKey:true, metaKey:true}, then it calls onShiftCommandEnter, returns true and does not call onCommandKeyDown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-props.ac2",
+            "title": "Given onShiftCommandEnter is absent, when the Enter handler receives {shiftKey:true, ctrlKey:true}, then it returns false so Lexical inserts a newline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-props.ac3",
+            "title": "Given contentEditableTestId='x', when the editor renders, then getByTestId('x') returns the content-editable element; without the prop no data-testid attribute renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-props.ac4",
+            "title": "Given the existing ComposerPromptEditor test files, when they run, then every pre-existing case passes and none of their assertions changed in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "type-to-focus",
+        "title": "useTypeToFocus takes a callback instead of an input ref",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/useTypeToFocus.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/useTypeToFocus.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/useTypeToFocus.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useTypeToFocus and HomeComposer tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 / D-11. New signature useTypeToFocus(onType: (char: string) => boolean). Keep all guards (printable key, no Ctrl/Meta/Alt, activeElement is body or null, no [role=dialog]). Keep the latest onType in a useRef assigned each render so the capture-phase listener registers once. If onType returns true, preventDefault + stopPropagation; if false, leave the event alone. Move NATIVE_INPUT_VALUE_SETTER from the hook into HomeComposer.tsx and pass a temporary callback that focuses inputRef, appends the char via the native setter and dispatches 'input' (the composer-card item replaces it). Rewrite the hook tests with a vi.fn() callback, keeping every existing case."
+        },
+        "items": [
+          {
+            "id": "type-to-focus.ac1",
+            "title": "Given focus is on body, when a printable key is pressed, then the callback receives the character and the keydown is prevented",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "type-to-focus.ac2",
+            "title": "Given Ctrl+K, a focused textarea, or an open [role=dialog], when a key is pressed, then the callback is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "type-to-focus.ac3",
+            "title": "Given the callback returns false, when a printable key is pressed, then the event is not prevented",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "type-to-focus.ac4",
+            "title": "Given the Simple Home composer still uses the Launcher input, when a key is typed on body, then HomeComposer.test.tsx still passes (the character lands in home-composer-input)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "voice-optional",
+        "title": "VoiceWidget renders without a conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/VoiceWidget.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/VoiceWidget.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/VoiceWidget.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "VoiceWidget and ComposerFooter tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 / C-1. Change VoiceWidget's prop to conversation?: Pick<Conversation, 'name'>; the header meta line (line 99) renders conversation?.name ?? 'New conversation'. ComposerFooter keeps passing its full Conversation and is not edited. Add one test case without the prop."
+        },
+        "items": [
+          {
+            "id": "voice-optional.ac1",
+            "title": "Given no conversation prop, when VoiceWidget renders, then its header meta line shows 'New conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "voice-optional.ac2",
+            "title": "Given a conversation prop named 'abc', when VoiceWidget renders, then the meta line shows 'abc'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "voice-optional.ac3",
+            "title": "Given ComposerFooter passes a full Conversation, when ComposerFooter.test.tsx runs, then it passes and git diff shows ComposerFooter.tsx unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-routes",
+        "title": "Home send routes, keycaps and composer copy in homeComposerIntents.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/homeComposerIntents.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeComposerIntents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/homeComposerIntents.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "homeComposerIntents tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "D-3",
+            "D-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add HomeRouteId ('conversation'|'talk'|'terminal'|'codex'), HomeRoute {id,label,sub,keycap?}, homeRouteKeycap(id, platform=currentPlatform()), homeSendRoutes({where, codexAvailable, harness?, platform?}), homeWhere(projectLabel?), homeEditorHint(hasProject), HOME_TALK_LINK, with the exact labels, subs, keycaps and placeholder strings in the PRD WI-4 code block. Platform/currentPlatform come from ../../lib/shortcuts/keys. Leave buildHomeIntents and its tests in place (removed later by remove-unused)."
+        },
+        "items": [
+          {
+            "id": "send-routes.ac1",
+            "title": "homeSendRoutes returns ids in the order conversation, talk, terminal, codex when codexAvailable is true and harness is undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-routes.ac2",
+            "title": "homeSendRoutes omits the codex route when codexAvailable is false or harness is 'codex', and includes talk in every case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-routes.ac3",
+            "title": "homeRouteKeycap returns '⌘↵' and '⌘⇧↵' for terminal and codex on 'mac', and 'Ctrl ↵' and 'Ctrl ⇧ ↵' on 'other'; conversation returns '↵' and talk returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-routes.ac4",
+            "title": "homeEditorHint(true) returns 'Ask anything, or describe what to build. @ files', homeEditorHint(false) returns 'Ask anything, or describe what to build.', and homeWhere(undefined) returns 'in your home folder'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-button",
+        "title": "HomeSendButton: split send button with the 'When you send' menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeSendButton.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeSendButton.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeSendButton.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "HomeSendButton tests pass",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. New component with props routes: HomeRoute[], disabled: boolean, onSend(id). Primary half: styles.sendButton, aria-label 'Start a conversation', SendHorizontal icon, calls onSend('conversation'). Arrow half: aria-label 'Other ways to send', aria-haspopup='menu', ChevronDown. Menu built like components/chat/SendModeMenu.tsx lines 56-140 (createPortal to body, useFloatingPickerPosition, styles.pickerDropdown/pickerOption, close on outside mousedown and Escape), role='menu' aria-label='When you send', heading 'When you send', one role='menuitem' per route with label, sub line and <kbd> keycap. Add src/components/home/__tests__/HomeSendButton.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "send-button.ac1",
+            "title": "Given four routes including codex, when the arrow half is clicked, then a menu named 'When you send' renders four menuitems; with three routes it renders three",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-button.ac2",
+            "title": "When the 'Run in a terminal' menuitem is clicked, then onSend is called with 'terminal' and the menu closes; the primary half calls onSend('conversation')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-button.ac3",
+            "title": "Given disabled=true, then the primary half and every menuitem are disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-button.ac4",
+            "title": "Given the menu is open, when Escape is pressed, then the menu is removed from the DOM",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-button.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/home/__tests__/HomeSendButton.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-chip",
+        "title": "Project chip: search, Recent with active counts, Show all, one copy for both modes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposerProjectChip.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeComposerProjectChip.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "chip and HomeComposer tests pass",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "D-7",
+            "D-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Remove the chip's mode prop (and drop mode={mode} at the HomeComposer call site); add activeCounts?: Record<string, number>. Chip label 'In <name or key>' or SIMPLE_STRINGS.home.chipNoProject; stop using chipIn. Menu: search input 'Find a project…' (focused on open, count at right, case-insensitive filter on key and name); without search a 'Recent' label and first eight projects sorted by activeCounts desc (ties keep order), 'Show all <n> projects' when more than eight (expands in place); rows with a count show '<n> active', the selected row shows a check; divider; no-project row with sub 'Good for questions that don't touch code'; 'Add a project…' via useAddProjectDialog.getState().show(). The trigger must not use any class containing 'pickerBtn'. Keep every existing test case (adapt the Simple-copy case to both modes)."
+        },
+        "items": [
+          {
+            "id": "project-chip.ac1",
+            "title": "Given projects alpha and beta, when 'bet' is typed in 'Find a project…', then only beta's row is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-chip.ac2",
+            "title": "Given ten projects, when the menu opens, then eight project rows and 'Show all 10 projects' render, and clicking it shows all ten",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-chip.ac3",
+            "title": "Given activeCounts {beta: 2}, when the menu opens, then beta is the first project row and shows '2 active'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-chip.ac4",
+            "title": "Given value undefined in either mode, then the chip reads 'Not in a project'; given value 'beta', it reads 'In beta'; and the trigger's className contains no 'pickerBtn'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-chip.ac5",
+            "title": "When the no-project row is clicked, then onChange is called with undefined; when 'Add a project…' is clicked, then the Add-project dialog store's show() is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-card",
+        "title": "Rebuild HomeComposer on ComposerPromptEditor with routes, clearing and type-to-focus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeComposer.test.tsx src/components/simple/simple-pages.test.tsx src/components/home/__tests__/useTypeToFocus.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "HomeComposer, simple-pages and useTypeToFocus tests pass",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes (HomeComposer count drops to 0)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "D-5",
+            "D-6",
+            "D-9",
+            "D-10"
+          ],
+          "foundationFor": [
+            "hint-line",
+            "home-mic",
+            "remove-unused",
+            "narrow-widths",
+            "browser-specs",
+            "docs"
+          ],
+          "readinessReason": "Runs in its own slot once its five blockers finish; every later item touching HomeComposer.tsx is ordered after it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (read the whole work item; it has the JSX). Replace <Launcher> with a styles.composerBox card holding ComposerPromptEditor (conversationName='home-composer', slashCommandsEnabled={false}, fileRootId project:<key> or null, placeholder homeEditorHint, onCommandKeyDown Enter->conversation / SteerEnter->terminal, onShiftCommandEnter->codex when codexAvailable, contentEditableTestId='home-composer-input') and a styles.composerToolbar with chip (activeCounts from one useAgentsWorking() grouped by rows[].projectKey), ModelPicker, EffortPicker, spacer, HomeSendButton. send(id) no-ops on empty trimmed text. Error in <p role='alert'>. clearComposer(): editorRef.current?.update(() => $getRoot().clear(), {discrete: true}); clearDraft('home-composer'); setText('') — called on spawn success and in openTerminal, both before window.location.assign, never on error. Type-to-focus callback inserts into Lexical (selectEnd + insertText, then focus). Autofocus via editorRef on mount. Remove Launcher, dispatchLauncherIntent, buildHomeIntents, SIMPLE_STRINGS, useMemo imports and ADVANCED_PLACEHOLDER. Tests use the D-10 stub (ComposerFooter.test.tsx lines 18-40: vi.mock('lexical') and vi.mock of ComposerPromptEditor as a textarea) and mock lib/selectors/agentsWorking. Rewrite every existing HomeComposer case; delete none. Rewrite simple-pages.test.tsx line-144 case to assert home-composer-input renders."
+        },
+        "items": [
+          {
+            "id": "composer-card.ac1",
+            "title": "Given no projects, when Enter is sent with 'hello there', then POST /api/conversations carries message 'hello there', no projectKey and effort 'high', window.location.assign receives '/conv/conv-e2e', and localStorage 'conv-draft:home-composer' is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-card.ac2",
+            "title": "Given onCommandKeyDown('SteerEnter') with text 'ls', then a pending terminal for the no-project deck is written and assign receives '/command-deck/<no-project key>'; given only spaces, nothing is posted or written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-card.ac3",
+            "title": "Given /api/prerequisites reports codex found, when onShiftCommandEnter fires, then the POST body has harness 'codex'; when codex is not found, no POST is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-card.ac4",
+            "title": "Given the server answers 503, then the error message renders in role='alert' and the editor stub keeps its text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-card.ac5",
+            "title": "Given no project exists, then the editor stub receives slashCommandsEnabled=false, fileRootId null and empty-editor hint text 'Ask anything, or describe what to build.'; given project 'alpha', it receives fileRootId 'project:alpha' and hint text ending in '@ files'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hint-line",
+        "title": "Hint line under the composer card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeComposer.test.tsx src/components/simple/simple-pages.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "HomeComposer and simple-pages tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "D-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Under the card render data-testid='home-composer-hint': <kbd>↵</kbd> starts a conversation <b>in <project></b> (homeWhere). Advanced appends terminal and (when routes include codex) Codex keycaps in spans with 'hidden sm:inline'. Simple appends an ml-auto link-styled <button> with HOME_TALK_LINK calling send('talk'), disabled on empty text. Add the talk-link assertion to the simple-pages.test.tsx line-144 case."
+        },
+        "items": [
+          {
+            "id": "hint-line.ac1",
+            "title": "Given Advanced mode and project 'overdeck', then the hint reads 'starts a conversation in overdeck' and contains 'terminal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hint-line.ac2",
+            "title": "Given no project, then the hint reads 'starts a conversation in your home folder'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hint-line.ac3",
+            "title": "Given Simple mode with text 'idea', when 'Not sure yet? Talk it through first' is clicked, then the POST message equals seedDiscussPrompt('idea')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hint-line.ac4",
+            "title": "Given Advanced mode, then no talk link renders; given Simple mode, then no terminal keycap renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-mic",
+        "title": "Mic on Home through VoiceWidget",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "HomeComposer tests pass",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "D-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add voiceOpen and voiceState state; render the mic button as ComposerToolbar.tsx lines 147-157 do (voiceToolbarButton/Active, Mic/MicOff/AlertCircle) with aria-label and title 'Voice input', disabled while spawn.isPending, before HomeSendButton. Inside the card after the toolbar render VoiceWidget with no conversation prop, onInsert=appendVoiceText (ComposerFooter insertVoiceText pattern, ~lines 688-700), onSendDirect sends on the conversation route with the transcript, onStateChange=setVoiceState. Refactor send so send(id) and sendText(id, text) share one path. No attach button. Do not register Ctrl+Shift+M."
+        },
+        "items": [
+          {
+            "id": "home-mic.ac1",
+            "title": "When the 'Voice input' button is clicked, then VoiceWidget renders inside the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-mic.ac2",
+            "title": "Given VoiceWidget (mocked) calls onSendDirect('hi'), then POST /api/conversations carries message 'hi'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-mic.ac3",
+            "title": "Home renders no button named 'Attach files'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-unused",
+        "title": "Remove buildHomeIntents and the orphaned Simple strings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/homeComposerIntents.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeComposerIntents.test.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/homeComposerIntents.test.ts src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck",
+            "git grep -n 'buildHomeIntents\\|chipIn\\|home.composerPlaceholder' -- src"
+          ],
+          "expected_outputs": [
+            "homeComposerIntents and simple-foundations tests pass",
+            "typecheck completes without errors",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "D-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Confirm with git grep that buildHomeIntents has no user outside homeComposerIntents.ts and its test, then delete it with its LauncherIntent/UiMode imports; delete HOME_AGENT_LABELS only if git grep finds no other user. Replace each deleted buildHomeIntents test case with an equivalent homeSendRoutes case where the send-routes item did not already cover it (test-removal gate). Confirm composerPlaceholder and chipIn have no users, then delete them from the home block of strings.ts. Keep chipNoProject and chipAddProject."
+        },
+        "items": [
+          {
+            "id": "remove-unused.ac1",
+            "title": "git grep -n buildHomeIntents -- src returns no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused.ac2",
+            "title": "git grep -n 'chipIn' -- src returns no matches, the home block of strings.ts no longer defines the composer hint-text key, and SIMPLE_STRINGS.home still contains chipNoProject and chipAddProject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused.ac3",
+            "title": "homeComposerIntents.test.ts keeps at least as many it() cases as before this item, and seedDiscussPrompt's wording test still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "narrow-widths",
+        "title": "Narrow widths: chip on its own row, menus inside a 390 px viewport",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/home/HomeSendButton.tsx",
+            "src/dashboard/frontend/tests/home-type-and-go.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx playwright test tests/home-type-and-go.spec.ts --list"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "playwright lists the new 390 px test in home-type-and-go.spec.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. At max-sm: the toolbar flex-wraps, the chip wrapper is max-sm:order-first max-sm:basis-full, the model picker label is hidden via a wrapper class (never edit ModelPicker); menus keep useFloatingPickerPosition. Add a Playwright test to home-type-and-go.spec.ts at 390x844 that opens the project, model, Thinking and send menus one at a time and asserts each menu box is within [0,390] and document.documentElement.scrollWidth <= 390. Run it against a dashboard built from this branch (OVERDECK_DASHBOARD_URL); use an isolated browser context."
+        },
+        "items": [
+          {
+            "id": "narrow-widths.ac1",
+            "title": "Given a 390x844 viewport, when each of the project, model, Thinking and send menus opens, then its bounding box lies within x 0..390",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-widths.ac2",
+            "title": "Given a 390x844 viewport, then document.documentElement.scrollWidth is at most 390 with each menu open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-widths.ac3",
+            "title": "Given a 390x844 viewport, then the project chip's top is below the editor and the model picker shows no label text while its cost warning icon stays visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-specs",
+        "title": "Update the Home Playwright specs for the content-editable composer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/home-type-and-go.spec.ts",
+            "src/dashboard/frontend/tests/talk-it-through.spec.ts",
+            "src/dashboard/frontend/tests/usability-core-loop.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/home-type-and-go.spec.ts tests/talk-it-through.spec.ts tests/usability-core-loop.spec.ts --list",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "playwright lists every test in the three specs without a compile error",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. home-composer-input is now content-editable: use toHaveText, not toHaveValue. home-type-and-go: typing test asserts toHaveText('hello'); the Enter test, after waitForURL('**/conv/type-and-go-e2e**'), does page.goto(BASE) and asserts the input toHaveText(''). talk-it-through line 59 and usability-core-loop line 108: click getByRole('button', {name: 'Not sure yet? Talk it through first'}) instead of the 'Talk it through first:' option. usability-core-loop line 88: assert aria-placeholder matches /Ask anything/. Do not edit pan-4266-model-picker.spec.ts. These specs run against a dashboard built from this branch via OVERDECK_DASHBOARD_URL, in isolated browser contexts."
+        },
+        "items": [
+          {
+            "id": "browser-specs.ac1",
+            "title": "Given a dashboard built from this branch, when home-type-and-go.spec.ts runs, then typing on body produces composer text 'hello' and Enter navigates to /conv/type-and-go-e2e",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-specs.ac2",
+            "title": "Given the Enter test has navigated away, when Home is reopened, then home-composer-input has empty text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-specs.ac3",
+            "title": "Given talk-it-through.spec.ts runs with a 503 conversation stub, when the Simple talk link is clicked, then role='alert' contains 'Conversation service unavailable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-specs.ac4",
+            "title": "Given usability-core-loop.spec.ts runs, then the composer's empty-editor hint attribute matches /Ask anything/ and the talk link posts a message containing the typed description",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs, changelog entry and the attach follow-up issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T00:48:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-6032.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7",
+            "FR-12",
+            "D-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. First file the follow-up: gh issue create --repo eltmon/overdeck --title 'Home composer: attach files before a conversation exists' with the C-1 finding 1 as body plus 'Builds on #6032.' Do not file a skills issue (PAN-6034 exists). Rewrite the 'Home composer (PAN-4280)' paragraph in docs/DASHBOARD-ARCHITECTURE.md (line 208) and the 'The Home composer' paragraph under '## Home' in features/dashboard-views.mdx per the PRD. Add changelog.d/pan-6032.md with one '#### Improved' bullet linking #6032. Link the follow-up issue from the architecture paragraph and the PR body."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's Home composer paragraph names ComposerPromptEditor, the 'home-composer' draft key, slashCommandsEnabled={false}, HomeSendButton and the four routes with their keys, and links the attach follow-up issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/dashboard-views.mdx's Home composer paragraph names Enter, Ctrl+Enter, Ctrl+Shift+Enter, the 'When you send' menu, 'Not in a project' and the mic, and states that / commands and file attachments work only inside a conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6032.md exists with exactly one '#### Improved' heading and a bullet linking https://github.com/eltmon/overdeck/issues/6032, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "gh issue list --repo eltmon/overdeck --search 'Home composer: attach files before a conversation exists' returns exactly one open issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "editor-props",
+        "to": "composer-card",
+        "type": "blocks"
+      },
+      {
+        "from": "type-to-focus",
+        "to": "project-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "type-to-focus",
+        "to": "composer-card",
+        "type": "blocks"
+      },
+      {
+        "from": "send-routes",
+        "to": "send-button",
+        "type": "blocks"
+      },
+      {
+        "from": "send-routes",
+        "to": "composer-card",
+        "type": "blocks"
+      },
+      {
+        "from": "send-button",
+        "to": "composer-card",
+        "type": "blocks"
+      },
+      {
+        "from": "project-chip",
+        "to": "composer-card",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-card",
+        "to": "hint-line",
+        "type": "blocks"
+      },
+      {
+        "from": "hint-line",
+        "to": "home-mic",
+        "type": "blocks"
+      },
+      {
+        "from": "voice-optional",
+        "to": "home-mic",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-card",
+        "to": "remove-unused",
+        "type": "blocks"
+      },
+      {
+        "from": "home-mic",
+        "to": "narrow-widths",
+        "type": "blocks"
+      },
+      {
+        "from": "narrow-widths",
+        "to": "browser-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "home-mic",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "type-to-focus",
+        "to": "hint-line",
+        "type": "blocks"
+      },
+      {
+        "from": "type-to-focus",
+        "to": "home-mic",
+        "type": "blocks"
+      },
+      {
+        "from": "type-to-focus",
+        "to": "narrow-widths",
+        "type": "blocks"
+      },
+      {
+        "from": "send-routes",
+        "to": "remove-unused",
+        "type": "blocks"
+      },
+      {
+        "from": "send-button",
+        "to": "narrow-widths",
+        "type": "blocks"
+      },
+      {
+        "from": "project-chip",
+        "to": "hint-line",
+        "type": "blocks"
+      },
+      {
+        "from": "project-chip",
+        "to": "home-mic",
+        "type": "blocks"
+      },
+      {
+        "from": "project-chip",
+        "to": "narrow-widths",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-card",
+        "to": "home-mic",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-card",
+        "to": "narrow-widths",
+        "type": "blocks"
+      },
+      {
+        "from": "hint-line",
+        "to": "narrow-widths",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -151,9 +151,11 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
   it('simple home renders the composer with the talk row', async () => {
     seed({ issues: [] });
     renderWithProviders(<SimpleHomePage />);
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'hello' } });
-    expect(await screen.findByText('Talk it through first:')).toBeInTheDocument();
+    // PAN-6032: the composer is the prompt editor's content-editable, inside the composer card.
+    const input = await screen.findByTestId('home-composer-input');
+    expect(input).toHaveAttribute('contenteditable', 'true');
+    expect(within(screen.getByTestId('home-composer-card')).getByRole('button', { name: 'Other ways to send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not sure yet? Talk it through first' })).toBeInTheDocument();
   });
 
   it('backlog issues do not clutter the home (not-started stays out)', () => {

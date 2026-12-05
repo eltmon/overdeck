@@ -205,23 +205,40 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   another HTTP error is a settled answer and shows the alert with its Retry
   button. The membership query also joins the reconnect refetch above.
 
-**Home composer** (PAN-4280): `components/home/HomeComposer.tsx`, mounted on
-both Simple and Advanced Home. It wraps the existing Launcher with the Home
-intent order from `buildHomeIntents` (agent, terminal, optional codex,
-Simple-only "Talk it through first:"), a project chip, and type-to-focus.
-Enter posts the raw typed text to `POST /api/conversations` (no `projectKey`
-when no project is chosen) and opens `/conv/:name`; the Simple discuss-first
-flow sends `seedDiscussPrompt(text)` instead. Ctrl+Enter (or the terminal row)
-writes a terminal hand-off through `components/home/pendingTerminal.ts` — a
-sessionStorage record plus a same-tab `CustomEvent` — then navigates to the
-deck; `Stage` peeks it (non-consuming) to open the drawer, and
-`TerminalDrawer` consumes it to run the command in a fresh shell, so it runs
-exactly once.
-Launch errors appear below the input; the draft stays available for retry.
-Browser coverage lives in `src/dashboard/frontend/tests/home-type-and-go.spec.ts`
-and `tests/talk-it-through.spec.ts`. Home's "Things to try" starters put text in
+**Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
+mounted on both Simple and Advanced Home. It is the conversation composer's
+card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with
+draft key `home-composer` (so the draft survives a reload) and
+`slashCommandsEnabled={false}`, over a toolbar with the project chip, the
+model and Thinking pickers, a mic and `HomeSendButton`. The `@` file menu
+works only with a project (`fileRootId` is `project:<key>`); no `skillContext`
+is passed, so the `$` menu is off. Four routes, all no-ops on blank text:
+Enter starts a conversation (`POST /api/conversations`, no `projectKey` when
+no project is chosen, then `/conv/:name`); Ctrl/Cmd+Enter runs the text in a
+terminal; Ctrl/Cmd+Shift+Enter asks Codex (`harness: 'codex'`) when Codex is
+installed; "Talk it through first" in `HomeSendButton`'s "When you send" menu
+sends `seedDiscussPrompt(text)`. The menu lists every route with its keycap
+(`homeSendRoutes` in `homeComposerIntents.ts`). A hint line under the card
+names the Enter route and the project; Advanced adds the terminal and Codex
+chords, Simple adds a "Not sure yet? Talk it through first" link. The project
+chip's menu has a search field and a Recent group ordered by working agents
+from one `useAgentsWorking()` call. The mic opens `VoiceWidget` in the card
+with no conversation. A successful send empties the editor and removes the
+draft before leaving Home; a launch error shows in a `role="alert"` line and
+the text stays. File attachments, skills and the full `/` menu are not on Home
+yet: [PAN-6034](https://github.com/eltmon/overdeck/issues/6034) adds them.
+The terminal route writes a hand-off through
+`components/home/pendingTerminal.ts` — a sessionStorage record plus a
+same-tab `CustomEvent` — then navigates to the deck; `Stage` peeks it
+(non-consuming) to open the drawer, and `TerminalDrawer` consumes it to run
+the command in a fresh shell, so it runs exactly once. Type-to-focus
+(`useTypeToFocus`) hands a printable key typed on the page body to the
+editor. Browser coverage lives in
+`src/dashboard/frontend/tests/home-type-and-go.spec.ts` (including a
+390 px menu check) and `tests/talk-it-through.spec.ts`. Home's "Things to try" starters put text in
 the composer through `components/home/homeComposerSeed.ts` (a zustand store with
-a nonce; the one consumer in `HomeComposer` sets the input and focuses it).
+a nonce; the one consumer in `HomeComposer` writes the text into the editor and
+focuses it).
 
 **Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
 order — heading and status line, composer, Get set up while a required check
