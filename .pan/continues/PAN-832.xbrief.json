@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T12:32:59.424Z",
+  "updated": "2026-12-05T12:33:25.520Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "live-figures-event-contract.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T12:32:59.424Z"
+    },
+    "publish-live-figures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T12:33:25.520Z"
     }
   }
 }
