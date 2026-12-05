@@ -115,6 +115,8 @@ export interface IssueCostData {
   sessions: SessionCost[];
   byModel: Record<string, { cost: number; tokens: number }>;
   byStage?: Record<string, { cost: number; tokens: number }>;
+  /** PAN-6057: today's spend against cost_limits.per_issue_usd; null when that limit is unset. */
+  dailyLimit?: { limitUsd: number; spentTodayUsd: number; alertThreshold: number } | null;
   lastUpdated?: string;
 }
 

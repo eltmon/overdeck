@@ -30,7 +30,7 @@ export const MAX_SCHEDULED_TEXT_LENGTH = 50_000;
 const DELIVERED_RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 export type ScheduledMessageStatus = 'pending' | 'sending' | 'sent' | 'delivered' | 'failed' | 'unknown';
-export type ScheduledResetSource = 'quota-limits' | 'message-text' | 'fallback' | null;
+export type ScheduledResetSource = 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | null;
 
 export interface ScheduledMessage {
   id: number;

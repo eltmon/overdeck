@@ -112,3 +112,19 @@ export function formatContextWindowTokens(value: number | null): string {
   }
   return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}m`;
 }
+
+/**
+ * PAN-6057 WI-30 (CP-3): the context size at which the harness compacts on its
+ * own, for the meter's tick; null when it is not known.
+ *
+ * CP-3 result (Claude Code 2.1.337): the threshold comes from the context
+ * window minus an internal "autocompact buffer", adjusted by
+ * CLAUDE_AUTOCOMPACT_PCT_OVERRIDE and CLAUDE_CODE_AUTO_COMPACT_WINDOW (which
+ * Overdeck itself sets per session). The buffer's formula could not be
+ * confirmed from the minified binary, so no harness reports a number and the
+ * meter says "Context compacts automatically when needed." instead of
+ * guessing a value that would be wrong.
+ */
+export function autoCompactThresholdTokens(_maxTokens: number | null, _harness: string | null | undefined): number | null {
+  return null;
+}

@@ -945,3 +945,32 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Merged but not yet deployed: #6106 (PAN-6038, 103c9086a), #6122 (isolation hotfix PAN-6110, b3c35995a), #6097 (PAN-6070, 3f8d84639). After main CI on 3f8d84639 (or newer) is green: `pan reload`, `pan restart approve`, verify buildCommit contains 3f8d84639, then `pan close PAN-6038 --force`, `pan close PAN-6110 --force --accept-review`, `pan close PAN-6070 --force`.
 - After the deploy: `pan start` PAN-6109, PAN-6118, PAN-6126 (workspace creation was blocked by the isolation regression).
 - Isolation stopgap: `agents.isolation.enabled: false` in ~/.overdeck/config.yaml (backup in the Flywheel scratchpad). Turn it back on after the deploy once agent-pan-6038-review, agent-pan-6056-review and agent-pan-6058-review are no longer running with the old policy (a reboot ends them). Check for a 0-byte 0444 /home/eltmon/Projects/overdeck/.git/config.lock after boot and remove it if present (the watcher dies with the reboot).
+
+## 2026-12-05 evening: post-reboot learnings
+
+- Never `git pull --no-rebase` on main to push a state-file commit. It made merge commit 2bcd4f8 that put the real main line (3f8d84639, green CI) on the second parent, and the close-out gate's `--first-parent` walk then refused PAN-6038 ("0 newest default-branch commits"). Instead: `git fetch && git merge --ff-only origin/main` BEFORE committing, then push; if the push races, fetch, `git reset --soft origin/main`, re-commit, push. Gate fragility filed as PAN-6127.
+- Converting held PRs to draft is a hold that survives reboots (merge-gate.ts refuses drafts), and the pipeline still reviews drafts. Mark ready only when merging pinned.
+- The isolation hotfix (PAN-6110, #6122) is live in build 3eb58fb56; workspace creation verified working (PAN-6109/6118/6126 workspaces created). Isolation is back on (stopgap removed from ~/.overdeck/config.yaml).
+
+## 2026-12-05 ~21:25 UTC: handoff to a fresh Flywheel conversation (resume notes)
+
+Why: the old conv-flywheel transcript reached 222 MB. The dashboard re-parses a changed transcript in full for every viewer (shared-transcript-parser.ts), 2-3 s per parse, and that kept it failing health checks in a watchdog restart loop (~20:20-21:20 UTC). Fix tracked in PAN-6128. Hand the Flywheel off before its transcript passes ~100 MB.
+
+Operator decisions today (binding):
+- Agent isolation is OFF (`agents.isolation.enabled: false` in ~/.overdeck/config.yaml) until PAN-6132's zero-operator-prompt end-to-end test passes. Memory: isolation-off-until-zero-operator-prompts. If a sandboxed agent hits a wall, do the git step yourself (host) and file it; never send the operator git chores.
+- Never run the cost backfill until PAN-6109 merges and deploys.
+- Paid CI runners: not now; land PAN-6111..6114 first.
+
+Deployment state:
+- Live dashboard = build 3eb58fb56 (generation-b). I rolled back from 6971783f5 (PAN-6057) during the outage by editing `current`, the npm-global `@overdeck/core` link, `~/.overdeck/cli-bin/pan` and `~/.overdeck/active-dashboard-bundle.json` (backups in the old Flywheel scratchpad). PAN-6057 was NOT the cause. Roll forward with a normal `pan reload` once main CI is green and the dashboard is calm; reload rewrites all four pointers. Then close PAN-6057 (`pan close PAN-6057 --force`) and retry `pan close PAN-6038 --force` (refused earlier because of merge commit 2bcd4f8; PAN-6127).
+- A placeholder watcher (unlock-placeholder.sh) may still run; it only removes a 0-byte 0444 .git/config.lock and can be left to expire.
+
+Held PRs (DRAFT = hold; mark ready only when merging pinned to an independently reviewed head with `gh pr ready <n>` then `gh pr merge <n> --squash --match-head-commit <sha>`):
+- #6108 PAN-6058: independently approved at 6354220e3; conflicted after PAN-6057 merged; agent merged main (head 73e78062f, re-verified). Needs only a delta check of the conflict resolution, then merge pinned.
+- #6105 PAN-6044: independent review CHANGES_REQUESTED (cert trust bound to Node probe not Chromium; profile cleanup deletes on lookup error; trust request must carry fingerprint; bound probe cache). Agent pushed 6c6557c5 (merge of main) — check the fixes are in, delta-review, then merge pinned.
+- #6107 PAN-6056: pipeline review in progress; needs an independent security read (schema change + Usage page) before merge.
+- Merge-script lesson: a pinned merge can fail with CONFLICTING after `gh pr ready`; put the PR back to draft immediately if the merge does not land.
+
+In flight: PAN-6109 work agent running (planned, branch upstream fixed by hand). PAN-6118 plan finished, needs finalize/work start (`pan start PAN-6118` if not started). PAN-6126, PAN-6130 planning. MIN-1211: Flywheel pushed its three branches; agent told to close items and pan done. Nine workspaces had upstream=origin/main; fixed by hand; root cause PAN-6134.
+
+Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 6120, 6123, 6124, 6125, 6127, 6128 (priority), 6129, 6131, 6132, 6134.

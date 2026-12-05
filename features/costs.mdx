@@ -256,8 +256,11 @@ The numbers above are examples, not defaults: `per_agent_usd`, `per_issue_usd` a
 built-in default for any of them. `alert_threshold` is the fraction of a limit (default `0.8`)
 at which Overdeck starts warning before the limit itself is reached.
 
-Crossing a limit writes a single warning line to the dashboard's log. Nothing in the dashboard UI
-surfaces it, and a limit never stops or pauses an agent; it exists for visibility only.
+Crossing a limit writes one activity entry per limit, entity, level and day: a warning at the
+alert threshold, and an error with a desktop notification when the limit is reached. With
+`per_issue_usd` set, the issue header's cost also shows today's spend against it ("today &#36;21.00
+of &#36;25.00"), in the warning colour from the alert threshold. A limit never stops or pauses an
+agent; it exists for visibility only.
 
 ## Get help
 
