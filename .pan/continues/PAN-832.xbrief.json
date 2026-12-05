@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T12:09:30.207Z",
+  "updated": "2026-12-05T12:09:44.525Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "pan-status-live-fields.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T12:09:30.207Z"
+    },
+    "headline-live-cost-from-ledger": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T12:09:44.515Z"
     }
   }
 }
