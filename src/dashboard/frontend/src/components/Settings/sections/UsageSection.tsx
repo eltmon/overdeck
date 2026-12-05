@@ -106,6 +106,18 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
 
         <div className={ROW}>
           <div className="min-w-0">
+            <span className="text-sm font-medium text-foreground">Ask before using a Codex reset credit</span>
+            <p className="text-xs text-muted-foreground mt-0.5">Reset now in the Codex usage drill-in shows a confirmation first. A credit, once used, cannot be given back.</p>
+          </div>
+          <Toggle
+            checked={prefs.confirmResetCredit}
+            ariaLabel="Ask before using a Codex reset credit"
+            onChange={(checked) => setPrefs({ confirmResetCredit: checked })}
+          />
+        </div>
+
+        <div className={ROW}>
+          <div className="min-w-0">
             <span className="text-sm font-medium text-foreground">Check Claude usage from the server</span>
             <p className="text-xs text-muted-foreground mt-0.5">
               Uses your Claude Code sign-in to read 5-hour and weekly limits every few minutes. Off: only live terminal readings from Claude Code sessions.

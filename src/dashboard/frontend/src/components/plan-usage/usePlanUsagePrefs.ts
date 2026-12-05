@@ -1,6 +1,7 @@
 /**
- * PAN-6054 (D-5): the viewer's plan-usage display prefs — unit, widget mode
- * and providers hidden from the sidebar — in localStorage, shared by the
+ * PAN-6054 (D-5): the viewer's plan-usage display prefs — unit, widget mode,
+ * providers hidden from the sidebar and (PAN-6058) whether Reset now asks
+ * before using a Codex reset credit — in localStorage, shared by the
  * widget, the popover and Settings → Usage. Every subscriber updates on a
  * change, also from another tab (the `storage` event).
  */
@@ -14,9 +15,11 @@ export interface PlanUsagePrefs {
   unit: UsageUnit;
   mode: 'compact' | 'detailed';
   hidden: string[];
+  /** Ask before using a Codex reset credit (PAN-6058); default true. */
+  confirmResetCredit: boolean;
 }
 
-export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = { unit: 'used', mode: 'compact', hidden: [] };
+export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = { unit: 'used', mode: 'compact', hidden: [], confirmResetCredit: true };
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
@@ -38,6 +41,7 @@ function parse(raw: string | null): PlanUsagePrefs {
       unit: value.unit === 'left' ? 'left' : 'used',
       mode: value.mode === 'detailed' ? 'detailed' : 'compact',
       hidden: Array.isArray(value.hidden) ? value.hidden.filter((id): id is string => typeof id === 'string') : [],
+      confirmResetCredit: value.confirmResetCredit !== false,
     };
   } catch {
     return DEFAULT_PLAN_USAGE_PREFS;

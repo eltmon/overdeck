@@ -12,6 +12,7 @@ import { ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAle
 import { useState } from 'react';
 
 import { AccountsSection } from './AccountsSection';
+import { ResetCreditsBlock } from './ResetCreditsBlock';
 import { minutesSince, PlanUsageLogo, PopoverFooter, UnitToggle } from './planUsageShared';
 import {
   activeAccount,
@@ -195,6 +196,7 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
           {account.credits && <CreditsBlock provider={provider} credits={account.credits} />}
         </div>
       )}
+      {account && <ResetCreditsBlock provider={provider} account={account} nowMs={nowMs} readOnly={readOnly} />}
       {account && account.breakdown.length > 0 && (
         <div className="mx-1 mt-2.5" data-testid="plan-usage-breakdown">
           <div className="eyebrow px-2 pb-1">This week by surface</div>
