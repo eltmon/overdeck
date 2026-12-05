@@ -36,6 +36,7 @@ import {
 import { acquireHostLock, browserProfilesDir, defaultHostLockDeps, releaseHostLock, type HostLockDeps } from './host-lock.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { browserSetupCommand, NO_SANDBOX_SIGNATURE, sandboxBlocked } from './preview-browser-host.js';
+import { createPopupAdopter } from './popups.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
@@ -377,6 +378,27 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     /** Starts the tab's first navigation; failures reach the status through `requestfailed`. */
+    const persistNewTab = (snapshot: BrowserTabSnapshot, url: string | null) => {
+      void deps.store
+        .insert({
+          tabId: snapshot.tabId,
+          owner: snapshot.owner,
+          profileId: snapshot.profileId,
+          url,
+          title: '',
+          history: null,
+          scroll: null,
+          viewport: snapshot.viewport,
+          hidden: snapshot.hidden,
+          openerTabId: snapshot.openerTabId ?? null,
+          // Open order; restored tabs list in it.
+          position: Date.parse(snapshot.createdAt),
+          createdAt: Date.parse(snapshot.createdAt),
+          updatedAt: deps.now(),
+        })
+        .catch((error: unknown) => deps.warn('[browser] restore list insert failed:', error));
+    };
+
     const startNavigation = (tab: ServerTab, url: string) => {
       tab.loading = true;
       const initial = URL.parse(url);
@@ -395,12 +417,13 @@ export const make = (deps: ServerBrowserDeps) =>
       dropTab,
       createTab,
       updateStored,
+      atTabLimit: () => atTabLimit(),
+      persistNewTab,
       warn: deps.warn,
     };
 
     const coreHooks: BrowserHostHooks & { onContextClosed: (context: BrowserContext) => void } = {
-      // P1 core: a popup the host does not adopt is closed (popups.ts adopts them).
-      onPopup: (_opener, popup) => void popup.close().catch(() => undefined),
+      onPopup: (opener, popup) => adoptPopup(opener, popup),
       onCrash: (tab) => {
         dropTab(tab, { closeTab: false });
         const url = tab.page.url();
@@ -429,6 +452,7 @@ export const make = (deps: ServerBrowserDeps) =>
         }
       },
     };
+    const adoptPopup = createPopupAdopter(internals);
     const hooks = { ...coreHooks, ...deps.hooks?.(internals, coreHooks) };
 
     const normalizeOwner = async (owner: BrowserTabOwner): Promise<BrowserTabOwner> => {
@@ -453,13 +477,14 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const tabCount = async () => (await run(manager.list({ includeHidden: true }))).tabs.length + pendingOpens;
+    const atTabLimit = async () => (await tabCount()) >= deps.readConfig().maxTabs;
 
     // A Playwright launch must settle before its capacity can be released.
     const openTab = async (input: BrowserOpenTabInput): Promise<BrowserTabSnapshot> => {
       const owner = await normalizeOwner(input.owner);
       const url = input.url === undefined ? undefined : normalizeUrl(input.url);
       const { maxTabs } = deps.readConfig();
-      if ((await tabCount()) >= maxTabs) throw new BrowserTabLimitError({ maxTabs });
+      if (await atTabLimit()) throw new BrowserTabLimitError({ maxTabs });
       pendingOpens += 1;
       try {
         await ensureEngine(input.force === true);
@@ -473,24 +498,7 @@ export const make = (deps: ServerBrowserDeps) =>
           ignore(manager.close(snapshot.tabId));
           throw error;
         }
-        const position = (await run(manager.list({ includeHidden: true }))).tabs.length;
-        void deps.store
-          .insert({
-            tabId: snapshot.tabId,
-            owner,
-            profileId: snapshot.profileId,
-            url: url ?? null,
-            title: '',
-            history: null,
-            scroll: null,
-            viewport: snapshot.viewport,
-            hidden: snapshot.hidden,
-            openerTabId: null,
-            position,
-            createdAt: Date.parse(snapshot.createdAt),
-            updatedAt: deps.now(),
-          })
-          .catch((error: unknown) => deps.warn('[browser] restore list insert failed:', error));
+        persistNewTab(snapshot, url ?? null);
         if (url !== undefined) await startNavigation(tab, url);
         return await run(manager.get(snapshot.tabId));
       } finally {

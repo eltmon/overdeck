@@ -73,6 +73,10 @@ export interface BrowserHostInternals {
     options?: { readonly adopted?: Page; readonly crashedUrl?: string; readonly previous?: ServerTab },
   ) => Promise<ServerTab>;
   readonly updateStored: (tabId: string, patch: StoredTabPatch) => void;
+  /** Whether one more tab would pass `browser.max_tabs` (every tab counts, loaded or not). */
+  readonly atTabLimit: () => Promise<boolean>;
+  /** Adds a newly opened tab to the restore list. */
+  readonly persistNewTab: (snapshot: BrowserTabSnapshot, url: string | null) => void;
   readonly warn: (message: string, error?: unknown) => void;
 }
 
