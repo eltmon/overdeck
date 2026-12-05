@@ -180,7 +180,6 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         />
       </div>
       <HomeComposerProjectChip
-        mode={mode}
         projects={projects}
         value={projectKey}
         onChange={(key) => setProjectChoice(key ?? null)}
