@@ -2728,6 +2728,53 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   kept, so the next event tries again. Full reindexes and the index upgrade
   keep their own handles.
 
+## Plan usage (PAN-6054)
+
+The lower-left plan-usage widget shows Claude and Codex subscription limits.
+User docs: `features/usage.mdx`.
+
+- **The service.** `src/dashboard/server/services/plan-usage-service.ts` keeps
+  one `PlanUsageSnapshot` (`packages/contracts/src/plan-usage.ts`) for
+  `claude:native`, `codex:native` and every enabled `claude`/`codex` CLIProxy
+  pool account. A 15 s `setTimeout` chain polls three source units (Claude
+  OAuth usage, ChatGPT wham usage, `readPool()`), each with its own 10 s timeout,
+  backoff (30 s × 2ⁿ⁻¹ up to 15 min, never shorter than `Retry-After`) and
+  `usage.refresh_minutes` schedule, and pauses upstream polls while idle (no
+  client interest for 30 min, no running agent, no active conversation). Parsers
+  live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
+  the same parsers. After each pool read the service applies reset-first routing
+  to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
+  so the old routing controller is no longer started. It starts from
+  `startCliproxyWatchdogForDashboard` in `routes/cliproxy.ts` on host
+  dashboards (`main.ts` is untouched).
+- **The event.** `plan_usage.changed` carries the full snapshot and is emitted
+  only (`emitOnly`, never stored, never replayed), like `github_quota.changed`,
+  whenever the snapshot changes apart from `generatedAt`; each source emits as
+  it settles, so a slow pool read never delays the native chips. The read model
+  and `DashboardSnapshot` carry it as `planUsage`; the frontend reads it with
+  `selectPlanUsage` and never polls (it posts `/api/plan-usage/refresh` on
+  mount, on tab-visible and from the refresh button).
+- **Routes.** `GET /api/plan-usage` (`read:state`) and
+  `POST /api/plan-usage/refresh` (`operate`, at most one read per source per
+  60 s) return the snapshot with every account email set to null; only the
+  admin read model carries emails. `pan usage` and the `get_plan_usage` MCP
+  tool read the GET route.
+- **Live drops.** Other processes write small JSON files to
+  `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
+  `statusline.sh` writes Claude Code's stdin `rate_limits` to
+  `claude-statusline.json` (direct logins only, at most every 15 s) and the Codex
+  app-server host writes each `account/rateLimits/updated` to
+  `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
+  every tick and also merges live Codex rollout `token_count.rate_limits`
+  (scanned at most once a minute). After each Claude OAuth read it writes the
+  raw body to `~/.overdeck/cache/plan-usage/claude-native.json`, which
+  `statusline.sh` reads instead of polling Anthropic.
+- **Fixture mode.** With `OVERDECK_PLAN_USAGE_FIXTURE=<absolute path>` the
+  service publishes that snapshot file (decoded with the contracts schema,
+  source `fixture`) and makes no upstream call, also in a peer dashboard
+  (`OVERDECK_DISABLE_DEACON=1`). UAT screenshots use
+  `tests/fixtures/plan-usage/*.json`, written by `generate.mjs` there.
+
 ## Left column (PAN-5293)
 
 One left column, `components/frame/LeftColumn.tsx`, replaced the nav `Sidebar`

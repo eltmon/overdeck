@@ -645,10 +645,12 @@ soonest gets the highest priority**:
   in order of the soonest weekly reset. Ties go to the lower weekly used
   percent, then to the lower `auth_index`. Exhausted accounts get `0`, so
   CLIProxy uses them only when nothing else is available.
-- Overdeck owns `priority` on eligible accounts and rewrites it every 5 minutes
-  (and 10 seconds after the dashboard starts). Accounts it cannot read, and
-  disabled accounts, keep whatever priority they have. There is no setting to
-  turn this off.
+- Overdeck owns `priority` on eligible accounts. The dashboard's plan-usage
+  service (PAN-6054) reads the pool when it starts and then every
+  `usage.refresh_minutes` (5 by default) while anyone is looking or an agent
+  runs, and applies reset-first priorities from that same read; it replaced the
+  separate routing controller. Accounts it cannot read, and disabled accounts,
+  keep whatever priority they have. There is no setting to turn routing off.
 - **To take an account out of rotation,** set `"disabled": true` in its auth
   file. The Codex auth bridge keeps `disabled`, `priority` and `weight` when it
   rewrites `codex-primary.json` from `~/.codex/auth.json`.
@@ -661,7 +663,16 @@ Overdeck reads usage through the localhost management API (the key in
 own token. It never redeems reset credits. Settings → Providers → **CLIProxy
 accounts** shows each account's windows, reset times, rank and state;
 `GET /api/cliproxy/accounts` returns the same snapshot (`?refresh=1` forces a
-fresh read; otherwise it is at most 5 minutes old).
+fresh read). The same readings feed the plan-usage widget; its server settings
+live in `config.yaml`:
+
+```yaml
+usage:
+  claude_polling: true   # false: no server poll of Anthropic for the native Claude login
+  refresh_minutes: 5     # 1 | 5 | 15: how often the plan-usage service reads every account
+```
+
+See `features/usage.mdx` for the widget, the data sources and the backoff rules.
 
 Your `routing:` and `management:` values in `config.extra.yaml` are deep-merged
 over the generated ones, so they win on conflicts. If the panel says "CLIProxy
