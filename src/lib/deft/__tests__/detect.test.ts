@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFT_FLAG_MARKER, detectDirectiveProject, findRepoRoot } from '../detect.js';
+import { applyGitRepoExecGuard, withoutGitRepoExecGuard } from '../../git-repo-exec-guard.js';
 
 const roots: string[] = [];
 
@@ -127,6 +128,18 @@ describe('detectDirectiveProject', () => {
     git(plain, 'init', '-q');
     git(plain, 'config', 'core.hooksPath', '.githooks');
     expect((await detectDirectiveProject(plain)).gitHooksPath).toBeNull();
+  });
+
+  it('reads the repository\'s core.hooksPath under the dashboard git guard (#6110)', async () => {
+    const directive = fixture(directiveFiles());
+    git(directive, 'init', '-q');
+    git(directive, 'config', 'core.hooksPath', '.githooks');
+    applyGitRepoExecGuard(process.env);
+    try {
+      expect((await detectDirectiveProject(directive)).gitHooksPath).toBe('.githooks');
+    } finally {
+      withoutGitRepoExecGuard(process.env);
+    }
   });
 });
 

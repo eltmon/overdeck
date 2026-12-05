@@ -126,6 +126,12 @@ export interface MergeReviewArtifactInput extends ReviewArtifactRef {
    * caller's last read then fails the merge instead of landing unseen code.
    */
   matchHeadCommit?: string;
+  /**
+   * PAN-6070: an automatic merge needs a pipeline that ran. A GitLab head
+   * pipeline that is `manual` or `skipped` then reads as pending, not ready,
+   * in `readMergeReadiness` and in the merge's own wait.
+   */
+  requirePipelineRun?: boolean;
 }
 
 /** The pinned head as a CLI-safe SHA, or null when none was asked for. */
@@ -587,9 +593,15 @@ const githubForgeAdapter: ForgeAdapter = {
     return { state: 'ready' };
   },
 
-  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel.
-  async cancelAutoMerge() {
-    return 'not-armed';
+  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel. PAN-6070 review: it still
+  // reads whether the PR merged, so a polyrepo cleanup can tell a half-landed set; a failed read throws.
+  async cancelAutoMerge(input) {
+    const { stdout } = await execAsync(
+      `gh pr view ${buildGitHubReviewTarget(input)}${buildRepositoryFlag(input.repository)} --json state,mergedAt`,
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+    );
+    const pr = JSON.parse(stdout.trim()) as { state?: string; mergedAt?: string | null };
+    return pr.mergedAt || (pr.state ?? '').toUpperCase() === 'MERGED' ? 'merged' : 'not-armed';
   },
 
   async commentOnArtifact(input) {
@@ -662,11 +674,12 @@ const gitlabForgeAdapter: ForgeAdapter = {
     await mergeGitLabMrNow(gitLabMrTarget(input), {
       squash: input.method === 'squash' || !input.method,
       pin: pinnedHeadSha(input),
+      requirePipelineRun: input.requirePipelineRun,
     });
   },
 
   async readMergeReadiness(input) {
-    return gitLabMergeReadiness(await viewGitLabMr(gitLabMrTarget(input)), pinnedHeadSha(input));
+    return gitLabMergeReadiness(await viewGitLabMr(gitLabMrTarget(input)), pinnedHeadSha(input), { requirePipelineRun: input.requirePipelineRun });
   },
 
   async cancelAutoMerge(input) {
