@@ -1,0 +1,23 @@
+/**
+ * The sub-sections of Settings → Browser (PAN-6044, PRD §5.15, D-11). A later pillar adds a
+ * sub-section by adding one component and one entry here; BrowserSection renders them in order
+ * under an `h3` with their id and links to each from its in-page nav.
+ */
+import type { ComponentType } from 'react';
+import { CookiesPanel } from './CookiesPanel';
+import { IdentityPanel } from './IdentityPanel';
+import { ProfilesPanel } from './ProfilesPanel';
+import { SiteSettingsPanel } from './SiteSettingsPanel';
+
+export interface BrowserSettingsSubsection {
+  readonly id: string;
+  readonly label: string;
+  readonly Component: ComponentType;
+}
+
+export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] = [
+  { id: 'browser-profiles', label: 'Profiles', Component: ProfilesPanel },
+  { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
+  { id: 'browser-sites', label: 'Site settings', Component: SiteSettingsPanel },
+  { id: 'browser-identity', label: 'Browser identity', Component: IdentityPanel },
+];

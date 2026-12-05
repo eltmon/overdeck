@@ -15,6 +15,7 @@ import type { BrowserNavStatus } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { Page } from 'playwright-core';
 
+import { certificateErrorCode, takeCertificateCancel } from './certificate-trust.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { parseNetError } from './net-errors.js';
 import { canGoBack, canGoForward, truncateOnNavigation, type RestoredHistory } from './restored-history.js';
@@ -99,6 +100,7 @@ export function wirePage(
     tab.crash = undefined;
     tab.crashedUrl = undefined;
     tab.mainFramePost = request.method() === 'POST';
+    tab.guards?.navigationStarted();
     report(internals, tab, { _tag: 'Loading', url: withoutDataPayload(request.url()), title: '' });
   });
   page.on('load', () => {
@@ -118,8 +120,19 @@ export function wirePage(
     const generation = navigationGenerations.get(request) ?? 0;
     if (generation !== tab.navigationGeneration) return;
     const errorText = request.failure()?.errorText ?? '';
-    // A stopped or superseded navigation; the next status comes from the page that replaced it.
-    if (errorText.includes('ERR_ABORTED')) return;
+    if (errorText.includes('ERR_ABORTED')) {
+      // PAN-6044 §5.10: a certificate cancel surfaces as ERR_ABORTED; report the certificate error.
+      const certificateError = takeCertificateCancel(tab, request.url(), Date.now());
+      // Otherwise a stopped or superseded navigation; the next status comes from the page that replaced it.
+      if (certificateError === null) return;
+      tab.loading = false;
+      const url = withoutDataPayload(request.url());
+      const failure = { url, code: certificateErrorCode(certificateError), description: `net::${certificateError}` };
+      tab.loadError = failure;
+      report(internals, tab, { _tag: 'LoadFailed', title: '', ...failure });
+      tab.guards?.certificateFailure(url, certificateError);
+      return;
+    }
     tab.loading = false;
     const { code, description } = parseNetError(errorText);
     const url = withoutDataPayload(request.url());

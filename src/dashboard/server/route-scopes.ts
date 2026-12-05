@@ -339,6 +339,22 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
+  // PAN-6044: browser profiles and site settings (P8). admin until P6.
+  { method: 'GET', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'PATCH', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles/:profileId/clear-cookies', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reopen', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/sites', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/permissions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/display', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/sites/certificates/:id', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no

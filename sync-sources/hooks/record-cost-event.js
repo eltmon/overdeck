@@ -20143,6 +20143,153 @@ Struct({
 });
 "•".repeat(8);
 //#endregion
+//#region ../../packages/contracts/src/browser-profile.ts
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const trim = (value) => {
+	const trimmed = value.trim();
+	return trimmed.length === value.length ? value : trimmed;
+};
+const TrimmedString = String$1.pipe(decodeTo(String$1, transform({
+	decode: trim,
+	encode: trim
+})));
+const isNonBlank = makeFilter((value) => value.trim().length > 0, { expected: "a non-blank string" });
+const TrimmedNonEmptyString = TrimmedString.check(isNonBlank);
+/** Control characters could collide with client cache-key delimiters and select another partition. */
+const BrowserProfileId = TrimmedNonEmptyString.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
+TrimmedNonEmptyString.check(isMaxLength(48));
+const BrowserProfileKind = Literals([
+	"persistent",
+	"ephemeral",
+	"imported",
+	"managed"
+]);
+/** Config `browser.profile_scope`: UI "Shared Default", "One per project", "One per workspace". */
+const BrowserProfileScope = Literals([
+	"shared",
+	"project",
+	"workspace"
+]);
+/** Config `browser.identity`: UI "Standard" and "Chrome-compatible". */
+const BrowserIdentityMode = Literals(["standard", "chrome"]);
+/** A scope whose new tabs use a bound profile. */
+const BrowserProfileBindingScope = Union([
+	Struct({
+		kind: Literal("project"),
+		projectKey: NonEmptyString$2
+	}),
+	Struct({
+		kind: Literal("issue"),
+		issueId: NonEmptyString$2
+	}),
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString$2
+	})
+]);
+Struct({
+	profiles: ArraySchema(Struct({
+		id: BrowserProfileId,
+		name: String$1,
+		kind: BrowserProfileKind,
+		builtIn: Boolean$1,
+		/** Imported profiles only. */
+		source: NullOr(Struct({
+			browserFamily: String$1,
+			profileName: String$1,
+			importedAt: String$1
+		})),
+		/** Managed profiles only: whose profile it is. */
+		owner: NullOr(BrowserProfileBindingScope),
+		/** Scopes whose new tabs use this profile. */
+		bindings: ArraySchema(BrowserProfileBindingScope),
+		/** Null when the cookie count cannot be read. */
+		cookies: NullOr(Int),
+		openTabs: Int,
+		/** Null for built-ins. */
+		createdAt: NullOr(String$1)
+	})),
+	defaultProfileId: BrowserProfileId,
+	scope: BrowserProfileScope,
+	identity: BrowserIdentityMode,
+	limits: Struct({
+		maxProfiles: Int,
+		nameMaxLength: Int
+	})
+});
+const BrowserSitePermission = Literals([
+	"camera",
+	"microphone",
+	"geolocation",
+	"notifications",
+	"clipboard-read"
+]);
+/** No stored decision means "Ask". */
+const BrowserSitePermissionDecision = Literals(["allow", "block"]);
+const BrowserAppearance = Literals([
+	"system",
+	"light",
+	"dark"
+]);
+const BrowserSitePermissionRow = Struct({
+	origin: String$1,
+	permission: BrowserSitePermission,
+	decision: BrowserSitePermissionDecision,
+	updatedAt: String$1
+});
+const BrowserSiteDisplayRow = Struct({
+	site: String$1,
+	zoomPercent: NullOr(Int),
+	appearance: NullOr(BrowserAppearance),
+	updatedAt: String$1
+});
+const BrowserTrustedCertificate = Struct({
+	id: String$1,
+	origin: String$1,
+	error: String$1,
+	fingerprint256: String$1,
+	/** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
+	spki256: String$1,
+	issuer: String$1,
+	subject: String$1,
+	validTo: NullOr(String$1),
+	createdAt: String$1
+});
+Struct({
+	profileId: BrowserProfileId,
+	permissions: ArraySchema(BrowserSitePermissionRow),
+	display: ArraySchema(BrowserSiteDisplayRow),
+	certificates: ArraySchema(BrowserTrustedCertificate)
+});
+/** A main-frame load that failed with a certificate error (P8b renders `pane.cert-error`). */
+const BrowserCertificateError = Struct({
+	url: String$1,
+	origin: String$1,
+	/** e.g. "ERR_CERT_AUTHORITY_INVALID". */
+	error: String$1,
+	/** -202, -200, -201, or Chromium's code for other certificate errors. */
+	code: Int,
+	trustable: Boolean$1,
+	/** Why `trustable` is false. */
+	reason: NullOr(String$1),
+	issuer: NullOr(String$1),
+	subject: NullOr(String$1),
+	validFrom: NullOr(String$1),
+	validTo: NullOr(String$1),
+	/** Lowercase hex, no colons. */
+	fingerprint256: NullOr(String$1),
+	/** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
+	spki256: NullOr(String$1)
+});
+/** One pending permission ask (P8b renders `pane.permission`). */
+const BrowserPermissionRequest = Struct({
+	requestId: String$1,
+	origin: String$1,
+	permission: BrowserSitePermission,
+	requestedAt: String$1,
+	platformNote: NullOr(String$1)
+});
+//#endregion
 //#region ../../packages/contracts/src/browser.ts
 const NonEmptyString$1 = String$1.check(isMinLength(1));
 const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
@@ -20237,6 +20384,10 @@ const BrowserTabSnapshot = Struct({
 	hidden: Boolean$1,
 	/** Set when the tab was adopted from a popup the opener tab opened. */
 	openerTabId: optional(BrowserTabId),
+	/** PAN-6044: the main frame failed to load with a certificate error. */
+	certificateError: optional(BrowserCertificateError),
+	/** PAN-6044: a page asked for a site permission and waits for an answer. */
+	permissionRequest: optional(BrowserPermissionRequest),
 	createdAt: String$1,
 	updatedAt: String$1
 });
@@ -20286,6 +20437,12 @@ Union([
 		type: Literal("popupBlocked"),
 		reason: Literals(["tab_limit_reached", "denied_scheme"]),
 		url: optional(String$1)
+	}),
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("siteState"),
+		certificateError: NullOr(BrowserCertificateError),
+		permissionRequest: NullOr(BrowserPermissionRequest)
 	})
 ]);
 Struct({
@@ -33387,6 +33544,12 @@ const BROWSER_ENGINE_SETTINGS = [
 	"bundled",
 	"external"
 ];
+const BROWSER_PROFILE_SCOPES = [
+	"shared",
+	"project",
+	"workspace"
+];
+const BROWSER_IDENTITY_MODES = ["standard", "chrome"];
 const DEFAULT_NORMALIZED_BROWSER = {
 	engine: "auto",
 	executable: null,
@@ -33395,13 +33558,22 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	memorySaver: {
 		enabled: true,
 		idleHours: 4
-	}
+	},
+	defaultProfile: "default",
+	profileScope: "shared",
+	identity: "standard"
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isEngineSetting(value) {
 	return BROWSER_ENGINE_SETTINGS.includes(value);
+}
+function isProfileScope(value) {
+	return BROWSER_PROFILE_SCOPES.includes(value);
+}
+function isIdentityMode(value) {
+	return BROWSER_IDENTITY_MODES.includes(value);
 }
 /**
 * Fold one layer's `browser:` block. Invalid values throw at load, like `computer_use:`;
@@ -33447,6 +33619,21 @@ function normalizeBrowserConfig(raw, current) {
 			if (typeof hours !== "number" || !Number.isFinite(hours)) throw new Error(`config.yaml: browser.memory_saver.idle_hours must be a number of hours (got: ${String(hours)})`);
 			next.memorySaver.idleHours = Math.min(168, Math.max(1, Math.round(hours)));
 		}
+	}
+	const defaultProfile = block.default_profile;
+	if (defaultProfile !== void 0) {
+		if (typeof defaultProfile !== "string" || defaultProfile.trim() === "") throw new Error(`config.yaml: browser.default_profile must be a profile id (got: ${String(defaultProfile)})`);
+		next.defaultProfile = defaultProfile.trim();
+	}
+	const scope = block.profile_scope;
+	if (scope !== void 0) {
+		if (!isProfileScope(scope)) throw new Error(`config.yaml: browser.profile_scope must be one of shared, project, workspace (got: ${String(scope)})`);
+		next.profileScope = scope;
+	}
+	const identity = block.identity;
+	if (identity !== void 0) {
+		if (!isIdentityMode(identity)) throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
+		next.identity = identity;
 	}
 	return next;
 }

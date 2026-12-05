@@ -20,6 +20,9 @@ describe('config-yaml browser block (PAN-6037)', () => {
       sandbox: true,
       maxTabs: 32,
       memorySaver: { enabled: true, idleHours: 4 },
+      defaultProfile: 'default',
+      profileScope: 'shared',
+      identity: 'standard',
     });
     expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
   });
@@ -34,6 +37,9 @@ describe('config-yaml browser block (PAN-6037)', () => {
       sandbox: false,
       maxTabs: 8,
       memorySaver: { enabled: true, idleHours: 4 },
+      defaultProfile: 'default',
+      profileScope: 'shared',
+      identity: 'standard',
     });
   });
 
@@ -48,6 +54,40 @@ describe('config-yaml browser block (PAN-6037)', () => {
   it('keeps memory_saver.enabled false', () => {
     const { config } = mergeConfigs({ browser: { memory_saver: { enabled: false } } });
     expect(config.browser?.memorySaver).toEqual({ enabled: false, idleHours: 4 });
+  });
+
+  it('reads default_profile, profile_scope and identity (PAN-6044)', () => {
+    const { config } = mergeConfigs({
+      browser: { default_profile: ' p-0a1b2c3d ', profile_scope: 'workspace', identity: 'chrome' },
+    });
+    expect(config.browser).toMatchObject({ defaultProfile: 'p-0a1b2c3d', profileScope: 'workspace', identity: 'chrome' });
+  });
+
+  it('accepts every profile_scope and identity value (PAN-6044)', () => {
+    for (const profile_scope of ['shared', 'project', 'workspace'] as const) {
+      expect(mergeConfigs({ browser: { profile_scope } }).config.browser?.profileScope).toBe(profile_scope);
+    }
+    for (const identity of ['standard', 'chrome'] as const) {
+      expect(mergeConfigs({ browser: { identity } }).config.browser?.identity).toBe(identity);
+    }
+  });
+
+  it('throws on an unknown identity with the exact message (PAN-6044)', () => {
+    expect(() => mergeConfigs({ browser: { identity: 'firefox' } } as unknown as YamlConfig)).toThrow(
+      'config.yaml: browser.identity must be one of standard, chrome (got: firefox)',
+    );
+  });
+
+  it('throws on an unknown profile_scope (PAN-6044)', () => {
+    expect(() => mergeConfigs({ browser: { profile_scope: 'global' } } as unknown as YamlConfig)).toThrow(
+      'config.yaml: browser.profile_scope must be one of shared, project, workspace (got: global)',
+    );
+  });
+
+  it('throws on an empty default_profile (PAN-6044)', () => {
+    expect(() => mergeConfigs({ browser: { default_profile: '  ' } } as unknown as YamlConfig)).toThrow(
+      /browser\.default_profile must be a profile id/,
+    );
   });
 
   it('throws on an unknown engine', () => {

@@ -60,6 +60,7 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
             if (!contexts.includes(context)) contexts.push(context);
             return context;
           },
+          closeContext: (profileId) => pool.closeContext(profileId),
           close: () => pool.close(),
         };
       },
@@ -70,6 +71,11 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
       now: Date.now,
       warn: () => undefined,
       host: { platform: process.platform, arch: process.arch },
+      resolveProfile: async () => 'default',
+      profileExists: async () => true,
+      siteDisplay: async () => null,
+      sitePermissions: { listPermissions: async () => [], getPermission: async () => null, setPermission: async () => undefined },
+      certificates: { findTrust: async () => null, insertTrust: async () => { throw new Error('unused'); }, probe: async () => null },
     };
   };
 
