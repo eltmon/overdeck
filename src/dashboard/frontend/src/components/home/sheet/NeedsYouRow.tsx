@@ -3,7 +3,8 @@
  * TableRow). One row per `SimpleNeedsYouCard`, so Home lists exactly what the
  * top bar counts (PAN-5371). Each row keeps one action:
  *  - a question answers inline;
- *  - one structured Channels permission request offers Allow once (D-1);
+ *  - one structured Channels permission request offers Allow once (D-1), ahead
+ *    of the question branch unless an AskUserQuestion payload is pending;
  *  - start-work, stuck and problems keep today's nudge buttons;
  *  - anything else (a Flywheel row, a decision, a pane-detected prompt) is Open only.
  */
@@ -60,7 +61,19 @@ export function NeedsYouRow({
   let primary: ReactNode = null;
   let answer: ReactNode = null;
 
-  if (card.card === 'question' && derivation) {
+  const allowButton = allow ? (
+    <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
+      {S.allowOnce}
+    </RowButton>
+  ) : null;
+
+  // A Channels permission request on an issue's agent gets card kind
+  // 'question' (simpleNeedsYouCards), so Allow once is checked first; only a
+  // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
+  if (allow && !subject?.pendingAskUserQuestion) {
+    word = 'Permission';
+    primary = allowButton;
+  } else if (card.card === 'question' && derivation) {
     const subjectAgentId = subject?.agentId;
     const isConversation = !!(subjectAgentId && !agentsById?.[subjectAgentId]);
     const agentId = subjectAgentId ?? derivation.pendingInputAgent?.id;
@@ -87,11 +100,7 @@ export function NeedsYouRow({
     );
   } else if (allow) {
     word = 'Permission';
-    primary = (
-      <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
-        {S.allowOnce}
-      </RowButton>
-    );
+    primary = allowButton;
   } else if (derivation && card.card === 'start-work') {
     word = derivation.display.title;
     body = derivation.display.sentence;

@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../../../DialogProvider';
 import { useDashboardStore, type PendingInputSubject } from '../../../../lib/store';
-import type { SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
+import { simpleNeedsYouCards, type SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
 import type { SimpleIssueDerivation } from '../../../../lib/simple/derive';
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou';
 import { NeedsYouRow } from '../NeedsYouRow';
@@ -124,5 +124,27 @@ describe('NeedsYouRow', () => {
     expect(row).toHaveAttribute('data-needs-you-key', 'issue:PAN-1');
     expect(row).toHaveTextContent('work · claude-code');
     expect(row).toHaveTextContent('8m');
+  });
+});
+
+describe('NeedsYouRow with cards built by simpleNeedsYouCards (FR-7)', () => {
+  const waiting = derivation({ display: { state: 'needs-you', title: 'Waiting on you', sentence: 'It needs you.', primaryAction: null, needsYouReason: 'question' } } as never);
+  const byIdentifier = new Map([['pan-1', waiting]]);
+
+  it('offers Allow once for an issue agent waiting on one Channels request', async () => {
+    const [c] = simpleNeedsYouCards([item({ subject: subject() })], byIdentifier);
+    expect(c.card).toBe('question');
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    expect(screen.queryByLabelText('Your answer')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    await waitFor(() => expect(api.respondToChannelPermission).toHaveBeenCalledWith('agent-pan-1', 'req-1', 'allow'));
+  });
+
+  it('keeps the inline answer when an AskUserQuestion is also pending', () => {
+    const pendingAskUserQuestion = { toolUseId: 't', askedAt: '2026-12-04T00:00:00Z', questions: [{ question: 'Which project?', options: [] }] };
+    const [c] = simpleNeedsYouCards([item({ subject: subject({ kinds: ['askUserQuestion', 'permission'], pendingAskUserQuestion }) })], byIdentifier);
+    renderRow(<NeedsYouRow card={c} variant="advanced" onOpenIssue={vi.fn()} />);
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
   });
 });
