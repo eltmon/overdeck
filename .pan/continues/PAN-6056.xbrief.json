@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T16:13:03.899Z",
+  "updated": "2026-12-05T17:57:25.494Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:57Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-05T17:57:25.494Z"
+    }
+  ],
   "items": {
     "archive-extract": {
       "status": "completed",
@@ -625,5 +631,14 @@
       "status": "completed",
       "doneAt": "2026-12-05T16:13:03.899Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T17:57:25Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6056\n\nPull request: https://github.com/eltmon/overdeck/pull/6107 (head `0b01d5ea`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145767843620/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47550184707/job/145767843620  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m [ tests/unit/dashboard/no-loss-audit.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: Failed to resolve import \"../../../src/dashboard/frontend/src/components/CostsPage.js\" from \"tests/unit/dashboard/no-loss-audit.test.ts\". Does the file exist?\u001b[39m\n  Plugin: \u001b[35mvite:import-analysis\u001b[39m\n  File: \u001b[36m/home/runner/work/overdeck/overdeck/tests/unit/dashboard/no-loss-audit.test.ts\u001b[39m:110:29\n\u001b[33m  98  |  \t});\n  99  |  \tit(\"cost view affordance resolves\", async () => {\n  100 |  \t\tconst mod = await import(\"../../../src/dashboard/frontend/src/components/CostsPage.js\");\n      |                             ^\n  101 |  \t\texpect(typeof mod.CostsPage).toBe(\"function\");\n  102 |  \t});\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m TransformPluginContext._formatLog node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m8736:39\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m TransformPluginContext.error node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m8733:14\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m normalizeUrl node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m26423:18\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m26493:30\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m TransformPluginContext.transform node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m26459:4\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m EnvironmentPluginContainer.transform node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m8515:14\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m loadAndTransform node_modules/.bun/vite@8.3.1+5ff0d7a790769a3f/node_modules/vite/dist/node/chunks/node.js:\u001b[2m19998:26\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m804 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (807)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
