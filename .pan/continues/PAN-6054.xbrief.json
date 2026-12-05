@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T04:39:52.674Z",
+  "updated": "2026-12-05T04:41:59.148Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,22 @@
       "doneAt": "2026-12-05T04:39:46.712Z"
     },
     "codex-live": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6054",
-      "claimedAt": "2026-12-05T04:39:52.674Z"
+      "claimedAt": "2026-12-05T04:39:52.674Z",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "codex-live.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "codex-live.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "codex-live.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:41:59.148Z"
     }
   }
 }
