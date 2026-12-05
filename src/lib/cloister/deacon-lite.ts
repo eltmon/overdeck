@@ -11,7 +11,9 @@
  * (PAN-4295, in remote-reap-routine.ts), hands finished Fly remote agents to
  * review. `resumeCrashedWorkAgents` (PAN-5354, in crashed-work-resume.ts)
  * resumes a work agent that `reconcileAgentLiveness` confirmed dead with no
- * recorded stop. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
+ * recorded stop. `settleDeadAgentStates` (PAN-6068, in dead-agent-settle.ts)
+ * records a launch stuck at `starting` as failed, and moves a dead non-work
+ * agent's `running` row to `stopped`. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
  * wakes a Flywheel loop whose tick timer died and resumes one a host reboot
  * stopped. Every routine's action lines go to deacon.log. See
  * docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
@@ -49,10 +51,11 @@ import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
+import { settleDeadAgentStates } from './dead-agent-settle.js';
 import { watchFlywheelLoop } from './flywheel-watchdog.js';
 import { logDeaconEvent } from '../persistent-logger.js';
 
-export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents };
+export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates };
 
 // ============================================================================
 // checkStuckWorkAgents (FR-11): a work agent idle for N minutes whose feature
@@ -150,9 +153,11 @@ export function setAgentStatusChangedNotifier(fn: AgentStatusChangedNotifier | n
 /**
  * PAN-4300: agents this process already accounted for, keyed by id, valued
  * by launch generation: reported dead, or skipped because their stop was
- * already recorded (PAN-5074). Nothing writes a dead agent's state.json off
- * `running` (the supervisor's exit appends `agent.stopped` only), so without
- * this the same death was reported on every 60s tick — ~50k events/day.
+ * already recorded (PAN-5074). This routine writes no state.json (the
+ * supervisor's exit appends `agent.stopped` only, and a work agent keeps
+ * `running` for resumeCrashedWorkAgents), so without this the same death was
+ * reported on every 60s tick — ~50k events/day. `settleDeadAgentStates`
+ * (PAN-6068) later moves a dead non-work agent's row to `stopped`.
  * In memory by design; across a deacon child restart the event log answers
  * instead (`recordedStopAt`).
  */
@@ -751,6 +756,10 @@ export async function runDeaconLite(): Promise<void> {
   logActions(await reconcileAgentLiveness());
   // PAN-5354: resume a work agent the liveness pass above confirmed dead.
   logActions(await resumeCrashedWorkAgents());
+  // PAN-6068: after both, so a dead `running` work agent stays the resume routine's.
+  logActions(await settleDeadAgentStates(Date.now(), {
+    notifyStatusChanged: (state, previousStatus) => agentStatusChangedNotifier?.(state, previousStatus, false),
+  }));
   logActions(await reapClosedIssueAgents());
   logActions(await recoverStalledReviews());
   // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.

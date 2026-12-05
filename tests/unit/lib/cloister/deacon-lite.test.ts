@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   recoverAdvisoryFollowups: vi.fn(async () => [] as string[]),
   readRecordedAgentStopAt: vi.fn((): number | null => null),
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
+  settleDeadAgentStates: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
   surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
   surfaceVerificationFailures: vi.fn(async () => [] as string[]),
@@ -113,6 +114,10 @@ vi.mock('../../../../src/lib/cloister/advisory-followup-patrol.js', () => ({
 vi.mock('../../../../src/lib/cloister/crashed-work-resume.js', () => ({
   resumeCrashedWorkAgents: mocks.resumeCrashedWorkAgents,
 }));
+// PAN-6068: the settle routine writes agent state; never run its real doors here.
+vi.mock('../../../../src/lib/cloister/dead-agent-settle.js', () => ({
+  settleDeadAgentStates: mocks.settleDeadAgentStates,
+}));
 vi.mock('../../../../src/lib/cloister/verification-failure-patrol.js', () => ({
   surfaceVerificationFailures: mocks.surfaceVerificationFailures,
 }));
@@ -141,6 +146,7 @@ const {
   stopDeaconLite,
   DEACON_LITE_INTERVAL_MS,
   setAgentStoppedNotifier,
+  setAgentStatusChangedNotifier,
   __resetStuckWorkAgentCooldownForTests,
   __resetReportedDeadAgentsForTests,
 } = await import('../../../../src/lib/cloister/deacon-lite.js');
@@ -170,6 +176,7 @@ describe('deacon-lite', () => {
     mocks.reconcileClosedIssueAgents.mockResolvedValue([]);
     mocks.readRecordedAgentStopAt.mockReturnValue(null);
     mocks.resumeCrashedWorkAgents.mockResolvedValue([]);
+    mocks.settleDeadAgentStates.mockResolvedValue([]);
     __resetStuckWorkAgentCooldownForTests();
     __resetReportedDeadAgentsForTests();
     __resetApiErrorRecoveryStateForTests();
@@ -711,6 +718,30 @@ describe('deacon-lite', () => {
         .toBeLessThan(mocks.resumeCrashedWorkAgents.mock.invocationCallOrder[0]!);
       expect(mocks.resumeCrashedWorkAgents.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.reconcileClosedIssueAgents.mock.invocationCallOrder[0]!);
+    });
+
+    it('runDeaconLite runs settleDeadAgentStates after resumeCrashedWorkAgents with the status notifier (PAN-6068)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.settleDeadAgentStates.mockResolvedValue(['settleDeadAgentStates: settled planning-pan-1 running → stopped (dead)']);
+      const notifier = vi.fn();
+      setAgentStatusChangedNotifier(notifier);
+
+      try {
+        await runDeaconLite();
+
+        expect(mocks.settleDeadAgentStates).toHaveBeenCalledTimes(1);
+        expect(mocks.resumeCrashedWorkAgents.mock.invocationCallOrder[0])
+          .toBeLessThan(mocks.settleDeadAgentStates.mock.invocationCallOrder[0]!);
+        expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] settleDeadAgentStates: settled planning-pan-1 running → stopped (dead)');
+        // The settle routine's status changes go through the registered notifier, with no live pane.
+        const overrides = mocks.settleDeadAgentStates.mock.calls[0]![1] as { notifyStatusChanged: (state: unknown, previous: string) => void };
+        const settled = { id: 'agent-pan-1', status: 'stopped' };
+        overrides.notifyStatusChanged(settled, 'starting');
+        expect(notifier).toHaveBeenCalledWith(settled, 'starting', false);
+      } finally {
+        setAgentStatusChangedNotifier(null);
+      }
     });
 
     it('runDeaconLite logs each routine action line', async () => {
