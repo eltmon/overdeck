@@ -22,6 +22,8 @@ import { BROWSER_SITE_PERMISSIONS, type BrowserPermissionRequest, type BrowserSi
 import type { ServerTab } from './host-types.js';
 
 export const PERMISSION_REQUEST_TIMEOUT_MS = 60_000;
+/** The most page calls one queued request holds; later ones are released at once (no decision). */
+export const PERMISSION_WAITERS_PER_REQUEST = 32;
 
 const NAME_SUFFIX = randomBytes(6).toString('hex');
 /** Per host process, so a page cannot guess the binding of another Overdeck. */
@@ -175,6 +177,8 @@ export async function installPermissionShim(tab: ShimTab, deps: PermissionShimDe
   const enqueue = (origin: string, permission: BrowserSitePermission, waiter: Waiter) => {
     const joined = queue.find((entry) => entry.request.origin === origin && entry.request.permission === permission);
     if (joined) {
+      // A page that calls the binding in a loop cannot grow the queue without bound.
+      if (joined.waiters.length >= PERMISSION_WAITERS_PER_REQUEST) return release([waiter]);
       joined.waiters.push(waiter);
       return;
     }

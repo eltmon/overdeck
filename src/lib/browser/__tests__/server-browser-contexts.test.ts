@@ -471,4 +471,27 @@ describe("ServerBrowserContexts", () => {
     expect(await brandsSent("standard")).toEqual(["Chromium", "Not A(Brand"]);
     expect(await brandsSent("chrome")).toEqual(["Chromium", "Google Chrome", "Not A(Brand"]);
   });
+
+  // PAN-6044 review: a contextFor during closeContext waits for the old Chromium to exit.
+  it("serializes a contextFor of the same partition behind closeContext", async () => {
+    const first = makeContext();
+    const closed = Promise.withResolvers<void>();
+    first.close.mockImplementation(async () => {
+      await closed.promise;
+    });
+    launches.persistent
+      .mockResolvedValueOnce(first as unknown as BrowserContext)
+      .mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    const pool = new ServerBrowserContexts(options());
+    await pool.contextFor("p-1");
+    const closing = pool.closeContext("p-1");
+    const reopening = pool.contextFor("p-1");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(launches.persistent).toHaveBeenCalledTimes(1);
+    closed.resolve();
+    expect(await closing).toBe(true);
+    await reopening;
+    expect(launches.persistent).toHaveBeenCalledTimes(2);
+    await pool.close();
+  });
 });

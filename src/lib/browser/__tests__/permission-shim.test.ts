@@ -8,6 +8,7 @@ import {
   PERMISSION_BINDING,
   PERMISSION_REQUEST_TIMEOUT_MS,
   PERMISSION_RESOLVER,
+  PERMISSION_WAITERS_PER_REQUEST,
   shimSource,
   type PermissionShimDeps,
 } from '../permission-shim.js';
@@ -116,6 +117,15 @@ describe('installPermissionShim (PAN-6044, §5.9)', () => {
     expect(record).toHaveBeenCalledTimes(1);
     expect(published.at(-1)).toBeNull();
     expect(await shim.answer('req-2', 'allow', false)).toBe(false);
+  });
+
+  it('caps the page calls one request holds and releases the rest at once', async () => {
+    const { call, cdp, shim } = await setup();
+    for (let index = 0; index < PERMISSION_WAITERS_PER_REQUEST + 3; index += 1) await call({ id: `w${index}`, permission: 'camera' }, index);
+    // The three over the cap are released immediately, without a decision.
+    expect(cdp.releases().map((release) => release.contextId)).toEqual([32, 33, 34]);
+    await shim.answer('req-1', 'dismiss', false);
+    expect(cdp.releases()).toHaveLength(PERMISSION_WAITERS_PER_REQUEST + 3);
   });
 
   it('dismisses a request after 60 s', async () => {

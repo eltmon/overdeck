@@ -314,10 +314,20 @@ export class ServerBrowserContexts {
     const pending = this.contexts.get(key);
     if (!pending) return false;
     this.contexts.delete(key);
-    const context = await pending.catch(() => undefined);
-    if (!context) return false;
-    await context.close().catch(constVoid);
-    return true;
+    const closing = (async () => {
+      const context = await pending.catch(() => undefined);
+      if (!context) return false;
+      await context.close().catch(constVoid);
+      return true;
+    })();
+    // A contextFor during the close waits for it, so two Chromiums never share a profile directory.
+    const settled = closing.then(constVoid);
+    this.clearing.set(key, settled);
+    try {
+      return await closing;
+    } finally {
+      if (this.clearing.get(key) === settled) this.clearing.delete(key);
+    }
   }
 
   async clearProfile(profileId: string) {
