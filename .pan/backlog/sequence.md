@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T05:43:24Z · model: claude-opus-5-5 · open: 727_
+_Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -18,7 +18,6 @@ _Last sequenced: 2026-12-05T05:43:24Z · model: claude-opus-5-5 · open: 727_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
-| 11 | PAN-5925 | S | critical | ok |  |  | Merged in #6063 (verifying on main): resumed review dispatch now ignores bookkeeping-only dirt such as .pan/continues. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -787,10 +786,6 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
 
-### PAN-5925 (rank 11)
-
-Rank pinned (in pipeline). The fix merged in PR #6063 and the issue is verifying on main; only the why text changed.
-
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
@@ -1055,6 +1050,10 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
 
 New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
 
+### PAN-3653 (rank 51)
+
+New this pass, labelled blocks-main. A strike that correctly stops because its gate is blocked by red main has no owner that wakes it when main goes green: the session stays alive, so liveness calls it healthy and pan recover refuses with 'already has a live harness runtime'. The urgent path exists precisely to unblock the pipeline fast, so a strike that silently idles through the clearing of its own blocker defeats the mechanism.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1062,10 +1061,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T05:43:24Z",
+  "generatedAt": "2026-12-05T06:13:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 727,
+  "openCount": 726,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1233,19 +1232,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "dependsOn": [],
       "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
       "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5925",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in #6063 (verifying on main): resumed review dispatch now ignores bookkeeping-only dirt such as .pan/continues.",
-      "rationale": "Rank pinned (in pipeline). The fix merged in PR #6063 and the issue is verifying on main; only the why text changed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11264,13 +11250,6 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5925",
-      "to": "PAN-6062",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-5981",
