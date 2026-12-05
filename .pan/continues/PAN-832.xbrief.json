@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T12:42:28.389Z",
+  "updated": "2026-12-05T13:18:20.231Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "publish-live-figures.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "active-agent-spend-dash": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T13:18:20.231Z"
     }
   }
 }
