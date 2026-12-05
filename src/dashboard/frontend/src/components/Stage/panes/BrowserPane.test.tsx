@@ -12,18 +12,31 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' })),
 }))
 
+type Listener = (event: { data?: unknown; code?: number; reason?: string }) => void
+
 class FakeWebSocket {
   static readonly OPEN = 1
   static urls: string[] = []
+  static sockets: FakeWebSocket[] = []
   readyState = 0
   binaryType = 'blob'
+  private readonly listeners = new Map<string, Listener[]>()
   constructor(readonly url: string) {
     FakeWebSocket.urls.push(url)
+    FakeWebSocket.sockets.push(this)
   }
-  addEventListener() {}
+  addEventListener(type: string, listener: Listener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
+  }
   send() {}
   close() {}
+  emit(type: string, event: { data?: unknown; code?: number; reason?: string } = {}) {
+    if (type === 'open') this.readyState = 1
+    for (const listener of this.listeners.get(type) ?? []) listener(event)
+  }
 }
+
+const socketFor = (tabId: string) => FakeWebSocket.sockets.findLast((socket) => socket.url.includes(`tabId=${tabId}&`))!
 
 const DECK = 'deck-browser'
 const ctx: StageContext = { workspaceId: DECK, openPane: () => {} }
@@ -55,6 +68,7 @@ const json = (status: number, body?: unknown) => new Response(body === undefined
 beforeEach(() => {
   calls = []
   FakeWebSocket.urls = []
+  FakeWebSocket.sockets = []
   vi.stubGlobal('WebSocket', FakeWebSocket)
   vi.stubGlobal(
     'fetch',
@@ -130,6 +144,31 @@ describe('BrowserPane', () => {
     const pane = addPane({})
     const { findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
     expect((await findByRole('status')).textContent).toMatch(/could not open a tab/i)
+  })
+})
+
+describe('popups (D-9)', () => {
+  it('follows a popup with a way back, and returns when the popup closes itself', async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-7' ? { status: 200, body: snapshot('tab-7', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserTabId: 'tab-7' })
+    const { findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7'))).toBe(true))
+    const opener = socketFor('tab-7')
+    act(() => {
+      opener.emit('open')
+      opener.emit('message', { data: JSON.stringify({ type: 'tab', snapshot: { ...snapshot('tab-7', 'x'), navStatus: { _tag: 'Success', url: 'https://shop.test/', title: 'Orders' } } }) })
+      opener.emit('message', { data: JSON.stringify({ type: 'popup', tabId: 'popup-1' }) })
+    })
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=popup-1'))).toBe(true))
+    expect(await findByRole('button', { name: 'Return to Orders' })).toBeTruthy()
+    const popupSocket = socketFor('popup-1')
+    const before = FakeWebSocket.sockets.length
+    act(() => {
+      popupSocket.emit('open')
+      popupSocket.emit('close', { code: 4404, reason: 'tab closed' })
+    })
+    await waitFor(() => expect(FakeWebSocket.sockets.length).toBeGreaterThan(before))
+    expect(FakeWebSocket.sockets.at(-1)!.url).toContain('tabId=tab-7')
   })
 })
 

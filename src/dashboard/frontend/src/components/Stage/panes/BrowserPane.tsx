@@ -5,25 +5,54 @@
  * control the tab. Engine, load and connection messages, the toolbar, the control strip, page
  * prompts and `<select>` menus are drawn around and over the stream. The pane no longer embeds an
  * iframe: most sites refuse to be framed, and a frame cannot show page prompts.
+ *
+ * Popups (D-9): when the shown tab opens a popup, the pane streams the popup and offers "Return
+ * to <opener title>"; when the popup closes itself (its stream closes 4404) the pane returns.
  */
-import type { BrowserTabOwner } from '@overdeck/contracts'
+import type { BrowserStreamInput, BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
+import type { BrowserStreamControl } from '../../../lib/browserStream'
 import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
 import styles from './browser/BrowserPane.module.css'
 import { BrowserStreamView, type BrowserStreamHandle } from './browser/BrowserStreamView'
+import { BrowserToolbar } from './browser/BrowserToolbar'
 import { browserPaneOwner, useBrowserTab } from './browser/useBrowserTab'
 
 /** The owner in a few words, for the pane head. */
 export const browserOwnerScope = (owner: BrowserTabOwner): string =>
   owner.kind === 'conversation' ? owner.name : owner.kind === 'issue' ? owner.issueId : 'Not tied to a conversation'
 
+const titleOf = (snapshot: BrowserTabSnapshot | null) => (snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.title : '')
+
 export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const binding = useBrowserTab(pane, ctx.workspaceId)
   const streamRef = useRef<BrowserStreamHandle | null>(null)
   const owner = browserPaneOwner(pane)
+  const [snapshot, setSnapshot] = useState<BrowserTabSnapshot | null>(null)
+  // The latest snapshot for event handlers: a popup can arrive before the snapshot renders.
+  const latestSnapshotRef = useRef<BrowserTabSnapshot | null>(null)
+  const [control, setControl] = useState<BrowserStreamControl | null>(null)
+  const [popup, setPopup] = useState<{ readonly tabId: string; readonly openerTitle: string } | null>(null)
+  const [closed, setClosed] = useState(false)
+  const shownTabId = popup?.tabId ?? binding.tabId
+  const send = (input: BrowserStreamInput) => streamRef.current?.send(input) ?? false
+
+  const showTab = (next: { readonly tabId: string; readonly openerTitle: string } | null) => {
+    latestSnapshotRef.current = null
+    setSnapshot(null)
+    setControl(null)
+    setPopup(next)
+  }
+
+  const onOutput = (output: BrowserViewerOutput) => {
+    if (output.type === 'tab') {
+      latestSnapshotRef.current = output.snapshot
+      setSnapshot(output.snapshot)
+    } else if (output.type === 'popup') showTab({ tabId: output.tabId, openerTitle: titleOf(latestSnapshotRef.current) })
+  }
 
   return (
     <div className={styles.pane}>
@@ -42,12 +71,38 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           <X size={14} aria-hidden="true" />
         </button>
       </header>
+      <BrowserToolbar
+        snapshot={snapshot}
+        canOperate={control?.controller === 'you'}
+        onHistory={(delta) => send({ type: 'history', delta })}
+        onReload={() => send({ type: 'reload' })}
+        onStop={() => send({ type: 'stopLoading' })}
+        onNavigate={(url) => send({ type: 'navigate', url })}
+        returnTo={popup ? { title: popup.openerTitle, onReturn: () => showTab(null) } : null}
+      />
       <div className={styles.body}>
-        {binding.tabId ? (
-          <BrowserStreamView key={binding.tabId} ref={streamRef} tabId={binding.tabId} />
+        {shownTabId && !closed ? (
+          <BrowserStreamView
+            key={shownTabId}
+            ref={streamRef}
+            tabId={shownTabId}
+            onOutput={onOutput}
+            onControl={setControl}
+            onGone={() => {
+              // A popup that closes itself returns the pane to its opener.
+              if (popup) showTab(null)
+              else setClosed(true)
+            }}
+          />
         ) : (
           <div className={styles.placeholder} role="status">
-            {binding.error ? binding.error.kind === 'failed' ? binding.error.message : 'The browser could not open a tab.' : 'Opening the browser…'}
+            {closed
+              ? 'This browser tab was closed.'
+              : binding.error
+                ? binding.error.kind === 'failed'
+                  ? binding.error.message
+                  : 'The browser could not open a tab.'
+                : 'Opening the browser…'}
           </div>
         )}
       </div>
