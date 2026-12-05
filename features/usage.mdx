@@ -340,7 +340,9 @@ Settings → **Usage**.
 ## Fallback model
 
 With `usage.fallback_model` set, a new conversation whose default model's plan is used up starts
-on the fallback model instead, unless the fallback's plan is used up too. The draft says so
+on the fallback model instead, unless the fallback's plan is used up too. It runs on the harness
+set for the fallback's provider in Settings → Providers, so a GPT fallback launches on Codex when
+that is the OpenAI harness. The draft says so
 ("Using gpt-5.6 · Claude is out of usage for claude-opus-5-5 (Weekly) · resets …") and offers
 **Use claude-opus-5-5** to go back. With the setting Off (the default), nothing is ever
 substituted.

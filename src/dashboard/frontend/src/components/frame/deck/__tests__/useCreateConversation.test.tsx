@@ -69,7 +69,7 @@ describe('useCreateConversation fallback model (PAN-6057)', () => {
     useDashboardStore.setState({ planUsage: exhaustedClaude() } as Parameters<typeof useDashboardStore.setState>[0]);
     const { result } = renderHook(() => useCreateConversation('proj'), { wrapper });
     await act(async () => { await result.current.create('proj'); });
-    expect(postBody()).toMatchObject({ model: 'claude-sonnet-4-6' });
+    expect(postBody()).toMatchObject({ model: 'claude-sonnet-4-6', harness: 'claude-code' });
   });
 
   it('posts the fallback model and says so when the default plan is used up', async () => {
@@ -78,6 +78,8 @@ describe('useCreateConversation fallback model (PAN-6057)', () => {
     const { result } = renderHook(() => useCreateConversation('proj'), { wrapper });
     await act(async () => { await result.current.create('proj'); });
     expect(postBody()).toMatchObject({ model: 'gpt-5.6' });
+    // No harness: the server picks the fallback's provider harness, not the default model's claude-code.
+    expect(postBody()).not.toHaveProperty('harness');
     expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.stringMatching(/^Using gpt-5\.6: Claude is out of usage · resets /));
   });
 });

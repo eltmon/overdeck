@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
 import { planUsageResetBucket } from '@overdeck/contracts';
-import { resolveNewConversationModel, type FallbackFrom } from '../../lib/fallbackModel';
+import { providerHarnessForModel, resolveNewConversationModel, type FallbackFrom } from '../../lib/fallbackModel';
+import { useAvailableModels, type Harness } from '../shared/ModelPicker';
 import { ensureDefaultConversationModel } from './defaultConversationModel';
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
@@ -37,14 +38,22 @@ export interface FallbackModelNoticeProps {
   model: string;
   harness: string | null | undefined;
   onModelChange: (model: string) => void;
+  /**
+   * For drafts whose harness the model choice does not set (the New conversation dialog): called
+   * with the fallback's provider harness when the fallback is applied, and with the draft's own
+   * harness when "Use <default>" puts the default back. Drafts on the composer ModelPicker follow
+   * the provider default themselves and omit it.
+   */
+  onHarnessChange?: (harness: Harness) => void;
 }
 
-export function FallbackModelNotice({ model, harness, onModelChange }: FallbackModelNoticeProps) {
+export function FallbackModelNotice({ model, harness, onModelChange, onHarnessChange }: FallbackModelNoticeProps) {
   const { data: settings, isFetched } = useSettingsQuery();
+  const { groups } = useAvailableModels();
   const snapshot = useDashboardStore(selectPlanUsage);
   const nowMs = useNow();
   const [decided, setDecided] = useState(false);
-  const [applied, setApplied] = useState<{ fallback: string; from: FallbackFrom } | null>(null);
+  const [applied, setApplied] = useState<{ fallback: string; from: FallbackFrom; harness: string | null } | null>(null);
   const [closed, setClosed] = useState(false);
   // The drafts reset their model to the server's default once it loads; decide after that, so the
   // decision sees the settled default instead of being overwritten by it.
@@ -65,7 +74,7 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
       snapshot,
       nowMs,
     });
-    if (fallbackFrom) setApplied({ fallback: next, from: fallbackFrom });
+    if (fallbackFrom) setApplied({ fallback: next, from: fallbackFrom, harness: harness ?? null });
   }
 
   // Put the draft on the fallback. The composer's ModelPicker re-selects the stored default once
@@ -77,6 +86,13 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
     pushes.current += 1;
     onModelChange(applied.fallback);
   }, [applied, closed, model, onModelChange]);
+
+  // The fallback runs on its own provider's harness (resolved once the model list has loaded).
+  const fallbackHarness = applied && onHarnessChange ? providerHarnessForModel(applied.fallback, groups, settings) : null;
+  useEffect(() => {
+    if (!applied || closed || model !== applied.fallback || !fallbackHarness || !onHarnessChange) return;
+    if (harness !== fallbackHarness) onHarnessChange(fallbackHarness);
+  }, [applied, closed, model, fallbackHarness, harness, onHarnessChange]);
 
   if (!applied || closed || model !== applied.fallback || isDismissed(applied.from)) return null;
   const { from } = applied;
@@ -95,6 +111,7 @@ export function FallbackModelNotice({ model, harness, onModelChange }: FallbackM
         className={LIMIT_BUTTON}
         onClick={() => {
           onModelChange(from.model);
+          if (onHarnessChange && applied.harness) onHarnessChange(applied.harness as Harness);
           setClosed(true);
         }}
       >

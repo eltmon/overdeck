@@ -65,7 +65,9 @@ export function useCreateConversation(deckKey: string | null, onCreated?: (conv:
           const reset = fallbackFrom.resetsAt ? ` · resets ${formatClock(fallbackFrom.resetsAt, nowMs)}` : '';
           toast(`Using ${model}: ${PROVIDER_NAMES[fallbackFrom.provider] ?? fallbackFrom.provider} is out of usage${reset}`);
         }
-        const payload: Record<string, unknown> = { model, harness };
+        // The fallback belongs to another provider: send no harness, so the server picks the
+        // fallback's provider harness instead of pairing it with the default model's.
+        const payload: Record<string, unknown> = fallbackFrom ? { model } : { model, harness };
         const effortLevels = pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT];
         if (effortLevels?.length !== 0) payload.effort = effort;
         if (projectKey) payload.projectKey = projectKey;

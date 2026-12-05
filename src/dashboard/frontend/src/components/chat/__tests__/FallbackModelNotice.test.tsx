@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 import { useDashboardStore } from '../../../lib/store';
 import { FallbackModelNotice } from '../FallbackModelNotice';
+import { invalidateAvailableModelsCache, type Harness } from '../../shared/ModelPicker';
 
 function snapshot(resetsAt: string): PlanUsageSnapshot {
   const account = (id: string, limitReached: boolean) => ({
@@ -105,5 +106,36 @@ describe('FallbackModelNotice (PAN-6057)', () => {
     // A second change is the operator's own pick.
     act(() => reset!());
     expect(screen.getByTestId('draft-model')).toHaveTextContent('claude-opus-5-5');
+  });
+
+  it('switches a dialog draft to the fallback provider harness and back with the default (review: harness)', async () => {
+    useDashboardStore.setState({ planUsage: snapshot(inTwoDays()) } as Parameters<typeof useDashboardStore.setState>[0]);
+    const groups = { openai: [{ id: 'gpt-5.6', name: 'GPT-5.6', costPer1MTokens: 5 }], anthropic: [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', costPer1MTokens: 12 }] };
+    const settings = { usage: { fallback_model: 'gpt-5.6' }, models: { providers: {}, provider_default_harnesses: { anthropic: 'claude-code', openai: 'codex' } } };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/settings/available-models') return Response.json(groups);
+      if (url === '/api/settings/openrouter/models') return Response.json({ models: [], favorites: [] });
+      if (url.startsWith('/api/settings/harness-policy')) return Response.json({ decisions: {} });
+      return Response.json(settings);
+    }));
+    invalidateAvailableModelsCache();
+    function DialogDraft() {
+      const [model, setModel] = useState('claude-opus-5-5');
+      const [harness, setHarness] = useState<Harness>('claude-code');
+      return (
+        <>
+          <FallbackModelNotice model={model} harness={harness} onModelChange={setModel} onHarnessChange={setHarness} />
+          <span data-testid="draft-model">{model}</span>
+          <span data-testid="draft-harness">{harness}</span>
+        </>
+      );
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><DialogDraft /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getByTestId('draft-harness')).toHaveTextContent('codex'));
+    expect(screen.getByTestId('draft-model')).toHaveTextContent('gpt-5.6');
+    fireEvent.click(screen.getByRole('button', { name: 'Use claude-opus-5-5' }));
+    expect(screen.getByTestId('draft-model')).toHaveTextContent('claude-opus-5-5');
+    expect(screen.getByTestId('draft-harness')).toHaveTextContent('claude-code');
   });
 });

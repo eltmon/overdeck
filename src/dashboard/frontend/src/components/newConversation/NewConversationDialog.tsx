@@ -239,7 +239,7 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
 
       <section className={styles.section} aria-labelledby={agentHeadingId}>
         <h3 id={agentHeadingId} className={styles.sectionTitle}>Agent</h3>
-        <FallbackModelNotice model={model} harness={harness} onModelChange={chooseModel} />
+        <FallbackModelNotice model={model} harness={harness} onModelChange={chooseModel} onHarnessChange={setHarness} />
         <div className={styles.grid}>
           <span id={modelLabelId} className={styles.label}>Model</span>
           <ModelSelect labelId={modelLabelId} label="Model" value={model} onChange={chooseModel} groups={groups} />

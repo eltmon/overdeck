@@ -8,6 +8,8 @@
  * unless the fallback is the default itself or is used up too.
  */
 import { modelExhaustion, type PlanUsageProviderId, type PlanUsageSnapshot } from '@overdeck/contracts';
+import { getProviderForPickerModel, type Harness, type ModelGroup } from '../components/shared/ModelPicker';
+import type { SettingsConfig } from '../components/Settings/types';
 
 export interface FallbackFrom {
   model: string;
@@ -36,4 +38,23 @@ export function resolveNewConversationModel(input: {
   // The fallback runs on its own provider's harness; judge it without the default's harness.
   if (modelExhaustion(snapshot, fallbackModel, null, nowMs)) return unchanged;
   return { model: fallbackModel, fallbackFrom: { model: defaultModel, ...exhausted } };
+}
+
+/**
+ * The harness the server picks for `model` when none is sent: the operator's
+ * per-provider choice (Settings → Providers), else the provider default the
+ * settings API reports. Null when the model or its provider's harness is
+ * unknown (as before the model list has loaded). A fallback model belongs to another provider than the exhausted
+ * default, so a draft that switches to it must switch harness too.
+ */
+export function providerHarnessForModel(
+  model: string,
+  groups: ModelGroup[],
+  settings: SettingsConfig | null | undefined,
+): Harness | null {
+  const provider = getProviderForPickerModel(model, groups);
+  if (!provider) return null;
+  const key = provider as keyof NonNullable<SettingsConfig['models']['provider_harnesses']>;
+  const chosen = settings?.models?.provider_harnesses?.[key];
+  return chosen || settings?.models?.provider_default_harnesses?.[key] || null;
 }
