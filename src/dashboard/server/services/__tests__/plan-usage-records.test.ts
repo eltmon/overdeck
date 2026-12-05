@@ -7,6 +7,7 @@ import {
   httpError,
   nativeRecord,
   nextAttempt,
+  setNoUsage,
   toAccount,
   type UnitState,
 } from '../plan-usage-records.js';
@@ -111,5 +112,22 @@ describe('toAccount keep-good expiry', () => {
 
     vi.advanceTimersByTime(2 * 60 * 60_000);
     expect(toAccount(record, Date.now()).windows).toEqual([]);
+  });
+});
+
+// PAN-6058 (review): a missing login needs a sign-in; usage access turned off does not.
+describe('needsSignIn', () => {
+  it('is set for a missing login and a 401, not for access turned off or a 429', () => {
+    const missing = nativeRecord('codex', 'Codex sign-in');
+    setNoUsage(missing, 'not_configured', null);
+    expect(missing.needsSignIn).toBe(true);
+    const off = nativeRecord('kimi', 'Kimi Code');
+    setNoUsage(off, 'not_configured', 'Usage access is off');
+    expect(off.needsSignIn).toBe(false);
+    const expired = nativeRecord('claude', 'Claude Code sign-in');
+    failAccount(expired, 'Sign-in expired', 401);
+    expect(expired.needsSignIn).toBe(true);
+    failAccount(expired, 'Rate limited', 429);
+    expect(expired.needsSignIn).toBe(false);
   });
 });

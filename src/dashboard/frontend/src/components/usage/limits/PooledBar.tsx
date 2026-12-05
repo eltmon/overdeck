@@ -8,8 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { healthFill } from '../../plan-usage/ProviderUsageDetail';
-import { formatDuration, health, minutesToReset, shownPercent, type UsageUnit } from '../../plan-usage/usageFormat';
+import { formatDuration, health, healthFill, minutesToReset, shownPercent, type UsageUnit } from '../../plan-usage/usageFormat';
 import type { PoolWindow } from './poolMath';
 import { SegmentPopover } from './SegmentPopover';
 

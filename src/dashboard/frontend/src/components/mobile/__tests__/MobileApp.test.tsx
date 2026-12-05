@@ -8,6 +8,7 @@ vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 // The shell is under test here; the screens have their own suites.
 vi.mock('../MobileNeedsYou', () => ({ MobileNeedsYou: () => <h2>Needs you</h2> }));
 vi.mock('../MobileConversations', () => ({ MobileConversations: () => <h2>Conversations</h2> }));
+vi.mock('../MobileUsage', () => ({ MobileUsage: () => <h2>Usage screen</h2> }));
 vi.mock('../MobilePipeline', () => ({
   MobilePipeline: ({ onOpen }: { onOpen: (id: string) => void }) => (
     <button type="button" onClick={() => onOpen('PAN-7')}>pipeline-row</button>
@@ -39,6 +40,7 @@ describe('readMobileRoute', () => {
     expect(readMobileRoute('?tab=conversations')).toEqual({ tab: 'conversations', subjectId: null, conversationId: null, issueId: null });
     expect(readMobileRoute('?conversation=42')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '42', issueId: null });
     expect(readMobileRoute('?conversation=%40env-a%2Fconv-9')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '@env-a/conv-9', issueId: null });
+    expect(readMobileRoute('?tab=usage', '/m')).toEqual({ tab: 'usage', subjectId: null, conversationId: null, issueId: null });
   });
 
   it('reads the D-4661-3 pipeline path, with the pipeline tab taking precedence over every other query parameter', () => {
@@ -165,7 +167,7 @@ describe('MobileApp', () => {
   it('puts an aria-hidden icon in every tab and keeps aria-current on the active one (PAN-5208)', () => {
     setSecureContext(false);
     render(<MobileApp />);
-    for (const name of ['Needs you', 'Conversations', 'Pipeline']) {
+    for (const name of ['Needs you', 'Conversations', 'Pipeline', 'Usage']) {
       const tab = screen.getByRole('button', { name, exact: true });
       expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     }
@@ -180,6 +182,17 @@ describe('MobileApp', () => {
     });
     expect(window.location.search).toBe('?tab=conversations');
     expect(screen.getByRole('heading', { name: 'Conversations' })).toBeInTheDocument();
+  });
+
+  it('tapping the Usage tab writes ?tab=usage and shows the usage screen (PAN-6058)', () => {
+    setSecureContext(false);
+    render(<MobileApp />);
+    act(() => {
+      screen.getByRole('button', { name: 'Usage', exact: true }).click();
+    });
+    expect(window.location.search).toBe('?tab=usage');
+    expect(screen.getByRole('heading', { name: 'Usage screen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Usage', exact: true })).toHaveAttribute('aria-current', 'page');
   });
 
   it('tapping the Pipeline tab pushes /m/pipeline and marks it current', () => {

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const settings = vi.hoisted(() => ({ openSettingsSection: vi.fn() }));
@@ -7,7 +7,7 @@ vi.mock('../../../lib/settingsSection', () => settings);
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { ACCESS_ASK, ANTIGRAVITY_NO_LIMITS, NOW, account, antigravityProvider, copilotConsentProvider, deepseekProvider, kimiProvider, mixedSnapshot, provider, snapshot, win } from './fixtures';
+import { ACCESS_ASK, ANTIGRAVITY_NO_LIMITS, NOW, account, antigravityProvider, copilotConsentProvider, deepseekProvider, kimiProvider, mixedSnapshot, provider, snapshot, win, withQueryClient } from './fixtures';
 
 // PAN-6054 WI-15: the Usage popover.
 
@@ -30,7 +30,7 @@ afterEach(() => {
 
 function openPopover(planUsage = mixedSnapshot()) {
   useDashboardStore.setState({ planUsage });
-  render(<PlanUsageWidget collapsed={false} />);
+  render(withQueryClient(<PlanUsageWidget collapsed={false} />));
   const trigger = screen.getByRole('button', { name: 'Usage' });
   fireEvent.click(trigger);
   return { trigger, dialog: screen.getByRole('dialog', { name: 'Usage' }) };
@@ -90,6 +90,77 @@ describe('PlanUsagePopover (PAN-6054)', () => {
     openPopover();
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(screen.queryByRole('dialog', { name: 'Usage' })).toBeNull();
+  });
+});
+
+// PAN-6058 WI-20: another machine's usage, read-only.
+describe('machine selector (PAN-6058)', () => {
+  const LINK = { environmentId: 'env-laptop', label: 'laptop', state: 'online' };
+  function stubFleet(rows: unknown[]) {
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/machines') return Response.json({ self: { environmentId: 'env-self', label: 'desk' }, links: [LINK], inbound: [] });
+      if (path === '/api/plan-usage/machines') return Response.json({ machines: rows });
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+  const machineCalls = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter((call) => call[0] === '/api/plan-usage/machines');
+
+  it('shows no selector without a linked machine', async () => {
+    const { dialog } = openPopover();
+    await act(async () => {});
+    expect(within(dialog).queryByRole('combobox', { name: 'Machine' })).toBeNull();
+  });
+
+  it('reads the picked machine once and shows its providers read-only', async () => {
+    const remote = snapshot([provider('codex', [
+      account({ key: 'codex:native', plan: 'Plus', windows: [win({ id: 'session', usedPercent: 33 })] }),
+      account({ key: 'codex:pool:work.json', label: 'work', source: 'pool', windows: [win({ id: 'weekly', usedPercent: 10 })] }),
+    ])]);
+    const fetchMock = stubFleet([{ environmentId: 'env-laptop', label: 'laptop', self: false, state: 'online', snapshot: remote, error: null }]);
+    const { dialog } = openPopover();
+    const select = await within(dialog).findByRole('combobox', { name: 'Machine' });
+    expect(machineCalls(fetchMock)).toHaveLength(0);
+    fireEvent.change(select, { target: { value: 'env-laptop' } });
+    const codexRow = await within(dialog).findByTestId('plan-usage-pop-row-codex');
+    expect(within(dialog).queryByTestId('plan-usage-pop-row-claude')).toBeNull();
+    fireEvent.click(codexRow);
+    const accounts = within(dialog).getByTestId('plan-usage-accounts');
+    expect(within(accounts).getByTestId('plan-usage-account-codex:pool:work.json')).toBeTruthy();
+    expect(accounts.querySelectorAll('button')).toHaveLength(0);
+    expect(machineCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it('notes that another machine is read-only', async () => {
+    stubFleet([{ environmentId: 'env-laptop', label: 'laptop', self: false, state: 'online', snapshot: mixedSnapshot(), error: null }]);
+    const { dialog } = openPopover();
+    fireEvent.change(await within(dialog).findByRole('combobox', { name: 'Machine' }), { target: { value: 'env-laptop' } });
+    expect(within(dialog).getByTestId('plan-usage-remote-note').textContent).toContain('Read only · laptop.');
+  });
+
+  it('shows no Allow on another machine\'s consent row and no email reveal in its drill-in (review)', async () => {
+    const remote = snapshot([
+      provider('codex', [account({ key: 'codex:native', plan: 'Plus', windows: [win({ id: 'session', usedPercent: 33 })] })]),
+      copilotConsentProvider(),
+    ]);
+    const fetchMock = stubFleet([{ environmentId: 'env-laptop', label: 'laptop', self: false, state: 'online', snapshot: remote, error: null }]);
+    const { dialog } = openPopover();
+    fireEvent.change(await within(dialog).findByRole('combobox', { name: 'Machine' }), { target: { value: 'env-laptop' } });
+    const consent = await within(dialog).findByTestId('plan-usage-pop-row-copilot');
+    expect(within(consent).queryByRole('button')).toBeNull();
+    fireEvent.click(within(dialog).getByTestId('plan-usage-pop-row-codex'));
+    expect(within(dialog).queryByTestId('plan-usage-email')).toBeNull();
+    expect(within(dialog).getByTestId('plan-usage-account-label').textContent).toBe('Codex sign-in');
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/plan-usage/access') || call[0] === '/api/plan-usage/emails')).toBe(false);
+  });
+
+  it('shows the machine error instead of provider rows', async () => {
+    stubFleet([{ environmentId: 'env-laptop', label: 'laptop', self: false, state: 'offline', snapshot: null, error: 'Offline' }]);
+    const { dialog } = openPopover();
+    fireEvent.change(await within(dialog).findByRole('combobox', { name: 'Machine' }), { target: { value: 'env-laptop' } });
+    await waitFor(() => expect(within(dialog).getByTestId('plan-usage-remote-message').textContent).toBe('Offline'));
+    expect(within(dialog).queryByTestId('plan-usage-pop-row-claude')).toBeNull();
   });
 });
 

@@ -105,7 +105,7 @@ export function extractedBinaryName(platform: NodeJS.Platform = process.platform
   return platform === 'win32' ? 'cli-proxy-api.exe' : 'cli-proxy-api';
 }
 
-function getCliproxyConfigPath(): string {
+export function getCliproxyConfigPath(): string {
   return join(getCliproxyDir(), 'config.yaml');
 }
 

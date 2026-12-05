@@ -149,6 +149,14 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     expect(getHarnessBehavior(runtime).capabilities.conversationRewind).toBe(tier)
   })
 
+  it("declares planAccountRoute for Codex and Claude Code only (PAN-6058)", () => {
+    expect(getHarnessBehavior("codex").capabilities.planAccountRoute).toBe("codex-native")
+    expect(getHarnessBehavior("claude-code").capabilities.planAccountRoute).toBe("by-model")
+    expect(getHarnessBehavior(null).capabilities.planAccountRoute).toBe("by-model")
+    expect(getHarnessBehavior("pi").capabilities.planAccountRoute).toBeNull()
+    expect(getHarnessBehavior("grok").capabilities.planAccountRoute).toBeNull()
+  })
+
   it.each([
     ["claude-code", "os-sandbox"],
     ["codex", "write-sandbox"],

@@ -11,9 +11,19 @@
  * never stores, logs or returns it.
  */
 
-import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageWindow } from '@overdeck/contracts';
+import type {
+  PlanUsageBreakdownRow,
+  PlanUsageCredits,
+  PlanUsageResetCreditOption,
+  PlanUsageResetCredits,
+  PlanUsageWindow,
+} from '@overdeck/contracts';
 
-export const CLAUDE_OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+/**
+ * `cedar_ember=1` adds the banked reset credits block (PAN-6058); `spend` and
+ * `limits` are unchanged with it (probed 2026-12-05). Never add `skip_spend`.
+ */
+export const CLAUDE_OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage?cedar_ember=1';
 export const CLAUDE_USAGE_USER_AGENT = 'claude-code/2.1.273';
 
 const SESSION_MINUTES = 300;
@@ -29,6 +39,8 @@ export interface ClaudeUsageReading {
   credits: PlanUsageCredits | null;
   breakdown: PlanUsageBreakdownRow[];
   limitReached: boolean;
+  /** Banked reset credits from `cedar_ember` (PAN-6058); OAuth readings only. */
+  resetCredits?: PlanUsageResetCredits | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -179,8 +191,64 @@ function reachedAny(windows: readonly PlanUsageWindow[]): boolean {
   return windows.some((window) => window.limitReached || window.usedPercent >= 100);
 }
 
+const RESET_KIND_ORDER = ['full', 'session', 'weekly', 'scoped', 'other'] as const;
+const RESET_KIND_LABEL: Record<(typeof RESET_KIND_ORDER)[number], string> = {
+  full: 'Full reset',
+  session: '5-hour reset',
+  weekly: 'Weekly reset',
+  scoped: 'Model weekly reset',
+  other: 'Reset',
+};
+
+function resetKindOf(grant: Record<string, unknown>): (typeof RESET_KIND_ORDER)[number] {
+  if (grant.gives_back_weekly === true) return 'scoped';
+  if (grant.type === 'session' || grant.type === 'weekly' || grant.type === 'full') return grant.type;
+  return 'other';
+}
+
+function earlier(a: string | null, b: string | null): string | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Date.parse(b) < Date.parse(a) ? b : a;
+}
+
+/**
+ * PAN-6058: Claude's banked reset credits from the OAuth usage body's
+ * `cedar_ember` block. View only: Overdeck never redeems Claude credits, so
+ * `redeemable` is always false. Null when the block is missing or not the
+ * expected shape; an eligible-or-not block with no live grant counts 0.
+ */
+export function parseClaudeResetCredits(block: unknown, nowMs: number): PlanUsageResetCredits | null {
+  if (!isRecord(block) || typeof block.eligible !== 'boolean') return null;
+  const grants = Array.isArray(block.grants) ? block.grants : [];
+  const byKind = new Map<(typeof RESET_KIND_ORDER)[number], { count: number; expiresAt: string | null }>();
+  let availableCount = 0;
+  let nextExpiresAt: string | null = null;
+  for (const grant of grants) {
+    if (!isRecord(grant) || typeof grant.id !== 'string') continue;
+    const left = grant.resets_left;
+    if (typeof left !== 'number' || !Number.isInteger(left) || left <= 0) continue;
+    if (grant.paused === true || grant.usable_now === false) continue;
+    const endsAt = grant.ends_at === undefined || grant.ends_at === null ? null : normalizeResetsAt(grant.ends_at);
+    if (grant.ends_at !== undefined && grant.ends_at !== null) {
+      const at = endsAt === null ? Number.NaN : Date.parse(endsAt);
+      if (Number.isNaN(at) || at <= nowMs) continue;
+    }
+    availableCount += left;
+    nextExpiresAt = earlier(nextExpiresAt, endsAt);
+    const kind = resetKindOf(grant);
+    const option = byKind.get(kind) ?? { count: 0, expiresAt: null };
+    byKind.set(kind, { count: option.count + left, expiresAt: earlier(option.expiresAt, endsAt) });
+  }
+  const options: PlanUsageResetCreditOption[] = RESET_KIND_ORDER.flatMap((kind) => {
+    const option = byKind.get(kind);
+    return option ? [{ kind, label: RESET_KIND_LABEL[kind], availableCount: option.count, expiresAt: option.expiresAt }] : [];
+  });
+  return { availableCount, nextExpiresAt, redeemable: false, checkedAt: new Date(nowMs).toISOString(), options };
+}
+
 /** Parse the Anthropic OAuth usage body. Null when the body is not an object. */
-export function parseClaudeOAuthUsage(body: unknown, _nowMs: number): ClaudeUsageReading | null {
+export function parseClaudeOAuthUsage(body: unknown, nowMs: number): ClaudeUsageReading | null {
   if (!isRecord(body)) return null;
   const windows = windowsFromLimits(body.limits);
 
@@ -215,7 +283,13 @@ export function parseClaudeOAuthUsage(body: unknown, _nowMs: number): ClaudeUsag
     }
   }
 
-  return { windows, credits, breakdown: breakdownFrom(body.seven_day_breakdown), limitReached: reachedAny(windows) };
+  return {
+    windows,
+    credits,
+    breakdown: breakdownFrom(body.seven_day_breakdown),
+    limitReached: reachedAny(windows),
+    resetCredits: parseClaudeResetCredits(body.cedar_ember, nowMs),
+  };
 }
 
 /**

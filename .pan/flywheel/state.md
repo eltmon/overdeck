@@ -974,3 +974,9 @@ Held PRs (DRAFT = hold; mark ready only when merging pinned to an independently 
 In flight: PAN-6109 work agent running (planned, branch upstream fixed by hand). PAN-6118 plan finished, needs finalize/work start (`pan start PAN-6118` if not started). PAN-6126, PAN-6130 planning. MIN-1211: Flywheel pushed its three branches; agent told to close items and pan done. Nine workspaces had upstream=origin/main; fixed by hand; root cause PAN-6134.
 
 Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 6120, 6123, 6124, 6125, 6127, 6128 (priority), 6129, 6131, 6132, 6134.
+
+## 2026-12-05 ~21:37 UTC: the outage's real cause (PAN-6136)
+
+- The 20:20-21:37 UTC dashboard restart loop was NOT the transcript re-parse (PAN-6128). `/api/health` hung because the PAN-5754 isolation peer rule scans every live isolation root's process tree (task children + every fd readlink, ~10k fs ops) once per credential-less loopback connection, on the 4-thread libuv pool. Watchdog probes and agent hooks arrive faster than it drains. Credentialed browser requests kept working, which is why it looked "alive but slow".
+- It ran with `agents.isolation.enabled: false`, because records of agents launched while isolation was on stay in `~/.overdeck/isolation/roots/` while those agents live. Mitigation: moved them to `~/.overdeck/isolation/roots-parked-20261205/`; health recovered on the next probe. Fix in flight: PAN-6136.
+- Diagnosis recipe for "listening but health times out": `kill -USR1 <pid>` opens the inspector; wrap the server's `request` listener to see which URLs never finish; `process.getActiveResourcesInfo()` shows a pending fs queue. A request that never finishes while others answer means a per-request await, not a blocked event loop.

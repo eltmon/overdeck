@@ -52,6 +52,8 @@ function account(key: string, provider: string, windows: PlanUsageWindow[]): Pla
     credits: null,
     breakdown: [],
     routingRank: null,
+    resetCredits: null,
+    needsSignIn: false,
   }
 }
 
@@ -63,6 +65,7 @@ function provider(id: "claude" | "codex", accounts: PlanUsageAccount[], activeAc
     planLong: null,
     manageUsageUrl: null,
     activeAccountKey,
+    preferredAccountKey: null,
     accounts,
   }
 }
