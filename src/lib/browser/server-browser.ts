@@ -36,6 +36,7 @@ import {
 import { acquireHostLock, browserProfilesDir, defaultHostLockDeps, releaseHostLock, type HostLockDeps } from './host-lock.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
 import { browserSetupCommand, NO_SANDBOX_SIGNATURE, sandboxBlocked } from './preview-browser-host.js';
+import { createMemorySaver, defaultMemorySaverOptions, memorySaverPolicyFrom, type MemorySaverOptions } from './memory-saver.js';
 import { createPopupAdopter } from './popups.js';
 import { createRecovery, type RecoveryOptions } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
@@ -184,6 +185,8 @@ export interface ServerBrowserDeps {
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
   readonly host: { readonly platform: NodeJS.Platform; readonly arch: string };
+  /** Memory Saver sources (tests inject the clock, memory level, samples and probes). */
+  readonly memorySaver?: Partial<MemorySaverOptions>;
   /** Recovery sources (tests inject the resume registry and the clock read). */
   readonly recovery?: Omit<RecoveryOptions, 'isStopping'>;
 }
@@ -271,7 +274,7 @@ export const make = (deps: ServerBrowserDeps) =>
       if (tabs.get(tab.tabId) !== tab) return;
       tabs.delete(tab.tabId);
       tab.closing = true;
-      hooks.onTabGone(tab);
+      hooks.onTabGone(tab, options.closeTab);
       // A crashed page never answers `beforeunload`; no P1 tab handles dialogs, so none is run.
       if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
       if (options.closeTab) {
@@ -424,24 +427,35 @@ export const make = (deps: ServerBrowserDeps) =>
       createTab,
       updateStored,
       atTabLimit: () => atTabLimit(),
+      rememberDormant: (tabId, state) => void dormant.set(tabId, state),
       persistNewTab,
       warn: deps.warn,
     };
 
     const adoptPopup = createPopupAdopter(internals);
     const recovery = createRecovery(internals, { ...deps.recovery, isStopping: () => stopping });
+    const memorySaver = createMemorySaver(internals, {
+      ...defaultMemorySaverOptions(() => memorySaverPolicyFrom(deps.readConfig().memorySaver)),
+      ...deps.memorySaver,
+    });
     const hooks: BrowserHostHooks = {
       onPopup: (opener, popup) => adoptPopup(opener, popup),
       onCrash: recovery.onCrash,
       onPageClosed: recovery.onPageClosed,
-      onTabLive: (tab) => recovery.onTabLive(tab),
-      onTabGone: (tab) => recovery.onTabGone(tab),
+      onTabLive: (tab) => {
+        recovery.onTabLive(tab);
+        memorySaver.onTabLive(tab);
+      },
+      onTabGone: (tab, closedTab) => {
+        recovery.onTabGone(tab, closedTab);
+        memorySaver.onTabGone(tab, closedTab);
+      },
       onNavigated: (tab) => {
         recovery.onNavigated(tab);
         scheduleSave(tab);
       },
-      onViewed: () => undefined,
-      onViewersChanged: () => undefined,
+      onViewed: (tab) => memorySaver.onViewed(tab),
+      onViewersChanged: (tab) => memorySaver.onViewersChanged(tab),
       onEngineLost: recovery.onEngineLost,
       onEngineStartFailed: recovery.onEngineStartFailed,
       onEngineStarted: recovery.onEngineStarted,
@@ -599,6 +613,7 @@ export const make = (deps: ServerBrowserDeps) =>
     disposeActiveHost = async () => {
       stopping = true;
       recovery.dispose();
+      memorySaver.dispose();
       for (const timer of saveTimers.values()) clearTimeout(timer);
       saveTimers.clear();
       // Live tabs keep their history and scroll for the next start (2 s budget).

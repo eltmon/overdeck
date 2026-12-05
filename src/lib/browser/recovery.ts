@@ -188,7 +188,7 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
       machines.get(tab.tabId)?.machine.dispose();
       machines.set(tab.tabId, { tab, machine: machineFor(tab) });
     },
-    onTabGone: (tab) => {
+    onTabGone: (tab, _closedTab) => {
       const entry = machines.get(tab.tabId);
       if (entry?.tab !== tab || reopening.has(tab.tabId)) return;
       entry.machine.dispose();

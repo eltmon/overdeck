@@ -48,11 +48,18 @@ export class FakeRequest {
 
 export class FakeCdp extends EventEmitter {
   history = { currentIndex: 0, entries: [{ url: 'about:blank' }] };
+  /** What the Memory Saver protection probe reads from the page. */
+  probe: { edited: boolean; audio: boolean; pdf: boolean } = { edited: false, audio: false, pdf: false };
   readonly sent: Array<{ method: string; params?: unknown }> = [];
   async send(method: string, params?: unknown): Promise<unknown> {
     this.sent.push({ method, params });
     if (method === 'Browser.getVersion') return { product: 'Chrome/153.0.8010.12', userAgent: 'HeadlessChrome/153.0.0.0' };
     if (method === 'Page.getNavigationHistory') return this.history;
+    if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main-frame' } } };
+    if (method === 'Page.createIsolatedWorld') return { executionContextId: 7 };
+    if (method === 'Runtime.evaluate' && (params as { contextId?: number } | undefined)?.contextId === 7) {
+      return { result: { value: this.probe } };
+    }
     return {};
   }
 }

@@ -77,6 +77,8 @@ export interface BrowserHostInternals {
   readonly updateStored: (tabId: string, patch: StoredTabPatch) => void;
   /** Whether one more tab would pass `browser.max_tabs` (every tab counts, loaded or not). */
   readonly atTabLimit: () => Promise<boolean>;
+  /** Keeps a pageless tab's history and scroll for its next load. */
+  readonly rememberDormant: (tabId: string, state: { readonly history: RestoredHistory | null; readonly scroll: { readonly x: number; readonly y: number } | null }) => void;
   /** Adds a newly opened tab to the restore list. */
   readonly persistNewTab: (snapshot: BrowserTabSnapshot, url: string | null) => void;
   readonly warn: (message: string, error?: unknown) => void;
@@ -89,7 +91,8 @@ export interface BrowserHostHooks {
   /** The page closed on its own (script `window.close()`, or the engine went away). */
   readonly onPageClosed: (tab: ServerTab) => void;
   readonly onTabLive: (tab: ServerTab) => void;
-  readonly onTabGone: (tab: ServerTab) => void;
+  /** The tab's page went away; `closedTab` when the tab itself closed. */
+  readonly onTabGone: (tab: ServerTab, closedTab: boolean) => void;
   readonly onNavigated: (tab: ServerTab) => void;
   /** A route call or viewer counted as a view (D-14). */
   readonly onViewed: (tab: ServerTab) => void;
