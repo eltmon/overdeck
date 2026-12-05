@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,30 +11,57 @@ import { DEFAULT_NORMALIZED_BROWSER } from '../../config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import {
   CERTIFICATE_CANCEL_TTL_MS,
+  CERTIFICATE_PROBE_CACHE_MAX,
   createCertificateProbe,
   describeCertificateFailure,
+  INCOGNITO_TRUST_REASON,
   installCertificateHandler,
   PROBE_FAILED_REASON,
   readServerCertificate,
+  spkiHash,
+  spkiListArgs,
   takeCertificateCancel,
   UNTRUSTABLE_ERROR_REASON,
   type CertificateProbe,
 } from '../certificate-trust.js';
 import { createSqliteProfileStore } from '../profile-store.js';
 import { BrowserCertificateNotFoundError, make } from '../profiles.js';
-import { BrowserCertificateNotTrustableError } from '../server-browser.js';
+import { BrowserCertificateChangedError, BrowserCertificateNotTrustableError } from '../server-browser.js';
 import { createSqliteSiteStore } from '../site-store.js';
 import { hostHarness, memoryCertificates, settle, stopServerBrowser } from './browser-host-fakes.js';
 
 // PAN-6044 WI-12: certificate trust per profile, bound to the leaf fingerprint (§5.10, D-8).
 
 const FINGERPRINT = 'ab'.repeat(32);
+const SPKI = 'A'.repeat(43) + '=';
+/** A public test certificate (made with openssl for this test; its key was never kept). */
+const TEST_CERTIFICATE = `-----BEGIN CERTIFICATE-----
+MIIDHzCCAgegAwIBAgIUSNaQnfLgXvLw6Zd0BzpAOBGWkkUwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIwNTE5MjU0NVoXDTI2MTIw
+NjE5MjU0NVowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEF
+AAOCAQ8AMIIBCgKCAQEAljRAYIhDFA+1v9H/uhJZPZz/fNZciuHZ2q24kH+LUR6a
+fEEpVZp3KZpSvW5V6cPKw5cOMte3ZTl+XYBtUev9KpsCbkSZOcdxnXRHbOgGccoU
+EY/Oydh4a13pz43P4QR9JPy1kU7lA4gGZ980jC1mL6RGpa7econ8uZd2oMjmlHqt
+W8UrVTM9QdX/2+hXCxyq4MpkZoZFSLyELj+8OQlbKZUPAY7s9pCrul6f9siN/im0
+aEM0e706YT9uJ/CgY+l14Z6pFeD2wcA13e8/NtyvXfEaMFF4GvNC9Y8Lm86fxJSP
+oZOjrmWZmaUF3l3Oml0EJsZFpD+9Fg1kflXbFgJajQIDAQABo2kwZzAdBgNVHQ4E
+FgQUtGVaPw/Ig375TQfksjkVoQjICOAwHwYDVR0jBBgwFoAUtGVaPw/Ig375TQfk
+sjkVoQjICOAwDwYDVR0TAQH/BAUwAwEB/zAUBgNVHREEDTALgglsb2NhbGhvc3Qw
+DQYJKoZIhvcNAQELBQADggEBAEsX1wif4cQN5gO4mFn5QPjuwGVL45UT1qP8KGdm
+r0Iy3NmHMbDzUtoiOX651s6eDni7HI6eFk6cbAAUT2C6W5ImSNEI488QAG63gbo0
+gKKNTQKIssmnOCvSpURiWfdJZaz82BT5Bl+65pzBOG4mIhbgQ9qSjX6/KBlrtORn
+wxbf/1kduVtOdA4CA3RxHAadZTrXPE51d2yL+WoeatZHl0wh9ZxUW3V9s6gigCsn
+tQrFGVebcJBS7UYuK/ekH9kGLaQIVRDNoUOXfzBmP7xDAZTHTZYQFLfkVs3qO9j6
+msSAwABSfUyMBVldfrBLsgFX6BVNBYD5NqLeBK8EFDzV1jc=
+-----END CERTIFICATE-----`;
+const TEST_SPKI = 'W/CH37+NvalM/KAu4S1fsYE7hcHBMEy4cgaHuIjYbP4=';
 const probeResult: CertificateProbe = {
   issuer: 'Internal CA',
   subject: 'localhost',
   validFrom: '2026-01-01T00:00:00.000Z',
   validTo: '2027-01-01T00:00:00.000Z',
   fingerprint256: FINGERPRINT,
+  spki256: SPKI,
 };
 
 class HandlerCdp extends EventEmitter {
@@ -57,15 +85,10 @@ afterEach(async () => {
 });
 
 describe('installCertificateHandler', () => {
-  const setup = async (probe: CertificateProbe | null) => {
+  const setup = async () => {
     const cdp = new HandlerCdp();
-    const certificates = memoryCertificates(async () => probe);
-    await certificates.insertTrust({
-      profileId: 'default', origin: 'https://localhost:8443', error: 'ERR_CERT_AUTHORITY_INVALID',
-      fingerprint256: FINGERPRINT, issuer: 'Internal CA', subject: 'localhost', validTo: null,
-    });
-    const tab = { cdp, profileId: 'default', certificateCancels: new Map() };
-    await installCertificateHandler(tab as never, { ...certificates, now: () => 1_000, warn: () => undefined });
+    const tab = { cdp, certificateCancels: new Map() };
+    await installCertificateHandler(tab as never, { now: () => 1_000, warn: () => undefined });
     const fire = async (requestURL: string, errorType = 'ERR_CERT_AUTHORITY_INVALID', eventId = 1) => {
       cdp.emit('Security.certificateError', { eventId, errorType, requestURL });
       await flush();
@@ -74,28 +97,15 @@ describe('installCertificateHandler', () => {
   };
 
   it('enables the Security domain and overrides certificate errors', async () => {
-    const { cdp } = await setup(probeResult);
+    const { cdp } = await setup();
     expect(cdp.sent).toEqual([
       { method: 'Security.enable', params: undefined },
       { method: 'Security.setOverrideCertificateErrors', params: { override: true } },
     ]);
   });
 
-  it('continues a trusted origin whose probe fingerprint matches', async () => {
-    const { cdp, tab, fire } = await setup(probeResult);
-    await fire('https://localhost:8443/app');
-    expect(cdp.answers()).toEqual([{ eventId: 1, action: 'continue' }]);
-    expect(tab.certificateCancels.size).toBe(0);
-  });
-
-  it('cancels a trusted origin whose certificate changed', async () => {
-    const { cdp, fire } = await setup({ ...probeResult, fingerprint256: 'cd'.repeat(32) });
-    await fire('https://localhost:8443/app');
-    expect(cdp.answers()).toEqual([{ eventId: 1, action: 'cancel' }]);
-  });
-
-  it('cancels an untrusted origin and an unsupported error, remembering each cancel', async () => {
-    const { cdp, tab, fire } = await setup(probeResult);
+  it('cancels every certificate error it sees and remembers each cancel (no probe decides)', async () => {
+    const { cdp, tab, fire } = await setup();
     await fire('https://other.test/page#x', 'ERR_CERT_AUTHORITY_INVALID', 1);
     await fire('https://localhost:8443/', 'ERR_CERT_REVOKED', 2);
     expect(cdp.answers()).toEqual([
@@ -105,6 +115,18 @@ describe('installCertificateHandler', () => {
     expect(takeCertificateCancel(tab as never, 'https://other.test/page', 1_000)).toBe('ERR_CERT_AUTHORITY_INVALID');
     expect(takeCertificateCancel(tab as never, 'https://other.test/page', 1_000)).toBeNull();
     expect(takeCertificateCancel(tab as never, 'https://localhost:8443/', 1_000 + CERTIFICATE_CANCEL_TTL_MS)).toBeNull();
+  });
+});
+
+describe('the SPKI launch flag', () => {
+  it("binds a partition to the profile's trusted keys", () => {
+    expect(spkiListArgs([])).toEqual([]);
+    expect(spkiListArgs(['a=', 'b=', 'a='])).toEqual(['--ignore-certificate-errors-spki-list=a=,b=']);
+  });
+
+  it('hashes the SubjectPublicKeyInfo the way Chromium does', () => {
+    // Expected value from openssl: x509 -pubkey | pkey -pubin -outform der | dgst -sha256 -binary | base64.
+    expect(spkiHash(new X509Certificate(TEST_CERTIFICATE).raw)).toBe(TEST_SPKI);
   });
 });
 
@@ -122,7 +144,15 @@ describe('describeCertificateFailure', () => {
       validFrom: '2026-01-01T00:00:00.000Z',
       validTo: '2027-01-01T00:00:00.000Z',
       fingerprint256: FINGERPRINT,
+      spki256: SPKI,
     });
+  });
+
+  it('is never trustable in Incognito, with a reason', async () => {
+    const failure = await describeCertificateFailure('https://localhost:8443/', 'ERR_CERT_AUTHORITY_INVALID', async () => probeResult, {
+      incognito: true,
+    });
+    expect(failure).toMatchObject({ trustable: false, reason: INCOGNITO_TRUST_REASON, spki256: SPKI });
   });
 
   it('is not trustable for an unsupported error or a failed probe, with a reason', async () => {
@@ -146,6 +176,7 @@ describe('the fingerprint probe', () => {
           valid_from: 'Jan  1 00:00:00 2026 GMT',
           valid_to: 'Jan  1 00:00:00 2027 GMT',
           fingerprint256: 'AB:CD:EF',
+          raw: new X509Certificate(TEST_CERTIFICATE).raw,
         }),
       });
       setImmediate(() => socket.emit(behaviour === 'ok' ? 'secureConnect' : behaviour));
@@ -162,6 +193,7 @@ describe('the fingerprint probe', () => {
       validFrom: '2026-01-01T00:00:00.000Z',
       validTo: '2027-01-01T00:00:00.000Z',
       fingerprint256: 'abcdef',
+      spki256: TEST_SPKI,
     });
     expect(calls[0]).toMatchObject({ host: 'staging.internal', port: 8443, servername: 'staging.internal', rejectUnauthorized: false, timeout: 5_000 });
   });
@@ -191,16 +223,27 @@ describe('the fingerprint probe', () => {
     await probe('https://a.test');
     expect(read).toHaveBeenCalledTimes(2);
   });
+
+  it('holds at most 64 origins and evicts the oldest first (security review)', async () => {
+    const read = vi.fn(async () => probeResult);
+    const probe = createCertificateProbe(read, () => 0);
+    for (let index = 0; index <= CERTIFICATE_PROBE_CACHE_MAX; index += 1) await probe(`https://host-${index}.test`);
+    expect(read).toHaveBeenCalledTimes(CERTIFICATE_PROBE_CACHE_MAX + 1);
+    await probe(`https://host-${CERTIFICATE_PROBE_CACHE_MAX}.test`);
+    expect(read).toHaveBeenCalledTimes(CERTIFICATE_PROBE_CACHE_MAX + 1);
+    await probe('https://host-0.test');
+    expect(read).toHaveBeenCalledTimes(CERTIFICATE_PROBE_CACHE_MAX + 2);
+  });
 });
 
 describe('certificate failures in the host (PAN-6044)', () => {
-  const failOnCertificate = async (probe: CertificateProbe | null) => {
+  const failOnCertificate = async (probe: CertificateProbe | null, profileId = 'p-1') => {
     const certificates = memoryCertificates(async () => probe);
     const harness = hostHarness({ deps: { certificates } });
     const host = await harness.host();
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'floating' } }));
-    const page = harness.context.pagesOpened[0]!;
-    const cdp = harness.context.cdps.get(page)!;
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'floating' }, profileId }));
+    const page = harness.contexts.get(profileId)!.pagesOpened[0]!;
+    const cdp = harness.contexts.get(profileId)!.cdps.get(page)!;
     cdp.emit('Security.certificateError', { eventId: 7, errorType: 'ERR_CERT_AUTHORITY_INVALID', requestURL: 'https://localhost:8443/' });
     await settle();
     page.fail('https://localhost:8443/', 'net::ERR_ABORTED');
@@ -232,22 +275,41 @@ describe('certificate failures in the host (PAN-6044)', () => {
     expect(snapshot.certificateError).toBeUndefined();
   });
 
-  it('trustCertificate stores the record, clears the failure and loads the URL again', async () => {
-    const { host, tab, page, certificates } = await failOnCertificate(probeResult);
-    const trusted = await Effect.runPromise(host.trustCertificate(tab.tabId));
+  const seen = { origin: 'https://localhost:8443', fingerprint256: FINGERPRINT };
+
+  it('trustCertificate stores the key, restarts the partition so Chromium launches with it, and loads the URL again', async () => {
+    const { harness, host, tab, page, certificates } = await failOnCertificate(probeResult);
+    const trusted = await Effect.runPromise(host.trustCertificate(tab.tabId, seen));
     expect(trusted.certificateError).toBeUndefined();
-    expect(certificates.records).toEqual([expect.objectContaining({ origin: 'https://localhost:8443', fingerprint256: FINGERPRINT })]);
-    expect(page.gotos.at(-1)).toBe('https://localhost:8443/');
+    expect(certificates.records).toEqual([expect.objectContaining({ origin: 'https://localhost:8443', fingerprint256: FINGERPRINT, spki256: SPKI })]);
+    expect(await certificates.trustedSpkis('p-1')).toEqual([SPKI]);
+    // The old Chromium is gone; a new partition loads the page.
+    expect(page.closed).toBe(true);
+    expect(harness.contextOpens.get('p-1')).toBe(2);
+    expect(harness.contexts.get('p-1')!.pagesOpened.at(-1)!.gotos).toEqual(['https://localhost:8443/']);
   });
 
-  it('trustCertificate fails when the failure cannot be trusted', async () => {
+  it('trustCertificate refuses when the current failure is not the one the operator saw (security review)', async () => {
+    const { host, tab, certificates } = await failOnCertificate(probeResult);
+    for (const other of [{ ...seen, fingerprint256: 'cd'.repeat(32) }, { ...seen, origin: 'https://evil.test' }]) {
+      expect(await Effect.runPromise(Effect.flip(host.trustCertificate(tab.tabId, other)))).toBeInstanceOf(BrowserCertificateChangedError);
+    }
+    expect(certificates.records).toEqual([]);
+  });
+
+  it('trustCertificate fails when the failure cannot be trusted, and in Incognito', async () => {
     const { host, tab } = await failOnCertificate(null);
     expect((await Effect.runPromise(host.getTab(tab.tabId))).certificateError).toMatchObject({
       trustable: false,
       reason: PROBE_FAILED_REASON,
     });
-    const error = await Effect.runPromise(Effect.flip(host.trustCertificate(tab.tabId)));
-    expect(error).toBeInstanceOf(BrowserCertificateNotTrustableError);
+    expect(await Effect.runPromise(Effect.flip(host.trustCertificate(tab.tabId, seen)))).toBeInstanceOf(BrowserCertificateNotTrustableError);
+
+    const incognito = await failOnCertificate(probeResult, 'incognito');
+    expect((await Effect.runPromise(incognito.host.getTab(incognito.tab.tabId))).certificateError).toMatchObject({
+      trustable: false,
+      reason: INCOGNITO_TRUST_REASON,
+    });
   });
 
   it('a new main-frame navigation clears the certificate failure', async () => {
@@ -284,7 +346,7 @@ describe('BrowserProfiles.forgetCertificate (PAN-6044)', () => {
     const profiles = createSqliteProfileStore({ sites });
     const record = await sites.insertTrust({
       profileId: 'p-1', origin: 'https://localhost:8443', error: 'ERR_CERT_AUTHORITY_INVALID',
-      fingerprint256: FINGERPRINT, issuer: 'CA', subject: 'localhost', validTo: null,
+      fingerprint256: FINGERPRINT, spki256: SPKI, issuer: 'CA', subject: 'localhost', validTo: null,
     });
     const service = make(host, {
       profiles, sites,

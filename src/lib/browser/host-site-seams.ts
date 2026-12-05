@@ -8,8 +8,9 @@ import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
-import { trustTabCertificate, type CertificateDeps } from './certificate-trust.js';
+import { trustTabCertificate, type CertificateDeps, type ExpectedCertificate } from './certificate-trust.js';
 import {
+  BrowserCertificateChangedError,
   BrowserCertificateNotTrustableError,
   BrowserRequestNotPendingError,
   toServerBrowserError,
@@ -31,8 +32,11 @@ export interface ServerBrowserSiteSeams {
   readonly closeProfileTabs: (profileId: string) => Effect.Effect<number>;
   readonly tabsForProfile: (profileId: string) => Effect.Effect<readonly BrowserTabSnapshot[]>;
   readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
-  /** Trusts the tab's certificate failure for its profile and loads it (§5.10). */
-  readonly trustCertificate: (tabId: string) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
+  /**
+   * Trusts the tab's certificate failure for its profile and loads it (§5.10). `expected` is what
+   * the operator saw; a different current failure answers BrowserCertificateChangedError.
+   */
+  readonly trustCertificate: (tabId: string, expected: ExpectedCertificate) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
   /** Answers the tab's pending permission request (§5.9); BrowserRequestNotPendingError when none matches. */
   readonly answerPermission: (
     tabId: string,
@@ -56,7 +60,6 @@ export interface SiteSeamsContext {
   readonly listedTabs: (profileId: string) => Promise<readonly BrowserTabSnapshot[]>;
   readonly closeTab: (snapshot: BrowserTabSnapshot) => void;
   readonly loadTab: (tabId: string) => Promise<ServerTab>;
-  readonly navigate: (tab: ServerTab, url: string) => Promise<unknown>;
 }
 
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, ServerBrowserError> =>
@@ -85,12 +88,16 @@ export function makeSiteSeams(ctx: SiteSeamsContext): ServerBrowserSiteSeams {
       }),
     tabsForProfile: (profileId) => Effect.promise(() => ctx.listedTabs(profileId)),
     setSiteState: (input) => ctx.manager.setSiteState(input),
-    trustCertificate: (tabId) =>
+    trustCertificate: (tabId, expected) =>
       attempt(async () => {
-        const tab = await ctx.loadTab(tabId);
-        if (!(await trustTabCertificate(tab, { tabs: ctx.tabs, manager: ctx.manager, certificates: ctx.certificates, navigate: ctx.navigate }))) {
-          throw new BrowserCertificateNotTrustableError({ tabId });
-        }
+        const outcome = await trustTabCertificate(tabId, expected, {
+          manager: ctx.manager,
+          certificates: ctx.certificates,
+          restartPartition: ctx.closePartition,
+          reload: ctx.loadTab,
+        });
+        if (outcome === 'not_trustable') throw new BrowserCertificateNotTrustableError({ tabId });
+        if (outcome === 'changed') throw new BrowserCertificateChangedError({ tabId });
         return run(ctx.manager.get(tabId));
       }),
     answerPermission: (tabId, requestId, decision, remember) =>

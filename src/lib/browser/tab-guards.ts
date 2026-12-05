@@ -6,7 +6,7 @@
  * `BrowserProfiles` ever touching a `ServerTab`. A guard that fails to install is logged and
  * never fails the tab; the others still install.
  */
-import type { BrowserCertificateError, BrowserPermissionRequest } from '@overdeck/contracts';
+import { INCOGNITO_BROWSER_PROFILE_ID, type BrowserCertificateError, type BrowserPermissionRequest } from '@overdeck/contracts';
 
 import { describeCertificateFailure, installCertificateHandler, type CertificateDeps } from './certificate-trust.js';
 import type { ServerTab, TabGuards } from './host-types.js';
@@ -82,7 +82,7 @@ export async function installTabGuards(tab: ServerTab, deps: TabGuardDeps): Prom
   );
 
   const certificates = await install('certificate handler', async () => {
-    await installCertificateHandler(tab, { ...deps.certificates, now: deps.now, warn: deps.warn });
+    await installCertificateHandler(tab, { now: deps.now, warn: deps.warn });
     return true;
   });
   let showsCertificateError = false;
@@ -100,7 +100,9 @@ export async function installTabGuards(tab: ServerTab, deps: TabGuardDeps): Prom
     continuesPausedRequests: gate !== null,
     certificateFailure: (url, errorType) => {
       if (certificates === null) return;
-      void describeCertificateFailure(url, errorType, deps.certificates.probe).then(publishCertificateError);
+      void describeCertificateFailure(url, errorType, deps.certificates.probe, {
+        incognito: tab.profileId === INCOGNITO_BROWSER_PROFILE_ID,
+      }).then(publishCertificateError);
     },
     navigationStarted: () => {
       if (showsCertificateError) publishCertificateError(null);

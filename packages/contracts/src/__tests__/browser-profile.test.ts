@@ -45,6 +45,7 @@ const certificateError = {
   validFrom: "2026-01-01T00:00:00.000Z",
   validTo: "2027-01-01T00:00:00.000Z",
   fingerprint256: "ab".repeat(32),
+  spki256: "A".repeat(43) + "=",
 }
 
 const permissionRequest = {
@@ -187,7 +188,7 @@ describe("profile constants and lists", () => {
       display: [{ site: "localhost:6006", zoomPercent: 125, appearance: "dark", updatedAt: "t" }],
       certificates: [{
         id: "c-1", origin: "https://staging.internal", error: "ERR_CERT_AUTHORITY_INVALID",
-        fingerprint256: "ab".repeat(32), issuer: "CN=Internal CA", subject: "CN=staging.internal",
+        fingerprint256: "ab".repeat(32), spki256: "A".repeat(43) + "=", issuer: "CN=Internal CA", subject: "CN=staging.internal",
         validTo: null, createdAt: "t",
       }],
     })

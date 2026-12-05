@@ -105,7 +105,7 @@ describe('BrowserProfiles.clearCookies (PAN-6044)', () => {
   const trust = (origin: string) =>
     sites.insertTrust({
       profileId: 'default', origin, error: 'ERR_CERT_AUTHORITY_INVALID',
-      fingerprint256: 'ab'.repeat(32), issuer: 'CN=CA', subject: 'CN=x', validTo: null,
+      fingerprint256: 'ab'.repeat(32), spki256: 'A'.repeat(43) + '=', issuer: 'CN=CA', subject: 'CN=x', validTo: null,
     });
 
   it("'all' deletes the trust records and restarts the partition once", async () => {
@@ -161,7 +161,7 @@ describe('BrowserProfiles.clearCookies (PAN-6044)', () => {
   const trustIncognito = (origin: string) =>
     sites.insertTrust({
       profileId: 'incognito', origin, error: 'ERR_CERT_AUTHORITY_INVALID',
-      fingerprint256: 'ab'.repeat(32), issuer: 'CN=CA', subject: 'CN=x', validTo: null,
+      fingerprint256: 'ab'.repeat(32), spki256: 'A'.repeat(43) + '=', issuer: 'CN=CA', subject: 'CN=x', validTo: null,
     });
 
   it("clearing all of incognito forgets its trusted certificates, open or not (FR-12)", async () => {

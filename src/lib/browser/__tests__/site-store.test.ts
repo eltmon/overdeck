@@ -14,6 +14,7 @@ const trust = (overrides: Partial<TrustInput> = {}): TrustInput => ({
   origin: 'https://staging.internal',
   error: 'ERR_CERT_AUTHORITY_INVALID',
   fingerprint256: 'ab'.repeat(32),
+  spki256: 'A'.repeat(43) + '=',
   issuer: 'CN=Internal CA',
   subject: 'CN=staging.internal',
   validTo: '2027-01-01T00:00:00.000Z',

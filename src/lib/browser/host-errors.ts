@@ -110,6 +110,16 @@ export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNo
   }
 }
 
+/** PAN-6044: the tab's certificate failure is not the one the trust request names (route → 409 `certificate_changed`). */
+export class BrowserCertificateChangedError extends Schema.TaggedErrorClass<BrowserCertificateChangedError>()(
+  'BrowserCertificateChangedError',
+  { tabId: Schema.String },
+) {
+  override get message() {
+    return 'The certificate this tab failed on is not the one you were shown. Look at the new details before trusting it.';
+  }
+}
+
 export type ServerBrowserError =
   | BrowserTabNotFoundError
   | BrowserInvalidUrlError
@@ -120,6 +130,7 @@ export type ServerBrowserError =
   | BrowserProfileNotFoundError
   | BrowserRequestNotPendingError
   | BrowserCertificateNotTrustableError
+  | BrowserCertificateChangedError
   | BrowserOperationError;
 
 export const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
@@ -132,6 +143,7 @@ export const isServerBrowserError = (cause: unknown): cause is ServerBrowserErro
   cause instanceof BrowserProfileNotFoundError ||
   cause instanceof BrowserRequestNotPendingError ||
   cause instanceof BrowserCertificateNotTrustableError ||
+  cause instanceof BrowserCertificateChangedError ||
   cause instanceof BrowserOperationError;
 
 export const toServerBrowserError = (cause: unknown): ServerBrowserError => {

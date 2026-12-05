@@ -179,7 +179,7 @@ describe('browser site routes (PAN-6044, §5.13)', () => {
     await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'floating' } });
     const record = await sitesStore.insertTrust({
       profileId: 'default', origin: 'https://localhost:8443', error: 'ERR_CERT_AUTHORITY_INVALID',
-      fingerprint256: 'ab'.repeat(32), issuer: 'CA', subject: 'localhost', validTo: null,
+      fingerprint256: 'ab'.repeat(32), spki256: 'A'.repeat(43) + '=', issuer: 'CA', subject: 'localhost', validTo: null,
     });
     expect(await callRoute('DELETE', `/api/browser/sites/certificates/${record.id}`)).toEqual({ status: 200, body: { reloadedTabs: 2 } });
     expect(await callRoute('DELETE', `/api/browser/sites/certificates/${record.id}`)).toMatchObject({ status: 404, body: { error: 'certificate_not_found' } });
@@ -192,9 +192,15 @@ describe('browser site routes (PAN-6044, §5.13)', () => {
       status: 409,
       body: { error: 'request_not_pending' },
     });
-    expect(await callRoute('POST', `/api/browser/tabs/${tabId}/certificate/trust`)).toMatchObject({
+    const seen = { origin: 'https://localhost:8443', fingerprint256: 'ab'.repeat(32) };
+    expect(await callRoute('POST', `/api/browser/tabs/${tabId}/certificate/trust`, seen)).toMatchObject({
       status: 409,
       body: { error: 'certificate_not_trustable' },
+    });
+    // The request must name the certificate the operator saw.
+    expect(await callRoute('POST', `/api/browser/tabs/${tabId}/certificate/trust`, {})).toMatchObject({ status: 400 });
+    expect(await callRoute('POST', `/api/browser/tabs/${tabId}/certificate/trust`, { origin: seen.origin, fingerprint256: 'xyz' })).toMatchObject({
+      status: 400,
     });
     expect(await callRoute('POST', `/api/browser/tabs/${tabId}/permission`, { requestId: 'x', decision: 'maybe' })).toMatchObject({ status: 400 });
     expect((await callRoute('POST', `/api/browser/tabs/${tabId}/certificate/trust`, undefined, {})).status).toBe(401);

@@ -113,8 +113,33 @@ export async function browserCertForgetCommand(id: string): Promise<void> {
   console.log(`Forgot the certificate; ${reloadedTabs} open tab${reloadedTabs === 1 ? '' : 's'} will load again.`);
 }
 
+interface CertificateFailure {
+  readonly origin: string;
+  readonly error: string;
+  readonly trustable: boolean;
+  readonly reason: string | null;
+  readonly issuer: string | null;
+  readonly subject: string | null;
+  readonly validTo: string | null;
+  readonly fingerprint256: string | null;
+  readonly spki256: string | null;
+}
+
+/** Shows the certificate the tab failed on, then trusts exactly that one (the server re-checks it). */
 export async function browserCertTrustCommand(tabId: string): Promise<void> {
-  const answer = await browserRequest(tabPath(tabId, 'certificate/trust'), { method: 'POST' });
+  const current = await browserRequest(tabPath(tabId), { method: 'GET' });
+  if (!current) return;
+  const failure = (current.body as { certificateError?: CertificateFailure }).certificateError;
+  if (failure === undefined) return usageError(`Tab ${tabId} has no certificate failure to trust.`);
+  if (!failure.trustable || failure.fingerprint256 === null) return usageError(failure.reason ?? 'This certificate cannot be trusted.');
+  console.log(`Trusting ${failure.origin} (${failure.error}) for this tab's profile:`);
+  console.log(`  issuer ${failure.issuer ?? '—'}, subject ${failure.subject ?? '—'}${failure.validTo ? `, valid until ${failure.validTo}` : ''}`);
+  console.log(`  SHA-256 ${failure.fingerprint256}`);
+  console.log(`  public key (SPKI) ${failure.spki256 ?? '—'}`);
+  const answer = await browserRequest(tabPath(tabId, 'certificate/trust'), {
+    method: 'POST',
+    body: { origin: failure.origin, fingerprint256: failure.fingerprint256 },
+  });
   if (answer) console.log(tabLine(answer.body as TabSnapshot));
 }
 

@@ -50,6 +50,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
   let httpsServer: HttpsServer;
   let httpsPort: number;
   let leafFingerprint: string;
+  let otherCertificate: { key: Buffer; cert: Buffer };
   const contexts: BrowserContext[] = [];
   let built: Promise<ServerBrowser['Service']> | null = null;
   const host = () => (built ??= buildHost());
@@ -148,15 +149,19 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     port = (server.address() as AddressInfo).port;
 
     // A self-signed certificate made for this run only; no key is ever committed.
-    const keyPath = join(home, 'tls-key.pem');
-    const certPath = join(home, 'tls-cert.pem');
-    execFileSync('openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyPath, '-out', certPath, '-days', '1',
-      '-subj', '/CN=localhost/O=Overdeck Test CA', '-addext', 'subjectAltName=DNS:localhost',
-    ], { stdio: 'ignore' });
-    const cert = readFileSync(certPath);
+    const makeCertificate = (name: string) => {
+      const keyPath = join(home, `${name}-key.pem`);
+      const certPath = join(home, `${name}-cert.pem`);
+      execFileSync('openssl', [
+        'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyPath, '-out', certPath, '-days', '1',
+        '-subj', '/CN=localhost/O=Overdeck Test CA', '-addext', 'subjectAltName=DNS:localhost',
+      ], { stdio: 'ignore' });
+      return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
+    };
+    const { key, cert } = makeCertificate('tls');
+    otherCertificate = makeCertificate('tls-other');
     leafFingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
-    httpsServer = createHttpsServer({ key: readFileSync(keyPath), cert }, (_request, response) => {
+    httpsServer = createHttpsServer({ key, cert }, (_request, response) => {
       response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Staging</title><p>secure</p>');
     });
     await new Promise<void>((resolve) => httpsServer.listen(0, '127.0.0.1', resolve));
@@ -271,14 +276,31 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
       expect(snapshot.certificateError).toMatchObject({ trustable: true, fingerprint256: leafFingerprint, origin: url.slice(0, -1) });
     }, { timeout: 20_000, interval: 100 });
 
-    // After trust the page loads.
-    await Effect.runPromise(browser.trustCertificate(opened.tabId));
+    // After trust the page loads: Chromium relaunches the partition with the trusted key.
+    const failure = (await tabOf(browser, opened.tabId)).certificateError!;
+    await Effect.runPromise(browser.trustCertificate(opened.tabId, { origin: failure.origin, fingerprint256: failure.fingerprint256! }));
     await vi.waitFor(async () => {
       const snapshot = await tabOf(browser, opened.tabId);
       expect(snapshot.navStatus).toMatchObject({ _tag: 'Success', title: 'Staging' });
       expect(snapshot.certificateError).toBeUndefined();
     }, { timeout: 20_000, interval: 100 });
-    expect(certificates.records).toEqual([expect.objectContaining({ fingerprint256: leafFingerprint })]);
+    expect(certificates.records).toEqual([expect.objectContaining({ fingerprint256: leafFingerprint, spki256: failure.spki256 })]);
+
+    // Security review: Chromium itself checks the key, on the certificate it receives. The same
+    // trusted origin serving another certificate fails, whatever a probe would have seen.
+    httpsServer.setSecureContext(otherCertificate);
+    httpsServer.closeAllConnections();
+    await Effect.runPromise(browser.reload(opened.tabId));
+    await vi.waitFor(async () => {
+      const snapshot = await tabOf(browser, opened.tabId);
+      expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
+    }, { timeout: 20_000, interval: 100 });
+    httpsServer.setSecureContext({ key: readFileSync(join(home, 'tls-key.pem')), cert: readFileSync(join(home, 'tls-cert.pem')) });
+    httpsServer.closeAllConnections();
+    await Effect.runPromise(browser.reload(opened.tabId));
+    await vi.waitFor(async () => {
+      expect((await tabOf(browser, opened.tabId)).navStatus).toMatchObject({ _tag: 'Success', title: 'Staging' });
+    }, { timeout: 20_000, interval: 100 });
 
     // Forget (delete the record, restart the partition): the next load fails again.
     certificates.records.length = 0;

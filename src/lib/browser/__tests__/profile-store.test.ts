@@ -99,7 +99,7 @@ describe('browser profile store (PAN-6044, §5.3)', () => {
       await sites.setDisplay(id, 'a.test', { zoomPercent: 125, appearance: null });
       await sites.insertTrust({
         profileId: id, origin: 'https://a.test', error: 'ERR_CERT_AUTHORITY_INVALID',
-        fingerprint256: 'ab'.repeat(32), issuer: 'CN=CA', subject: 'CN=a.test', validTo: null,
+        fingerprint256: 'ab'.repeat(32), spki256: 'A'.repeat(43) + '=', issuer: 'CN=CA', subject: 'CN=a.test', validTo: null,
       });
     }
 

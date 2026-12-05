@@ -290,17 +290,18 @@ export function memorySitePermissions(): SitePermissionStore & { readonly rows: 
 /** PAN-6044: in-memory certificate trust records and an injectable probe. */
 export function memoryCertificates(probe: CertificateDeps['probe'] = async () => null): CertificateDeps & {
   readonly records: BrowserTrustedCertificate[];
+  readonly profileOf: Map<string, string>;
 } {
   const records: BrowserTrustedCertificate[] = [];
-  const profiles = new Map<string, string>();
+  const profileOf = new Map<string, string>();
   return {
     records,
+    profileOf,
     probe,
-    findTrust: async (profileId, origin, error) =>
-      records.find((record) => profiles.get(record.id) === profileId && record.origin === origin && record.error === error) ?? null,
+    trustedSpkis: async (profileId) => records.filter((record) => profileOf.get(record.id) === profileId).map((record) => record.spki256),
     insertTrust: async (input) => {
       const existing = records.findIndex(
-        (record) => profiles.get(record.id) === input.profileId && record.origin === input.origin && record.error === input.error,
+        (record) => profileOf.get(record.id) === input.profileId && record.origin === input.origin && record.error === input.error,
       );
       if (existing !== -1) records.splice(existing, 1);
       const record: BrowserTrustedCertificate = {
@@ -308,12 +309,13 @@ export function memoryCertificates(probe: CertificateDeps['probe'] = async () =>
         origin: input.origin,
         error: input.error,
         fingerprint256: input.fingerprint256,
+        spki256: input.spki256,
         issuer: input.issuer,
         subject: input.subject,
         validTo: input.validTo,
         createdAt: '2026-12-05T00:00:00.000Z',
       };
-      profiles.set(record.id, input.profileId);
+      profileOf.set(record.id, input.profileId);
       records.push(record);
       return record;
     },

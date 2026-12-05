@@ -271,11 +271,13 @@ reads the color scheme once, at startup, can still see the previous site's value
 A staging server whose certificate a private authority signed fails to load with a certificate
 error. When the error is one of `ERR_CERT_AUTHORITY_INVALID`, `ERR_CERT_COMMON_NAME_INVALID` or
 `ERR_CERT_DATE_INVALID`, and Overdeck can read the server's certificate, you can trust it for that
-tab's profile: from the tab, or with `pan browser cert trust <tabId>`. Other certificate errors
-cannot be bypassed.
+tab's profile: from the tab, or with `pan browser cert trust <tabId>`, which shows the certificate's
+issuer, SHA-256 fingerprint and public-key (SPKI) hash first. Other certificate errors cannot be
+bypassed, and Incognito cannot trust certificates.
 
-Trust is per profile and bound to that one certificate (its SHA-256 fingerprint): when the server
-starts using another certificate, the page fails again. Forget a trusted certificate in
+Trust is per profile and bound to that certificate's public key, and Chromium itself checks it on
+every connection: when the server starts using another key, the page fails again. Trusting restarts
+that profile's browser so the new trust takes effect. Forget a trusted certificate in
 **Settings → Browser → Site settings** or with `pan browser cert forget <id>`. Forgetting restarts
 that profile's browser, so its open tabs load again and check the certificate. Clearing a
 profile's cookies also forgets its trusted certificates.

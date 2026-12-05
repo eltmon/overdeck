@@ -20117,7 +20117,7 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$1 = String$1.check(isMinLength(1));
+const NonEmptyString$2 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -20149,15 +20149,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$1
+		projectKey: NonEmptyString$2
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$1
+		issueId: NonEmptyString$2
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$1
+		name: NonEmptyString$2
 	})
 ]);
 Struct({
@@ -20221,6 +20221,8 @@ const BrowserTrustedCertificate = Struct({
 	origin: String$1,
 	error: String$1,
 	fingerprint256: String$1,
+	/** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
+	spki256: String$1,
 	issuer: String$1,
 	subject: String$1,
 	validTo: NullOr(String$1),
@@ -20248,7 +20250,9 @@ const BrowserCertificateError = Struct({
 	validFrom: NullOr(String$1),
 	validTo: NullOr(String$1),
 	/** Lowercase hex, no colons. */
-	fingerprint256: NullOr(String$1)
+	fingerprint256: NullOr(String$1),
+	/** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
+	spki256: NullOr(String$1)
 });
 /** One pending permission ask (P8b renders `pane.permission`). */
 const BrowserPermissionRequest = Struct({

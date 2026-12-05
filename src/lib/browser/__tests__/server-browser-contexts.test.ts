@@ -494,4 +494,21 @@ describe("ServerBrowserContexts", () => {
     expect(launches.persistent).toHaveBeenCalledTimes(2);
     await pool.close();
   });
+
+  // PAN-6044 security review: a profile's trusted keys reach Chromium as its launch flag.
+  it("adds a profile's partition arguments to its persistent launch only", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    launches.launch.mockResolvedValue(makeBrowser() as unknown as Browser);
+    const partitionArgs = vi.fn(async (profileId: string) => (profileId === "p-1" ? ["--ignore-certificate-errors-spki-list=abc="] : []));
+    const pool = new ServerBrowserContexts({ ...options(), partitionArgs });
+    await pool.contextFor("p-1");
+    await pool.contextFor("default");
+    await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    const argsOf = (call: number) => (launches.persistent.mock.calls[call]?.[1] as { args: string[] }).args;
+    expect(argsOf(0)).toContain("--ignore-certificate-errors-spki-list=abc=");
+    expect(argsOf(1)).not.toContain("--ignore-certificate-errors-spki-list=abc=");
+    expect(launches.persistent).toHaveBeenCalledTimes(2);
+    expect(partitionArgs).not.toHaveBeenCalledWith(INCOGNITO_BROWSER_PROFILE_ID);
+    await pool.close();
+  });
 });

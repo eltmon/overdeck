@@ -26,7 +26,7 @@ import { getOverdeckDatabase, runSchemaTopUp } from '../overdeck/infra.js';
 const CREATE_STATEMENTS = [
   'CREATE TABLE IF NOT EXISTS `browser_site_permissions` (`profile_id` text NOT NULL, `origin` text NOT NULL, `permission` text NOT NULL, `decision` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`profile_id`, `origin`, `permission`))',
   'CREATE TABLE IF NOT EXISTS `browser_site_display` (`profile_id` text NOT NULL, `site` text NOT NULL, `zoom_percent` integer, `appearance` text, `updated_at` integer NOT NULL, PRIMARY KEY (`profile_id`, `site`))',
-  'CREATE TABLE IF NOT EXISTS `browser_certificate_trust` (`id` text PRIMARY KEY NOT NULL, `profile_id` text NOT NULL, `origin` text NOT NULL, `error` text NOT NULL, `fingerprint256` text NOT NULL, `issuer` text NOT NULL, `subject` text NOT NULL, `valid_to` text, `created_at` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `browser_certificate_trust` (`id` text PRIMARY KEY NOT NULL, `profile_id` text NOT NULL, `origin` text NOT NULL, `error` text NOT NULL, `fingerprint256` text NOT NULL, `spki256` text NOT NULL, `issuer` text NOT NULL, `subject` text NOT NULL, `valid_to` text, `created_at` integer NOT NULL)',
   'CREATE UNIQUE INDEX IF NOT EXISTS `browser_certificate_trust_identity` ON `browser_certificate_trust` (`profile_id`, `origin`, `error`)',
 ] as const;
 
@@ -65,6 +65,7 @@ interface TrustRow {
   readonly origin: string;
   readonly error: string;
   readonly fingerprint256: string;
+  readonly spki256: string;
   readonly issuer: string;
   readonly subject: string;
   readonly valid_to: string | null;
@@ -81,6 +82,8 @@ export interface TrustInput {
   readonly origin: string;
   readonly error: string;
   readonly fingerprint256: string;
+  /** Base64 SHA-256 of the SubjectPublicKeyInfo; partitions launch with these (Chromium's SPKI list). */
+  readonly spki256: string;
   readonly issuer: string;
   readonly subject: string;
   readonly validTo: string | null;
@@ -155,11 +158,13 @@ function decodeTrust(row: TrustRow): BrowserTrustedCertificate {
     throw new Error('fingerprint256 is not a SHA-256 hex digest');
   }
   if (typeof row.created_at !== 'number') throw new Error('created_at is not a number');
+  if (typeof row.spki256 !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(row.spki256)) throw new Error('spki256 is not a base64 SHA-256 digest');
   return {
     id: row.id,
     origin: row.origin,
     error: row.error,
     fingerprint256: row.fingerprint256,
+    spki256: row.spki256,
     issuer: row.issuer,
     subject: row.subject,
     validTo: row.valid_to,
@@ -275,9 +280,9 @@ export function createSqliteSiteStore(options: SiteStoreOptions = {}): SiteStore
           input.error,
         );
         db.prepare(
-          `INSERT INTO browser_certificate_trust (id, profile_id, origin, error, fingerprint256, issuer, subject, valid_to, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).run(id, input.profileId, input.origin, input.error, input.fingerprint256, input.issuer, input.subject, input.validTo, createdAt);
+          `INSERT INTO browser_certificate_trust (id, profile_id, origin, error, fingerprint256, spki256, issuer, subject, valid_to, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(id, input.profileId, input.origin, input.error, input.fingerprint256, input.spki256, input.issuer, input.subject, input.validTo, createdAt);
         db.prepare(
           `DELETE FROM browser_certificate_trust WHERE profile_id = ? AND id NOT IN (
              SELECT id FROM browser_certificate_trust WHERE profile_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
@@ -289,6 +294,7 @@ export function createSqliteSiteStore(options: SiteStoreOptions = {}): SiteStore
         origin: input.origin,
         error: input.error,
         fingerprint256: input.fingerprint256,
+        spki256: input.spki256,
         issuer: input.issuer,
         subject: input.subject,
         validTo: input.validTo,

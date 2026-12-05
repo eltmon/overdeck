@@ -159,6 +159,8 @@ export const BrowserTrustedCertificate = Schema.Struct({
   origin: Schema.String,
   error: Schema.String,
   fingerprint256: Schema.String,
+  /** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
+  spki256: Schema.String,
   issuer: Schema.String,
   subject: Schema.String,
   validTo: Schema.NullOr(Schema.String),
@@ -191,6 +193,8 @@ export const BrowserCertificateError = Schema.Struct({
   validTo: Schema.NullOr(Schema.String),
   /** Lowercase hex, no colons. */
   fingerprint256: Schema.NullOr(Schema.String),
+  /** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
+  spki256: Schema.NullOr(Schema.String),
 })
 export type BrowserCertificateError = typeof BrowserCertificateError.Type
 
