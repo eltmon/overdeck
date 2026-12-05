@@ -35,6 +35,8 @@ import { modelSupportsImages, findModelDef } from '../Settings/modelCatalog';
 import type { DeliverAs } from './SendModeMenu';
 import { LimitResetNotice } from './LimitResetNotice';
 import { USAGE_LIMITS_COMMAND, useUsageLimitsBanner } from './UsageLimitsBanner';
+import { useCompactAndSend } from './useCompactAndSend';
+import { useCachedUsageSettings } from '../plan-usage/useUsageSettings';
 import { useScheduledMessages } from './scheduledMessages';
 import { useComposerEffort, type EffortResolution } from './useComposerEffort';
 import { ComposerToolbar } from './ComposerToolbar';
@@ -140,6 +142,8 @@ function ComposerFooterInput({
   // harness; do NOT consult localStorage.
   const [harness, setHarness] = useState<Harness>(conversation.harness ?? 'claude-code');
   const usageLimitsBanner = useUsageLimitsBanner(model, harness); // PAN-6057 /usage-limits
+  const { idleCompaction } = useCachedUsageSettings();
+  const compactSend = useCompactAndSend({ conversationName: conversation.name, idleCompaction, harness, isWorking: Boolean(conversation.isWorking), usage: contextWindowUsage }); // PAN-6057
   const [deliverAs, setDeliverAs] = useState<DeliverAs>('auto');
   const [compactPending, setCompactPending] = useState(false);
   const fileRootId = useConversationChangesContext()?.rootId ?? null;
@@ -456,6 +460,15 @@ function ComposerFooterInput({
       setText('');
       return;
     }
+    // PAN-6057 D-16: Compact chosen on an idle large conversation — /compact first, then this message.
+    if (compactSend.compact && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0) {
+      const failure = await compactSend.send(messageText);
+      if (failure) { toast.error(`Compact and send failed: ${failure}`); return; }
+      editor.update(() => { $getRoot().clear(); });
+      setText('');
+      toast.success(`Compacting ${compactSend.tokensLabel} tokens; your message is sent when it finishes`);
+      return;
+    }
     const handoffMatch = messageText.match(/^\/(?:pan[\s-])?handoff(?:\s+(.+))?$/i);
     if (handoffMatch) {
       const focus = handoffMatch[1]?.trim() || undefined;
@@ -661,7 +674,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, usageLimitsBanner.show]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, usageLimitsBanner.show, compactSend.compact, compactSend.send, compactSend.tokensLabel, pendingAttachments.length]);
 
   useEffect(() => {
     const previousConversationName = previousConversationNameRef.current;
@@ -762,6 +775,19 @@ function ComposerFooterInput({
     <div className={styles.composerFooter}>
       {heldKickoff.held && <HeldKickoffNotice />}
       {usageLimitsBanner.node}
+      {compactSend.offer && (
+        <div className="mb-1 flex items-center gap-2 text-[12px] text-muted-foreground" data-testid="compact-send-toggle"
+          title={`Summarize ${compactSend.tokensLabel} tokens of history, then send`}>
+          <span>The prompt cache has expired.</span>
+          {([false, true] as const).map((on) => (
+            <button key={String(on)} type="button" aria-pressed={compactSend.compact === on} onClick={() => compactSend.setCompact(on)}
+              className={`rounded-[var(--radius-sm)] border px-2 py-0.5 ${compactSend.compact === on ? 'border-foreground text-foreground' : 'border-border'}`}>
+              {on ? `Compact ${compactSend.tokensLabel}` : `Keep ${compactSend.tokensLabel}`}
+            </button>
+          ))}
+          {compactSend.compact && <span className="text-foreground" data-testid="compact-send-label">Compact and send</span>}
+        </div>
+      )}
       {!agentId && scheduleSupported && <LimitResetNotice limit={usageLimit} disabled={isDisabled} onSchedule={() => void handleSubmit(undefined, undefined, true)} />}
       {/* Single unified container — T3Chat style */}
       <div className={styles.composerBox} onDrop={handleDrop} onDragOver={handleDragOver}>
@@ -845,7 +871,7 @@ function ComposerFooterInput({
           setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
           voiceState={voiceState}
           sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled || rewinding}
-          sendTitle={rewinding ? 'Rewinding conversation' : undefined}
+          sendTitle={rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
           onSend={() => void handleSubmit()}
         />
         <input

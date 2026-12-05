@@ -4,6 +4,8 @@
  * query. Shared by the fallback model, the near-limit Needs-you rows, the
  * limit card and compact-and-send.
  */
+import { useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import type { SettingsConfig } from '../Settings/types';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 
@@ -45,4 +47,14 @@ export function usageSettingsFrom(config: SettingsConfig | null | undefined): Us
 export function useUsageSettings(): UsageSettings {
   const { data } = useSettingsQuery();
   return usageSettingsFrom(data);
+}
+
+/**
+ * The settings another observer already fetched, read on render with no
+ * request and no subscription; the defaults without a QueryClient or before
+ * the first fetch. For always-mounted surfaces such as the composer.
+ */
+export function useCachedUsageSettings(): UsageSettings {
+  const client = useContext(QueryClientContext);
+  return usageSettingsFrom(client?.getQueryData<SettingsConfig>(['settings']));
 }
