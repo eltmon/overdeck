@@ -1,0 +1,197 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T22:26:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6137: Flaky e2e: /m/pipeline spec fails when the build-drift /api/health probe lands after the /m baseline capture",
+    "updated": "2026-12-05T22:31:19.885Z"
+  },
+  "plan": {
+    "id": "pan-6137",
+    "title": "Flaky e2e: /m/pipeline spec fails when the build-drift /api/health probe lands after the /m baseline capture",
+    "status": "proposed",
+    "uid": "3a10ae8c-2497-458a-af56-3cb4bed8bf09",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T22:26:54Z",
+    "updated": "2026-12-05T22:31:19.885Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6137",
+        "label": "PAN-6137",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "e2e",
+      "playwright",
+      "mobile",
+      "test-only"
+    ],
+    "narratives": {
+      "Problem": "Test A of src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts compares the /api/ paths /m/pipeline requests against a baseline measured on /m. GET /api/health is sent by two connection-probe paths: connectionState.ts probeServerHealth, which EventRouter's markStreamDown calls on every failed bootstrap (the spec closes /ws/rpc, so bootstraps keep failing and retrying), and buildDrift.ts fetchServerBuildCommit on stream rising edges. Their timing follows WebSocket and retry events, not page loads, so /api/health lands in either measurement window nondeterministically; main CI run 47572951467 failed with /api/health as the only unexpected path.",
+      "Proposal": "In the spec, add CONNECTION_PROBE_PATHS = new Set(['/api/health']) and make apiPathsOf skip any path in it (exact match), so both the baseline set and the pipeline set leave out connection probes. Update the spec header JSDoc, and add one bullet to docs/TESTING.md telling authors of request-set specs to drop the exact /api/health path. No product code changes.",
+      "NonGoals": "- Changing when or whether buildDrift.ts or connectionState.ts send /api/health.\n- Adding /api/health to allowedExtra.\n- Changing the baseline waitForTimeout(1_000) window.\n- Excluding any path other than the exact /api/health (no prefix match; /api/health/agents stays in the sets).\n- Editing other Playwright specs, the test:playwright script, playwright.config.ts or CI workflows.\n- Any file under src/dashboard/frontend/src/ or src/dashboard/server/.\n- A changelog.d entry (test-only change)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Exclude /api/health from both request sets inside apiPathsOf instead of adding it to allowedExtra.",
+        "rationale": "The issue states this is the preferred fix; probes are not page data loads, and one filter in the shared helper covers both sets."
+      },
+      {
+        "summary": "Match the exact pathname /api/health, not the /api/health prefix.",
+        "rationale": "/api/health/agents is a real page data load (HealthDashboard.tsx) that the comparison must keep seeing."
+      },
+      {
+        "summary": "Treat the second probe source (connectionState.ts probeServerHealth via EventRouter markStreamDown) as in scope.",
+        "rationale": "It sends the same exact path with stream-driven timing; the path-based filter covers it at no extra cost and the docs must name it so the rule is understood."
+      },
+      {
+        "summary": "Document the rule in docs/TESTING.md plus the spec header JSDoc; no changelog entry.",
+        "rationale": "Test-only change that users never see; docs/TESTING.md already holds the isolated-dashboard Playwright rules."
+      }
+    ],
+    "items": [
+      {
+        "id": "exclude-health-probe",
+        "title": "Exclude the /api/health connection probe from both request sets in the /m/pipeline spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:26:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-4661-mobile-pipeline.spec.ts --list",
+            "npx eslint src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-4661-mobile-pipeline.spec.ts --repeat-each=5"
+          ],
+          "expected_outputs": [
+            "playwright --list prints 2 tests in pan-4661-mobile-pipeline.spec.ts and exits 0",
+            "eslint exits 0 with no errors",
+            "playwright reports 10 passed (implementation checkpoint; fallback is the PR's test-e2e CI job)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts, directly above apiPathsOf (search '/** Every `/api/` path this page requested, deduped. */'), add a JSDoc'd constant `const CONNECTION_PROBE_PATHS = new Set(['/api/health']);` explaining that buildDrift.ts (fetchServerBuildCommit) and connectionState.ts (probeServerHealth) both GET /api/health on stream events, and change the helper's add condition to `if (path.startsWith('/api/') && !CONNECTION_PROBE_PATHS.has(path)) set.add(path);`. Update the helper's one-line doc to say 'without connection probes'. In the file header JSDoc, after the sentence ending 'measures it live from /m's own Needs-you tab load before comparing.', add three lines saying both sets leave out connection probes (GET /api/health from build-drift and reachability checks) because they fire on stream events, so one can land in either window (PAN-6137). Do not touch allowedExtra, the waits, the fixtures or Test B. Implementation checkpoint: run `npm run build` then the spec with --repeat-each=5; if the build or isolated dashboard cannot start in the workspace, say so in the commit body and rely on the PR's test-e2e CI job."
+        },
+        "items": [
+          {
+            "id": "exclude-health-probe.ac1",
+            "title": "Given the edited spec, when grepping for CONNECTION_PROBE_PATHS, then it returns a `new Set(['/api/health'])` declaration and a `.has(path)` check inside apiPathsOf (no startsWith('/api/health') match exists)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-health-probe.ac2",
+            "title": "Given the edited spec, allowedExtra still contains exactly /api/issues/PAN-90002/costs, /api/issues/PAN-90002/check-runs and /api/agent-directory, and does not contain /api/health",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-health-probe.ac3",
+            "title": "When `npx playwright test tests/pan-4661-mobile-pipeline.spec.ts --list` runs in src/dashboard/frontend, it lists 2 tests and exits 0, and eslint on the spec file exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-health-probe.ac4",
+            "title": "After `npm run build`, the spec run with --repeat-each=5 reports 10 passed; under the stated fallback the PR's test-e2e CI job passes instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-health-probe.ac5",
+            "title": "When `git diff origin/main --name-only` runs, it prints no file under src/dashboard/frontend/src/ or src/dashboard/server/, and the spec header JSDoc contains the /api/health connection-probe exclusion with PAN-6137",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-testing-probe-rule",
+        "title": "Document the connection-probe exclusion rule for request-set specs in docs/TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:26:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6137' docs/TESTING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints one bullet line in docs/TESTING.md naming /api/health and PAN-6137"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In docs/TESTING.md, under '### `data-testid` Convention' → '**Rules:**', insert the bullet given verbatim in the PRD directly after the bullet starting '- The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port' and before the bullet starting '- A spec whose isolated dashboard runs Resume all'. The bullet says a spec comparing /api/ request sets leaves the exact /api/health path out of every set, names buildDrift.ts and connectionState.ts probeServerHealth as the two senders, keeps /api/health/agents in, and cites PAN-6137."
+        },
+        "items": [
+          {
+            "id": "docs-testing-probe-rule.ac1",
+            "title": "docs/TESTING.md contains a bullet that names /api/health, buildDrift.ts, probeServerHealth, /api/health/agents and PAN-6137, located between the isolated-dashboard fixture bullet and the Resume-all bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-testing-probe-rule.ac2",
+            "title": "`npm run lint:docs` exits 0 after the bullet is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6137-flaky-e2e-m-pipeline-spec-fails-when-the-build-drift-api-health-probe-lands-after-the-m-baseline-capture.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
