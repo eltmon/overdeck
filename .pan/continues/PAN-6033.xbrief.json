@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:10:11.113Z",
+  "updated": "2026-12-05T01:11:12.269Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,10 @@
       "doneAt": "2026-12-05T01:07:10.122Z"
     },
     "wi4-allow-once-action": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T01:09:41.364Z"
+      "claimedAt": "2026-12-05T01:09:41.364Z",
+      "doneAt": "2026-12-05T01:11:12.268Z"
     },
     "wi3-sheet-primitives": {
       "status": "completed",
@@ -73,6 +74,18 @@
     "wi3-sheet-primitives.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T01:10:11.113Z"
+    },
+    "wi4-allow-once-action.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:11:12.268Z"
+    },
+    "wi4-allow-once-action.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:11:12.268Z"
+    },
+    "wi4-allow-once-action.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:11:12.268Z"
     }
   }
 }
