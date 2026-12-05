@@ -297,7 +297,12 @@ async function mapWithConcurrency<T, R>(
  * Read the whole pool: every account, plus usage windows for enabled `codex`
  * and `claude` accounts (at most 4 usage reads at once).
  */
-export async function readPool(): Promise<PoolSnapshot> {
+export interface ReadPoolOptions {
+  /** PAN-6054: accounts whose usage is not read upstream (they duplicate a login read elsewhere). */
+  skipUsage?: (account: PoolAccount) => boolean;
+}
+
+export async function readPool(options: ReadPoolOptions = {}): Promise<PoolSnapshot> {
   const checkedAt = new Date().toISOString();
   const managementKey = await readManagementKey();
   if (!managementKey) return { checkedAt, managementAvailable: false, accounts: [] };
@@ -305,7 +310,9 @@ export async function readPool(): Promise<PoolSnapshot> {
   if (!listed) return { checkedAt, managementAvailable: false, accounts: [] };
 
   const accounts = await mapWithConcurrency(listed, USAGE_READ_CONCURRENCY, (entry) =>
-    usageReadable(entry.account) ? readUsage(managementKey, entry) : Promise.resolve(entry.account),
+    usageReadable(entry.account) && !options.skipUsage?.(entry.account)
+      ? readUsage(managementKey, entry)
+      : Promise.resolve(entry.account),
   );
   return { checkedAt, managementAvailable: true, accounts };
 }

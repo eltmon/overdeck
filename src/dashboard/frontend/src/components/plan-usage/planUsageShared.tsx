@@ -1,8 +1,8 @@
 /**
  * PAN-6054: pieces the plan-usage widget, popover and drill-in share — the
  * provider logo, the visible-provider filter, the mini bar, the unit toggle,
- * the popover footer and the one client request the widget is allowed to make (NFR-6: no polling; refresh on mount, on
- * tab-visible and on the refresh button).
+ * the popover footer and the one client request the widget is allowed to make (NFR-6: no polling; refresh on mount and
+ * on the refresh button).
  */
 import type { PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
 import { ArrowUpDown, ChevronRight } from 'lucide-react';

@@ -3,7 +3,7 @@
  *
  *   usage:
  *     claude_polling: true   # false: no server poll of Anthropic; statusline drops only
- *     refresh_minutes: 5     # 1 | 5 | 15
+ *     refresh_minutes: 5     # 5 | 15 (5 is the minimum; any other value reads as 5)
  *
  * Copies `../currency/display-config.ts`: a sync read, cached until a
  * Settings save calls `invalidatePlanUsageConfig()`. It is sync because its
@@ -24,14 +24,14 @@ export interface YamlPlanUsageConfig {
   refresh_minutes?: number;
 }
 
-export type PlanUsageRefreshMinutes = 1 | 5 | 15;
+export type PlanUsageRefreshMinutes = 5 | 15;
 
 export interface PlanUsageConfig {
   claudePolling: boolean;
   refreshMinutes: PlanUsageRefreshMinutes;
 }
 
-export const PLAN_USAGE_REFRESH_MINUTES: readonly PlanUsageRefreshMinutes[] = [1, 5, 15];
+export const PLAN_USAGE_REFRESH_MINUTES: readonly PlanUsageRefreshMinutes[] = [5, 15];
 
 const DEFAULTS: PlanUsageConfig = { claudePolling: true, refreshMinutes: 5 };
 

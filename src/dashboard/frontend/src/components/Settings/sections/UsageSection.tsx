@@ -124,7 +124,7 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
           <Segmented
             label="Refresh every"
             value={refreshMinutes}
-            options={[{ value: 1, label: '1 min' }, { value: 5, label: '5 min' }, { value: 15, label: '15 min' }]}
+            options={[{ value: 5, label: '5 min' }, { value: 15, label: '15 min' }]}
             onChange={(minutes) => setUsage({ refresh_minutes: minutes })}
           />
         </div>

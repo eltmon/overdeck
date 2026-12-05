@@ -9,6 +9,7 @@ import {
   PLAN_USAGE_TICK_MS,
   getPlanUsageAccountEmails,
   getPlanUsageSnapshot,
+  notePlanUsageInterest,
   listLiveDropsIn,
   writeClaudeNativeCache,
   type LiveDrop,
@@ -80,6 +81,7 @@ function harness(overrides: Partial<PlanUsageServiceDeps> = {}): Harness {
     readCodexToken: async () => ({ mode: 'oauth', accessToken: 'test-token', accountId: 'acct-1', email: 'codex@example.com' }),
     fetchCodex,
     readPool,
+    listPoolAccounts: async () => ({ managementAvailable: false, accounts: [] }),
     applyPoolRouting: async (snapshot) => snapshot,
     setPoolSnapshot: () => {},
     hasActiveWork: async () => true,
@@ -341,9 +343,9 @@ describe('pool accounts', () => {
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(0);
 
+    // Routing gets exactly this tick's reading (duplicates of a native login filled from it).
     expect(routed).toEqual([reading]);
-    expect(routed[0]).toBe(reading);
-    expect(stored[0]).toBe(reading);
+    expect(stored[0]).toBe(routed[0]);
     const codex = getPlanUsageSnapshot()!.providers[1]!;
     expect(codex.accounts.map((a) => [a.key, a.label, a.routingRank, a.plan])).toEqual([
       ['codex:native', 'Codex sign-in', null, null],
@@ -367,11 +369,68 @@ describe('pool accounts', () => {
       }),
     });
     startPlanUsageService(h.deps);
+    notePlanUsageInterest();
     await vi.advanceTimersByTimeAsync(5 * MIN + 1);
     expect(calls).toBe(2);
     const failed = account(getPlanUsageSnapshot(), 'codex:pool:work.json');
     expect(failed).toMatchObject({ status: 'error', error: 'HTTP 500 from provider', stale: true });
     expect(failed.windows.map((w) => w.id)).toEqual(['weekly']);
+  });
+});
+
+describe('pool read volume', () => {
+  const usage = { windows: [], credits: null, breakdown: [] };
+  const base = { provider: 'codex', email: null, plan: 'pro', disabled: false, priority: 10, windows: [], weeklyResetsAt: null, exhausted: false, usage, error: null, usageRead: true };
+
+  it('with nobody looking, re-reads the pool only when routing needs it', async () => {
+    const one = { checkedAt: new Date(T0).toISOString(), managementAvailable: true, accounts: [{ ...base, name: 'work.json', authIndex: 'a' }] };
+    const readPool = vi.fn(async () => one);
+    const listPoolAccounts = vi.fn(async () => ({ managementAvailable: true, accounts: one.accounts }));
+    const h = harness({ readPool, listPoolAccounts });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readPool).toHaveBeenCalledTimes(1); // the boot read always happens
+    await vi.advanceTimersByTimeAsync(5 * MIN + 1);
+    expect(listPoolAccounts).toHaveBeenCalledTimes(1);
+    expect(readPool).toHaveBeenCalledTimes(1);
+
+    listPoolAccounts.mockResolvedValue({ managementAvailable: true, accounts: [{ ...base, name: 'work.json', authIndex: 'a' }, { ...base, name: 'home.json', authIndex: 'b' }] });
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(readPool).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a pool account that duplicates a native login from the native reading, not upstream', async () => {
+    let skip: ((account: PoolSnapshot['accounts'][number]) => boolean) | undefined;
+    const reading: PoolSnapshot = {
+      checkedAt: new Date(T0).toISOString(),
+      managementAvailable: true,
+      accounts: [
+        { ...base, name: 'codex-primary.json', authIndex: 'p', priority: 20, usage: null, usageRead: false },
+        { ...base, name: 'codex-same.json', authIndex: 's', email: 'CODEX@example.com', priority: 5, usage: null, usageRead: false },
+        { ...base, name: 'work.json', authIndex: 'w', email: 'work@example.com' },
+      ],
+    };
+    const routed: PoolSnapshot[] = [];
+    const h = harness({
+      readPool: vi.fn(async (options?: { skipUsage?: (account: PoolSnapshot['accounts'][number]) => boolean }) => {
+        skip = options?.skipUsage;
+        return reading;
+      }),
+      applyPoolRouting: async (snapshot) => { routed.push(snapshot); return snapshot; },
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(5 * MIN + 1);
+
+    expect(skip?.(reading.accounts[0]!)).toBe(true);
+    expect(skip?.(reading.accounts[1]!)).toBe(true);
+    expect(skip?.(reading.accounts[2]!)).toBe(false);
+    const primary = routed.at(-1)!.accounts.find((a) => a.name === 'codex-primary.json')!;
+    expect(primary).toMatchObject({ usageRead: true, error: null });
+    expect(primary.usage?.windows.map((w) => w.id)).toEqual(['session', 'weekly']);
+    const keys = getPlanUsageSnapshot()!.providers[1]!.accounts.map((a) => a.key);
+    expect(keys).toEqual(['codex:native', 'codex:pool:work.json']);
+    expect(account(getPlanUsageSnapshot(), 'codex:native').routingRank).toBe(1);
   });
 });
 
@@ -496,7 +555,8 @@ describe('sources', () => {
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(routed[0]).toBe(reading);
+    expect(routed[0]!.checkedAt).toBe(reading.checkedAt);
+    expect(routed[0]!.accounts.map((a) => a.name)).toEqual(['codex-primary.json', 'work.json']);
     const keys = getPlanUsageSnapshot()!.providers[1]!.accounts.map((a) => a.key);
     expect(keys).toEqual(['codex:native', 'codex:pool:work.json']);
     expect(account(getPlanUsageSnapshot(), 'codex:native').routingRank).toBe(1);

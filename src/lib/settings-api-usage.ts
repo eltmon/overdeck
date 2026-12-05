@@ -17,7 +17,7 @@ export function validateUsageSettings(value: unknown, errors: string[]): void {
     errors.push('usage.claude_polling must be true or false');
   }
   if (refresh_minutes !== undefined && !isPlanUsageRefreshMinutes(refresh_minutes)) {
-    errors.push('usage.refresh_minutes must be 1, 5 or 15');
+    errors.push('usage.refresh_minutes must be 5 or 15');
   }
 }
 

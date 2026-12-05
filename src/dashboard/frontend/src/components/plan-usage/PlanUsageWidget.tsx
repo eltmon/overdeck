@@ -3,8 +3,7 @@
  *
  * Mounted in LeftColumn directly above the footer. Renders from the read
  * model only (`selectPlanUsage`); the one request it makes is
- * `POST /api/plan-usage/refresh` on mount, when the tab becomes visible and
- * from the refresh button (NFR-6). Compact mode shows one chip per visible
+ * `POST /api/plan-usage/refresh` on mount and from the refresh button (NFR-6). Compact mode shows one chip per visible
  * provider with its headline window; detailed mode shows a bar and every
  * window. Chips that do not fit collapse into a "+N" tag, calm ones first.
  * Bars stay neutral here: health colour belongs to the drill-in.
@@ -250,15 +249,13 @@ function RailRing({ provider, unit, nowMs, open, onToggle }: {
   );
 }
 
-/** Refresh on mount and whenever the tab becomes visible again. */
-function useRefreshOnView(): void {
+/**
+ * Refresh once on mount. The server caps it (a source read in the last 60 s
+ * or inside a Retry-After wait is not read again); tab focus does not refresh.
+ */
+function useRefreshOnMount(): void {
   useEffect(() => {
     requestPlanUsageRefresh();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') requestPlanUsageRefresh();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 }
 
@@ -328,7 +325,7 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
     }));
   const nowMs = useNow(soon);
   const rowLayout = useRowLayout(rowRef);
-  useRefreshOnView();
+  useRefreshOnMount();
 
   if (!snapshot || providers.length === 0) return null;
 

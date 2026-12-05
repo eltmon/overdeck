@@ -285,6 +285,18 @@ describe('readPool', () => {
     expect(account.exhausted).toBe(false);
   });
 
+  it('skips the usage read for accounts the caller marks as duplicates (PAN-6054)', async () => {
+    const fetchMock = stubFetch(
+      [authFile({ name: 'codex-primary.json', auth_index: 'p1' }), authFile({ name: 'codex-b.json', auth_index: 'b1' })],
+      { b1: { status_code: 200, body: JSON.stringify(CODEX_USAGE) } },
+    );
+
+    const snapshot = await readPool({ skipUsage: (account) => account.name === 'codex-primary.json' });
+
+    expect(apiCallBodies(fetchMock).map((call) => call.auth_index)).toEqual(['b1']);
+    expect(snapshot.accounts.map((account) => [account.name, account.usageRead])).toEqual([['codex-primary.json', false], ['codex-b.json', true]]);
+  });
+
   it('skips usage reads for disabled and gemini accounts', async () => {
     const fetchMock = stubFetch(
       [

@@ -42,7 +42,15 @@ import {
   type PlanUsageWindow,
 } from '@overdeck/contracts';
 import { readClaudeAccountEmail, readClaudeOAuthToken, type ClaudeOAuthToken } from '../../../lib/claude-auth.js';
-import { readPool, type PoolAccount, type PoolSnapshot } from '../../../lib/cliproxy-pool.js';
+import {
+  listPoolAccounts,
+  readPool,
+  toPoolWindows,
+  type PoolAccount,
+  type PoolAccountList,
+  type PoolSnapshot,
+  type ReadPoolOptions,
+} from '../../../lib/cliproxy-pool.js';
 import { applyPoolRouting, setPoolSnapshot } from '../../../lib/cliproxy-routing.js';
 import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
 import { listConversations } from '../../../lib/overdeck/conversations.js';
@@ -156,7 +164,9 @@ export interface PlanUsageServiceDeps {
   fetchClaude: (token: string, signal: AbortSignal) => Promise<UsageResponse>;
   readCodexToken: () => Promise<NativeCodexToken | null>;
   fetchCodex: (token: string, accountId: string | null, signal: AbortSignal) => Promise<UsageResponse>;
-  readPool: () => Promise<PoolSnapshot>;
+  readPool: (options?: ReadPoolOptions) => Promise<PoolSnapshot>;
+  /** The pool's accounts from the local management API only (no upstream read). */
+  listPoolAccounts: () => Promise<PoolAccountList>;
   applyPoolRouting: (snapshot: PoolSnapshot) => Promise<PoolSnapshot>;
   setPoolSnapshot: (snapshot: PoolSnapshot) => void;
   /** A running agent or an active conversation exists (D-8). */
@@ -188,6 +198,7 @@ const defaultDeps: PlanUsageServiceDeps = {
   readCodexToken: readNativeCodexToken,
   fetchCodex: fetchCodexUsage,
   readPool,
+  listPoolAccounts,
   applyPoolRouting,
   setPoolSnapshot,
   hasActiveWork: async () => {
@@ -254,6 +265,8 @@ let publishedKey: string | null = null;
 /** Account emails by redacted account key; never published. */
 let publishedEmails: Record<string, string | null> = {};
 let lastRolloutScanAt = Number.NEGATIVE_INFINITY;
+/** The pool has been read upstream once since start (the boot read always happens). */
+let poolReadOnce = false;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
 const seenDrops = new Map<string, number>();
 
@@ -295,6 +308,7 @@ function resetState(): void {
   publishedKey = null;
   publishedEmails = {};
   lastRolloutScanAt = Number.NEGATIVE_INFINITY;
+  poolReadOnce = false;
   seenDrops.clear();
 }
 resetState();
@@ -618,24 +632,75 @@ function poolRecord(account: PoolAccount, rank: number | null, checkedAt: number
   return record;
 }
 
+/** A ranked provider has 2+ enabled accounts, so reset-first routing needs fresh usage. */
+function routingNeedsUsage(accounts: readonly PoolAccount[]): boolean {
+  return ['claude', 'codex'].some((provider) =>
+    accounts.filter((account) => account.provider === provider && !account.disabled).length >= 2);
+}
+
+/**
+ * Pool accounts that are the native login again: CLIProxy's copy of the
+ * Codex login (codex-primary.json), or an account with the native login's
+ * email. Their usage is not read upstream a second time.
+ */
+async function duplicateOfNative(): Promise<(account: PoolAccount) => boolean> {
+  const claudeEmail = (claudeNative.email ?? (await deps.readClaudeEmail().catch(() => null)))?.toLowerCase() ?? null;
+  const codexToken = codexNative.email === null ? await deps.readCodexToken().catch(() => null) : null;
+  const codexEmail = (codexNative.email ?? (codexToken?.mode === 'oauth' ? codexToken.email : null))?.toLowerCase() ?? null;
+  return (account) => {
+    if (account.provider === 'codex' && account.name === CODEX_PRIMARY_POOL_FILE) return true;
+    const email = account.email?.toLowerCase() ?? null;
+    if (email === null) return false;
+    return (account.provider === 'claude' && email === claudeEmail) || (account.provider === 'codex' && email === codexEmail);
+  };
+}
+
+/** Give a duplicate account the native login's reading, so routing can still rank it. */
+function fromNative(account: PoolAccount): PoolAccount {
+  const native = account.provider === 'claude' ? claudeNative : codexNative;
+  if (account.disabled || native.good === null || native.status === 'not_configured') return account;
+  const { windows, credits, breakdown } = native.good;
+  return {
+    ...account,
+    ...toPoolWindows(windows, false),
+    usage: { windows: [...windows], credits, breakdown: [...breakdown] },
+    usageRead: true,
+    error: null,
+  };
+}
+
 async function pollPool(): Promise<UnitOutcome> {
   let snapshot: PoolSnapshot;
+  const isDuplicate = await duplicateOfNative();
   try {
-    snapshot = await deps.readPool();
+    // Nobody looking: read upstream only when routing needs it (after the first read at boot).
+    const nowMs = deps.now();
+    if (poolReadOnce && nowMs - lastInterestAt > PLAN_USAGE_INTEREST_TTL_MS) {
+      const list = await deps.listPoolAccounts();
+      if (!list.managementAvailable || !routingNeedsUsage(list.accounts)) return { ok: true };
+    }
+    snapshot = await deps.readPool({ skipUsage: isDuplicate });
+    poolReadOnce = true;
   } catch {
     for (const record of poolAccounts.values()) failAccount(record, 'request failed');
     return { ok: false, retryAfterSec: null };
   }
+  snapshot = { ...snapshot, accounts: snapshot.accounts.map((account) => (isDuplicate(account) ? fromNative(account) : account)) };
   if (snapshot.managementAvailable) snapshot = await deps.applyPoolRouting(snapshot);
   deps.setPoolSnapshot(snapshot);
   const nowMs = deps.now();
   const ranks = routingRanks(snapshot.accounts);
-  // codex-primary.json is a copy of the native Codex login: it lends codex:native its rank.
-  codexNative.routingRank = ranks.get(CODEX_PRIMARY_POOL_FILE) ?? null;
+  // A duplicate of a native login (codex-primary.json, or the same email) lends the native account its rank.
+  const rankOf = (provider: string) =>
+    snapshot.accounts.filter((account) => account.provider === provider && isDuplicate(account))
+      .map((account) => ranks.get(account.name))
+      .find((rank) => rank !== undefined) ?? null;
+  claudeNative.routingRank = rankOf('claude');
+  codexNative.routingRank = rankOf('codex');
   const next = new Map<string, AccountRecord>();
   for (const account of snapshot.accounts) {
     if (account.provider !== 'claude' && account.provider !== 'codex') continue;
-    if (account.provider === 'codex' && account.name === CODEX_PRIMARY_POOL_FILE) continue;
+    if (isDuplicate(account)) continue;
     const key = `${account.provider}:pool:${account.name}`;
     next.set(key, poolRecord(account, ranks.get(account.name) ?? null, nowMs, poolAccounts.get(key)));
   }

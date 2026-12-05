@@ -26,8 +26,11 @@ describe('readPlanUsageConfig', () => {
     expect(readPlanUsageConfig()).toEqual({ claudePolling: true, refreshMinutes: 5 });
   });
 
-  it('falls back to 5 for a refresh_minutes outside 1/5/15', () => {
+  it('falls back to 5 for a refresh_minutes outside 5/15, including the old 1-minute profile', () => {
     writeFileSync(join(home, 'config.yaml'), 'usage:\n  refresh_minutes: 7\n');
+    expect(readPlanUsageConfig().refreshMinutes).toBe(5);
+    invalidatePlanUsageConfig();
+    writeFileSync(join(home, 'config.yaml'), 'usage:\n  refresh_minutes: 1\n');
     expect(readPlanUsageConfig().refreshMinutes).toBe(5);
   });
 
@@ -37,10 +40,10 @@ describe('readPlanUsageConfig', () => {
   });
 
   it('caches until invalidated', () => {
-    writeFileSync(join(home, 'config.yaml'), 'usage:\n  refresh_minutes: 1\n');
-    expect(readPlanUsageConfig().refreshMinutes).toBe(1);
+    writeFileSync(join(home, 'config.yaml'), 'usage:\n  refresh_minutes: 5\n');
+    expect(readPlanUsageConfig().refreshMinutes).toBe(5);
     writeFileSync(join(home, 'config.yaml'), 'usage:\n  refresh_minutes: 15\n');
-    expect(readPlanUsageConfig().refreshMinutes).toBe(1);
+    expect(readPlanUsageConfig().refreshMinutes).toBe(5);
     invalidatePlanUsageConfig();
     expect(readPlanUsageConfig().refreshMinutes).toBe(15);
   });
