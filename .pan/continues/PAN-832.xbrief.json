@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T12:25:02.210Z",
+  "updated": "2026-12-05T12:25:09.739Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,6 +128,11 @@
     "headline-live-cost-from-ledger.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "live-figures-event-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T12:25:09.739Z"
     }
   }
 }
