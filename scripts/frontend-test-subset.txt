@@ -65,6 +65,8 @@ src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
+src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
+src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx

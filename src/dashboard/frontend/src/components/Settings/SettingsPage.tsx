@@ -36,6 +36,7 @@ import { AccessTokensSection } from './sections/AccessTokensSection';
 import { MemorySection } from './sections/MemorySection';
 import { BackgroundAiSection } from './sections/BackgroundAiSection';
 import { TerminalSection } from './sections/TerminalSection';
+import { BrowserSection } from './sections/BrowserSection';
 import { TtsConfigurationSection } from './sections/TtsConfigurationSection';
 import { TrackerKeysSection } from './sections/TrackerKeysSection';
 import { GitHubIdentitiesSection } from './sections/GitHubIdentitiesSection';
@@ -649,6 +650,8 @@ export function SettingsPage() {
         formData={formData}
         onSettingsChange={applySettings}
       />
+
+      <BrowserSection />
 
       <TtsConfigurationSection
         formData={formData}
