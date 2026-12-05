@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T06:52:08.198Z",
+  "updated": "2026-12-05T07:12:36.075Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-05T06:52Z] coderabbit → FINDINGS — seq 2",
       "timestamp": "2026-12-05T06:52:08.198Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T07:12:36.075Z"
     }
   ],
   "items": {
@@ -500,5 +505,6 @@
       "timestamp": "2026-12-05T06:52:08Z",
       "markdownBody": "# CodeRabbit findings for PAN-6054 (PR #6065)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4809623406 · packages/contracts/src/events.ts:165 [Major]: Redact plan usage in non-admin event streams.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623406\n- Thread 4809623408 · src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx:115 [Major]: Make the Claude polling switch keyboard-operable.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623408\n- Thread 4809623412 · src/dashboard/server/read-model.ts:407 [Major]: Non-admin `read:state` callers can read account emails through `pan.getSnapshot`.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623412\n- Thread 4809623417 · src/dashboard/server/routes/plan-usage.ts:67 [Major]: Allow the CLI's authenticated refresh request.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623417\n- Thread 4809623423 · src/dashboard/server/services/plan-usage-service.ts:542 [Major]: Clear retained usage when the native Codex account changes.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623423\n- Thread 4809623427 · src/dashboard/server/services/plan-usage-service.ts:604 [Major]: A stalled pool response can block all plan-usage polling.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623427\n- Thread 4809623431 · src/lib/plan-usage/__tests__/claude.test.ts:138 [Major]: Isolate the macOS Keychain in the credential tests.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623431\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6065/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6054 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6065 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
     }
-  ]
+  ],
+  "agentModel": "claude-opus-5-5"
 }
