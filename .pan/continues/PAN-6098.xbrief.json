@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6098",
   "created": "2026-12-05T15:42:52.412Z",
-  "updated": "2026-12-05T16:01:30.755Z",
+  "updated": "2026-12-05T16:10:33.235Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,22 @@
       "doneAt": "2026-12-05T16:01:20.197Z"
     },
     "pipeline-tile": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6098",
-      "claimedAt": "2026-12-05T16:01:30.755Z"
+      "claimedAt": "2026-12-05T16:01:30.755Z",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "pipeline-tile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "pipeline-tile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:10:33.234Z"
+    },
+    "pipeline-tile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:10:33.234Z"
     }
   }
 }
