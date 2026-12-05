@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6044",
   "created": "2026-12-05T12:57:21.498Z",
-  "updated": "2026-12-05T16:54:54.157Z",
+  "updated": "2026-12-05T16:54:55.542Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -352,6 +352,11 @@
     "settings-profiles.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T16:54:54.157Z"
+    },
+    "settings-cookies": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:54:55.542Z"
     }
   }
 }
