@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:07:27.479Z",
+  "updated": "2026-12-05T23:07:30.897Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -23,7 +23,7 @@
       "status": "pending"
     },
     "reconcile-loops-batched": {
-      "status": "blocked"
+      "status": "pending"
     },
     "claude-reconciler-batched": {
       "status": "blocked"
