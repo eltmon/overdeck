@@ -90,7 +90,7 @@ describe('AccountsSection (PAN-6058)', () => {
 
   it('renders no button at all when read-only', () => {
     const pinned = { ...CODEX, preferredAccountKey: 'codex:pool:work.json' };
-    render(<AccountsSection provider={pinned} unit="used" readOnly onNativeSwap={vi.fn()} />);
+    render(<AccountsSection provider={pinned} unit="used" readOnly />);
     expect(screen.getByTestId('plan-usage-accounts').querySelectorAll('button')).toHaveLength(0);
   });
 });

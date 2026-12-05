@@ -6,7 +6,8 @@
  * reset-first routing ranks it first from then on, and "Use automatic order"
  * clears the pin. Accounts that cannot be used sit in their own groups: Not
  * checked, Signed out (with an inline Sign in) and Usage unavailable. Add
- * account opens CLIProxy's login in a dashboard terminal.
+ * account opens CLIProxy's login in a dashboard terminal, and the native row's
+ * "Sign in with another account…" opens the guided native swap.
  *
  * `readOnly` (another machine's snapshot, the phone view) renders plain rows
  * and no button at all.
@@ -17,6 +18,7 @@ import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { popoutTerminal } from '../TerminalPanel';
+import { NativeSwapDialog } from './NativeSwapDialog';
 import { startSignIn, switchAccount, type StillOnOldConversation, type SwitchResult } from './planUsageActions';
 import { SwitchNotice } from './SwitchNotice';
 import { accountGroup, headline, health, healthFill, initials, shownPercent, type AccountGroup, type UsageUnit } from './usageFormat';
@@ -26,8 +28,6 @@ export interface AccountsSectionProps {
   unit: UsageUnit;
   readOnly?: boolean;
   onSwitched?: (result: SwitchResult) => void;
-  /** Opens the guided native swap (WI-18); the native row offers it only when passed. */
-  onNativeSwap?: (provider: PlanUsageProvider) => void;
 }
 
 function detailLine(account: PlanUsageAccount, pinned: boolean): string {
@@ -80,10 +80,11 @@ const GROUP_TITLE: Record<Exclude<AccountGroup, 'main'>, string> = {
   unavailable: 'Usage unavailable',
 };
 
-export function AccountsSection({ provider, unit, readOnly = false, onSwitched, onNativeSwap }: AccountsSectionProps) {
+export function AccountsSection({ provider, unit, readOnly = false, onSwitched }: AccountsSectionProps) {
   const [switching, setSwitching] = useState<string | null>(null);
   /** The last switch's conversations still on the old account (cleared when the drill-in remounts). */
   const [notice, setNotice] = useState<{ fromLabel: string; stillOnOld: StillOnOldConversation[] } | null>(null);
+  const [swapping, setSwapping] = useState(false);
   const groups: Record<AccountGroup, PlanUsageAccount[]> = { main: [], 'not-checked': [], 'signed-out': [], unavailable: [] };
   for (const account of provider.accounts) groups[accountGroup(account)].push(account);
 
@@ -138,11 +139,11 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched, 
         >
           {body}
         </button>
-        {account.isNative && onNativeSwap && (
+        {account.isNative && (
           <button
             type="button"
             className="ml-[52px] text-[11.5px] text-primary hover:underline"
-            onClick={() => onNativeSwap(provider)}
+            onClick={() => setSwapping(true)}
           >
             Sign in with another account…
           </button>
@@ -203,6 +204,16 @@ export function AccountsSection({ provider, unit, readOnly = false, onSwitched, 
           {groups[group].map((account) => groupRow(account, group))}
         </div>
       ))}
+      {swapping && !readOnly && (
+        <NativeSwapDialog
+          provider={provider}
+          onClose={() => setSwapping(false)}
+          onChanged={(stillOnOld) => {
+            toast.success(`Signed in with a different ${provider.name} account.`);
+            setNotice(stillOnOld.length > 0 ? { fromLabel: 'the previous sign-in', stillOnOld } : null);
+          }}
+        />
+      )}
       {!readOnly && (
         <button
           type="button"
