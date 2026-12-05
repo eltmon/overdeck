@@ -48,6 +48,8 @@ import { API_TTS_KEYS, validateApiTtsConfigFields, toApiTtsConfig, type ApiTtsCo
 export type { ApiTtsConfig } from './settings-api-tts.js';
 import { displaySettingsFromConfig, validateDisplaySettings, type ApiDisplayConfig } from './settings-api-display.js';
 import { invalidateDisplayConfig } from './currency/display-config.js';
+import { usageSettingsFromConfig, validateUsageSettings, type ApiUsageConfig } from './settings-api-usage.js';
+import { invalidatePlanUsageConfig } from './plan-usage/config.js';
 
 function sanitizeApiTtsConfig(tts: ApiTtsConfig | undefined): ApiTtsConfig | undefined {
   if (tts === undefined) return undefined;
@@ -226,6 +228,7 @@ export interface ApiSettingsConfig {
   dashboard?: { require_token_mint?: boolean };
   harnesses?: ApiHarnessesConfig; // PAN-5108, global config only
   display?: ApiDisplayConfig; // PAN-6010
+  usage?: ApiUsageConfig; // PAN-6054
   tiered_execution?: ApiTieredExecutionConfig;
 }
 
@@ -704,6 +707,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
     dashboard: { require_token_mint: readRemoteAccessConfig().requireTokenMint },
     harnesses: { auto_update: config.harnesses?.autoUpdate ?? true },
     display: displaySettingsFromConfig(),
+    usage: usageSettingsFromConfig(),
     tiered_execution: config.tieredExecution,
   };
 }
@@ -809,6 +813,7 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig): Promis
   if (isRecord(config.harnesses)) setBlockMergePreserving(doc, ['harnesses'], config.harnesses as Record<string, unknown>);
   // PAN-6010: never delete the block when a PUT omits it.
   if (isRecord(config.display)) setBlockMergePreserving(doc, ['display'], config.display as Record<string, unknown>);
+  if (isRecord(config.usage)) setBlockMergePreserving(doc, ['usage'], config.usage as Record<string, unknown>);
 
   await writeFile(configPath, doc.toString({ lineWidth: 120 }), 'utf-8');
 }
@@ -1004,6 +1009,7 @@ async function saveSettingsApiPromiseUnlocked(
     dashboard: settings.dashboard,
     harnesses: settings.harnesses,
     display: settings.display ? { currency: settings.display.currency?.toUpperCase(), locale: settings.display.locale } : undefined,
+    usage: settings.usage,
     tiered_execution: tieredExecutionConfigForSave(settings.tiered_execution, {
       providerAuth: currentConfig.providerAuth,
       workhorses: { ...currentConfig.workhorses, ...(settings.workhorses ?? {}) },
@@ -1016,6 +1022,7 @@ async function saveSettingsApiPromiseUnlocked(
   clearConfigCache();
   invalidateRemoteAccessConfig();
   invalidateDisplayConfig();
+  invalidatePlanUsageConfig();
   await synchronizeAnalyticsServices();
   // PAN-4264: turning operator grouping on derives the hash (one gh call).
   if (settings.telemetry?.operatorGrouping === true) void ensureOperatorHash();
@@ -1119,6 +1126,7 @@ async function updateSettingsApi(updates: Partial<ApiSettingsConfig>): Promise<A
     dashboard: { ...current.dashboard, ...updates.dashboard },
     harnesses: { ...current.harnesses, ...updates.harnesses },
     display: { ...current.display, ...updates.display },
+    usage: { ...current.usage, ...updates.usage },
   };
 
   // Save and return
@@ -1296,6 +1304,7 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
   }
   validateHarnessesSettings(settings.harnesses, errors);
   validateDisplaySettings(settings.display, errors);
+  validateUsageSettings(settings.usage, errors);
 
   if (settings.tiered_execution !== undefined) {
     const { config: currentConfig } = loadConfigSync();

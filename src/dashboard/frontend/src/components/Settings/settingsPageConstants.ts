@@ -85,6 +85,7 @@ export const SETTINGS_NAV_ITEMS: NavItem[] = [
   { id: 'tts', label: 'TTS', icon: Volume2 },
   { id: 'tracker-keys', label: 'Tracker Keys', icon: GitBranch },
   { id: 'github-identities', label: 'GitHub Identities', icon: GitBranch },
+  { id: 'usage', label: 'Usage', icon: Gauge },
   { id: 'currency', label: 'Currency', icon: Coins },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'diff', label: 'Diff', icon: SplitSquareVertical },

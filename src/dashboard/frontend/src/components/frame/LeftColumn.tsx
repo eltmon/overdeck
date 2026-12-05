@@ -23,6 +23,7 @@ import { ConversationsSection } from './ConversationsSection';
 import { IssuesSection } from './IssuesSection';
 import { WorkspacesSection } from './WorkspacesSection';
 import { LeftColumnFooter } from './LeftColumnFooter';
+import { PlanUsageWidget } from '../plan-usage/PlanUsageWidget';
 import { useDeckNavigation } from './deck/deckNavigation';
 import { DeckDataHost } from './deck/DeckDataHost';
 import { DeckDialogsHost } from './deck/DeckDialogsHost';
@@ -192,6 +193,7 @@ export function LeftColumn({
           </div>
         )}
         {collapsed && <div className="flex-1" />}
+        <PlanUsageWidget collapsed={collapsed} drawer={isDrawer} />
         <LeftColumnFooter
           activeTab={activeTab}
           onTabChange={onTabChange}

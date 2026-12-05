@@ -30,6 +30,7 @@ There is no second path to any operation.
 | Tool | What it does | Scope the token needs |
 | --- | --- | --- |
 | `list_machines` | Lists this machine and its linked machines with their state, load and capability tags. | `read:state` |
+| `get_plan_usage` | Reads plan usage: 5-hour, weekly and model-scoped limits, resets and credits for the Claude and Codex accounts ([Plan usage](/features/usage)). Account emails are left out. Makes no model call. | `read:state` |
 | `list_conversations` | Lists recent conversations with status, harness, model and pending input. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations by title and content. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
 | `read_conversation` | Reads one conversation's messages. Pass a page cursor as `before` for older messages, with an optional `limit` of 1 to 500 rows. | `read:conversations` |
@@ -77,8 +78,8 @@ No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 
 `tools/list` shows only the tools whose scope the token holds, so a
-`read:state` token sees only `list_machines` and the four order-book read
-tools. Calling a tool the token cannot see answers `Unknown tool <name>`.
+`read:state` token sees only `list_machines`, `get_plan_usage`, the four
+order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
 Tools for managed agents are listed only to agent tokens.
 
 The order-book tools write the same files the Order books page writes. Like

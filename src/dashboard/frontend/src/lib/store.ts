@@ -24,6 +24,7 @@ import type {
   ResourceStats,
   RestartGateSnapshot,
   GitHubQuotaSnapshot,
+  PlanUsageSnapshot,
 } from '@overdeck/contracts'
 import {
   type ReadModelState,
@@ -717,6 +718,13 @@ export const selectRestartGate = (s: DashboardState): RestartGateSnapshot | null
  * publisher first reports (and always on a peer dashboard).
  */
 export const selectGitHubQuota = (s: DashboardState): GitHubQuotaSnapshot | null => s.githubQuota
+
+/**
+ * PAN-6054 — subscription plan usage, delivered by the snapshot on connect
+ * and by `plan_usage.changed` events after that. Null until the server's
+ * plan-usage service first reports.
+ */
+export const selectPlanUsage = (s: DashboardState): PlanUsageSnapshot | null => s.planUsage
 
 export const selectResources = (s: DashboardState): ResourceStats | null => s.resources
 

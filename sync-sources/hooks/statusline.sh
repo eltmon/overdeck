@@ -16,8 +16,23 @@ eval "$(echo "$input" | jq -r '
   @sh "ctx_used_pct=\(.context_window.used_percentage // 0)",
   @sh "ctx_size=\(.context_window.context_window_size // 0)",
   @sh "ctx_in=\(.context_window.current_usage.input_tokens // 0)",
-  @sh "ctx_out=\(.context_window.current_usage.output_tokens // 0)"
+  @sh "ctx_out=\(.context_window.current_usage.output_tokens // 0)",
+  @sh "rate_limits_json=\(.rate_limits // null | tojson)"
 ' 2>/dev/null)"
+
+# Every value below reaches bash arithmetic or printf %f. Anything that is not
+# a plain non-negative number becomes empty (or 0), so text in the JSON can
+# never be evaluated as an arithmetic expression.
+num_or() {
+  if [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi
+}
+cost=$(num_or "$cost" 0)
+lines_added=$(num_or "$lines_added" 0); lines_added=${lines_added%.*}
+lines_removed=$(num_or "$lines_removed" 0); lines_removed=${lines_removed%.*}
+ctx_used_pct=$(num_or "$ctx_used_pct" 0)
+ctx_size=$(num_or "$ctx_size" 0); ctx_size=${ctx_size%.*}
+ctx_in=$(num_or "$ctx_in" 0); ctx_in=${ctx_in%.*}
+ctx_out=$(num_or "$ctx_out" 0); ctx_out=${ctx_out%.*}
 
 # ANSI colors
 RST='\033[0m'; DIM='\033[2m'
@@ -55,10 +70,41 @@ time_remaining() {
   else echo "${mins}m"; fi
 }
 
-# --- Usage limits (cached for 60s) ---
-CACHE_FILE="/tmp/.claude-usage-cache-$(id -u)"
-CACHE_TTL=60
+# --- Usage limits (PAN-6054) ---
+# The Overdeck dashboard polls Anthropic once for every session and writes the
+# raw usage body to claude-native.json; this script reads it and makes no
+# request while it is fresh. Without a fresh server copy (no dashboard, or the
+# dashboard is idle) it falls back to its own fetch, cached for 60 s.
+PU_DIR="${OVERDECK_HOME:-$HOME/.overdeck}/cache/plan-usage"
+SERVER_CACHE="$PU_DIR/claude-native.json"
+FALLBACK_CACHE="$PU_DIR/statusline-fetch.json"
+LIVE_DROP="$PU_DIR/live/claude-statusline.json"
+# How long the dashboard's copy counts as fresh: the dashboard writes its refresh
+# interval plus a margin to claude-native.ttl; 360 s when it has not.
+SERVER_TTL=$(num_or "$(cat "$PU_DIR/claude-native.ttl" 2>/dev/null)" 360)
+SERVER_TTL=${SERVER_TTL%.*}
+FALLBACK_TTL=60
+LIVE_DROP_MIN_AGE=15
 usage_5h="" usage_7d="" reset_5h="" reset_7d=""
+
+file_age() {
+  # GNU stat first, then BSD/macOS stat.
+  local mtime
+  mtime=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0)
+  echo $(( $(date +%s) - $(num_or "$mtime" 0) ))
+}
+
+# Live drop: Claude Code's own rate_limits for the dashboard, at most every
+# 15 s. Only for a direct Claude login: a session routed through CLIProxy or
+# another gateway (ANTHROPIC_BASE_URL set) may report another account.
+if [ -z "${ANTHROPIC_BASE_URL:-}" ] && [ -n "$rate_limits_json" ] && [ "$rate_limits_json" != "null" ]; then
+  if [ ! -f "$LIVE_DROP" ] || (( $(file_age "$LIVE_DROP") >= LIVE_DROP_MIN_AGE )); then
+    if mkdir -p "$PU_DIR/live" 2>/dev/null; then
+      printf '%s' "$rate_limits_json" > "$LIVE_DROP.$$" 2>/dev/null && mv -f "$LIVE_DROP.$$" "$LIVE_DROP" 2>/dev/null
+      rm -f "$LIVE_DROP.$$" 2>/dev/null
+    fi
+  fi
+fi
 
 fetch_usage() {
   local creds_file="$HOME/.claude/.credentials.json"
@@ -67,41 +113,52 @@ fetch_usage() {
   token=$(jq -r '.claudeAiOauth.accessToken // empty' "$creds_file" 2>/dev/null)
   [ -z "$token" ] && return
   local response
-  response=$(curl -sf --max-time 3 \
+  # The token goes in on stdin (-H @-), never on the command line where other
+  # users could read it from the process list.
+  response=$(printf 'Authorization: Bearer %s\n' "$token" | curl -sf --max-time 3 \
+    -H @- \
     -H "Accept: application/json" \
     -H "Content-Type: application/json" \
-    -H "Authorization: Bearer $token" \
     -H "anthropic-beta: oauth-2025-04-20" \
     "https://api.anthropic.com/api/oauth/usage" 2>/dev/null) || return
-  echo "$response" > "$CACHE_FILE"
+  mkdir -p "$PU_DIR" 2>/dev/null || return
+  printf '%s' "$response" > "$FALLBACK_CACHE.$$" 2>/dev/null && mv -f "$FALLBACK_CACHE.$$" "$FALLBACK_CACHE" 2>/dev/null
+  rm -f "$FALLBACK_CACHE.$$" 2>/dev/null
 }
 
-# Use cache if fresh, otherwise fetch in background
-if [ -f "$CACHE_FILE" ]; then
-  cache_age=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0) ))
-  if (( cache_age > CACHE_TTL )); then
-    # Fetch in background so we don't block the statusline
-    fetch_usage &
-  fi
+USAGE_FILE=""
+if [ -f "$SERVER_CACHE" ] && (( $(file_age "$SERVER_CACHE") <= SERVER_TTL )); then
+  USAGE_FILE="$SERVER_CACHE"
 else
-  # First run — fetch synchronously (one-time cost)
-  fetch_usage
+  if [ -f "$FALLBACK_CACHE" ]; then
+    # Fetch in background so we don't block the statusline
+    (( $(file_age "$FALLBACK_CACHE") > FALLBACK_TTL )) && fetch_usage &
+  else
+    # First run — fetch synchronously (one-time cost)
+    fetch_usage
+  fi
+  [ -f "$FALLBACK_CACHE" ] && USAGE_FILE="$FALLBACK_CACHE"
+  # An older server copy still beats nothing.
+  [ -z "$USAGE_FILE" ] && [ -f "$SERVER_CACHE" ] && USAGE_FILE="$SERVER_CACHE"
 fi
 
-# Read cached data
-if [ -f "$CACHE_FILE" ]; then
+# Read cached data (five_hour/seven_day, else the limits[] session/weekly_all rows)
+if [ -n "$USAGE_FILE" ]; then
   eval "$(jq -r '
-    @sh "usage_5h=\(.five_hour.utilization // "")",
-    @sh "reset_5h=\(.five_hour.resets_at // "")",
-    @sh "usage_7d=\(.seven_day.utilization // "")",
-    @sh "reset_7d=\(.seven_day.resets_at // "")"
-  ' "$CACHE_FILE" 2>/dev/null)"
+    @sh "usage_5h=\(.five_hour.utilization // ([.limits[]? | select(.kind=="session") | .percent][0]) // "")",
+    @sh "reset_5h=\(.five_hour.resets_at // ([.limits[]? | select(.kind=="session") | .resets_at][0]) // "")",
+    @sh "usage_7d=\(.seven_day.utilization // ([.limits[]? | select(.kind=="weekly_all") | .percent][0]) // "")",
+    @sh "reset_7d=\(.seven_day.resets_at // ([.limits[]? | select(.kind=="weekly_all") | .resets_at][0]) // "")"
+  ' "$USAGE_FILE" 2>/dev/null)"
 fi
+usage_5h=$(num_or "$usage_5h" "")
+usage_7d=$(num_or "$usage_7d" "")
 
 # Git branch (fast — reads file directly, no subprocess)
 git_branch=""
 dir="${current_dir:-.}"
-while [ "$dir" != "/" ]; do
+# Stop at "/" or "." (an empty current_dir would otherwise loop forever).
+while [ "$dir" != "/" ] && [ "$dir" != "." ]; do
   if [ -f "$dir/.git/HEAD" ]; then
     ref=$(< "$dir/.git/HEAD")
     git_branch="${ref#ref: refs/heads/}"
@@ -167,3 +224,4 @@ fi
 printf "%b\n" "$line1"
 printf "%b\n" "$line2"
 [ -n "$line3" ] && printf "%b\n" "$line3"
+exit 0

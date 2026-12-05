@@ -1,0 +1,568 @@
+{
+  "version": "1",
+  "issueId": "PAN-6054",
+  "created": "2026-12-05T04:17:53.533Z",
+  "updated": "2026-12-05T07:26:54.080Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T06:45Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-05T06:45:54.508Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T06:52Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-05T06:52:08.198Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T07:12:36.075Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T07:13Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-05T07:13:17.008Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T07:13Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-05T07:13:28.139Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T07:16:06.531Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T07:21Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-05T07:21:03.518Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T07:25Z] review-agent → CHANGES-REQUESTED — seq 6",
+      "timestamp": "2026-12-05T07:25:12.870Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T07:26:54.079Z"
+    }
+  ],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:17:53.533Z",
+      "doneAt": "2026-12-05T04:23:23.803Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:23:23.803Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:23:23.803Z"
+    },
+    "contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:23:23.803Z"
+    },
+    "contracts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:23:23.803Z"
+    },
+    "claude-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:23:42.101Z",
+      "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "claude-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "claude-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "claude-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "claude-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "claude-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:29:14.369Z"
+    },
+    "codex-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:29:20.024Z",
+      "doneAt": "2026-12-05T04:33:17.079Z"
+    },
+    "codex-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:33:17.079Z"
+    },
+    "codex-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:33:17.079Z"
+    },
+    "codex-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:33:17.079Z"
+    },
+    "codex-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:33:17.079Z"
+    },
+    "pool-parsers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:33:22.969Z",
+      "doneAt": "2026-12-05T04:36:36.727Z"
+    },
+    "pool-parsers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:36:36.727Z"
+    },
+    "pool-parsers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:36:36.727Z"
+    },
+    "pool-parsers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:36:36.727Z"
+    },
+    "config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:36:42.062Z",
+      "doneAt": "2026-12-05T04:39:46.712Z"
+    },
+    "config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:39:46.712Z"
+    },
+    "config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:39:46.712Z"
+    },
+    "config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:39:46.712Z"
+    },
+    "config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:39:46.712Z"
+    },
+    "codex-live": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:39:52.674Z",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "codex-live.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "codex-live.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "codex-live.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:41:59.148Z"
+    },
+    "pool-routing-api": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T04:42:04.501Z",
+      "doneAt": "2026-12-05T04:43:17.657Z"
+    },
+    "pool-routing-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:43:17.657Z"
+    },
+    "pool-routing-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:43:17.657Z"
+    },
+    "pool-routing-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T04:43:17.657Z"
+    },
+    "service": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:01:55.303Z"
+    },
+    "service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:01:55.303Z"
+    },
+    "service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:01:55.303Z"
+    },
+    "service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:01:55.303Z"
+    },
+    "service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:01:55.303Z"
+    },
+    "service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:01:55.303Z"
+    },
+    "service-sources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:03:35.218Z",
+      "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-sources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-sources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-sources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-sources.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-sources.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-start": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:08:49.898Z",
+      "doneAt": "2026-12-05T05:11:01.518Z"
+    },
+    "service-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:11:01.518Z"
+    },
+    "service-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:11:01.518Z"
+    },
+    "service-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:11:01.518Z"
+    },
+    "service-start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:11:01.518Z"
+    },
+    "routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:11:07.222Z",
+      "doneAt": "2026-12-05T05:14:14.431Z"
+    },
+    "routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:14:14.431Z"
+    },
+    "routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:14:14.431Z"
+    },
+    "routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:14:14.431Z"
+    },
+    "cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:14:20.071Z",
+      "doneAt": "2026-12-05T05:17:36.825Z"
+    },
+    "cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:17:36.825Z"
+    },
+    "cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:17:36.825Z"
+    },
+    "cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:17:36.825Z"
+    },
+    "mcp": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:17:42.203Z",
+      "doneAt": "2026-12-05T05:19:41.865Z"
+    },
+    "mcp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:19:41.865Z"
+    },
+    "mcp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:19:41.865Z"
+    },
+    "mcp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:19:41.865Z"
+    },
+    "statusline": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:19:47.627Z",
+      "doneAt": "2026-12-05T05:24:38.634Z"
+    },
+    "statusline.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:24:38.634Z"
+    },
+    "statusline.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:24:38.634Z"
+    },
+    "statusline.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:24:38.634Z"
+    },
+    "statusline.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:24:38.634Z"
+    },
+    "statusline.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:24:38.634Z"
+    },
+    "format": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:24:55.182Z",
+      "doneAt": "2026-12-05T05:29:48.833Z"
+    },
+    "format.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:29:48.833Z"
+    },
+    "format.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:29:48.833Z"
+    },
+    "format.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:29:48.833Z"
+    },
+    "format.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:29:48.833Z"
+    },
+    "widget": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:34:49.342Z"
+    },
+    "widget.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:34:49.342Z"
+    },
+    "widget.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:34:49.342Z"
+    },
+    "widget.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:34:49.342Z"
+    },
+    "widget.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:34:49.342Z"
+    },
+    "widget.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:34:49.342Z"
+    },
+    "rail": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:35:10.953Z",
+      "doneAt": "2026-12-05T05:36:35.614Z"
+    },
+    "rail.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:36:35.614Z"
+    },
+    "rail.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:36:35.614Z"
+    },
+    "rail.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:36:35.614Z"
+    },
+    "popover": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:36:42.040Z",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "popover.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:39:51.967Z"
+    },
+    "drill-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:40:40.369Z",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "drill-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:43:45.931Z"
+    },
+    "settings-usage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:43:56.993Z",
+      "doneAt": "2026-12-05T05:46:52.569Z"
+    },
+    "settings-usage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:46:52.569Z"
+    },
+    "settings-usage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:46:52.569Z"
+    },
+    "settings-usage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:46:52.569Z"
+    },
+    "uat-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:47:08.511Z",
+      "doneAt": "2026-12-05T05:56:06.883Z"
+    },
+    "uat-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:56:06.883Z"
+    },
+    "uat-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:56:06.883Z"
+    },
+    "uat-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:56:06.883Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:56:14.022Z",
+      "doneAt": "2026-12-05T05:58:26.117Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:58:26.117Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:58:26.117Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:58:26.117Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T05:58:26.117Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-05T06:45:54Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6054\n\n# Review — PAN-6054\n## Verdict: CHANGES REQUESTED — account emails reach non-admin `read:state`/`read:events` credentials through the read model (`pan.getSnapshot`, domain events), defeating D-16\n\n## Context\n- Run ID: agent-pan-6054-review-0d33d8e8\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6054/.pan/review/agent-pan-6054-review-0d33d8e8/context.json\n- Branch / workspace: feature/pan-6054 · /home/eltmon/Projects/overdeck/workspaces/feature-pan-6054\n- PR: [#6065](https://github.com/eltmon/overdeck/pull/6065)\n- HEAD reviewed: 0d33d8e861725bb1b2331efda26955b566beb7e1 (the PR head and `origin/feature/pan-6054`)\n- Base / prior cycle SHA: merge-base d053eaa6a30 with origin/main; no prior review cycle\n\n## Blocking Findings\n\n### [security] Plan-usage emails leak to non-admin credentials through the read model — `src/dashboard/server/services/plan-usage-service.ts` (`publish()`, HEAD line 379)\n- Severity: ⊗ MUST NOT\n- Classification / requirement scope: specification defect with a reachable consequence; in_pr_scope. The code follows D-16's wrong premise, so the spec and the code both need the fix.\n- Spec quote (D-16): \"`GET /api/plan-usage` … returns the snapshot with `email: null` on every account … Full emails travel only on the read-model over `/ws/rpc`, which needs `admin`.\" The premise is wrong. `src/dashboard/server/route-scopes.ts` lines 328–335 set `RPC_METHOD_SCOPES['pan.getSnapshot'] = 'read:state'`, `pan.subscribeDomainEvents = 'read:events'` and `WS_RPC_UPGRADE_SCOPES = ['read:events', 'read:conversations']`. So `/ws/rpc` does not need `admin`.\n- Trigger and changed-code connection:\n  1. At HEAD, `publish()` passes `buildSnapshot()` straight to `deps.emit` with no redaction. That object holds `account.email` for `claude:native`, `codex:native` and pool accounts, and pool `key`, `label` and `activeAccountKey` values that contain the email from the CLIProxy file name (`claude-<id>-<email>.json`; this machine has one such file).\n  2. `read-model.ts` (+2 lines) serves it as `planUsage`. The `ws-rpc.ts` `getSnapshot` handler, around line 756, returns `readModel.getSnapshot` unfiltered. `subscribeDomainEvents`, around line 707, broadcasts every event except `agent.output_received`, so `plan_usage.changed` goes out with the full payload.\n  3. Who can read it: `BOT_DEFAULT_SCOPES` and connector tokens (`CONNECTOR_SCOPE_CHOICES`) carry `read:state` + `read:conversations`, which pass the `/ws/rpc` upgrade gate and allow `pan.getSnapshot`. `PHONE_TOKEN_SCOPES` and agent tokens also carry `read:events`. D-16 names exactly this audience (\"`read:state` tokens include paired phones and operator-made connectors\") as the one that must not receive emails.\n- Expected / observed / impact: Expected: no email reaches a `read:state`, `read:events` or connector credential. Observed (static): `pan.getSnapshot` and the live event stream deliver every account email and the email-bearing pool keys and labels. Impact: an operator-made connector (an external AI client) or a bot token can read the operator's Claude, Codex and pool account emails, which the PRD explicitly ruled out. The redaction in `GET /api/plan-usage`, `pan usage` and `get_plan_usage` (commit 34def095ab3) does not close this path.\n- Docs at HEAD state the same wrong claim: `docs/DASHBOARD-ARCHITECTURE.md` near line 2762 says \"only the admin read model carries emails\", and `features/usage.mdx` line 132 says the emails \"appear only in the dashboard itself\". The pool key/label masking and these doc lines are the same root cause, not separate findings.\n- Evidence: static trace through `plan-usage-service.ts` (HEAD `publish()`, no redaction before emit), `read-model.ts`, `ws-rpc.ts` (`getSnapshot`, `subscribeDomainEvents`), `ws-rpc-auth.ts` (`authorizeRpcUpgrade`) and `access-tokens.ts` (lines 106–117). Limitation: not reproduced at runtime. Reproducing it would mean minting a connector or bot token against the live operator dashboard, which this review does not do.\n- Fix:\n  - **Code:** redact before emit, so the published snapshot, the read model and every event carry `email: null` and masked pool keys and labels. Serve emails only on an admin-gated path for the drill-in's reveal-on-click.\n  - **Spec:** correct D-16's premise and the two doc lines above.\n- Note: after this review began, the work agent committed what looks like exactly this fix as `deac96e59b0` (\"keep account emails off the plan-usage read model\": redact in `publishSnapshot`, add an admin-only `GET /api/plan-usage/emails` with a no-loss row, and update the drill-in). It is local and not pushed, and this review did not examine it. It needs to be pushed and re-reviewed, including the two doc lines, which that commit does not touch.\n\n## Non-blocking Findings\n\n1. **[performance] The idle check runs every 15 s while idle (≉ / ?)** — HEAD `plan-usage-service.ts` `tickOnce()`\n   - The comment says \"The idle check reads every agent state, so it runs only when a unit is due\". But an idle tick skips polling without moving `nextDueAt`, so the units stay due. Every 15 s while idle, the service then calls `listConversations()` (a sync SQLite query) and then `listAgentStatesAsync` over about 3,900 non-conv agent dirs on this machine.\n   - Classification: unconfirmed hypothesis on cost. My timing probe failed to load (ESM/tsx), so the cost is unmeasured. A measured `hasActiveWork` time at that scale would settle it.\n   - Fix: cache the idle verdict for 60 s, or push `nextDueAt` forward on an idle skip.\n\n2. **[performance] Every successful Claude poll reads `~/.claude.json` in full (~ advisory)** — `src/lib/claude-auth.ts` `readClaudeAccountEmail`\n   - The file is 4.8 MB here. Measured: about 17 ms async read plus 22 ms synchronous `JSON.parse` on the event loop, once per successful Claude poll (every 5 min by default, every 1 min on the 1-minute profile).\n   - The email rarely changes. Cache it by file mtime, or read it once per token change.\n\n3. **[performance] Codex live-drop files are never removed (? hypothesis)** — `src/lib/plan-usage/live-drop.ts`\n   - Each Codex agent leaves a `codex-<agentId>.json` behind. `listLiveDropsIn` runs `readdir` + `stat` over all of them every 15 s, and `seenDrops` keeps growing.\n   - The files are small and the cost is bounded by the number of Codex agents ever run. Prune drops older than `PLAN_USAGE_LIVE_MAX_AGE_MS`.\n\n4. **[requirements/UX] The Settings description overstates when polling runs (≉)** — `UsageSection.tsx` \"Refresh every\"\n   - The copy says \"Background checks run while agents run or the dashboard is open.\" Interest is recorded only on mount, on tab-visible and on refresh, so a dashboard left visible for over 30 minutes with no agents goes idle and its readings stop refreshing.\n   - `features/usage.mdx` line 91 states this correctly. Align the Settings copy with it.\n\n5. **[validation gap] AC-6's \"fetch mock\" assertion is structural only (~)** — `src/dashboard/server/services/__tests__/plan-usage-service.test.ts`\n   - The service only reaches upstream through the injected `fetchClaude`, `fetchCodex` and `readPool`, so it cannot call any other URL. But no test asserts the URL allowlist that AC-6 describes. The URLs are fixed constants in `claude.ts` and `codex.ts`.\n\n6. **[pre-existing] `statusline.sh` `file_age` uses GNU `stat -c %Y`**\n   - On macOS, `stat` fails, the age is computed from 0, and the server cache never counts as fresh. FR-9 and AC-4 therefore hold on Linux only.\n   - The old script had the same GNU-ism, so this is pre-existing. Add a `stat -f %m` fallback.\n\n7. **[advisory] Pool polling is now unconditional when not idle**\n   - The old routing controller read the pool upstream only when a provider had two or more enabled accounts. The service now reads every enabled pool account on every refresh interval, which is the expected D-2/FR-4 behaviour.\n   - Routing is skipped while idle, and resumes within 15 s once an agent or conversation becomes active.\n\n**Stub-UI manifest flags (all three are false positives):**\n- `PlanUsagePopover.tsx:112` `return null`: this is `rightSummary()` returning \"no right-side summary\" for a non-exhausted, non-stale row. The caller falls back to the countdown or bar.\n- `PlanUsageWidget.tsx:320` `useState(false)` (`open`): written by `toggle` and `close`.\n- `ProviderUsageDetail.tsx:164` `useState(false)` (`revealed`): written by the email button's `onClick`.\n\n## Coverage\n\n**Changed-file ledger (HEAD 0d33d8e):**\n\n| Area | Files | Status |\n| --- | --- | --- |\n| HIGH | `src/lib/claude-auth.ts` | Reviewed. `readClaudeOAuthToken` reads file then keychain, never writes or refreshes (NFR-5). See advisory 2. |\n| Server service | `services/plan-usage-service.ts` | Reviewed in full from `git show HEAD:`. Scheduler, backoff, Retry-After, retention, idle, manual refresh, live drops, rollouts, pool and codex-primary merge, fixture mode, emit. Blocker plus advisory 1. |\n| Routes / wiring | `routes/plan-usage.ts`, `route-scopes.ts`, `routes/cliproxy.ts`, `server.ts`, `read-model.ts` | Reviewed. Scopes match D-6; peer fixture start matches D-17; Origin check matches the github-quota pattern. |\n| Readers | `lib/plan-usage/{claude,codex,config,live-drop,plan-capacity}.ts` | Reviewed. Fixed short error strings; tokens only in request headers. |\n| Pool / routing | `cliproxy-pool.ts`, `cliproxy-routing.ts` | Reviewed. One parser per provider; `toPoolWindows` adapter; `applyPoolRouting`/`setPoolSnapshot`. |\n| Codex host | `codex/app-server-host.ts` (+3) | Reviewed. Best-effort live drop. |\n| Settings API / config | `settings-api.ts`, `settings-api-usage.ts`, `config-yaml/schema.ts` | Reviewed. Mirrors the `display` block site by site; `merge.ts` untouched. |\n| Contracts | `plan-usage.ts`, `events.ts`, `event-reducers.ts`, `types.ts`, `index.ts`, `telemetry.ts`, `composer-commands.generated.ts` | Reviewed. |\n| CLI / MCP | `cli/commands/usage.ts`, `cli/index.ts`, `mcp/tools-read.ts` | Reviewed. |\n| Statusline | `sync-sources/hooks/statusline.sh` | Reviewed. D-20 guard, atomic writes, no `/tmp`. See advisory 6. |\n| Frontend | `plan-usage/*` (widget, rail, popover, drill-in, shared, usageFormat, prefs, useNow), `LeftColumn.tsx`, `store.ts`, `Settings/*` | Reviewed. See advisory 4. |\n| Tests | all new and changed test files | Reviewed for coverage of PRD cases; run by CI. |\n| Docs | `features/usage.mdx`, `docs.json`, `cli/core-commands.mdx`, `configuration/{harnesses,mcp}.mdx`, `reference/settings.mdx`, `docs/{CONFIGURATION,DASHBOARD-ARCHITECTURE,DASHBOARD-AUTH,TELEMETRY}.md`, `features/costs.mdx`, `changelog.d/pan-6054.md`, `.overdeck/context/codebase/architecture.md` | Reviewed. Email claim is wrong (part of the blocker). |\n| Plan / UAT artifacts | `.pan/drafts`, `.pan/continues`, `.pan/specs` xbrief, `.pan/uat/*.png`, `tests/fixtures/plan-usage/*`, `scripts/*` lists | Read where relevant. Inspected `drill-claude.png`, `rail.png` and `drawer.png`; they match the spec layout. |\n\n**Dimensions:**\n- **Correctness:** done. No functional defects found beyond the advisories. Sparse Codex merge, D-19 no-op drops, retention and `current()` reset-pruning trace correctly.\n- **Security:** done. One blocker (email exposure). Tokens are kept out of the snapshot, logs, errors and cache file (the raw usage body holds no token). No credential writes.\n- **Performance:** done. Advisories 1–3. No `execSync`; the sync `readFileSync` in `plan-usage/config.ts` is sanctioned by D-5 and cached.\n- **Requirements / UX:** done. See the AC matrix below.\n\n**AC matrix:**\n\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-1 (chips within 15 s; chip = `round(headline used)` as in `pan usage --json`) | Met (static plus tests); live unverified | `schedule(0)` first tick plus the initial emit; `shownPercent` rounds; CLI `--json` prints the route body unchanged; service and widget tests. |\n| AC-2 (popover → drill-in with health bars, countdown, pace) | Met | PlanUsagePopover and ProviderUsageDetail tests; `drill-claude.png`. |\n| AC-3 (expanded, rail and drawer PNGs attached) | Met | Eleven PNGs in `.pan/uat/pan-6054/`, embedded in the PR body; three inspected. |\n| AC-4 (statusline: no curl while cache ≤300 s; no `/tmp`) | Met on Linux | `tests/unit/lib/statusline-script.test.ts` passes in the CI shards; macOS caveat in advisory 6. |\n| AC-5 (parser, service with fake timers, reducer and widget tests) | Met | CI test shards 1–4 pass and test-e2e (frontend subset) passes on 0d33d8e. |\n| AC-6 (no model call; no `execSync`) | Met, with a validation gap | `git grep execSync` is clean; only the fixed usage URLs are reachable; no explicit URL assertion (advisory 5). |\n| AC-DOCS | Met, except the email claim | `features/usage.mdx` is in `docs.json`; lint-group (core) passes; email statements are wrong (part of the blocker). |\n| D-16 (emails off non-admin credentials) | Unmet | Blocker. |\n\nNon-goals: no `main.ts`, `merge.ts` or file-size allowlist change; no `refetchInterval` or `setInterval` in plan-usage components; no credential writes; only Claude and Codex providers. All hold.\n\n## Verification\n- `gh pr checks 6065` on head 0d33d8e861725bb1b2331efda26955b566beb7e1 (run 47489403924): build, test-shard 1–4, test-e2e (frontend test subset), lint-group core/effect/skills/state, bare-host linux/macos, the clean-install smoke test, integrations and the flake lane all **pass**. `overdeck/test` verification gate: passed. CodeRabbit was still pending (advisory per project memory).\n- `lint:effect-diagnostics`: passed as part of CI lint-group (effect) on the exact head.\n- A local frontend run of the plan-usage tests (8 files, 43 passed) is **not** used as evidence: the work agent edited `ProviderUsageDetail.tsx` during that run. The CI test-e2e pass on 0d33d8e is the evidence.\n- Static greps at HEAD: `execSync` (none), `refetchInterval`/`setInterval` (none), `main.ts`/allowlist/`merge.ts` diff (empty).\n- Measured `~/.claude.json` read and parse cost (advisory 2). The idle-check timing probe failed to load and was not retried.\n- No runtime reproduction of the blocker (see its evidence limit).\n\n## Scope Note\nThe work agent edited this workspace throughout the review. It then committed `deac96e59b0` locally (not pushed) to change the email path this blocker covers. This review covers only `0d33d8e` (the PR head). The next cycle should review `deac96e` once it is pushed: the new admin-only `GET /api/plan-usage/emails` route, the drill-in fetch, and the doc corrections, which that commit does not yet include.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6054/.pan/review/agent-pan-6054-review-0d33d8e8/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6054 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T06:52:08Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6054 (PR #6065)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4809623406 · packages/contracts/src/events.ts:165 [Major]: Redact plan usage in non-admin event streams.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623406\n- Thread 4809623408 · src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx:115 [Major]: Make the Claude polling switch keyboard-operable.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623408\n- Thread 4809623412 · src/dashboard/server/read-model.ts:407 [Major]: Non-admin `read:state` callers can read account emails through `pan.getSnapshot`.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623412\n- Thread 4809623417 · src/dashboard/server/routes/plan-usage.ts:67 [Major]: Allow the CLI's authenticated refresh request.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623417\n- Thread 4809623423 · src/dashboard/server/services/plan-usage-service.ts:542 [Major]: Clear retained usage when the native Codex account changes.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623423\n- Thread 4809623427 · src/dashboard/server/services/plan-usage-service.ts:604 [Major]: A stalled pool response can block all plan-usage polling.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623427\n- Thread 4809623431 · src/lib/plan-usage/__tests__/claude.test.ts:138 [Major]: Isolate the macOS Keychain in the credential tests.\n  https://github.com/eltmon/overdeck/pull/6065#discussion_r4809623431\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6065/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6054 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6065 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T07:13:17Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6054\n\nPull request: https://github.com/eltmon/overdeck/pull/6065 (head `a724bf8b`)\n\nSource: check_run:test-shard (4/4)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145589487020/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47492882171/job/145589487020  \n```\n2026-12-05T07:13:12.5484635Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {f3ab5842-5f00-49c4-8dc5-fdfe8a86e119}\nRegion: eastus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T07:13:28Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6054\n\nPull request: https://github.com/eltmon/overdeck/pull/6065 (head `a724bf8b`)\n\nSource: check_run:test-shard (1/4)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145589486754/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47492882171/job/145589486754  \n```\n2026-12-05T07:13:13.5641608Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {30daaf02-06bb-44e2-8557-7a52aed5d2da}\nRegion: westus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T07:21:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6054\n\nPull request: https://github.com/eltmon/overdeck/pull/6065 (head `d7206f13`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145589515671/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47492914252/job/145589515671  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Support ThrowStatement inside of try/catch)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m674 passed\u001b[39m\u001b[22m\u001b[90m (675)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 6,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-05T07:25:12Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6054\n\n# Review — PAN-6054\n## Verdict: CHANGES REQUESTED — CI `test-e2e` is red on this head: `ProviderUsageDetail.tsx`'s new `revealEmail` (a `throw` inside `try/catch`) is skipped by the React Compiler, failing `reactCompilerCoverage.test.ts`\n\n## Context\n- Run ID: agent-pan-6054-review-d7206f13\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6054/.pan/review/agent-pan-6054-review-d7206f13/context.json\n- Branch / workspace: feature/pan-6054 · /home/eltmon/Projects/overdeck/workspaces/feature-pan-6054\n- PR: [#6065](https://github.com/eltmon/overdeck/pull/6065)\n- HEAD reviewed: d7206f13f84b56a77c80239a63486b53f1fab0a2. Its code is identical to a724bf8b006, which I reviewed in the cancelled cycle agent-pan-6054-review-a724bf8b; `git diff --stat a724bf8b d7206f13` shows only `.pan/continues/PAN-6054.xbrief.json`.\n- Base / prior cycle SHA: prior blocked review at 0d33d8e861725bb1b2331efda26955b566beb7e1 (run agent-pan-6054-review-0d33d8e8)\n\n## Prior blocker: verified fixed\n**Emails no longer leak through the read model (D-16).** At this head:\n- **Redact before emit.** `publishSnapshot()` in `plan-usage-service.ts` redacts before `deps.emit`, and it is the only emit site (lines 379–390; the live and fixture paths both go through it). The read model, `plan_usage.changed`, `pan.getSnapshot` and every route therefore carry `email: null`.\n- **Masking fails closed.** `maskEmails` (`plan-usage-redact.ts`) masks every token that contains `@` with `•••` plus an 8-hex sha256 prefix. It is deterministic, so `activeAccountKey` still matches the masked key and distinct files stay distinct.\n- **Emails are admin-only.** They stay in the dashboard process and are served only by `GET /api/plan-usage/emails`. That route is absent from `ROUTE_SCOPES`, so it keeps the `admin` default; `route-scopes-plan-usage.test.ts` asserts this and the no-loss row exists.\n- **Spec and docs corrected.** D-16 is rewritten with its premise fixed. `docs/DASHBOARD-ARCHITECTURE.md` and `features/usage.mdx` now describe the email-free snapshot.\n- **Tests added.** `plan-usage-redact.test.ts`, and the service test \"emits no email anywhere, pool file names included, and keeps them for the admin route\".\n\n## Blocking Findings\n\n### [correctness / validation] React Compiler skips `ProviderUsageDetail`, so the CI frontend subset fails — `src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx` (`revealEmail`)\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect; in_pr_scope. It was introduced by deac96e59b0, the drill-in email fetch.\n- Trigger and changed-code connection: `revealEmail` does `if (!res.ok) throw new Error(...)` inside a `try/catch`. The React Compiler cannot lower a `ThrowStatement` inside `try/catch` (BuildHIR), so it falls back to an uncompiled skip. The project's `reactCompilerCoverage.test.ts` treats a new skip as a failure.\n- Expected / observed / impact: Expected: no new compiler skip and a green `test-e2e`. Observed: CI run 47492914252 on this head fails `test-e2e`. The step \"Frontend test subset\" reports `src/__tests__/reactCompilerCoverage.test.ts > React Compiler skip coverage > the frontend tree matches scripts/react-compiler-skip-baseline.txt`, with `ProviderUsageDetail.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Support ThrowStatement inside of try/catch)` (1 failed, 674 passed). The aggregate `test` check also fails. A required CI job is red, so this head cannot merge.\n- Evidence: `gh run view 47492914252 --log-failed`. The other test shards in that run were cancelled, not failed.\n- Fix: replace the throw with a `.catch()` and early-return flow, as in f38c4e1d935 (\"keep the drill-in email fetch compilable by the React Compiler\"). The work agent has already pushed it; it is the current PR head 1f584324ef7, and its CI run 47493782967 was still pending when this review ended. That commit is outside this review and needs the next cycle.\n\n## Non-blocking Findings\n1. **[spec] PRD still promises a tab-visible refresh (≉).** 71c9a093f2a removed the widget's `visibilitychange` refresh, so it now refreshes only on mount and from the button.\n   - The user docs say so (\"leaving a tab open does not\"). But `.pan/drafts/pan-6054.md` still says it does: the glossary \"Interest\", NFR-6, and WI-13 \"Mount behaviour\".\n   - Either amend those three PRD lines or restore the refresh. There is no user breakage: the refresh button works and \"Updated Nm ago\" shows the reading's age.\n2. **[spec] Agent-made scope cut (?).** The 1-minute refresh profile was removed.\n   - FR-8, NFR-3, D-5 and WI-5/17 are amended, marked \"review 2026-12-05\". A saved value of 1 reads as 5, and the settings API rejects 1.\n   - No review asked for it, and the PRD records no operator decision. It reduces upstream polling, which is reasonable, but the operator should know that FR-8 shrank.\n3. **[docs] Stale route header comment (≉).** The header of `src/dashboard/server/routes/plan-usage.ts` still says \"full emails travel only on the admin read model\", which contradicts the new D-16 and the code.\n4. **[performance] Overlapping pool reads are possible (?).** `withTimeout` abandons a hung `readPool` after 60 s, but the read itself keeps running. After the backoff, a new read can start while the old one is still going. Each request inside it has a 15 s timeout, so the overlap is bounded.\n\n**Prior advisories, rechecked:**\n\n| Advisory | Status | How |\n| --- | --- | --- |\n| 1. Idle-check cost | Fixed | Active-work answer reused 60 s; test \"lists agent states at most once a minute\". |\n| 2. `~/.claude.json` parse | Fixed | Cached by mtime. |\n| 3. Codex drops never removed | Fixed | Drops older than 15 min are deleted; test added. |\n| 4. Settings copy overstated polling | Fixed | New copy is accurate. |\n| 5. AC-6 URL assertion | Unchanged | Structural only. |\n| 6. GNU-only `stat` | Fixed | `stat -f %m` fallback. |\n| 7. Unconditional pool polling | Narrowed | With no client interest, upstream pool reads only when routing needs them; duplicate-of-native pool accounts take the native reading. |\n\n**CodeRabbit's seven threads:** all addressed in code. Events and read model are redacted. The Toggle is keyboard-operable (`tabIndex`, Space/Enter, `aria-label`). CLI refresh is accepted via a constant-time internal-token check. A Codex account switch clears the retained reading (`noteIdentity`). A stalled pool no longer blocks ticks (the pool is not awaited and has a 60 s cap). Keychain tests pass `keychain: false`.\n\n**Stub-UI flags: false positives.**\n- `PlanUsagePopover.tsx:112`: `rightSummary` returns null meaning \"no summary\".\n- `PlanUsageWidget.tsx:317`: `open` is written by `toggle` and `close`.\n- `ProviderUsageDetail.tsx:166`: `emailError` is written by `revealEmail`.\n\n## Coverage\n- **Delta since 0d33d8e (32 files):** reviewed every file.\n  - Service: `plan-usage-service.ts` (identity reset, pool volume rules, in-flight units, idle cache, drop pruning, publish/redact), `plan-usage-files.ts`, `plan-usage-redact.ts`.\n  - Server: `routes/plan-usage.ts` (emails route, internal-token refresh).\n  - Libraries: `claude-auth.ts` (mtime cache, keychain option), `cliproxy-pool.ts` (`skipUsage`), `plan-usage/config.ts`, `settings-api-usage.ts`.\n  - Frontend: `ProviderUsageDetail.tsx`, `PlanUsageWidget.tsx`, `planUsageShared.tsx`, `UsageSection.tsx`, `Toggle.tsx`.\n  - Other: `statusline.sh` (`num_or` sanitising, TTL file, BSD stat, token via `-H @-`), the docs and PRD diffs, and every touched test.\n- **Rest of the PR:** unchanged since the full cycle-1 review at 0d33d8e; see that report's ledger.\n- **Dimensions:**\n  - Correctness: the blocker above.\n  - Security: prior blocker fixed; the internal-token bypass uses `timingSafeEqual`; the statusline no longer puts the token in argv.\n  - Performance: prior advisories fixed; non-blocking item 4.\n  - Requirements: spec items 1 and 2.\n- **AC matrix at this head:**\n\n| AC | Status |\n| --- | --- |\n| AC-1 | Met (static and tests) |\n| AC-2 | Met. The drill-in now fetches the email on click. |\n| AC-3 | Met. PNGs are in the PR. |\n| AC-4 | Met. The server TTL file is refresh interval + 60 s (360 s default, which is ≥ 300 s); zero curls while it is fresh. |\n| AC-5 | **Unmet on this head**: the CI frontend subset is red (blocker). |\n| AC-6 | Met. No `execSync`; only fixed usage URLs. |\n| AC-DOCS | Met. Docs are corrected. |\n| D-16 | Met |\n\n## Verification\n- **CI run 47492914252 on d7206f13:** `test-e2e` **failure** (`reactCompilerCoverage.test.ts`, 1 of 675 files) and the aggregate `test` **failure**.\n  - Passed: lint-group (state), integrations, mobile-android, the clean-install smoke test, bare-host-changes, the prompt-trailer gate and the `overdeck/test` verification gate.\n  - Cancelled when the head moved: build, the test shards, lint-group core/effect/skills and bare-host-linux. They are unverified for this head.\n- **Earlier runs:** the CI runs on a724bf8, c2e3070 and 1b6e493 were all cancelled.\n- **Static greps:** no `execSync`, `refetchInterval` or `setInterval` in plan-usage code; no `main.ts`, allowlist or `merge.ts` change.\n- **No local test runs:** the CI log gives exact-head evidence for the failure, and the remaining checks belong to the next head's CI.\n\n## Scope Note\nThe work agent keeps pushing while reviews run. This cycle's head d7206f13 is already superseded by 1f584324ef7, which includes the compiler fix f38c4e1d935. The next cycle should review that head once CI run 47493782967 finishes, and confirm `test-e2e` and the four test shards are green.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6054/.pan/review/agent-pan-6054-review-d7206f13/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6054 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

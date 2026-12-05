@@ -23,7 +23,7 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
   it('a read:state-only token sees list_machines, the order-book read tools and list_skill_packs', async () => {
     const client = await connectClient(fakeApi({}), ['read:state']);
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs']);
+    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs']);
   });
 
   it('read:state, read:conversations and operate see every tool but the approve tools', async () => {

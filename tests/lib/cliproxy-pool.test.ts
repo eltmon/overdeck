@@ -223,7 +223,7 @@ describe('readPool', () => {
 
     expect(account).toMatchObject({
       provider: 'claude',
-      plan: 'Claude subscription',
+      plan: null,
       exhausted: false,
       weeklyResetsAt: '2026-11-18T09:00:00.000Z',
     });
@@ -238,6 +238,63 @@ describe('readPool', () => {
       'anthropic-beta': 'oauth-2025-04-20',
       'User-Agent': 'claude-code/2.1.273',
     });
+  });
+
+  it('keeps a scoped claude window in usage while windows still has weekly (PAN-6054)', async () => {
+    const usage = {
+      five_hour: null,
+      limits: [
+        { kind: 'weekly_all', percent: 20, percent_precise: 19.9, severity: 'normal', resets_at: '2026-12-08T18:59:59.786098+00:00' },
+        {
+          kind: 'weekly_scoped', percent: 1, percent_precise: 0.8, severity: 'normal',
+          resets_at: '2026-12-08T18:59:59.786227+00:00', scope: { model: { id: null, display_name: 'Fable' } },
+        },
+      ],
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.windows.map((window) => window.id)).toEqual(['weekly', 'scoped:fable']);
+    expect(account.windows.map((window) => window.label)).toContain('weekly');
+    expect(account.weeklyResetsAt).toBe('2026-12-08T18:59:59.786098+00:00');
+    expect(account.exhausted).toBe(false);
+  });
+
+  it('does not mark a claude account exhausted when only a model-scoped window is full (PAN-6054)', async () => {
+    const usage = {
+      limits: [
+        { kind: 'weekly_all', percent: 40, severity: 'normal', resets_at: '2026-12-08T18:59:59+00:00' },
+        {
+          kind: 'weekly_scoped', percent: 100, severity: 'critical',
+          resets_at: '2026-12-08T18:59:59+00:00', scope: { model: { id: null, display_name: 'Fable' } },
+        },
+      ],
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.windows.find((window) => window.id === 'scoped:fable')?.limitReached).toBe(true);
+    expect(account.exhausted).toBe(false);
+  });
+
+  it('skips the usage read for accounts the caller marks as duplicates (PAN-6054)', async () => {
+    const fetchMock = stubFetch(
+      [authFile({ name: 'codex-primary.json', auth_index: 'p1' }), authFile({ name: 'codex-b.json', auth_index: 'b1' })],
+      { b1: { status_code: 200, body: JSON.stringify(CODEX_USAGE) } },
+    );
+
+    const snapshot = await readPool({ skipUsage: (account) => account.name === 'codex-primary.json' });
+
+    expect(apiCallBodies(fetchMock).map((call) => call.auth_index)).toEqual(['b1']);
+    expect(snapshot.accounts.map((account) => [account.name, account.usageRead])).toEqual([['codex-primary.json', false], ['codex-b.json', true]]);
   });
 
   it('skips usage reads for disabled and gemini accounts', async () => {

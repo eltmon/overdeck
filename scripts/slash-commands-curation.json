@@ -55,6 +55,7 @@
     "health": "Observation",
     "briefing": "Observation",
     "resources": "Observation",
+    "usage": "Observation",
     "memory": "Observation",
     "compliance": "Observation",
     "review": "Review",
