@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:19:36.492Z",
+  "updated": "2026-12-05T12:19:39.398Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -208,6 +208,11 @@
     "collector-opencode-go.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T12:19:36.491Z"
+    },
+    "collector-copilot": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:19:39.397Z"
     }
   }
 }
