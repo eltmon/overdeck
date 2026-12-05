@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6098",
   "created": "2026-12-05T15:42:52.412Z",
-  "updated": "2026-12-05T16:01:20.197Z",
+  "updated": "2026-12-05T16:01:30.755Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "rolling-hook.ac6": {
       "status": "completed",
       "doneAt": "2026-12-05T16:01:20.197Z"
+    },
+    "pipeline-tile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6098",
+      "claimedAt": "2026-12-05T16:01:30.755Z"
     }
   }
 }
