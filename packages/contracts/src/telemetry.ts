@@ -143,6 +143,7 @@ const TELEMETRY_MCP_TOOLS = [
   "delete_scheduled",
   "done",
   "get_order_book",
+  "get_plan_usage",
   "handoff",
   "interrupt_conversation",
   "lane_report",
