@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
+_Last sequenced: 2026-12-05T08:02:07Z · model: claude-opus-5-5 · open: 726_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6054 | L | medium | ok |  |  | In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -208,6 +207,7 @@ _Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
+| 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
@@ -260,9 +260,11 @@ _Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 | 260 | PAN-4345 | XS | medium | ok |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
 | 261 | PAN-3013 | XS | high | ok |  |  | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
 | 262 | PAN-3771 | M | high | ok |  |  | Conversation search silently empty end-to-end: palette flag off by default, FTS scan manual-only, no summaries. |
+| 262 | PAN-6056 | L | medium | ok |  |  | Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570. |
 | 263 | PAN-4530 | XS | medium | ok |  |  | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
 | 264 | PAN-3533 | L | high | ok |  |  | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
 | 265 | PAN-3107 | S | high | ok |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
+| 265 | PAN-6055 | L | medium | ok |  |  | Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent. |
 | 266 | PAN-4512 | M | medium | needs-refinement |  |  | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
 | 269 | PAN-4510 | S | medium | ok |  |  | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
 | 270 | PAN-2190 | L | high | ok |  |  | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
@@ -274,15 +276,12 @@ _Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 | 277 | PAN-4926 | XS | medium | ok |  |  | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
 | 278 | PAN-2243 | S | high | ok |  |  | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
 | 279 | PAN-2202 | S | high | ok |  |  | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
-| 280 | PAN-2065 | XL | medium | ok | ✓ |  | Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 already in pipeline. |
+| 280 | PAN-2065 | XL | medium | ok | ✓ |  | Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 merged, S2-S5 unblocked. |
 | 280 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
-| 282 | PAN-6057 | L | high | ok |  | PAN-6054 | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
-| 284 | PAN-6056 | L | medium | ok |  | PAN-6054 | Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 286 | PAN-6055 | L | medium | ok |  | PAN-6054 | Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
 | 287 | PAN-570 | XS | medium | ok |  | PAN-2642, PAN-6056 | PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
@@ -307,7 +306,7 @@ _Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
 | 315 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
 | 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
-| 316 | PAN-6058 | L | medium | ok |  | PAN-6054 | Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray. |
+| 316 | PAN-6058 | L | medium | ok |  |  | Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray. |
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
 | 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
@@ -731,6 +730,7 @@ _Last sequenced: 2026-12-05T06:13:02Z · model: claude-opus-5-5 · open: 726_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
+| 911 | PAN-6054 | L | low | ok |  |  | Merged and closed out on 2026-12-05; nothing left to pick up. Plan-usage slices S2-S5 are now unblocked. |
 
 ## Rationale detail
 
@@ -741,10 +741,6 @@ New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent 
 ### PAN-6034 (rank 1)
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
-
-### PAN-6054 (rank 1)
-
-New in-pipeline slice S1 of the re-scoped PAN-2065 epic; pinned at rank 1 like other in-pipeline work. It is the foundation every other plan-usage slice reads, so it ships first.
 
 ### PAN-5567 (rank 5)
 
@@ -1054,6 +1050,10 @@ New this pass and a one-line class of defect with outsized cost. Review feedback
 
 New this pass, labelled blocks-main. A strike that correctly stops because its gate is blocked by red main has no owner that wakes it when main goes green: the session stays alive, so liveness calls it healthy and pan recover refuses with 'already has a live harness runtime'. The urgent path exists precisely to unblock the pipeline fast, so a strike that silently idles through the clearing of its own blocker defeats the mechanism.
 
+### PAN-3805 (rank 53)
+
+Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1061,7 +1061,7 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T06:13:02Z",
+  "generatedAt": "2026-12-05T08:02:07Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 726,
@@ -1089,19 +1089,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6054",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: plan-usage S1, Claude + Codex usage snapshot, lower-left widget, popover and drill-in; S2-S5 build on it.",
-      "rationale": "New in-pipeline slice S1 of the re-scoped PAN-2065 epic; pinned at rank 1 like other in-pipeline work. It is the foundation every other plan-usage slice reads, so it ships first.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3690,6 +3677,19 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "planning": "auto"
     },
     {
+      "issue": "PAN-6057",
+      "rank": 201,
+      "size": "L",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls.",
+      "rationale": "S1 (PAN-6054) merged, so S4 is unblocked; it moves up beside other high-importance items of the same score.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4342",
       "rank": 203,
       "size": "M",
@@ -4339,6 +4339,19 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "planning": "auto"
     },
     {
+      "issue": "PAN-6056",
+      "rank": 262,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570.",
+      "rationale": "S1 (PAN-6054) merged, so S3 is unblocked and moves up slightly, staying behind S4.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4530",
       "rank": 263,
       "size": "XS",
@@ -4374,6 +4387,19 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "why": "OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap.",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6055",
+      "rank": 265,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent.",
+      "rationale": "S1 (PAN-6054) merged, so S2 is unblocked and moves up slightly, staying behind S3.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-4512",
@@ -4522,8 +4548,8 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "score": 62,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 already in pipeline.",
-      "rationale": "Re-scoped on 2026-12-05 from a single headroom panel into an epic with an approved PRD and mockup; ranked by its children, led by S4 (limit warnings that would have caught the 10-hour z.ai outage) and S3 (Usage page).",
+      "why": "Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 merged, S2-S5 unblocked.",
+      "rationale": "S1 merged on 2026-12-05. The epic still ranks by its open children, led by S4 (limit warnings that would have caught the 10-hour z.ai outage) and S3 (Usage page).",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -4554,21 +4580,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "planning": "auto"
     },
     {
-      "issue": "PAN-6057",
-      "rank": 282,
-      "size": "L",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6054"
-      ],
-      "why": "Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls.",
-      "rationale": "New slice. Near-limit warnings and auto-continue address the motivating incident (the fleet stalled 10 hours on an exhausted z.ai plan), so it leads the post-S1 slices and is high importance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5079",
       "rank": 283,
       "size": "S",
@@ -4595,21 +4606,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "planning": "auto"
     },
     {
-      "issue": "PAN-6056",
-      "rank": 284,
-      "size": "L",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6054"
-      ],
-      "why": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570.",
-      "rationale": "New slice. Operator decision D-3 replaces the Costs page with it, and it absorbs the PLAN badge (#570), so it ranks right after S4.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -4619,21 +4615,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "dependsOn": [],
       "why": "Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image.",
       "rationale": "New, found while planning PAN-4682; sits next to it because both fix the Fly image path, and until it ships Fly VMs miss the #4652/#4296 Dockerfile changes. Workflow edits need an SSH push and the secret needs an operator.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6055",
-      "rank": 286,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6054"
-      ],
-      "why": "Plan usage S2: collectors for Kimi, z.ai, Grok, Cursor, Copilot and other providers, hubs, HTTP sources, consent.",
-      "rationale": "New slice. Covers z.ai and Kimi, which the fleet routes to, so most chips go live here; depends only on S1.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4966,11 +4947,9 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "importance": "medium",
       "score": 44,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6054"
-      ],
+      "dependsOn": [],
       "why": "Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray.",
-      "rationale": "New slice. Polishes accounts and secondary surfaces after the core widget, page and warnings, so it ranks last among the plan-usage slices.",
+      "rationale": "S1 (PAN-6054) merged, so S5 is unblocked; rank unchanged because it is still the polish slice.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10252,6 +10231,19 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
       "dependsOn": [],
       "why": "God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains.",
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6054",
+      "rank": 911,
+      "size": "L",
+      "importance": "low",
+      "score": 8,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged and closed out on 2026-12-05; nothing left to pick up. Plan-usage slices S2-S5 are now unblocked.",
+      "rationale": "S1 merged and the issue closed after the prior run, so it drops from the in-pipeline pin at rank 1 to the done tail.",
       "gate": "auto",
       "planning": "auto"
     }
