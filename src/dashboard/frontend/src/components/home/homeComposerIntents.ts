@@ -1,28 +1,11 @@
 /**
- * PAN-4280 — Home composer intent order and the discuss-first seed prompt.
- *
- * `buildHomeIntents` implements decision D2's fixed row order for both Homes;
+ * PAN-4280 / PAN-6032 — the Home composer's send routes, keycaps and copy,
+ * the same in both modes (D-8), and the discuss-first seed prompt.
  * `seedDiscussPrompt` moved here verbatim from `components/simple/TalkItThrough.tsx`,
- * which now just re-exports it (D8).
+ * which now just re-exports it (PAN-4280 D8).
  */
 import type { Harness } from '../chat/ModelPicker';
-import type { LauncherIntent } from '../Stage/HomePane/Launcher';
-import type { UiMode } from '../../lib/simple/uiMode';
 import { currentPlatform, type Platform } from '../../lib/shortcuts/keys';
-
-export const HOME_AGENT_LABELS: Record<Harness, string> = {
-  'claude-code': 'Claude Code',
-  pi: 'Pi',
-  ohmypi: 'oh-my-pi',
-  codex: 'Codex',
-  acp: 'ACP',
-  opencode: 'OpenCode',
-  'kimi-code': 'Kimi Code',
-  muse: 'Muse Code',
-  'prime-agent': 'Prime Agent',
-  grok: 'Grok Build',
-  antigravity: 'Antigravity',
-};
 
 // ─── PAN-6032: send routes and composer copy, the same in both modes (D-8) ───
 
@@ -83,31 +66,6 @@ export function homeSendRoutes(opts: {
     const keycap = homeRouteKeycap(route.id, platform);
     return keycap ? { ...route, keycap } : route;
   });
-}
-
-export function buildHomeIntents(opts: {
-  mode: UiMode;
-  harness?: Harness;
-  codexAvailable: boolean;
-}): LauncherIntent[] {
-  const { mode, harness, codexAvailable } = opts;
-
-  const intents: LauncherIntent[] = [
-    harness
-      ? { id: harness, kind: 'agent', agentName: HOME_AGENT_LABELS[harness], keys: '↵' }
-      : { id: 'agent', kind: 'agent', keys: '↵' },
-    { id: 'terminal', kind: 'terminal', keys: '⌃↵' },
-  ];
-
-  if (codexAvailable && harness !== 'codex') {
-    intents.push({ id: 'codex', kind: 'agent', agentName: 'Codex', keys: '⌘⇧↵' });
-  }
-
-  if (mode === 'simple') {
-    intents.push({ id: 'talk', kind: 'talk' });
-  }
-
-  return intents;
 }
 
 export function seedDiscussPrompt(description: string): string {
