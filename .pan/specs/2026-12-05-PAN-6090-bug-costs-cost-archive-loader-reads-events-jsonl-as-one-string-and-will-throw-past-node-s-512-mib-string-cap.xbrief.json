@@ -4,17 +4,17 @@
     "created": "2026-12-05T14:32:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6090: bug(costs): cost archive loader reads events.jsonl as one string and will throw past Node's 512 MiB string cap",
-    "updated": "2026-12-05T14:37:37.921Z"
+    "updated": "2026-12-05T14:39:43.802Z"
   },
   "plan": {
     "id": "pan-6090",
     "title": "bug(costs): cost archive loader reads events.jsonl as one string and will throw past Node's 512 MiB string cap",
-    "status": "proposed",
+    "status": "running",
     "uid": "ad6d8988-b584-43c0-af2c-ade99266902e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T14:32:16Z",
-    "updated": "2026-12-05T14:37:37.921Z",
+    "updated": "2026-12-05T14:39:43.802Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6090",
@@ -777,5 +777,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

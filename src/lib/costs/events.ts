@@ -6,12 +6,9 @@
 
 import {
   appendFileSync,
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
-  readSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -23,6 +20,7 @@ import type { EffortLevel } from '@overdeck/contracts';
 import { insertCostEvent } from '../overdeck/cost-sync.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { appendToWal } from './wal.js';
+import { JSONL_SCAN_CHUNK_BYTES, scanJsonlLinesSync, type JsonlScanOptions, type JsonlScanResult } from './jsonl-line-scan.js';
 
 // ============== Types ==============
 
@@ -79,85 +77,8 @@ function getEventsFile(): string {
   return join(getCostsDir(), 'events.jsonl');
 }
 
-const EVENT_READ_CHUNK_BYTES = 64 * 1024;
-
-type EventLineVisitor = (line: string, lineNumber: number, endOffset: number) => boolean | void;
-
-interface EventScanResult {
-  lineCount: number;
-  byteOffset: number;
-  lastLine: string | null;
-}
-
-/**
- * Scan the append-only event log with memory bounded by one chunk and one line.
- * Hot dashboard reads must never materialize the whole log: on a mature install
- * events.jsonl is hundreds of megabytes, and readFileSync + split retained roughly
- * 200 MB of garbage per request until V8 happened to run a major GC.
- */
-function scanEventLinesSync(options: {
-  startOffset?: number;
-  startLine?: number;
-  includeTrailingLine?: boolean;
-  visitor?: EventLineVisitor;
-} = {}): EventScanResult {
-  const eventsFile = getEventsFile();
-  const startOffset = Math.max(0, options.startOffset ?? 0);
-  const startLine = Math.max(0, options.startLine ?? 0);
-  if (!existsSync(eventsFile)) {
-    return { lineCount: startLine, byteOffset: startOffset, lastLine: null };
-  }
-
-  const fd = openSync(eventsFile, 'r');
-  const readBuffer = Buffer.allocUnsafe(EVENT_READ_CHUNK_BYTES);
-  let carry = Buffer.alloc(0);
-  let carryOffset = startOffset;
-  let position = startOffset;
-  let lineCount = startLine;
-  let byteOffset = startOffset;
-  let lastLine: string | null = null;
-  let stopped = false;
-
-  const visit = (lineBuffer: Buffer, endOffset: number): void => {
-    byteOffset = endOffset;
-    const line = lineBuffer.toString('utf8');
-    if (!line.trim()) return;
-
-    const lineNumber = lineCount;
-    lineCount += 1;
-    lastLine = line;
-    if (options.visitor?.(line, lineNumber, endOffset) === false) stopped = true;
-  };
-
-  try {
-    while (!stopped) {
-      const bytesRead = readSync(fd, readBuffer, 0, readBuffer.length, position);
-      if (bytesRead === 0) break;
-      position += bytesRead;
-
-      const chunk = readBuffer.subarray(0, bytesRead);
-      const data = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
-      let lineStart = 0;
-      for (let index = 0; index < data.length; index += 1) {
-        if (data[index] !== 0x0a) continue;
-        visit(data.subarray(lineStart, index), carryOffset + index + 1);
-        lineStart = index + 1;
-        if (stopped) break;
-      }
-
-      if (stopped) break;
-      carry = Buffer.from(data.subarray(lineStart));
-      carryOffset += lineStart;
-    }
-
-    if (!stopped && options.includeTrailingLine && carry.length > 0) {
-      visit(carry, carryOffset + carry.length);
-    }
-  } finally {
-    closeSync(fd);
-  }
-
-  return { lineCount, byteOffset, lastLine };
+function scanEventLinesSync(options: JsonlScanOptions = {}): JsonlScanResult {
+  return scanJsonlLinesSync(getEventsFile(), options);
 }
 
 function eventTimestampFromLine(line: string | null): string | null {
@@ -359,7 +280,7 @@ export async function readEventsSince(startDate: string): Promise<CostEvent[]> {
     return events;
   }
   try {
-    const readBuffer = Buffer.allocUnsafe(EVENT_READ_CHUNK_BYTES);
+    const readBuffer = Buffer.allocUnsafe(JSONL_SCAN_CHUNK_BYTES);
     let carry = Buffer.alloc(0);
     let position = 0;
     for (;;) {
