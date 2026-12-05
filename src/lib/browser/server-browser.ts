@@ -18,7 +18,7 @@
  * Chromium and never fails: the engine starts on the first operation that needs a page.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
-import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
+import { BrowserTabSnapshot as BrowserTabSnapshotSchema, type BrowserHostStatus, type BrowserTabEvent, type BrowserTabListResult, type BrowserTabOwner, type BrowserTabSnapshot } from '@overdeck/contracts';
 import { Context, Effect, Layer, Schema, type Scope, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
@@ -133,6 +133,19 @@ export class BrowserOperationError extends Schema.TaggedErrorClass<BrowserOperat
   }
 }
 
+/**
+ * `attachViewer` refused (PAN-6038, FR-12): the tab stopped (`Crashed`, or `Unavailable` after an
+ * engine loss) and waits for a manual load. Attaching must not relaunch it, or a page that always
+ * crashes would relaunch on every reconnect and its notice could never show.
+ */
+export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNotLiveError>()('BrowserTabNotLiveError', {
+  snapshot: BrowserTabSnapshotSchema,
+}) {
+  override get message() {
+    return 'The browser tab stopped; load it again to view it.';
+  }
+}
+
 export type ServerBrowserError =
   | BrowserTabNotFoundError
   | BrowserInvalidUrlError
@@ -173,7 +186,9 @@ export class ServerBrowser extends Context.Service<
     readonly loadTab: (tabId: string, options?: { readonly force?: boolean }) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     readonly markViewed: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
     /** Streams a tab to one viewer until the scope closes; while any is attached the tab is never freed. */
-    readonly attachViewer: (input: BrowserViewerInput) => Effect.Effect<BrowserViewer, ServerBrowserError, Scope.Scope>;
+    readonly attachViewer: (
+      input: BrowserViewerInput,
+    ) => Effect.Effect<BrowserViewer, ServerBrowserError | BrowserTabNotLiveError, Scope.Scope>;
     /**
      * Answers the tab's pending file chooser with the controller's upload (WI-10). False when
      * `chooserId` is not the chooser currently offered to the controller.
@@ -859,7 +874,17 @@ export const make = (deps: ServerBrowserDeps) =>
         }),
       markViewed: (tabId) => manager.get(tabId).pipe(Effect.tap(() => Effect.sync(() => markViewed(tabs.get(tabId)))), Effect.asVoid),
       attachViewer: (input) =>
-        Effect.acquireRelease(
+        // A stopped tab is shown, not relaunched; Unloaded tabs load on attach.
+        (tabs.has(input.tabId)
+          ? Effect.void
+          : manager.get(input.tabId).pipe(
+              Effect.flatMap((snapshot) =>
+                snapshot.lifecycle._tag === 'Crashed' || snapshot.lifecycle._tag === 'Unavailable'
+                  ? Effect.fail(new BrowserTabNotLiveError({ snapshot }))
+                  : Effect.void,
+              ),
+            )
+        ).pipe(Effect.andThen(Effect.acquireRelease(
           attempt(async () => {
             const tab = await loadTab(input.tabId, false);
             tab.viewers += 1;
@@ -875,7 +900,7 @@ export const make = (deps: ServerBrowserDeps) =>
               markViewed(current);
               hooks.onViewersChanged(current);
             }),
-        ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { internals, goHistory: stepTabHistory, reload: reloadPage }).pipe(Effect.mapError(toServerBrowserError)))),
+        ).pipe(Effect.flatMap((tab) => createViewer(tab, input, { internals, goHistory: stepTabHistory, reload: reloadPage }).pipe(Effect.mapError(toServerBrowserError)))))),
       answerFileChooser: (tabId, chooserId, files) =>
         manager.get(tabId).pipe(
           Effect.flatMap(() => {

@@ -3,6 +3,7 @@ import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ViewerOutput } from '../host-types.js';
+import { BrowserTabNotLiveError } from '../server-browser.js';
 import { snapshotAfterEvent, type BrowserViewer } from '../viewer.js';
 import { FakePage, hostHarness, settle, stopServerBrowser, type FakeCdp, type HostHarness } from './browser-host-fakes.js';
 
@@ -287,5 +288,34 @@ describe('snapshotAfterEvent', () => {
 
   it('ignores events that do not change the snapshot', () => {
     expect(snapshotAfterEvent(previous, { ...base, type: 'popupBlocked', reason: 'denied_scheme' })).toBeNull();
+  });
+});
+
+describe('attaching to a tab that stopped (PAN-6038, FR-12)', () => {
+  it('does not relaunch a crashed tab on attach and reports why', async () => {
+    let now = 1_000_000;
+    const harness = hostHarness({ deps: { now: () => now } });
+    const { snapshot, page } = await openTab(harness);
+    let current = page;
+    for (let crash = 1; crash <= 3; crash++) {
+      current.crash();
+      await settle();
+      now += 60_000;
+      current = harness.context.pagesOpened.at(-1)!;
+    }
+    const host = await harness.host();
+    expect((await Effect.runPromise(host.getTab(snapshot.tabId))).lifecycle).toMatchObject({ _tag: 'Crashed', crashCount: 3 });
+    const pagesBefore = harness.context.pagesOpened.length;
+    const scope = await Effect.runPromise(Scope.make());
+    const refused = await Effect.runPromise(
+      Effect.flip(
+        host.attachViewer({ tabId: snapshot.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
+      ),
+    );
+    expect(refused).toBeInstanceOf(BrowserTabNotLiveError);
+    expect((refused as BrowserTabNotLiveError).snapshot.lifecycle).toMatchObject({ _tag: 'Crashed' });
+    expect(harness.context.pagesOpened).toHaveLength(pagesBefore);
+    expect((await Effect.runPromise(host.getTab(snapshot.tabId))).lifecycle).toMatchObject({ _tag: 'Crashed' });
+    await Effect.runPromise(Scope.close(scope, Exit.void));
   });
 });

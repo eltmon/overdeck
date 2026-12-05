@@ -44,6 +44,7 @@ import { makePreviewFrameWindow } from '../../../lib/browser/frame-window.js';
 import type { ViewerOutput } from '../../../lib/browser/host-types.js';
 import {
   BrowserTabNotFoundError,
+  BrowserTabNotLiveError,
   BrowserUnavailableError,
   ServerBrowser,
   type ServerBrowserError,
@@ -93,14 +94,17 @@ const closeReason = (reason: string) => {
 type Attached =
   | { readonly _tag: 'attached'; readonly viewer: BrowserViewer }
   | { readonly _tag: 'gone' }
-  | { readonly _tag: 'unavailable'; readonly error: BrowserUnavailableError };
+  | { readonly _tag: 'unavailable'; readonly error: BrowserUnavailableError }
+  | { readonly _tag: 'stopped'; readonly error: BrowserTabNotLiveError };
 
-const attachOutcome = (error: ServerBrowserError) =>
+const attachOutcome = (error: ServerBrowserError | BrowserTabNotLiveError) =>
   error instanceof BrowserTabNotFoundError
     ? Effect.succeed<Attached>({ _tag: 'gone' })
     : error instanceof BrowserUnavailableError
       ? Effect.succeed<Attached>({ _tag: 'unavailable', error })
-      : Effect.fail(error);
+      : error instanceof BrowserTabNotLiveError
+        ? Effect.succeed<Attached>({ _tag: 'stopped', error })
+        : Effect.fail(error);
 
 const stream = (
   browser: ServerBrowser['Service'],
@@ -153,6 +157,29 @@ const stream = (
         yield* serve(
           () => undefined,
           write(message).pipe(Effect.andThen(closeWith(BROWSER_STREAM_CLOSE.unavailable, closeReason(error.reason)))),
+        );
+        return HttpServerResponse.empty();
+      }
+
+      if (attached._tag === 'stopped') {
+        // FR-12: a crashed or unavailable tab is shown as it is (the pane draws its notice) and
+        // never relaunched by viewing. Its next lifecycle change (a manual load) reconnects the
+        // viewer; a close ends it.
+        const tabId = attached.error.snapshot.tabId;
+        const next = browser.events.pipe(
+          Stream.filter((event) => event.tabId === tabId && (event.type === 'lifecycle' || event.type === 'closed')),
+          Stream.runHead,
+        );
+        yield* serve(
+          () => undefined,
+          write(JSON.stringify({ type: 'tab', snapshot: attached.error.snapshot })).pipe(
+            Effect.andThen(next),
+            Effect.flatMap((event) =>
+              Option.isSome(event) && event.value.type === 'closed'
+                ? closeWith(BROWSER_STREAM_CLOSE.tabGone, 'tab closed')
+                : closeWith(BROWSER_STREAM_CLOSE.reconnect, 'reconnect'),
+            ),
+          ),
         );
         return HttpServerResponse.empty();
       }
@@ -276,27 +303,49 @@ export const browserUploadsDir = () => join(getOverdeckHome(), 'tmp', 'browser-u
 
 const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
 
+const MULTIPART_ENVELOPE_BYTES = 1024 * 1024;
+const MULTIPART_PART_HEADER_BYTES = 64 * 1024;
+
+/** Upload limits, enforced while parts stream in (the parser's own limits are a second line). Tests lower them. */
+export const browserUploadLimits = {
+  maxFiles: BROWSER_UPLOAD_MAX_FILES,
+  maxFileBytes: BROWSER_UPLOAD_MAX_FILE_BYTES,
+  maxTotalBytes: BROWSER_UPLOAD_MAX_FILE_BYTES,
+};
+
 /** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
 const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
   Effect.gen(function* () {
     const written: Array<{ readonly name: string; readonly mimeType: string; readonly path: string }> = [];
+    const limits = { ...browserUploadLimits };
+    let totalBytes = 0;
     yield* request.multipartStream.pipe(
       Stream.runForEach((part) => {
         if (!Multipart.isFile(part)) return Effect.void;
-        // Counted here: the parser's part limit also counts fields and is not a file count.
-        if (written.length >= BROWSER_UPLOAD_MAX_FILES) return Effect.fail(Multipart.MultipartError.fromReason('TooManyParts'));
+        // Counted here: the parser's limits are not applied to file parts reliably (PAN-6038 UAT).
+        if (written.length >= limits.maxFiles) return Effect.fail(Multipart.MultipartError.fromReason('TooManyParts'));
         const path = join(dir, String(written.length));
         written.push({ name: part.name.split(/[\\/]/u).at(-1) || 'upload', mimeType: part.contentType, path });
+        let fileBytes = 0;
         return Effect.acquireUseRelease(
           Effect.promise(() => open(path, 'w')),
-          (handle) => Stream.runForEach(part.content, (chunk) => Effect.promise(() => handle.write(chunk))),
+          (handle) =>
+            Stream.runForEach(part.content, (chunk) => {
+              fileBytes += chunk.byteLength;
+              totalBytes += chunk.byteLength;
+              if (fileBytes > limits.maxFileBytes) return Effect.fail(Multipart.MultipartError.fromReason('FileTooLarge'));
+              if (totalBytes > limits.maxTotalBytes) return Effect.fail(Multipart.MultipartError.fromReason('BodyTooLarge'));
+              return Effect.promise(() => handle.write(chunk));
+            }),
           (handle) => Effect.promise(() => handle.close()),
         );
       }),
       Effect.provideContext(
+        // The parser's sizes also count part headers and boundaries, so it gets an allowance;
+        // the byte counts above enforce the exact limits.
         Multipart.limitsServices({
-          maxFileSize: BROWSER_UPLOAD_MAX_FILE_BYTES,
-          maxTotalSize: BROWSER_UPLOAD_MAX_FILE_BYTES,
+          maxFileSize: limits.maxFileBytes + MULTIPART_PART_HEADER_BYTES,
+          maxTotalSize: limits.maxTotalBytes + MULTIPART_ENVELOPE_BYTES,
         }),
       ),
     );
@@ -333,7 +382,7 @@ const uploadRoute = HttpRouter.add(
               return Effect.succeed(
                 TOO_LARGE.has(error.reason._tag)
                   ? jsonResponse(
-                      { error: 'upload_too_large', maxFiles: BROWSER_UPLOAD_MAX_FILES, maxBytes: BROWSER_UPLOAD_MAX_FILE_BYTES },
+                      { error: 'upload_too_large', maxFiles: browserUploadLimits.maxFiles, maxBytes: browserUploadLimits.maxFileBytes },
                       { status: 413 },
                     )
                   : jsonResponse({ error: 'bad_request', message: 'The upload is not a valid multipart form.' }, { status: 400 }),

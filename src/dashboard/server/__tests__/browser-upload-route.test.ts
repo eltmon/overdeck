@@ -16,7 +16,7 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import type { BrowserUploadFile } from '../../../lib/browser/file-chooser.js';
 import { BrowserTabNotFoundError, ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
-import { browserStreamRouteLayer, browserUploadsDir } from '../routes/browser-stream.js';
+import { browserStreamRouteLayer, browserUploadLimits, browserUploadsDir } from '../routes/browser-stream.js';
 import { _resetDashboardSessionTokenForTests } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 
@@ -131,6 +131,27 @@ describe('POST /api/browser/tabs/:tabId/file-chooser/:chooserId', () => {
     expect(await response.json()).toMatchObject({ error: 'upload_too_large', maxFiles: 20 });
     expect(received).toEqual([]);
     expect(await uploadsLeft()).toEqual([]);
+  });
+
+  it('answers 413 for a file over the per-file limit and for a body over the total limit', async () => {
+    const saved = { ...browserUploadLimits };
+    try {
+      browserUploadLimits.maxFileBytes = 8;
+      browserUploadLimits.maxTotalBytes = 12;
+      const big = await upload('tab-1', CURRENT, [{ name: 'big.txt', type: 'text/plain', body: 'x'.repeat(9) }])
+      expect(big.status).toBe(413)
+      const total = await upload('tab-1', CURRENT, [
+        { name: 'a.txt', type: 'text/plain', body: 'x'.repeat(7) },
+        { name: 'b.txt', type: 'text/plain', body: 'y'.repeat(7) },
+      ])
+      expect(total.status).toBe(413)
+      const fits = await upload('tab-1', CURRENT, [{ name: 'ok.txt', type: 'text/plain', body: 'x'.repeat(8) }])
+      expect(fits.status).toBe(204)
+      expect(received).toHaveLength(1)
+      expect(await uploadsLeft()).toEqual([])
+    } finally {
+      Object.assign(browserUploadLimits, saved)
+    }
   });
 
   it('rejects a request without a credential', async () => {

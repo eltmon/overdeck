@@ -8,8 +8,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { BrowserStreamInput } from '@overdeck/contracts';
-import { Context, Effect, Exit, Layer, Queue, Scope } from 'effect';
+import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@overdeck/contracts';
+import { Context, Effect, Exit, Layer, Queue, Scope, Stream } from 'effect';
 import { HttpRouter, HttpServer } from 'effect/unstable/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ import {
   revokeAccessToken,
 } from '../../../lib/access-tokens.js';
 import type { ViewerOutput } from '../../../lib/browser/host-types.js';
-import { BrowserTabNotFoundError, BrowserUnavailableError, ServerBrowser } from '../../../lib/browser/server-browser.js';
+import { BrowserTabNotFoundError, BrowserTabNotLiveError, BrowserUnavailableError, ServerBrowser } from '../../../lib/browser/server-browser.js';
 import type { BrowserViewer } from '../../../lib/browser/viewer.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests } from '../routes/dashboard-auth.js';
@@ -32,7 +32,22 @@ import { registerRevocationClosers } from '../ws-rpc-auth.js';
 type Attach = ServerBrowser['Service']['attachViewer'];
 
 /** The fake host's behavior for the next attach. */
-let attachBehavior: 'viewer' | 'gone' | 'unavailable' = 'viewer';
+let attachBehavior: 'viewer' | 'gone' | 'unavailable' | 'crashed' = 'viewer';
+let hostEvents: Queue.Queue<BrowserTabEvent>;
+
+const CRASHED: BrowserTabSnapshot = {
+  tabId: 'tab-1',
+  owner: { kind: 'floating' },
+  profileId: 'default',
+  navStatus: { _tag: 'LoadFailed', url: 'https://a.test/', title: '', code: -1, description: 'Page crashed' },
+  lifecycle: { _tag: 'Crashed', url: 'https://a.test/', crashCount: 3 },
+  canGoBack: false,
+  canGoForward: false,
+  viewport: { width: 1280, height: 800 },
+  hidden: false,
+  createdAt: '2026-12-05T00:00:00.000Z',
+  updatedAt: '2026-12-05T00:00:01.000Z',
+};
 let output: Queue.Queue<ViewerOutput>;
 let inputs: BrowserStreamInput[];
 let attachedWith: Parameters<Attach>[0] | null;
@@ -41,6 +56,7 @@ const fakeAttach: Attach = (input) =>
   Effect.gen(function* () {
     attachedWith = input;
     if (attachBehavior === 'gone') return yield* Effect.fail(new BrowserTabNotFoundError({ tabId: input.tabId }));
+    if (attachBehavior === 'crashed') return yield* Effect.fail(new BrowserTabNotLiveError({ snapshot: CRASHED }));
     if (attachBehavior === 'unavailable') {
       return yield* Effect.fail(
         new BrowserUnavailableError({
@@ -57,7 +73,12 @@ const fakeAttach: Attach = (input) =>
     return viewer;
   });
 
-const fakeBrowser = { attachViewer: fakeAttach } as unknown as ServerBrowser['Service'];
+const fakeBrowser = {
+  attachViewer: fakeAttach,
+  get events() {
+    return Stream.fromQueue(hostEvents);
+  },
+} as unknown as ServerBrowser['Service'];
 
 const originalHome = process.env.OVERDECK_HOME;
 let home: string;
@@ -152,6 +173,7 @@ beforeEach(async () => {
   unregisterClosers = registerRevocationClosers();
   attachBehavior = 'viewer';
   output = Effect.runSync(Queue.unbounded<ViewerOutput>());
+  hostEvents = Effect.runSync(Queue.unbounded<BrowserTabEvent>());
   inputs = [];
   attachedWith = null;
   port = await bootServer();
@@ -204,6 +226,26 @@ describe('GET /ws/browser auth and errors', () => {
       message: 'Chromium is not installed.',
       fixCommand: 'pan browser setup',
     });
+  });
+
+  it('shows a crashed tab without relaunching it, and reconnects once it loads again', async () => {
+    attachBehavior = 'crashed';
+    const client = await connect(await adminToken());
+    expect(JSON.parse(text(await client.next()))).toEqual({ type: 'tab', snapshot: CRASHED });
+    await quiet();
+    expect(client.ws.readyState).toBe(WsClient.OPEN);
+    Effect.runSync(
+      Queue.offer(hostEvents, { type: 'lifecycle', tabId: 'tab-1', lifecycle: { _tag: 'Live' }, createdAt: 'x', serverEpoch: 'e', revision: 2 }),
+    );
+    expect(await client.closed).toMatchObject({ code: 1012 });
+  });
+
+  it('closes with 4404 when a crashed tab is closed', async () => {
+    attachBehavior = 'crashed';
+    const client = await connect(await adminToken());
+    await client.next();
+    Effect.runSync(Queue.offer(hostEvents, { type: 'closed', tabId: 'tab-1', createdAt: 'x', serverEpoch: 'e', revision: 2 }));
+    expect(await client.closed).toMatchObject({ code: 4404 });
   });
 
   it('closes an open stream with 4401 when its credential is revoked', async () => {
