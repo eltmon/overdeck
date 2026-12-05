@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T14:41:55.697Z",
+  "updated": "2026-12-05T14:42:04.479Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -550,6 +550,11 @@
     "fe-settings-sources.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T14:41:55.697Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T14:42:04.479Z"
     }
   }
 }
