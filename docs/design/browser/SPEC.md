@@ -1,6 +1,6 @@
 # Browser design spec (PAN-6036)
 
-Status: awaiting operator approval
+Status: approved by the operator on 2026-12-04. Tabs variant: inpane (tabs inside the browser pane).
 
 This is the approved-design reference for the browser of epic
 [#6035](https://github.com/eltmon/overdeck/issues/6035): the browser pane and
@@ -184,9 +184,10 @@ Notes come back into the conversation either sent at once from the Send-to
 popover (`send.sent`) or attached to the composer as a chip
 (`send.composer-chip`).
 
-## Tabs variant: tabs inside the pane (recommended) or one Stage pane per tab
+## Tabs variant: tabs inside the pane (decided)
 
-This is the one open design question; the mockup renders both (Tabs control).
+**Decision (operator, 2026-12-04): `inpane`.** The mockup still renders both
+layouts (Tabs control) for reference; `inpane` is the default.
 
 - **`inpane` (recommended):** one Stage pane titled "Browser" per owner scope
   ("Tabs for feature-acme-42") holds its own tab strip: favicon, title, loading
@@ -321,3 +322,21 @@ A few controls change local UI instead of moving to another catalog state:
   `notes/critique.md`.
 
 ## Approval record
+
+Exchange 1, 2026-12-04. Two questions were asked in the Overdeck dashboard
+after the shoot run passed (REACH 50/50, every check PASS) and the preview
+copy was refreshed.
+
+1. **Design.** "Do you approve the browser design (pane, tabs, toolbar,
+   Design Mode, Send to, profiles, cookie import, page prompts and error
+   states, Settings → Browser)?" Options: Approve as is (recommended);
+   Approve with changes; Rework needed.
+   **Answer: Approve as is.**
+2. **Tabs.** "Browser tabs: one Browser pane per workspace with its own tab
+   strip, or every web page as its own Stage pane?" Options: Tabs inside the
+   pane (recommended); Each tab is a Stage pane.
+   **Answer: Tabs inside the pane.**
+
+Changes made after the exchange: none to the design. The status line now
+records the approval, and the tabs section records the decision.
+`Mock.state.tabs` already defaults to `inpane` in `app.js`.
