@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T21:40:23.843Z",
+  "updated": "2026-12-05T21:40:27.600Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -18,6 +18,9 @@
       "status": "blocked",
       "claimedBy": "agent-pan-6109",
       "claimedAt": "2026-12-05T21:00:14.809Z"
+    },
+    "costwriter-record-all": {
+      "status": "blocked"
     }
   }
 }
