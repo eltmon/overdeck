@@ -70,7 +70,7 @@ interface Harness {
 }
 
 function harness(overrides: Partial<PlanUsageServiceDeps> = {}, collectorOverrides: Partial<Record<UsageProviderId, () => Promise<CollectedAccount[]>>> = {}): Harness {
-  const config: PlanUsageConfig = { claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null } };
+  const config: PlanUsageConfig = { claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null }, modelPrices: {} };
   const collectors = new Map(S2_IDS.map((id) => [id, fakeCollector(id, collectorOverrides[id])] as const));
   const readClaudeToken = vi.fn(async () => null);
   const readCredential = vi.fn(async () => null);

@@ -2959,6 +2959,57 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
   `GET /api/plan-usage?passive=1` answers the snapshot without recording client
   interest, so another machine's read never keeps this poller awake.
 
+## Usage page (PAN-6056)
+
+`/usage` (`components/usage/UsagePage.tsx`) shows plan Limits, Cost and Tokens.
+User docs: `features/usage.mdx` ("The Usage page") and `features/costs.mdx`.
+`/costs` is a legacy path: `LEGACY_REDIRECTS` in `App/routes.ts` rewrites it to
+`/usage?metric=cost`, and `main.tsx` runs `normalizeCurrentRoute()` before the
+root renders so App's first tab is already `usage`.
+
+- **Limits** reads the read-model `PlanUsageSnapshot` (no fetch of its own) and
+  asks for a refresh at most every 5 minutes on open. Pooled bars weight each
+  account by `capacityWeight` (`packages/contracts/src/plan-capacity.ts`,
+  re-exported by `src/lib/plan-usage/plan-capacity.ts`); the math is
+  `components/usage/limits/poolMath.ts`.
+- **The usage ledger** (`src/dashboard/server/services/usage-ledger.ts`,
+  `getUsageLedger()`) is the only source of Cost and Tokens. It reads
+  `~/.overdeck/costs/events.jsonl` once, then only the bytes appended since the
+  last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
+  than the offset drops every row and rescans. Rows are per UTC hour ×
+  provider × model × issue × agent × session × `accountKey` × `storedPriced`
+  (stored cost above 0), kept 91 days; a line without a parseable `ts` lands in
+  hour -1, which every period counts. Like `GET /api/costs/summary` it does not
+  de-duplicate request ids. Building `usageRouteLayer` starts the first scan.
+- **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
+  ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
+  `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
+  (answer built in `services/usage-spend.ts`); the 7d and 30d totals equal the
+  summary route's week and month. `machines` naming linked machines merges
+  their answers (`services/usage-fleet.ts`, 5 s per peer, `coverage` per
+  machine; a 404 is `unsupported`). `GET /api/usage/window-issues
+  ?accountKeys=&since=&limit=` ranks the issues plan accounts served since a
+  window began (Limits cards' "Used by").
+- **Read-time pricing** (`src/lib/costs/read-pricing.ts`, `effectiveCost`):
+  a `usage.model_prices.<id>.map_to` mapping, then an `input`/`output`
+  override, then a stored cost above 0, then a price-table row (stored cost
+  kept), then LiteLLM (`src/lib/costs/litellm-prices.ts`, 24 h cache in
+  `~/.overdeck/cache/litellm-prices.json`, fetched only after an unpriced read),
+  else unpriced. The model id has `oai@|cx@|go@` stripped. Computed cost is
+  linear and unrounded so an aggregate row prices like its events. The summary
+  route and `readLocalUsage` use the same function. Overrides are saved through
+  `PUT /api/settings` (`usage.model_prices`, validated in
+  `src/lib/settings-api-usage.ts`).
+- **Account attribution.** Every cost event carries `accountKey`
+  (`src/lib/costs/account-key.ts`): `claude:native`, `claude:pool`,
+  `codex:native`, `codex:pool`, `api` or `unknown`; legacy events have none.
+  The Claude Code hook and background-AI calls decide it from the env
+  (`accountKeyFromEnv`); collectors use fixed rules (Claude reconciler
+  `unknown`, Codex `codex:native`, Pi `openai-codex` `codex:native`). It is
+  stored as `cost_events.account_key` and kept by every copy
+  (`toCostArchiveEvent`, both `toOverdeckCostEvent`, `insertCostEvent`,
+  `CostWriter.record`). The four plan keys drive the PLAN badge.
+
 ## Left column (PAN-5293)
 
 One left column, `components/frame/LeftColumn.tsx`, replaced the nav `Sidebar`

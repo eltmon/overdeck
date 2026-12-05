@@ -9,7 +9,7 @@
 
 import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, FolderTree, Home, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, FolderTree, Gauge, Home, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
@@ -150,6 +150,14 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         active={activeTab === 'orders'}
         collapsed={collapsed}
         onClick={() => onTabChange('orders')}
+      />
+      <NavButton
+        testId="sidebar-usage"
+        label="Usage"
+        icon={Gauge}
+        active={activeTab === 'usage'}
+        collapsed={collapsed}
+        onClick={() => onTabChange('usage')}
       />
       <div className="relative">
         <NavButton

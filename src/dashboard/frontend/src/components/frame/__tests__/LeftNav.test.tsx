@@ -85,6 +85,17 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(onTabChange.mock.calls).toEqual([['flywheel'], ['orders']]);
   });
 
+  it('Usage follows Order books and is the current page on the usage tab (PAN-6056)', () => {
+    renderNav({ activeTab: 'usage' });
+    const orders = screen.getByTestId('sidebar-orders');
+    const usage = screen.getByTestId('sidebar-usage');
+    expect(orders.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(usage).toHaveAttribute('aria-current', 'page');
+    expect(orders).not.toHaveAttribute('aria-current');
+    fireEvent.click(usage);
+    expect(onTabChange).toHaveBeenCalledWith('usage');
+  });
+
   it('More lists every group with its items; Context and Skills sit under System; Pipeline changes tab', () => {
     renderNav({ experimental: true });
     fireEvent.click(screen.getByTestId('left-nav-more'));

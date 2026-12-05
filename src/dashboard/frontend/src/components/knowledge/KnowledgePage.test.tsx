@@ -73,7 +73,7 @@ describe('KnowledgePage', () => {
       autopreso: '/autopreso',
       activity: '/activity',
       metrics: '/metrics',
-      costs: '/costs',
+      usage: '/usage',
       skills: '/skills',
       context: '/context',
       health: '/health',

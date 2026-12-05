@@ -75,7 +75,7 @@ function harness(overrides: Partial<PlanUsageServiceDeps> = {}): Harness {
   const deps: PlanUsageServiceDeps = {
     now: () => Date.now(),
     emit: (snapshot) => { emitted.push(snapshot); },
-    readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null } }),
+    readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null }, modelPrices: {} }),
     readClaudeToken: async () => ({
       accessToken: 'test-token', subscriptionType: 'max', rateLimitTier: 'default_claude_max_20x', expiresAt: null,
     }),
@@ -590,7 +590,7 @@ describe('sources', () => {
   });
 
   it('with Claude polling off, makes no Anthropic request and fills the account from the statusline drop', async () => {
-    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null } }) });
+    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null }, modelPrices: {} }) });
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.fetchClaude).not.toHaveBeenCalled();

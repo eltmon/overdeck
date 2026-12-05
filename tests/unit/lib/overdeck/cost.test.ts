@@ -3,7 +3,8 @@ import { Effect, Layer, Schema } from 'effect';
 
 import { CostEventRecordedEvent } from '@overdeck/contracts';
 
-import { Db, EventBus, CostArchive, toCostArchiveEvent } from '../../../../src/lib/overdeck/infra.js';
+import { Db, EventBus, CostArchive } from '../../../../src/lib/overdeck/infra.js';
+import { toCostArchiveEvent } from '../../../../src/lib/overdeck/cost-archive-event.js';
 import {
   CostResolver,
   CostResolverLive,

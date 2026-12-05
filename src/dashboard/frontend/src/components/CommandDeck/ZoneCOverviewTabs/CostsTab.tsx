@@ -9,6 +9,7 @@ import { useIssueCostStream } from '../../../hooks/useCostStream';
 import { useIssueCostsQuery, type IssueCostData } from './queries';
 import { LoadingBoundary } from '../../primitives/LoadingBoundary';
 import { useMoneyFormat } from '../../../lib/displayCurrency';
+import { OpenInUsageLink } from '../../usage/OpenInUsageLink';
 
 interface CostsTabProps {
   issueId: string;
@@ -202,6 +203,7 @@ export function CostsTab({ issueId }: CostsTabProps) {
             {stream.issueEvents.length === 1 ? '' : 's'}
             {stream.error ? ' · live updates temporarily unavailable' : ''}
           </div>
+          <OpenInUsageLink issueId={issueId} />
         </div>
         <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
           {fmtTokens(cost.totalTokens)} tokens · {cost.sessions.length} session

@@ -19,6 +19,9 @@
  *         kind: hub          # hub | http
  *         url: https://hub.example.ts.net:8318
  *         label: Home hub    # optional
+ *     model_prices:          # PAN-6056: read-time price overrides, USD per 1M tokens
+ *       my-model: { input: 2, output: 8 }     # blank cache rates use the input price
+ *       my-alias: { map_to: claude-opus-4-8 } # price this model as another model
  *
  * `access` and `sources` are written only by `config-write.ts` (the plan-usage
  * admin routes); the settings API never returns them, so a Settings save
@@ -58,6 +61,13 @@ export interface YamlPlanUsageSource {
   label?: string;
 }
 
+export interface YamlModelPriceOverride {
+  map_to?: string;        // price this model as another model id
+  input?: number;         // USD per 1M tokens
+  output?: number;
+  cache_read?: number;    // blank ⇒ input price
+  cache_write?: number;
+}
 export type PlanUsageIdleCompaction = 'on_return' | 'before_cache_expiry' | 'never';
 
 export interface YamlPlanUsageConfig {
@@ -73,6 +83,7 @@ export interface YamlPlanUsageConfig {
   zai_site?: PlanUsageZaiSite;
   access?: Record<string, PlanUsageAccessValue>;
   sources?: YamlPlanUsageSource[];
+  model_prices?: Record<string, YamlModelPriceOverride>;
 }
 
 export interface PlanUsageSourceConfig {
@@ -80,6 +91,15 @@ export interface PlanUsageSourceConfig {
   kind: PlanUsageSourceKind;
   url: string;
   label: string | null;
+}
+
+/** One validated `usage.model_prices` row (PAN-6056). Rates are USD per 1M tokens. */
+export interface ModelPriceOverride {
+  mapTo?: string;
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 }
 
 export type PlanUsageRefreshMinutes = 5 | 15;
@@ -99,6 +119,7 @@ export interface PlanUsageConfig {
   zaiSite: PlanUsageZaiSite;
   access: Readonly<Record<string, PlanUsageAccessValue>>;
   sources: readonly PlanUsageSourceConfig[];
+  modelPrices: Readonly<Record<string, ModelPriceOverride>>;
 }
 
 export const PLAN_USAGE_REFRESH_MINUTES: readonly PlanUsageRefreshMinutes[] = [5, 15];
@@ -123,6 +144,7 @@ const DEFAULTS: PlanUsageConfig = {
   access: {},
   sources: [],
   preferredAccounts: { claude: null, codex: null },
+  modelPrices: {},
 };
 
 const ACCOUNT_KEY = /^(claude|codex):(native|pool:[^\s]+)$/;
@@ -197,6 +219,44 @@ function readSources(value: unknown): PlanUsageSourceConfig[] {
   return sources;
 }
 
+const PRICE_FIELDS = [
+  ['input', 'input'],
+  ['output', 'output'],
+  ['cache_read', 'cacheRead'],
+  ['cache_write', 'cacheWrite'],
+] as const;
+
+/**
+ * Parse one `model_prices` row. Returns null for an invalid row (a rate that
+ * is not a finite number ≥ 0, an empty `map_to`) or a row that sets nothing.
+ */
+function parseModelPriceRow(raw: unknown): ModelPriceOverride | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  const out: ModelPriceOverride = {};
+  if (row['map_to'] !== undefined) {
+    if (typeof row['map_to'] !== 'string' || row['map_to'].trim() === '') return null;
+    out.mapTo = row['map_to'].trim();
+  }
+  for (const [yamlKey, key] of PRICE_FIELDS) {
+    const value = row[yamlKey];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+    out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function parseModelPrices(raw: unknown): Record<string, ModelPriceOverride> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, ModelPriceOverride> = {};
+  for (const [model, row] of Object.entries(raw as Record<string, unknown>)) {
+    const parsed = model.trim() ? parseModelPriceRow(row) : null;
+    if (parsed) out[model.trim()] = parsed;
+  }
+  return out;
+}
+
 export function readPlanUsageConfig(): PlanUsageConfig {
   if (cached) return cached;
   let config = DEFAULTS;
@@ -222,6 +282,7 @@ export function readPlanUsageConfig(): PlanUsageConfig {
       zaiSite: isPlanUsageZaiSite(usage?.zai_site) ? usage.zai_site : DEFAULTS.zaiSite,
       access: readAccess(usage?.access),
       sources: readSources(usage?.sources),
+      modelPrices: parseModelPrices(usage?.model_prices),
     };
   } catch {
     // Missing or unreadable config.yaml keeps the defaults.

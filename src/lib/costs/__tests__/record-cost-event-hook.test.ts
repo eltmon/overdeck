@@ -1,0 +1,111 @@
+/**
+ * Spawns the Claude Code cost hook (sync-sources/hooks/record-cost-event.ts)
+ * against a fixture transcript under a throwaway HOME and checks the archive
+ * line it appends (PAN-6056).
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const REPO_ROOT = resolve(__dirname, '../../../..');
+const HOOK = join(REPO_ROOT, 'sync-sources/hooks/record-cost-event.ts');
+// The hook runs with cwd in the temp home, so load tsx by absolute URL.
+const TSX_LOADER = pathToFileURL(join(REPO_ROOT, 'node_modules/tsx/dist/loader.mjs')).href;
+
+let home: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-6056-cost-hook-'));
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+});
+
+function writeTranscript(model: string, requestId: string): string {
+  const path = join(home, 'transcript.jsonl');
+  const entry = {
+    type: 'assistant',
+    requestId,
+    message: {
+      model,
+      usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 10, cache_creation_input_tokens: 5 },
+    },
+  };
+  writeFileSync(path, JSON.stringify(entry) + '\n', 'utf-8');
+  return path;
+}
+
+/** Inherited env minus every ANTHROPIC_* and OVERDECK_* variable, pointed at the temp home. */
+function hookEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.startsWith('ANTHROPIC_') || name.startsWith('OVERDECK_')) continue;
+    env[name] = value;
+  }
+  return {
+    ...env,
+    HOME: home,
+    OVERDECK_HOME: join(home, '.overdeck'),
+    OVERDECK_AGENT_ID: 'agent-test-1',
+    OVERDECK_ISSUE_ID: 'ZZTEST-1',
+    ...extra,
+  };
+}
+
+function runHook(transcriptPath: string, env: NodeJS.ProcessEnv): Promise<number | null> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, ['--import', TSX_LOADER, HOOK], {
+      cwd: home,
+      env,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code !== 0) reject(new Error(`hook exited ${code}: ${stderr}`));
+      else resolvePromise(code);
+    });
+    child.stdin.end(JSON.stringify({ session_id: 's1', transcript_path: transcriptPath }));
+  });
+}
+
+function archiveLines(): Array<Record<string, unknown>> {
+  const file = join(home, '.overdeck', 'costs', 'events.jsonl');
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf-8')
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+describe('record-cost-event hook accountKey (PAN-6056)', () => {
+  it('stamps codex:pool for a gpt model routed through CLIProxy', async () => {
+    const transcript = writeTranscript('gpt-5.5', 'req-gpt');
+    await runHook(transcript, hookEnv({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317' }));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ model: 'gpt-5.5', provider: 'openai', accountKey: 'codex:pool' });
+  }, 60_000);
+
+  it('stamps claude:native for a claude model with no ANTHROPIC_* env', async () => {
+    const transcript = writeTranscript('claude-sonnet-4-6', 'req-claude');
+    await runHook(transcript, hookEnv({}));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ model: 'claude-sonnet-4-6', provider: 'anthropic', accountKey: 'claude:native' });
+  }, 60_000);
+
+  it('records an unpriced model at cost 0 instead of skipping it', async () => {
+    const transcript = writeTranscript('claude-future-9', 'req-unpriced');
+    await runHook(transcript, hookEnv({}));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ model: 'claude-future-9', cost: 0, input: 100, output: 50 });
+  }, 60_000);
+});
+

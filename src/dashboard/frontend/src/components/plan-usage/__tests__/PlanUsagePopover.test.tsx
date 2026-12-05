@@ -78,6 +78,14 @@ describe('PlanUsagePopover (PAN-6054)', () => {
     expect(settings.openSettingsSection.mock.calls).toEqual([['providers'], ['usage']]);
   });
 
+  it('footer opens the Usage page on Limits (PAN-6056)', () => {
+    const { dialog } = openPopover();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Usage details & history/ }));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/usage?metric=limits');
+    expect(screen.queryByRole('dialog', { name: 'Usage' })).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('closes on a route change', () => {
     openPopover();
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
