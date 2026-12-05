@@ -11,7 +11,7 @@
  * lock and profile, so it is never refused by the primary's lock.
  */
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -73,7 +73,9 @@ export function defaultHostLockDeps(overrides: Partial<HostLockDeps> = {}): Host
     now: () => new Date(),
     readLock: (path) => readFile(path, 'utf8'),
     writeLock: async (path, text) => {
-      await mkdir(dirname(path), { recursive: true });
+      // The browser directory holds the profiles (cookies), so only the owner may read it.
+      await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+      await chmod(dirname(path), 0o700);
       await writeFile(path, text, 'utf8');
     },
     removeLock: (path) => rm(path, { force: true }),

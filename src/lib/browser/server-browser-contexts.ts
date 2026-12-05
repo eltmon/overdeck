@@ -281,7 +281,9 @@ export class ServerBrowserContexts {
       return this.sharedContext(contextOptions);
     }
     const directory = this.profileDirectory(profileId);
-    await NodeFSP.mkdir(directory, { recursive: true });
+    // Overdeck (security review): profiles hold cookies and logins, so only the owner reads them.
+    await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
+    await NodeFSP.chmod(directory, 0o700);
     const { executable, ...options } = await this.launchOptions();
     const { chromium } = loadPlaywright();
     const context = await this.launch(executable, (executablePath) =>

@@ -190,7 +190,7 @@ export interface ServerBrowserDeps {
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
   readonly hasFonts: () => Promise<boolean>;
   /** Linux: user namespaces restricted and no AppArmor profile (status pre-check). */
-  readonly sandboxBlocked: () => Promise<boolean>;
+  readonly sandboxBlocked: (executable: string) => Promise<boolean>;
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
   readonly host: { readonly platform: NodeJS.Platform; readonly arch: string };
@@ -214,7 +214,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     createContexts: (options) => new ServerBrowserContexts(options),
     store: createSqliteTabStore(),
     conversationExists: defaultConversationExists,
-    sandboxBlocked: () => Effect.runPromise(sandboxBlocked.pipe(Effect.provide(NodeServicesLayer))),
+    sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
     hasFonts: hostHasFonts,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
@@ -717,7 +717,7 @@ export const make = (deps: ServerBrowserDeps) =>
       }
       const resolved = await resolveEngine(deps.engineDeps(config));
       let failure: BrowserEngineFailure | null = resolved.ok ? null : resolved;
-      if (resolved.ok && config.sandbox && resolved.provider === 'bundled' && (await deps.sandboxBlocked().catch(() => false))) {
+      if (resolved.ok && config.sandbox && resolved.provider === 'bundled' && (await deps.sandboxBlocked(resolved.executablePath).catch(() => false))) {
         failure = {
           ok: false,
           reason: 'sandbox_blocked',

@@ -43,15 +43,33 @@ This needs root. Run:
   sudo /usr/bin/node /home/you/.bun/install/global/node_modules/overdeck/dist/cli/index.js browser setup
 ```
 
-Run that command. Under `sudo` setup never downloads anything. It writes the AppArmor profile
-`/etc/apparmor.d/overdeck-chromium` (it allows the sandbox for
-`/**/ms-playwright/chromium-*/chrome-linux*/chrome`) and loads it with `apparmor_parser -r`, then
-installs the missing libraries and `fontconfig fonts-liberation` with `apt-get`. On a system
-without `apt-get` it prints the package names for you to install.
+Run that command. Download Chromium first (`pan browser setup` as yourself), because the root
+steps need its path.
 
-The AppArmor profile covers only Playwright's own Chromium in a `ms-playwright` directory. A
-`PLAYWRIGHT_BROWSERS_PATH` that is not named `ms-playwright`, or an external engine, needs your own
-profile when the sandbox is blocked.
+**What runs as root.** Under `sudo`, setup runs only fixed system programs as root: `getent` (to
+find your home), `fc-match`, `apt-cache` and `apt-get`, and `apparmor_parser`. It never downloads
+anything, and it never runs the Chromium binary or `ldd` on it as root, because that binary sits in
+your home where your own programs can replace it. The library check runs as you (sudo's `SUDO_UID`
+and `SUDO_GID`). When setup runs as root without sudo, it checks only a Chromium owned by root and
+writable by no one else.
+
+**What the AppArmor profile allows.** Setup writes `/etc/apparmor.d/overdeck-chromium` and loads it
+with `apparmor_parser -r`. The profile names one file, the Chromium binary setup found for you (for
+example `/home/you/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`), and allows only that
+file to create unprivileged user namespaces, which Chrome's sandbox needs. Anyone who can replace
+that file can use the permission, which on a normal home directory means only you. When Playwright
+downloads a new Chromium revision, the path changes: `pan browser status` reports the sandbox as
+blocked again, and running `sudo pan browser setup` once more rewrites the profile for the new path.
+A profile at that location that Overdeck did not write is left as it is and only reloaded.
+
+Setup then installs the missing libraries and `fontconfig fonts-liberation` with `apt-get`. On a
+system without `apt-get` it prints the package names for you to install.
+
+An external engine (`engine: external`) never gets a profile from Overdeck; when the sandbox is
+blocked, add a profile for it yourself.
+
+The browser's data directory, `~/.overdeck/browser`, and each profile in it are readable only by you
+(mode `700`): they hold the browser's cookies and logins.
 
 Check the result at any time:
 

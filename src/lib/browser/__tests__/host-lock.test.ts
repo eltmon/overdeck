@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { acquireHostLock, ORPHAN_KILL_GRACE_MS, parsePsOutput, releaseHostLock, type HostLockDeps } from '../host-lock.js';
+import { acquireHostLock, defaultHostLockDeps, ORPHAN_KILL_GRACE_MS, parsePsOutput, releaseHostLock, type HostLockDeps } from '../host-lock.js';
 
 const PROFILES = '/home/me/.overdeck/browser/profiles';
 const LOCK = '/home/me/.overdeck/browser/host.lock';
@@ -142,4 +146,18 @@ describe('host lock (PAN-6037, D-10)', () => {
       { pid: 345, args: 'node x' },
     ]);
   });
+
+  it('creates the browser directory readable only by its owner', async () => {
+    vi.useRealTimers();
+    const root = mkdtempSync(join(tmpdir(), 'pan-6037-lock-mode-'));
+    try {
+      const browserDir = join(root, 'browser');
+      const deps = defaultHostLockDeps({ lockPath: join(browserDir, 'host.lock'), profilesDir: join(browserDir, 'profiles') });
+      await deps.writeLock(deps.lockPath, '{}');
+      expect(statSync(browserDir).mode & 0o777).toBe(0o700);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
+

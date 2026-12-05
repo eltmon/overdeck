@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
-import { APPARMOR_PROFILE, APPARMOR_PROFILE_PATH } from '../preview-browser-host.js';
+import { APPARMOR_PROFILE_PATH, apparmorProfile } from '../preview-browser-host.js';
 import { runSetup, type BrowserSetupDeps } from '../setup.js';
 
 const USER_CHROME = '/home/me/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
@@ -17,6 +17,8 @@ function deps(options: {
   missing?: string[];
   fonts?: boolean;
   config?: Partial<NormalizedBrowserConfig>;
+  profileOnDisk?: string;
+  rootOwned?: boolean;
 } = {}) {
   const files = new Set(options.files ?? [USER_CHROME, '/usr/bin/apt-get']);
   const lines: string[] = [];
@@ -33,11 +35,13 @@ function deps(options: {
     config: { ...DEFAULT_NORMALIZED_BROWSER, ...options.config },
     platform: options.platform ?? 'linux',
     uid: options.uid ?? 1000,
-    env: options.sudoUser === undefined ? {} : { SUDO_USER: options.sudoUser },
+    env: options.sudoUser === undefined ? {} : { SUDO_USER: options.sudoUser, SUDO_UID: '1000', SUDO_GID: '1000' },
     setupCommand: 'sudo /usr/bin/node /opt/overdeck/dist/cli/index.js browser setup',
     log: (line) => void lines.push(line),
     exists: async (path) => files.has(path),
+    readFile: async (path) => (path === APPARMOR_PROFILE_PATH ? (options.profileOnDisk ?? null) : null),
     writeFile: async (path, text) => void written.set(path, text),
+    isRootOwned: vi.fn(async () => options.rootOwned ?? false),
     run,
     capture,
     executablePath: () => (isRoot ? ROOT_CHROME : USER_CHROME),
@@ -84,8 +88,9 @@ describe('pan browser setup (PAN-6037, T3-34)', () => {
     const { deps: d, written, run, lines } = deps({ uid: 0, sudoUser: 'me', restricted: true });
     const result = await runSetup(d);
     expect(result.exitCode).toBe(0);
-    expect(written.get(APPARMOR_PROFILE_PATH)).toBe(APPARMOR_PROFILE);
-    expect(APPARMOR_PROFILE).toContain('profile overdeck-chromium /**/ms-playwright/chromium-*/chrome-linux*/chrome flags=(unconfined)');
+    // Pinned to the invoking user's resolved Chromium, never a glob (security review).
+    expect(written.get(APPARMOR_PROFILE_PATH)).toBe(apparmorProfile(USER_CHROME));
+    expect(written.get(APPARMOR_PROFILE_PATH)).toContain(`profile overdeck-chromium "${USER_CHROME}" flags=(unconfined)`);
     expect(run.mock.calls).toEqual([['apparmor_parser', ['-r', APPARMOR_PROFILE_PATH]]]);
     expect(lines.at(-1)).toBe("This host is ready for Overdeck's browser.");
   });
@@ -93,7 +98,8 @@ describe('pan browser setup (PAN-6037, T3-34)', () => {
   it("as root checks the invoking user's Chromium and installs missing libraries with apt", async () => {
     const { deps: d, run } = deps({ uid: 0, sudoUser: 'me', missing: ['libnss3.so'] });
     await runSetup(d);
-    expect(d.missingLibraries).toHaveBeenCalledWith(USER_CHROME);
+    // Root never runs the user-writable binary: the probe runs as the invoking user.
+    expect(d.missingLibraries).toHaveBeenCalledWith(USER_CHROME, { uid: 1000, gid: 1000 });
     expect(run.mock.calls[0]).toEqual(['apt-get', ['update']]);
     const install = run.mock.calls[1]!;
     expect(install[0]).toBe('apt-get');
@@ -133,4 +139,33 @@ describe('pan browser setup (PAN-6037, T3-34)', () => {
       "Overdeck's AppArmor profile covers only the bundled Chromium. Add a profile for /usr/bin/chromium yourself, or use engine: bundled.",
     );
   });
+
+  it('as root itself probes only a root-owned binary, and never as root a user-writable one', async () => {
+    const userOwned = deps({ uid: 0, files: [ROOT_CHROME, '/usr/bin/apt-get'], missing: ['libnss3.so'] });
+    await runSetup(userOwned.deps);
+    expect(userOwned.deps.missingLibraries).not.toHaveBeenCalled();
+    expect(userOwned.lines.join('\n')).toContain('Skipped the library check');
+    const rootOwned = deps({ uid: 0, files: [ROOT_CHROME, '/usr/bin/apt-get'], rootOwned: true });
+    await runSetup(rootOwned.deps);
+    expect(rootOwned.deps.missingLibraries).toHaveBeenCalledWith(ROOT_CHROME);
+  });
+
+  it("rewrites Overdeck's own profile when it names another binary, and reloads an administrator's as is", async () => {
+    const stale = deps({ uid: 0, sudoUser: 'me', restricted: true, profileOnDisk: apparmorProfile('/home/me/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome') });
+    await runSetup(stale.deps);
+    expect(stale.written.get(APPARMOR_PROFILE_PATH)).toBe(apparmorProfile(USER_CHROME));
+    const admin = deps({ uid: 0, sudoUser: 'me', restricted: true, profileOnDisk: '# local rules\n' });
+    await runSetup(admin.deps);
+    expect(admin.written.size).toBe(0);
+    expect(admin.run.mock.calls).toEqual([['apparmor_parser', ['-r', APPARMOR_PROFILE_PATH]]]);
+  });
+
+  it('writes no profile before Chromium is downloaded', async () => {
+    const { deps: d, written, run, lines } = deps({ uid: 0, sudoUser: 'me', restricted: true, files: ['/usr/bin/apt-get'] });
+    expect((await runSetup(d)).exitCode).toBe(1);
+    expect(written.size).toBe(0);
+    expect(run).not.toHaveBeenCalled();
+    expect(lines.at(-1)).toContain('as your own user first');
+  });
 });
+

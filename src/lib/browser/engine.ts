@@ -122,6 +122,27 @@ export interface BrowserEngineDeps {
   readonly diagnose: (input: { executable: string; output: string }) => Promise<PreviewBrowserHostError | undefined>;
 }
 
+const VERSION_CACHE_TTL_MS = 10 * 60_000;
+const versionCache = new Map<string, { at: number; value: Promise<string> }>();
+
+/**
+ * `<executable> --version`, cached per path for 10 minutes: `GET /api/browser/status` is
+ * read:state, so agents may poll it, and each read would otherwise spawn the binary.
+ */
+function cachedExecVersion(executable: string, now: number = Date.now()): Promise<string> {
+  const cached = versionCache.get(executable);
+  if (cached && now - cached.at < VERSION_CACHE_TTL_MS) return cached.value;
+  const value = execFileAsync(executable, ['--version'], { timeout: VERSION_TIMEOUT_MS }).then(
+    ({ stdout, stderr }) => `${stdout}${stderr}`,
+  );
+  versionCache.set(executable, { at: now, value });
+  // A failed run is not cached.
+  value.catch(() => {
+    if (versionCache.get(executable)?.value === value) versionCache.delete(executable);
+  });
+  return value;
+}
+
 function playwrightPackageDir(): string {
   return dirname(requirePlaywright.resolve('playwright-core/package.json'));
 }
@@ -146,10 +167,7 @@ export function defaultEngineDeps(
     memoryPressure: assessMemoryPressure,
     // The exports map blocks a direct require of browsers.json, so read it beside package.json.
     readBrowsersJson: () => readFile(join(playwrightPackageDir(), 'browsers.json'), 'utf8'),
-    execVersion: async (executable) => {
-      const { stdout, stderr } = await execFileAsync(executable, ['--version'], { timeout: VERSION_TIMEOUT_MS });
-      return `${stdout}${stderr}`;
-    },
+    execVersion: (executable) => cachedExecVersion(executable),
     diagnose: (input) =>
       Effect.runPromise(
         diagnoseLaunchFailure({ ...input, setupCommand: browserSetupCommand() }).pipe(

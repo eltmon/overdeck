@@ -19,7 +19,7 @@
  */
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, writeFile } from 'node:fs/promises';
+import { access, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,13 +27,15 @@ import { dirname, join } from 'node:path';
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { Effect } from 'effect';
 
-import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../config-yaml/browser.js';
+import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import * as HostProcess from './host-process.js';
 import {
-  APPARMOR_PROFILE,
+  APPARMOR_PROFILE_HEADER,
   APPARMOR_PROFILE_PATH,
+  apparmorProfile,
   DEBIAN_PACKAGES,
   missingLibraries,
+  parseMissingLibraries,
   PreviewBrowserRootError,
   sandboxBlocked,
   usernsRestricted,
@@ -50,7 +52,11 @@ export interface BrowserSetupDeps {
   readonly setupCommand: string;
   readonly log: (line: string) => void;
   readonly exists: (path: string) => Promise<boolean>;
+  /** A file's text, or null when it cannot be read. */
+  readonly readFile: (path: string) => Promise<string | null>;
   readonly writeFile: (path: string, text: string) => Promise<void>;
+  /** Owned by root and writable by no one else (safe for root to execute). */
+  readonly isRootOwned: (path: string) => Promise<boolean>;
   /** Runs a command with inherited stdio; resolves its exit code. */
   readonly run: (command: string, args: readonly string[]) => Promise<number>;
   /** Runs a command and resolves its stdout ('' on any failure). */
@@ -61,8 +67,13 @@ export interface BrowserSetupDeps {
   readonly playwrightCli: () => string;
   readonly homedir: () => string;
   readonly usernsRestricted: () => Promise<boolean>;
-  readonly sandboxBlocked: () => Promise<boolean>;
-  readonly missingLibraries: (executable: string) => Promise<readonly string[]>;
+  /** Blocked for this executable: no profile, or Overdeck's profile names another binary. */
+  readonly sandboxBlocked: (executable: string | undefined) => Promise<boolean>;
+  /**
+   * Runs `<executable> --version` and `ldd <executable>`. With `runAs`, both run as that user:
+   * under sudo the binary sits in the invoking user's home, which root must never execute.
+   */
+  readonly missingLibraries: (executable: string, runAs?: { readonly uid: number; readonly gid: number }) => Promise<readonly string[]>;
 }
 
 export interface BrowserSetupResult {
@@ -106,39 +117,83 @@ export function defaultBrowserSetupDeps(
     setupCommand,
     log: (line) => console.log(line),
     exists: (path) => access(path, constants.F_OK).then(() => true, () => false),
+    readFile: (path) => readFile(path, 'utf8').catch(() => null),
     writeFile: (path, text) => writeFile(path, text, 'utf8'),
+    isRootOwned: async (path) => {
+      try {
+        const info = await stat(path);
+        return info.uid === 0 && (info.mode & 0o022) === 0;
+      } catch {
+        return false;
+      }
+    },
     run: (command, args) =>
       new Promise((resolve, reject) => {
         const child = spawn(command, [...args], { stdio: 'inherit' });
         child.once('error', reject);
         child.once('exit', (code) => resolve(code ?? 1));
       }),
-    capture: (command, args, env) =>
-      new Promise((resolve) => {
-        const child = spawn(command, [...args], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } });
-        let out = '';
-        const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
-        child.stdout.on('data', (chunk: Buffer) => {
-          out += chunk.toString();
-        });
-        child.once('error', () => {
-          clearTimeout(timer);
-          resolve('');
-        });
-        child.once('close', () => {
-          clearTimeout(timer);
-          resolve(out);
-        });
-      }),
+    capture: (command, args, env) => captureOutput(command, args, { env: { ...process.env, ...env } }),
     executablePath: () =>
       (require('playwright-core') as typeof import('playwright-core')).chromium.executablePath(),
     playwrightCli: () => join(dirname(require.resolve('playwright-core/package.json')), 'cli.js'),
     homedir,
     usernsRestricted: () => withHost(usernsRestricted),
-    sandboxBlocked: () => withHost(sandboxBlocked),
-    missingLibraries: (executable) => withHost(missingLibraries(executable)),
+    sandboxBlocked: (executable) => withHost(sandboxBlocked(executable)),
+    missingLibraries: async (executable, runAs) => {
+      if (!runAs) return withHost(missingLibraries(executable));
+      // As the invoking user, with a minimal environment (no root PATH or LD_* settings).
+      const options = { uid: runAs.uid, gid: runAs.gid, env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, stderr: true };
+      const versionOutput = await captureOutput(executable, ['--version'], options);
+      if (!/error while loading shared libraries/.test(versionOutput)) return [];
+      return parseMissingLibraries(versionOutput, await captureOutput('ldd', [executable], options));
+    },
     ...overrides,
   };
+}
+
+/** Runs a command and resolves its stdout (and stderr if asked), '' on failure, killed after 5 s. */
+function captureOutput(
+  command: string,
+  args: readonly string[],
+  options: { env?: NodeJS.ProcessEnv; uid?: number; gid?: number; stderr?: boolean },
+): Promise<string> {
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(command, [...args], {
+        stdio: ['ignore', 'pipe', options.stderr ? 'pipe' : 'ignore'],
+        ...(options.env ? { env: options.env } : {}),
+        ...(options.uid === undefined ? {} : { uid: options.uid }),
+        ...(options.gid === undefined ? {} : { gid: options.gid }),
+      });
+    } catch {
+      resolve('');
+      return;
+    }
+    let out = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
+    const append = (chunk: Buffer) => {
+      out += chunk.toString();
+    };
+    child.stdout?.on('data', append);
+    child.stderr?.on('data', append);
+    child.once('error', () => {
+      clearTimeout(timer);
+      resolve('');
+    });
+    child.once('close', () => {
+      clearTimeout(timer);
+      resolve(out);
+    });
+  });
+}
+
+/** The invoking user's ids under sudo, or null (not sudo, or sudo from root). */
+function invokingUserIds(deps: BrowserSetupDeps): { uid: number; gid: number } | null {
+  const uid = Number(deps.env.SUDO_UID);
+  const gid = Number(deps.env.SUDO_GID);
+  return Number.isInteger(uid) && Number.isInteger(gid) && uid > 0 ? { uid, gid } : null;
 }
 
 /** Under sudo, Playwright's cache is the invoking user's, not root's (t3 `setupBaseDir`). */
@@ -159,7 +214,7 @@ async function aptOffers(deps: BrowserSetupDeps, name: string): Promise<boolean>
  * Chrome starts without fonts, but pages then render no text. Without fontconfig there is no
  * `fc-match` at all, which counts as no font.
  */
-async function fontAvailable(deps: BrowserSetupDeps): Promise<boolean> {
+async function fontAvailable(deps: Pick<BrowserSetupDeps, 'capture'>): Promise<boolean> {
   return (await deps.capture('fc-match', ['--format=%{file}', 'sans-serif'])).trim() !== '';
 }
 
@@ -229,15 +284,23 @@ export async function runSetup(deps: BrowserSetupDeps): Promise<BrowserSetupResu
 
     // 2. Linux checks.
     const restricted = await deps.usernsRestricted();
+    const executable = await engineExecutable(deps, home);
     // The kernel can lack a profile that is on disk, and only root can read the loaded list,
     // so root reloads it on every run.
-    const needsProfile = isRoot ? restricted : await deps.sandboxBlocked();
+    const needsProfile = isRoot ? restricted : await deps.sandboxBlocked(executable ?? undefined);
     const reloadHint =
       restricted && !isRoot
         ? `\nIf the browser still reports a blocked sandbox, the AppArmor profile at ${APPARMOR_PROFILE_PATH} is not loaded. To load it, run:\n\n  ${deps.setupCommand}\n`
         : '';
-    const executable = await engineExecutable(deps, home);
-    const missing = executable === null ? [] : await deps.missingLibraries(executable);
+    // Root never executes a file the invoking user can replace: under sudo the probe runs as that
+    // user; as root itself it runs only on a root-owned binary.
+    let missing: readonly string[] = [];
+    if (executable !== null) {
+      const runAs = isRoot ? invokingUserIds(deps) : null;
+      if (!isRoot || runAs !== null) missing = await deps.missingLibraries(executable, runAs ?? undefined);
+      else if (await deps.isRootOwned(executable)) missing = await deps.missingLibraries(executable);
+      else deps.log(`Skipped the library check: ${executable} is not owned by root, so root will not run it. Run setup with sudo from the user who owns it.`);
+    }
     const needsFonts = !(await fontAvailable(deps));
     const hasApt = await deps.exists('/usr/bin/apt-get');
     const facts = { missingLibraries: missing, needsFonts, sandboxBlocked: needsProfile };
@@ -272,20 +335,27 @@ export async function runSetup(deps: BrowserSetupDeps): Promise<BrowserSetupResu
 
     // 4. Root.
     if (needsProfile) {
-      // An existing profile may carry an administrator's edits, so it is reloaded as is.
-      const profileOnDisk = await deps.exists(APPARMOR_PROFILE_PATH);
-      if (!profileOnDisk) {
+      // The profile pins the one binary it allows, so it needs Chromium downloaded first.
+      if (executable === null) {
+        deps.log("Chromium is not downloaded yet. Run `pan browser setup` as your own user first, then run this again.");
+        return result({ exitCode: 1, ...facts });
+      }
+      const wanted = apparmorProfile(executable);
+      const onDisk = await deps.readFile(APPARMOR_PROFILE_PATH);
+      // An administrator's profile is reloaded as is; ours is rewritten when it names another binary.
+      const write = onDisk === null || (onDisk.startsWith(APPARMOR_PROFILE_HEADER) && onDisk !== wanted);
+      if (write) {
         try {
-          await deps.writeFile(APPARMOR_PROFILE_PATH, APPARMOR_PROFILE);
+          await deps.writeFile(APPARMOR_PROFILE_PATH, wanted);
         } catch (error) {
           throw new BrowserSetupStepError(`write ${APPARMOR_PROFILE_PATH}`, error instanceof Error ? error.message : String(error));
         }
       }
       await runStep(deps, 'load the AppArmor profile', 'apparmor_parser', ['-r', APPARMOR_PROFILE_PATH]);
       deps.log(
-        profileOnDisk
-          ? `Reloaded the AppArmor profile at ${APPARMOR_PROFILE_PATH} that allows Chrome's sandbox for Overdeck's browser.`
-          : `Wrote and loaded the AppArmor profile at ${APPARMOR_PROFILE_PATH} that allows Chrome's sandbox for Overdeck's browser.`,
+        write
+          ? `Wrote and loaded the AppArmor profile at ${APPARMOR_PROFILE_PATH}. It allows Chrome's sandbox for ${executable} only.`
+          : `Reloaded the AppArmor profile at ${APPARMOR_PROFILE_PATH} that allows Chrome's sandbox for Overdeck's browser.`,
       );
     }
 
@@ -333,8 +403,17 @@ export async function runSetup(deps: BrowserSetupDeps): Promise<BrowserSetupResu
   }
 }
 
-/** Whether Fontconfig finds a system font (status warning `no_fonts`). */
-export async function hostHasFonts(): Promise<boolean> {
-  if (process.platform !== 'linux') return true;
-  return fontAvailable(defaultBrowserSetupDeps(DEFAULT_NORMALIZED_BROWSER, ''));
+const FONT_CHECK_TTL_MS = 5 * 60_000;
+let fontCheck: { at: number; value: Promise<boolean> } | null = null;
+
+/**
+ * Whether Fontconfig finds a system font (status warning `no_fonts`). Cached for 5 minutes:
+ * `GET /api/browser/status` is read:state, so agents may poll it, and each check spawns fc-match.
+ */
+export function hostHasFonts(now: number = Date.now()): Promise<boolean> {
+  if (process.platform !== 'linux') return Promise.resolve(true);
+  if (fontCheck === null || now - fontCheck.at >= FONT_CHECK_TTL_MS) {
+    fontCheck = { at: now, value: fontAvailable({ capture: (command, args) => captureOutput(command, args, {}) }) };
+  }
+  return fontCheck.value;
 }

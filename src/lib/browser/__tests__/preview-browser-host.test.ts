@@ -169,24 +169,40 @@ const withFiles = (platform: NodeJS.Platform, files: Readonly<Record<string, str
 const RESTRICTION = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
 
 describe('sandboxBlocked', () => {
+  const CHROME = '/home/me/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
+
+  it.effect('is blocked when our profile on disk names another binary', () =>
+    Effect.gen(function* () {
+      const files = {
+        [RESTRICTION]: '1\n',
+        [PreviewBrowserHost.APPARMOR_PROFILE_PATH]: PreviewBrowserHost.apparmorProfile('/home/me/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome'),
+      };
+      expect(yield* PreviewBrowserHost.sandboxBlocked(CHROME).pipe(withFiles('linux', files))).toBe(true);
+      const current = { ...files, [PreviewBrowserHost.APPARMOR_PROFILE_PATH]: PreviewBrowserHost.apparmorProfile(CHROME) };
+      expect(yield* PreviewBrowserHost.sandboxBlocked(CHROME).pipe(withFiles('linux', current))).toBe(false);
+      const administrators = { ...files, [PreviewBrowserHost.APPARMOR_PROFILE_PATH]: '# local rules\n' };
+      expect(yield* PreviewBrowserHost.sandboxBlocked(CHROME).pipe(withFiles('linux', administrators))).toBe(false);
+    }),
+  );
+
   it.effect('is blocked when user namespaces are restricted and the AppArmor profile is absent', () =>
     Effect.gen(function* () {
-      expect(yield* PreviewBrowserHost.sandboxBlocked.pipe(withFiles('linux', { [RESTRICTION]: '1\n' }))).toBe(true);
+      expect(yield* PreviewBrowserHost.sandboxBlocked().pipe(withFiles('linux', { [RESTRICTION]: '1\n' }))).toBe(true);
     }),
   );
 
   it.effect('is not blocked once the AppArmor profile exists', () =>
     Effect.gen(function* () {
       const files = { [RESTRICTION]: '1\n', [PreviewBrowserHost.APPARMOR_PROFILE_PATH]: '' };
-      expect(yield* PreviewBrowserHost.sandboxBlocked.pipe(withFiles('linux', files))).toBe(false);
+      expect(yield* PreviewBrowserHost.sandboxBlocked().pipe(withFiles('linux', files))).toBe(false);
     }),
   );
 
   it.effect('is not blocked when the restriction is off, unreadable, or not Linux', () =>
     Effect.gen(function* () {
-      expect(yield* PreviewBrowserHost.sandboxBlocked.pipe(withFiles('linux', { [RESTRICTION]: '0\n' }))).toBe(false);
-      expect(yield* PreviewBrowserHost.sandboxBlocked.pipe(withFiles('linux', {}))).toBe(false);
-      expect(yield* PreviewBrowserHost.sandboxBlocked.pipe(withFiles('darwin', { [RESTRICTION]: '1\n' }))).toBe(false);
+      expect(yield* PreviewBrowserHost.sandboxBlocked().pipe(withFiles('linux', { [RESTRICTION]: '0\n' }))).toBe(false);
+      expect(yield* PreviewBrowserHost.sandboxBlocked().pipe(withFiles('linux', {}))).toBe(false);
+      expect(yield* PreviewBrowserHost.sandboxBlocked().pipe(withFiles('darwin', { [RESTRICTION]: '1\n' }))).toBe(false);
     }),
   );
 });
@@ -203,9 +219,16 @@ describe('host setup text', () => {
     expect(command.endsWith(' browser setup')).toBe(true);
   });
 
-  it('writes the overdeck-chromium AppArmor profile for Playwright\'s Chromium', () => {
-    expect(PreviewBrowserHost.APPARMOR_PROFILE).toContain(
-      'profile overdeck-chromium /**/ms-playwright/chromium-*/chrome-linux*/chrome flags=(unconfined)',
+  it('pins the AppArmor profile to the one binary, escaped, never to a glob', () => {
+    const chrome = '/home/me/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
+    const profile = PreviewBrowserHost.apparmorProfile(chrome);
+    expect(profile.startsWith(PreviewBrowserHost.APPARMOR_PROFILE_HEADER)).toBe(true);
+    expect(profile).toContain(`profile overdeck-chromium "${chrome}" flags=(unconfined) {`);
+    expect(profile).not.toContain('/**/');
+    expect(PreviewBrowserHost.apparmorAttachment('/home/a b/[x]*?{y}^"z\\w/chrome')).toBe(
+      '"/home/a b/\\[x\\]\\*\\?\\{y\\}\\^\\"z\\\\w/chrome"',
     );
+    expect(() => PreviewBrowserHost.apparmorAttachment('relative/chrome')).toThrow();
+    expect(() => PreviewBrowserHost.apparmorAttachment('/home/me/chrome\nrule')).toThrow();
   });
 });

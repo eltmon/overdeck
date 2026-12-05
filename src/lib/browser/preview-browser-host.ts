@@ -36,17 +36,40 @@ export function browserSetupCommand(): string {
 const USERNS_RESTRICTION = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
 export const APPARMOR_PROFILE_PATH = '/etc/apparmor.d/overdeck-chromium';
 
-/** Match Ubuntu's Chrome profile; unconfined adds nothing beyond userns. */
-export const APPARMOR_PROFILE = `# Written by \`pan browser setup\`: lets Overdeck's browser use Chrome's sandbox.
+/** First line of every profile this module writes; a profile without it is an administrator's. */
+export const APPARMOR_PROFILE_HEADER = "# Written by `pan browser setup`: lets Overdeck's browser use Chrome's sandbox.";
+
+/**
+ * An absolute path as one AppArmor attachment: quoted, with AppArmor's glob and quote
+ * characters escaped so the rule matches exactly this file and nothing else.
+ */
+export function apparmorAttachment(executable: string): string {
+  if (!executable.startsWith('/') || /[\u0000-\u001f\u007f]/.test(executable)) {
+    throw new Error(`Cannot write an AppArmor rule for ${JSON.stringify(executable)}: it must be an absolute path without control characters.`);
+  }
+  return `"${executable.replace(/[\\"*?[\]{}^]/g, (char) => `\\${char}`)}"`;
+}
+
+/**
+ * Match Ubuntu's Chrome profile; unconfined adds nothing beyond userns. Adapted (security
+ * review): t3code attaches to a glob, which any local process could match by creating a file at
+ * such a path anywhere (for example under /tmp) and so regain unprivileged user namespaces.
+ * Overdeck pins the one Chromium binary setup resolved for the invoking user.
+ */
+export function apparmorProfile(executable: string): string {
+  return `${APPARMOR_PROFILE_HEADER}
+# It allows unprivileged user namespaces for this one file only. Its owner can replace the file,
+# so anyone who can write ${executable} can use them.
 abi <abi/4.0>,
 include <tunables/global>
 
-profile overdeck-chromium /**/ms-playwright/chromium-*/chrome-linux*/chrome flags=(unconfined) {
+profile overdeck-chromium ${apparmorAttachment(executable)} flags=(unconfined) {
   userns,
 
   include if exists <local/overdeck-chromium>
 }
 `;
+}
 
 /** Ubuntu 24.04 and Debian 13 use some t64 library names; choose names available through apt. */
 export const DEBIAN_PACKAGES: ReadonlyArray<ReadonlyArray<string>> = [
@@ -139,13 +162,18 @@ export const missingLibraries = Effect.fn('PreviewBrowserHost.missingLibraries')
         Effect.timeout('5 seconds'),
         Effect.orElseSucceed(() => ''),
       );
-  const loaderError = LOADER_ERROR.exec(yield* run(executable, ['--version']))?.[1];
-  if (loaderError === undefined) return [];
-  const listed = [...(yield* run('ldd', [executable])).matchAll(MISSING_LIBRARY)].map(
-    (match) => match[1]!,
-  );
-  return listed.length > 0 ? listed : [loaderError];
+  const versionOutput = yield* run(executable, ['--version']);
+  if (LOADER_ERROR.exec(versionOutput) === null) return [];
+  return parseMissingLibraries(versionOutput, yield* run('ldd', [executable]));
 });
+
+/** The libraries a failed `--version` and `ldd` name (`missingLibraries`' parsing, for callers that run them elsewhere). */
+export function parseMissingLibraries(versionOutput: string, lddOutput: string): string[] {
+  const loaderError = LOADER_ERROR.exec(versionOutput)?.[1];
+  if (loaderError === undefined) return [];
+  const listed = [...lddOutput.matchAll(MISSING_LIBRARY)].map((match) => match[1]!);
+  return listed.length > 0 ? listed : [loaderError];
+}
 
 export const usernsRestricted = Effect.gen(function* () {
   if ((yield* HostProcess.Platform) !== 'linux') return false;
@@ -156,9 +184,16 @@ export const usernsRestricted = Effect.gen(function* () {
   );
 }).pipe(Effect.withSpan('PreviewBrowserHost.usernsRestricted'));
 
-/** A profile on disk can still be unloaded; only a failed launch shows that without root. */
-export const sandboxBlocked = Effect.gen(function* () {
+/**
+ * A profile on disk can still be unloaded; only a failed launch shows that without root.
+ * Overdeck's own profile pins one binary, so with an `executable` it must name that binary
+ * (Playwright's revision directory changes on upgrade). An administrator's profile is trusted.
+ */
+export const sandboxBlocked = Effect.fn('PreviewBrowserHost.sandboxBlocked')(function* (executable?: string) {
   if (!(yield* usernsRestricted)) return false;
   const fs = yield* FileSystem.FileSystem;
-  return !(yield* fs.exists(APPARMOR_PROFILE_PATH).pipe(Effect.orElseSucceed(() => false)));
-}).pipe(Effect.withSpan('PreviewBrowserHost.sandboxBlocked'));
+  const profile = yield* fs.readFileString(APPARMOR_PROFILE_PATH).pipe(Effect.orElseSucceed(() => null));
+  if (profile === null) return true;
+  if (executable === undefined || !profile.startsWith(APPARMOR_PROFILE_HEADER)) return false;
+  return !profile.includes(` ${apparmorAttachment(executable)} `);
+});
