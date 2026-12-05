@@ -152,6 +152,11 @@ export const SIMPLE_STRINGS = {
     terminalsTodo: 'Install the terminal helper',
     dockerDone: 'Docker is running (optional)',
     dockerTodo: 'Docker (optional)',
+    // PAN-6073 — shown only while agent isolation will be used.
+    bubblewrapDone: 'The agent sandbox is installed',
+    bubblewrapTodo: 'Install the agent sandbox (bubblewrap)',
+    socatDone: 'The sandbox network helper is installed',
+    socatTodo: 'Install the sandbox network helper (socat)',
     memoryPrefix: 'Free memory: ',
     memoryLow: 'New agents may wait for memory to free up.',
     runThis: 'Run this in a terminal, then re-check:',

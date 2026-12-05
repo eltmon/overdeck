@@ -86,7 +86,7 @@ After a safe shutdown (`pan shutdown`) the watchdog never resumes the Flywheel: 
 
 After an unclean restart (a host reboot, an OOM kill or a crash of the dashboard, PAN-5803) the restart-recovery offer also lists `conv-flywheel` when its transcript was written in the 30 minutes before Overdeck went down. The watchdog may already have resumed it by then; the offer then drops it as already running.
 
-Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: twelve routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
+Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: thirteen routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
 
 ## `.pan/flywheel/` files
 
