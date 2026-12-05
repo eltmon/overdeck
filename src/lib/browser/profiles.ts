@@ -92,6 +92,16 @@ export class BrowserSameProfileError extends Schema.TaggedErrorClass<BrowserSame
   }
 }
 
+/** No trusted certificate with that id exists (route → 404 `certificate_not_found`). */
+export class BrowserCertificateNotFoundError extends Schema.TaggedErrorClass<BrowserCertificateNotFoundError>()(
+  'BrowserCertificateNotFoundError',
+  { id: Schema.String },
+) {
+  override get message() {
+    return 'No trusted certificate with that id exists.';
+  }
+}
+
 /** The settings write was refused: bad values (400) or a config.yaml syntax error (422). */
 export class BrowserSettingsError extends Schema.TaggedErrorClass<BrowserSettingsError>()('BrowserSettingsError', {
   kind: Schema.Literals(['invalid', 'syntax']),
@@ -108,6 +118,7 @@ export type BrowserProfilesError =
   | BrowserProfileLimitError
   | BrowserProfileReadOnlyError
   | BrowserSameProfileError
+  | BrowserCertificateNotFoundError
   | BrowserSettingsError;
 
 /** The settings as the routes, CLI and Settings page name them. */
@@ -199,6 +210,12 @@ export class BrowserProfiles extends Context.Service<
       profileId: string,
       scope: 'all' | 'google',
     ) => Effect.Effect<{ readonly removed: number; readonly reloadedTabs: number }, BrowserProfilesError>;
+    /**
+     * Forgets a trusted certificate and restarts its profile's partition, because Chromium keeps
+     * an allowed certificate for the life of the partition's process (D-8). Answers how many live
+     * tabs were unloaded.
+     */
+    readonly forgetCertificate: (id: string) => Effect.Effect<{ readonly reloadedTabs: number }, BrowserProfilesError>;
     /** Opens the tab's page again in another profile, then closes the old tab. */
     readonly reopen: (tabId: string, profileId: string) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
     /** P6 seam: the profile a new tab of this owner would use. */
@@ -457,6 +474,14 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
     });
 
+  const forgetCertificate: BrowserProfiles['Service']['forgetCertificate'] = (id) =>
+    attempt(async () => {
+      const found = await deps.sites.getTrustById(id);
+      if (found === null) throw new BrowserCertificateNotFoundError({ id });
+      await deps.sites.deleteTrust(found.profileId, id);
+      return { reloadedTabs: await run(browser.restartPartition(found.profileId)) };
+    });
+
   const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
     attempt(async () => {
       const old = await run(browser.getTab(tabId));
@@ -479,6 +504,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     readSettings,
     writeSettings,
     clearCookies,
+    forgetCertificate,
     reopen,
     resolveProfile: (owner) => attempt(() => resolveProfileForOwner(owner, deps.resolution)),
     profileExists: (profileId) => attempt(() => profileExists(profileId, deps.resolution)),

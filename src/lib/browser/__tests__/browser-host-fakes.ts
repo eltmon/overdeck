@@ -21,6 +21,8 @@ import {
 } from '../server-browser.js';
 import { EMPTY_TAB_STORE } from '../stored-tabs.js';
 import type { SitePermissionStore } from '../tab-guards.js';
+import type { CertificateDeps } from '../certificate-trust.js';
+import type { BrowserTrustedCertificate } from '@overdeck/contracts';
 import { layer as tabManagerLayer } from '../tab-manager.js';
 
 export class FakeRequest {
@@ -258,6 +260,39 @@ export function memorySitePermissions(): SitePermissionStore & { readonly rows: 
   };
 }
 
+/** PAN-6044: in-memory certificate trust records and an injectable probe. */
+export function memoryCertificates(probe: CertificateDeps['probe'] = async () => null): CertificateDeps & {
+  readonly records: BrowserTrustedCertificate[];
+} {
+  const records: BrowserTrustedCertificate[] = [];
+  const profiles = new Map<string, string>();
+  return {
+    records,
+    probe,
+    findTrust: async (profileId, origin, error) =>
+      records.find((record) => profiles.get(record.id) === profileId && record.origin === origin && record.error === error) ?? null,
+    insertTrust: async (input) => {
+      const existing = records.findIndex(
+        (record) => profiles.get(record.id) === input.profileId && record.origin === input.origin && record.error === input.error,
+      );
+      if (existing !== -1) records.splice(existing, 1);
+      const record: BrowserTrustedCertificate = {
+        id: `c-${records.length + 1}`,
+        origin: input.origin,
+        error: input.error,
+        fingerprint256: input.fingerprint256,
+        issuer: input.issuer,
+        subject: input.subject,
+        validTo: input.validTo,
+        createdAt: '2026-12-05T00:00:00.000Z',
+      };
+      profiles.set(record.id, input.profileId);
+      records.push(record);
+      return record;
+    },
+  };
+}
+
 export interface HostHarness {
   /** The default profile's context. */
   readonly context: FakeContext;
@@ -335,6 +370,7 @@ export function hostHarness(
     profileExists: async () => true,
     siteDisplay: async () => null,
     sitePermissions: memorySitePermissions(),
+    certificates: memoryCertificates(),
     ...options.deps,
   };
   // One host per harness; built lazily so a test can adjust deps first.

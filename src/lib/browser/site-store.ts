@@ -108,6 +108,8 @@ export interface SiteStore {
   readonly findTrust: (profileId: string, origin: string, error: string) => Promise<BrowserTrustedCertificate | null>;
   /** Inserts or replaces the record for (profile, origin, error) and enforces the per-profile cap. */
   readonly insertTrust: (input: TrustInput) => Promise<BrowserTrustedCertificate>;
+  /** The record with this id and its profile, or null. */
+  readonly getTrustById: (id: string) => Promise<{ readonly profileId: string; readonly record: BrowserTrustedCertificate } | null>;
   /** Deletes one record; returns it, or null when the profile has no record with that id. */
   readonly deleteTrust: (profileId: string, id: string) => Promise<BrowserTrustedCertificate | null>;
   /** Deletes every trust record of a profile; returns how many there were. */
@@ -292,6 +294,12 @@ export function createSqliteSiteStore(options: SiteStoreOptions = {}): SiteStore
         validTo: input.validTo,
         createdAt: iso(createdAt),
       };
+    },
+    getTrustById: async (id) => {
+      const row = database().prepare('SELECT * FROM browser_certificate_trust WHERE id = ?').get(id) as TrustRow | undefined;
+      if (row === undefined) return null;
+      const record = decodeRows('browser_certificate_trust', [row], decodeTrust, (r) => r.id)[0];
+      return record === undefined ? null : { profileId: row.profile_id, record };
     },
     deleteTrust: async (profileId, id) => {
       const db = database();

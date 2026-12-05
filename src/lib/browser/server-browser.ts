@@ -68,6 +68,7 @@ import {
   type BrowserTabSiteStateInput,
 } from './tab-manager.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
+import { createCertificateProbe, trustTabCertificate, type CertificateDeps } from './certificate-trust.js';
 import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
 import { installTabGuards, type SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
@@ -81,12 +82,14 @@ import {
   BrowserOwnerNotFoundError,
   BrowserProfileNotFoundError,
   BrowserRequestNotPendingError,
+  BrowserCertificateNotTrustableError,
   BrowserTabLimitError,
   toServerBrowserError,
   type ServerBrowserError,
 } from './host-errors.js';
 
 export {
+  BrowserCertificateNotTrustableError,
   BrowserRequestNotPendingError,
   BrowserNoHistoryError,
   BrowserOperationError,
@@ -144,6 +147,8 @@ export class ServerBrowser extends Context.Service<
     readonly closeProfileTabs: (profileId: string) => Effect.Effect<number>;
     readonly tabsForProfile: (profileId: string) => Effect.Effect<readonly BrowserTabSnapshot[]>;
     readonly setSiteState: (input: BrowserTabSiteStateInput) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
+    /** Trusts the tab's certificate failure for its profile and loads it (§5.10). */
+    readonly trustCertificate: (tabId: string) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     /** Answers the tab's pending permission request (§5.9); BrowserRequestNotPendingError when none matches. */
     readonly answerPermission: (
       tabId: string,
@@ -192,6 +197,8 @@ export interface ServerBrowserDeps {
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
   /** PAN-6044: stored site permission decisions, for the permission shim and partition grants. */
   readonly sitePermissions: SitePermissionStore;
+  /** PAN-6044: certificate trust records and the fingerprint probe (§5.10). */
+  readonly certificates: CertificateDeps;
 }
 
 export async function defaultConversationExists(name: string): Promise<boolean> {
@@ -218,6 +225,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     profileExists: (profileId) => profileExists(profileId),
     siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
     sitePermissions: sites,
+    certificates: { findTrust: sites.findTrust, insertTrust: sites.insertTrust, probe: createCertificateProbe() },
     ...overrides,
   };
 }
@@ -437,9 +445,8 @@ export const make = (deps: ServerBrowserDeps) =>
           siteDisplay: deps.siteDisplay,
           identityMode: () => deps.readConfig().identity,
           sitePermissions: deps.sitePermissions,
-          publishPermissionRequest: async (tabId, permissionRequest) => {
-            await run(manager.setSiteState({ tabId, permissionRequest })).catch(() => undefined);
-          },
+          publishSiteState: async (tabId, patch) => void (await run(Effect.ignore(manager.setSiteState({ tabId, ...patch })))),
+          certificates: deps.certificates,
           host: deps.host,
           now: deps.now,
           warn: deps.warn,
@@ -955,6 +962,15 @@ export const make = (deps: ServerBrowserDeps) =>
         }),
       tabsForProfile: (profileId) => Effect.promise(() => listedTabs(profileId)),
       setSiteState: (input) => manager.setSiteState(input),
+      trustCertificate: (tabId) =>
+        attempt(async () => {
+          const tab = await loadTab(tabId, false);
+          const navigate = (target: ServerTab, url: string) => target.page.goto(url, COMMIT).catch(() => undefined);
+          if (!(await trustTabCertificate(tab, { tabs, manager, certificates: deps.certificates, navigate }))) {
+            throw new BrowserCertificateNotTrustableError({ tabId });
+          }
+          return run(manager.get(tabId));
+        }),
       answerPermission: (tabId, requestId, decision, remember) =>
         attempt(async () => {
           await run(manager.get(tabId));

@@ -1,12 +1,14 @@
 /**
  * Per-tab guards (PAN-6044, PRD §5.12): `installTabGuards` installs, on each new page, the
- * navigation gate (navigation-gate.ts) and the permission shim (permission-shim.ts), and stores
+ * navigation gate (navigation-gate.ts), the permission shim (permission-shim.ts) and the
+ * certificate handler (certificate-trust.ts), and stores
  * their handle on `tab.guards`, so `ServerBrowser` answers permission requests without
  * `BrowserProfiles` ever touching a `ServerTab`. A guard that fails to install is logged and
  * never fails the tab; the others still install.
  */
-import type { BrowserPermissionRequest } from '@overdeck/contracts';
+import type { BrowserCertificateError, BrowserPermissionRequest } from '@overdeck/contracts';
 
+import { describeCertificateFailure, installCertificateHandler, type CertificateDeps } from './certificate-trust.js';
 import type { ServerTab, TabGuards } from './host-types.js';
 import { installNavigationGate, type NavigationGateDeps } from './navigation-gate.js';
 import { installPermissionShim } from './permission-shim.js';
@@ -30,8 +32,12 @@ export interface TabGuardDeps {
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
   readonly identityMode: () => IdentityKind;
   readonly sitePermissions: SitePermissionStore;
-  /** Publishes the tab's pending permission request (the snapshot and a `siteState` event). */
-  readonly publishPermissionRequest: (tabId: string, request: BrowserPermissionRequest | null) => Promise<void>;
+  /** Publishes the tab's certificate failure or pending permission request (snapshot and `siteState`). */
+  readonly publishSiteState: (
+    tabId: string,
+    patch: { readonly certificateError?: BrowserCertificateError | null; readonly permissionRequest?: BrowserPermissionRequest | null },
+  ) => Promise<void>;
+  readonly certificates: CertificateDeps;
   readonly host: NavigationGateDeps['host'];
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
@@ -68,17 +74,36 @@ export async function installTabGuards(tab: ServerTab, deps: TabGuardDeps): Prom
         else setSessionDecision(tab.profileId, origin, permission, decision);
         await applyPartitionPermissions(tab.page.context(), tab.profileId, deps.sitePermissions);
       },
-      publish: (request) => deps.publishPermissionRequest(tab.tabId, request),
+      publish: (permissionRequest) => deps.publishSiteState(tab.tabId, { permissionRequest }),
       platform: deps.host.platform,
       now: deps.now,
       warn: deps.warn,
     }),
   );
 
+  const certificates = await install('certificate handler', async () => {
+    await installCertificateHandler(tab, { ...deps.certificates, now: deps.now, warn: deps.warn });
+    return true;
+  });
+  let showsCertificateError = false;
+  const publishCertificateError = (certificateError: BrowserCertificateError | null) => {
+    showsCertificateError = certificateError !== null;
+    void deps
+      .publishSiteState(tab.tabId, { certificateError })
+      .catch((error: unknown) => deps.warn('[browser] certificate failure publish failed:', error));
+  };
+
   const guards: TabGuards = {
     prepare: gate?.prepare ?? (async () => undefined),
     refreshDisplay: gate?.refreshDisplay ?? (async () => undefined),
     answerPermission: shim?.answer ?? (async () => false),
+    certificateFailure: (url, errorType) => {
+      if (certificates === null) return;
+      void describeCertificateFailure(url, errorType, deps.certificates.probe).then(publishCertificateError);
+    },
+    navigationStarted: () => {
+      if (showsCertificateError) publishCertificateError(null);
+    },
     dispose: () => shim?.dispose(),
   };
   tab.guards = guards;

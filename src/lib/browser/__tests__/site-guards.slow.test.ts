@@ -8,8 +8,11 @@
  * temporary OVERDECK_HOME; the engine is Playwright's bundled Chromium with the sandbox on.
  * Two sites are served by one local server: 127.0.0.1:<port> and localhost:<port>.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { X509Certificate } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { createCertificateProbe } from '../certificate-trust.js';
 import { defaultEngineDeps } from '../engine.js';
 import { defaultHostLockDeps } from '../host-lock.js';
 import { make, ServerBrowser, stopServerBrowser, type ServerBrowserDeps } from '../server-browser.js';
@@ -28,7 +32,7 @@ import { ServerBrowserContexts } from '../server-browser-contexts.js';
 import type { SiteDisplayValue } from '../site-store.js';
 import { EMPTY_TAB_STORE } from '../stored-tabs.js';
 import { layer as tabManagerLayer } from '../tab-manager.js';
-import { memorySitePermissions } from './browser-host-fakes.js';
+import { memoryCertificates, memorySitePermissions } from './browser-host-fakes.js';
 
 /** A page whose title reports what its first script saw. */
 const REPORT = () =>
@@ -42,6 +46,10 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
   let config: NormalizedBrowserConfig;
   const display = new Map<string, SiteDisplayValue>();
   const permissions = memorySitePermissions();
+  const certificates = memoryCertificates(createCertificateProbe());
+  let httpsServer: HttpsServer;
+  let httpsPort: number;
+  let leafFingerprint: string;
   const contexts: BrowserContext[] = [];
   let built: Promise<ServerBrowser['Service']> | null = null;
   const host = () => (built ??= buildHost());
@@ -75,6 +83,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     profileExists: async () => true,
     siteDisplay: async (_profileId, site) => display.get(site) ?? null,
     sitePermissions: permissions,
+    certificates,
   });
 
   const buildHost = () =>
@@ -137,12 +146,29 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = (server.address() as AddressInfo).port;
+
+    // A self-signed certificate made for this run only; no key is ever committed.
+    const keyPath = join(home, 'tls-key.pem');
+    const certPath = join(home, 'tls-cert.pem');
+    execFileSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyPath, '-out', certPath, '-days', '1',
+      '-subj', '/CN=localhost/O=Overdeck Test CA', '-addext', 'subjectAltName=DNS:localhost',
+    ], { stdio: 'ignore' });
+    const cert = readFileSync(certPath);
+    leafFingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
+    httpsServer = createHttpsServer({ key: readFileSync(keyPath), cert }, (_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Staging</title><p>secure</p>');
+    });
+    await new Promise<void>((resolve) => httpsServer.listen(0, '127.0.0.1', resolve));
+    httpsPort = (httpsServer.address() as AddressInfo).port;
   });
 
   afterAll(async () => {
     await stopServerBrowser();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+    httpsServer.closeAllConnections();
+    await new Promise((resolve) => httpsServer.close(resolve));
     closeOverdeckDatabase();
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
@@ -230,5 +256,37 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
     expect(await page.evaluate(() => navigator.mediaDevices.getDisplayMedia().then(() => 'ok', (error: Error) => error.name))).toBe(
       'NotAllowedError',
     );
+  }, 90_000);
+
+  it('certificate failures are recorded, trusted per profile and forgotten with a restart (CP-C)', async () => {
+    const browser = await host();
+    const owner = { kind: 'issue', issueId: 'PAN-6044' } as const;
+    const url = `https://localhost:${httpsPort}/`;
+
+    // The first load fails with the certificate error and the probe's fingerprint.
+    const opened = await Effect.runPromise(browser.openTab({ owner, profileId: 'p-cert', url, force: true }));
+    await vi.waitFor(async () => {
+      const snapshot = await tabOf(browser, opened.tabId);
+      expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
+      expect(snapshot.certificateError).toMatchObject({ trustable: true, fingerprint256: leafFingerprint, origin: url.slice(0, -1) });
+    }, { timeout: 20_000, interval: 100 });
+
+    // After trust the page loads.
+    await Effect.runPromise(browser.trustCertificate(opened.tabId));
+    await vi.waitFor(async () => {
+      const snapshot = await tabOf(browser, opened.tabId);
+      expect(snapshot.navStatus).toMatchObject({ _tag: 'Success', title: 'Staging' });
+      expect(snapshot.certificateError).toBeUndefined();
+    }, { timeout: 20_000, interval: 100 });
+    expect(certificates.records).toEqual([expect.objectContaining({ fingerprint256: leafFingerprint })]);
+
+    // Forget (delete the record, restart the partition): the next load fails again.
+    certificates.records.length = 0;
+    expect(await Effect.runPromise(browser.restartPartition('p-cert'))).toBe(1);
+    await Effect.runPromise(browser.loadTab(opened.tabId, { force: true }));
+    await vi.waitFor(async () => {
+      const snapshot = await tabOf(browser, opened.tabId);
+      expect(snapshot.navStatus).toMatchObject({ _tag: 'LoadFailed', description: 'net::ERR_CERT_AUTHORITY_INVALID' });
+    }, { timeout: 20_000, interval: 100 });
   }, 90_000);
 });

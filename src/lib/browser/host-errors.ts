@@ -86,6 +86,16 @@ export class BrowserRequestNotPendingError extends Schema.TaggedErrorClass<Brows
   }
 }
 
+/** PAN-6044: the tab's certificate failure cannot be trusted (route → 409 `certificate_not_trustable`). */
+export class BrowserCertificateNotTrustableError extends Schema.TaggedErrorClass<BrowserCertificateNotTrustableError>()(
+  'BrowserCertificateNotTrustableError',
+  { tabId: Schema.String },
+) {
+  override get message() {
+    return 'This tab has no certificate failure Overdeck can trust.';
+  }
+}
+
 export type ServerBrowserError =
   | BrowserTabNotFoundError
   | BrowserInvalidUrlError
@@ -95,6 +105,7 @@ export type ServerBrowserError =
   | BrowserNoHistoryError
   | BrowserProfileNotFoundError
   | BrowserRequestNotPendingError
+  | BrowserCertificateNotTrustableError
   | BrowserOperationError;
 
 export const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
@@ -106,6 +117,7 @@ export const isServerBrowserError = (cause: unknown): cause is ServerBrowserErro
   cause instanceof BrowserNoHistoryError ||
   cause instanceof BrowserProfileNotFoundError ||
   cause instanceof BrowserRequestNotPendingError ||
+  cause instanceof BrowserCertificateNotTrustableError ||
   cause instanceof BrowserOperationError;
 
 export const toServerBrowserError = (cause: unknown): ServerBrowserError => {

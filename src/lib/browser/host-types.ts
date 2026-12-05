@@ -76,6 +76,10 @@ export interface TabGuards {
   readonly refreshDisplay: () => Promise<void>;
   /** Answers a pending permission request; false when none with that id is pending. */
   readonly answerPermission: (requestId: string, decision: 'allow' | 'block' | 'dismiss', remember: boolean) => Promise<boolean>;
+  /** A main-frame load was cancelled for this certificate error: publish the failure (§5.10). */
+  readonly certificateFailure: (url: string, errorType: string) => void;
+  /** A main-frame navigation started: a shown certificate failure is cleared. */
+  readonly navigationStarted: () => void;
   /** Stops the guards' timers (the tab's page went away). */
   readonly dispose: () => void;
 }
