@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T11:30:25.994Z",
+  "updated": "2026-12-05T11:37:14.858Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,22 @@
       "doneAt": "2026-12-05T11:30:12.115Z"
     },
     "drop-spawn-zero-cost-writes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-832",
-      "claimedAt": "2026-12-05T11:30:25.993Z"
+      "claimedAt": "2026-12-05T11:30:25.993Z",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "drop-spawn-zero-cost-writes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "drop-spawn-zero-cost-writes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "drop-spawn-zero-cost-writes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:37:14.858Z"
     }
   }
 }
