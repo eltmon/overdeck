@@ -1,0 +1,2924 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T12:00:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6057: Plan usage S4: limit detection and auto-continue for every harness, fallback model, near-limit warnings",
+    "updated": "2026-12-05T11:06:36.038Z"
+  },
+  "plan": {
+    "id": "pan-6057",
+    "title": "Plan usage S4: limit detection and auto-continue for every harness, fallback model, near-limit warnings",
+    "status": "proposed",
+    "uid": "d9c02c72-f593-420e-9194-50cf40a65b6b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T12:00:00Z",
+    "updated": "2026-12-05T11:06:36.038Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6057",
+        "label": "PAN-6057",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6057.md",
+        "label": "PRD draft (.pan/drafts/pan-6057.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065.md",
+        "label": "Epic PRD PAN-2065 §5 S4",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065-mockup/index.html",
+        "label": "Approved mockup (states c-limit, c-fallback, c-slash, c-readout, s-usage-limits)",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "plan-usage",
+      "usage-limits",
+      "dashboard",
+      "harnesses",
+      "pan-2065"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator pre-sliced epic PAN-2065 into S1-S5 sibling issues on 2026-12-05 and defined S4 as one shippable unit whose four acceptance criteria span detection plus auto-continue, near-limit alerts, swarm pre-flight and the fallback model. This plan keeps that slice whole, as S1 (PAN-6054, 22 items) did, and decomposes it into 36 small items; the four clusters (detection and hold, alerts and pre-flight, fallback, composer and compaction) are unconnected in the DAG so they can run in parallel.",
+      "canonicalFilename": "2026-12-05-PAN-6057-plan-usage-s4-limit-detection-and-auto-continue-for-every-harness-fallback-model-near-limit-warnings.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Only Claude Code sessions are recognised as stopped on a usage limit, and only agents resume automatically. Codex, OpenCode, Grok, ACP and Kimi sessions stall silently; conversations wait for the operator; nothing warns before a limit is reached, before a run starts on an exhausted provider, or when a new conversation's default model is out of usage.",
+      "Proposal": "Detect limits for every harness (Claude 403 form, Codex usage_limit_exceeded with the rollout reset, ACP prompt_failed text, Kimi pane text) through one per-transcript-kind registry; make the usage-limit hold the single 'limited' source for every harness with reset times from transcript, snapshot, text and pane in that order; auto-continue conversations behind usage.auto_continue; show a conversation limit card, Limited row marks, a toast and an activity entry; emit near-limit activity entries and Needs-you rows from the S1 snapshot; print headroom warnings before swarm, flywheel and order-book starts; route cost_alert to the activity log; add usage.fallback_model (unset = off) in the frontend create paths; add /usage-limits, a composer limits readout with the auto-compact tick, compact-and-send and an opt-in idle compaction patrol; show today's per-issue cost limit on the issue header; document everything.",
+      "NonGoals": "- No usage-limit detection for Pi/ohmypi, Muse or prime-agent, and none from OpenCode's in-flight retry (prompt_stalled).\n- No account switching, reset-credit redemption, per-machine usage, /m view or tray (S5); no /usage page (S3); no new provider collectors or consent (S2).\n- No blocking, throttling or rerouting of any spawn or run; headroom warnings never change an exit code.\n- No hardcoded fallback model, no server-side default-model substitution, no change to agent model routing.\n- No scheduled messages ('Send when limits reset') for non-Claude conversations.\n- No edits to plan-usage-service.ts, config-yaml/schema.ts, config-yaml/merge.ts or acp/host.ts; no file-size allowlist change; no file above 1000 lines.\n- No code copied from Orca or T3 Code.\n- No automatic /compact unless the operator chose usage.idle_compaction 'before_cache_expiry'."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep S4 as one issue with 36 small items and a sizeJustification instead of filing more sibling issues.",
+        "rationale": "The operator already sliced the epic into S1-S5 and wrote S4's four acceptance criteria across all clusters; S1 shipped the same way."
+      },
+      {
+        "summary": "The usage-limit hold is the single source of 'limited' for every harness (cards, marks, toasts read hold entries).",
+        "rationale": "One source avoids two disagreeing limit states; the hold already owns resume and runs on the primary dashboard."
+      },
+      {
+        "summary": "Reset precedence: structured transcript value, then snapshot, then error text, then pane text; resets over 31 days ahead are ignored.",
+        "rationale": "Per-session structured data is most specific (Codex Spark limits are model-scoped and absent from the snapshot); text has minute precision only. The 31-day rule follows Orca."
+      },
+      {
+        "summary": "Auto-continue defaults on for conversations (usage.auto_continue: true).",
+        "rationale": "The approved mockup and the epic (O46, default on) say so; the setting restores PAN-5856's operator-only behaviour."
+      },
+      {
+        "summary": "Kimi Code limits are detected from pane text.",
+        "rationale": "Kimi wire files on this machine contain no error records; kimi-cli prints API errors to the terminal only."
+      },
+      {
+        "summary": "Switch model on a limited conversation opens the handoff dialog with a preset launch model.",
+        "rationale": "Started conversations are model-locked (conversation-runtime.ts returns 409); only Pi switches live."
+      },
+      {
+        "summary": "Near-limit Needs-you rows are derived on the client from the snapshot; activity entries are durable server-side with emitActivityEntryOnce.",
+        "rationale": "No new route or polling (NFR-6/7); durable ids keep 'exactly one per window' across reloads."
+      },
+      {
+        "summary": "Issue budget display shows today's spend against cost_limits.per_issue_usd.",
+        "rationale": "setIssueBudget has no caller, so no issue budget exists; per_issue_usd is the only configured per-issue number."
+      },
+      {
+        "summary": "cost_alert surfaces as an activity entry from the Deacon child with emitActivityEntryOncePortable, no Needs-you row.",
+        "rationale": "The Cloister service runs in the Deacon child and cost limits are warn-only and day-scoped."
+      },
+      {
+        "summary": "usage.idle_compaction defaults to 'on_return': the composer offers a Compact/Keep toggle that defaults to Keep, so Enter never compacts unless the operator switches the toggle; the unprompted 'before_cache_expiry' patrol is opt-in.",
+        "rationale": "Compacting spends a turn and changes the history; at 200k tokens on a 1M window it should be the operator's choice each time."
+      },
+      {
+        "summary": "'/usage-limits' and readout 'Open usage' open the lower-left widget drill-in through a window event until S3 ships /usage.",
+        "rationale": "The /usage page belongs to S3 (PAN-6056)."
+      }
+    ],
+    "items": [
+      {
+        "id": "config",
+        "title": "S4 usage settings in the usage: config block (backend)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/config.ts",
+            "src/lib/settings-api-usage.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/lib/plan-usage/__tests__/config.test.ts",
+            "src/lib/__tests__/settings-api-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/config.test.ts src/lib/__tests__/settings-api-usage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "config.test.ts and settings-api-usage.test.ts exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "FR-11",
+            "FR-14",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add warn_percent (50..99, default 80), notify (default true), auto_continue (default true), snooze_limited (default false), fallback_model (string|null, default null, /^[A-Za-z0-9._:\\[\\]\\/-]{1,128}$/), idle_compaction ('on_return'|'before_cache_expiry'|'never', default 'on_return') to YamlPlanUsageConfig/PlanUsageConfig in src/lib/plan-usage/config.ts and ApiUsageConfig/validateUsageSettings/usageSettingsFromConfig in src/lib/settings-api-usage.ts; mirror the type in the frontend Settings types.ts usage field. Invalid YAML values read as defaults. Do not edit schema.ts or settings-api.ts. Never put a model id literal in code as a default."
+        },
+        "items": [
+          {
+            "id": "config.ac1",
+            "title": "Given no usage block in config.yaml, readPlanUsageConfig() returns warnPercent 80, notify true, autoContinue true, snoozeLimited false, fallbackModel null and idleCompaction 'on_return'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac2",
+            "title": "validateUsageSettings rejects warn_percent 101, fallback_model 'a b' and idle_compaction 'sometimes' with one 'usage.<key> must ...' error each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac3",
+            "title": "usageSettingsFromConfig() returns all eight usage keys, with fallback_model null when it is unset.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac4",
+            "title": "After a saved fallback_model and invalidatePlanUsageConfig(), readPlanUsageConfig() returns that fallbackModel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contracts-limits",
+        "title": "Shared plan-usage limit helpers and new UsageLimitHoldEntry fields in contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6057",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/plan-usage-limits.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/usage-limit-hold.ts",
+            "packages/contracts/src/__tests__/plan-usage-limits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/plan-usage-limits.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-limits.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8",
+            "FR-11"
+          ],
+          "foundationFor": [
+            "hold-sources",
+            "fallback-resolve",
+            "headroom-lib",
+            "near-limit-server",
+            "near-limit-needs-you",
+            "limit-card"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. New packages/contracts/src/plan-usage-limits.ts exporting planUsageProviderForModel, isWindowExhausted, exhaustedResetAt (latest resetsAt of exhausted windows; scoped windows count only when modelScope is a case-insensitive substring of the model id; null when none or more than 31 days ahead), modelExhaustion and nearLimitWindows (active account only, id 'plan-usage-near:<accountKey>:<windowId>:<resetBucket>' with resetsAt rounded to the nearest 10 minutes (provider resets land at :59:59.786, so flooring would flip buckets)). Export it from packages/contracts/src/index.ts. Add optional fields detection, harness, provider, message, variant, autoContinueCancelled to UsageLimitHoldEntry and widen resetSource to include 'rollout-rate-limits' and 'snapshot'."
+        },
+        "items": [
+          {
+            "id": "contracts-limits.ac1",
+            "title": "planUsageProviderForModel returns 'codex' for harness codex and for 'gpt-5.6', 'claude' for 'claude-opus-5-5' on claude-code, and null for 'k3' on claude-code.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-limits.ac2",
+            "title": "Given a snapshot whose Claude weekly window has limitReached true and a future resetsAt, exhaustedResetAt(snapshot, 'claude', now) returns that resetsAt; a scoped 'Fable' window counts only when the model id contains 'fable'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-limits.ac3",
+            "title": "exhaustedResetAt returns null when the only exhausted window resets more than 31 days after now.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-limits.ac4",
+            "title": "nearLimitWindows(snapshot, 80) returns one entry per active-account window at or above 80 percent and none for pool accounts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reset-text",
+        "title": "parseTryAgainText for Codex/ACP 'try again at/in' reset text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/limit-reset-text.ts",
+            "src/lib/overdeck/__tests__/limit-reset-text.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/limit-reset-text.test.ts"
+          ],
+          "expected_outputs": [
+            "limit-reset-text.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add parseTryAgainText(text, at) to src/lib/overdeck/limit-reset-text.ts: 'try again at 2:48 PM.', 'try again at Jan 2nd, 2027 3:05 PM.' (server local time, +60 s, next future instant after at) and 'try again in N seconds|minutes|hours'. Leave parseLimitResetText unchanged."
+        },
+        "items": [
+          {
+            "id": "reset-text.ac1",
+            "title": "Given at = 2026-09-02T13:58:53Z in a UTC test zone, parseTryAgainText('...try again at 2:48 PM.', at) returns 2026-09-02T14:49:00.000Z.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reset-text.ac2",
+            "title": "parseTryAgainText returns the dated instant plus 60 s for 'try again at Jan 2nd, 2027 3:05 PM.'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reset-text.ac3",
+            "title": "parseTryAgainText('try again in 5 minutes', at) returns at + 5 minutes, and it returns null for text with no 'try again' phrase.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-403",
+        "title": "Detect Claude Code 403 usage-limit records (Kimi model on the Claude harness)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-provider-error.ts",
+            "src/lib/overdeck/__tests__/conversation-provider-error.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-provider-error.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-provider-error.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In usageLimitOf (src/lib/overdeck/conversation-provider-error.ts) also accept apiErrorStatus 403 when the message text matches /\\busage limit\\b/i; derive window from the text (/weekly|7-day/ -> seven_day, /5-hour|five-hour/ -> five_hour) when quotaLimits is absent. Add the real 403 text from PRD section 2 as a test record."
+        },
+        "items": [
+          {
+            "id": "claude-403.ac1",
+            "title": "Given an assistant record with isApiErrorMessage true, apiErrorStatus 403 and text \"You've reached your weekly (7-day) usage limit\", providerErrorFromTranscriptTail returns usageLimit with window 'seven_day'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-403.ac2",
+            "title": "A 403 record whose text has no 'usage limit' still returns usageLimit null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-403.ac3",
+            "title": "Existing rate_limit and 429 records keep their current resetsAt and source values.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-detect",
+        "title": "Codex usage_limit_exceeded turns become usage limits with the rollout reset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/codex-thread-status.ts",
+            "src/lib/overdeck/codex-provider-error.ts",
+            "src/lib/overdeck/conversation-provider-error.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/lib/overdeck/__tests__/fixtures/codex-usage-limit-rollout.jsonl",
+            "src/lib/conversations/__tests__/codex-thread-status.test.ts",
+            "src/lib/overdeck/__tests__/codex-provider-error.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/codex-thread-status.test.ts src/lib/overdeck/__tests__/codex-provider-error.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "codex-thread-status.test.ts and codex-provider-error.test.ts exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. codex-thread-status.ts: kind 'usage-limit' for codex_error_info usage_limit_exceeded/usageLimitExceeded (or a non-null rate_limit_reached_type on the newest token_count); readCodexLastTurn also returns the newest token_count rate_limits. codex-provider-error.ts: fill usageLimit (resetsAt from the window with used_percent >= 100, source 'rollout-rate-limits'; else parseTryAgainText, source 'message-text'; else null), window five_hour/seven_day by window_minutes, variant from rate_limit_reached_type (workspace-cap / credits-depleted). Widen ConversationUsageLimit (variant, source) and ConversationProviderError.kind in conversation-provider-error.ts types and the frontend chat-types.ts mirror. Fixture = the two real records from PRD section 2."
+        },
+        "items": [
+          {
+            "id": "codex-detect.ac1",
+            "title": "Given the codex-usage-limit-rollout.jsonl fixture, readCodexLastTurn returns failure.kind 'usage-limit' and the token_count rate_limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-detect.ac2",
+            "title": "readCodexConversationProviderError on the fixture returns usageLimit.resetsAt = new Date(1788374899 * 1000).toISOString() with source 'rollout-rate-limits' and window 'five_hour'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-detect.ac3",
+            "title": "Without a rate_limits record the reset falls back to parseTryAgainText of the error message with source 'message-text'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-detect.ac4",
+            "title": "rate_limit_reached_type 'workspace_member_usage_limit_reached' produces variant 'workspace-cap'; unauthorized failures keep kind 'auth'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acp-detect",
+        "title": "ACP/OpenCode/Grok prompt_failed usage-limit reader",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/acp-usage-limit.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/__tests__/acp-usage-limit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/acp-usage-limit.test.ts src/lib/overdeck/__tests__/conversation-list-codex-provider-error.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "acp-usage-limit.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New src/lib/overdeck/acp-usage-limit.ts: acpProviderErrorFromTail walks newest-first over prompt_failed/turn_completed records; prompt_failed content matching /\\b(usage limit|rate limit|quota|too many requests|429|limit reached|exceeded your current quota)\\b/i yields usageLimit with resetsAt from parseTryAgainText then parseLimitResetText. Export readAcpConversationProviderError(path) using readTranscriptTail. Register 'acp-jsonl' in providerErrorReaders in src/lib/overdeck/conversation-list.ts. prompt_stalled is ignored."
+        },
+        "items": [
+          {
+            "id": "acp-detect.ac1",
+            "title": "Given an ACP transcript ending in prompt_failed with content 'Rate limit exceeded: try again in 10 minutes', acpProviderErrorFromTail returns usageLimit with resetsAt 10 minutes after the record timestamp.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-detect.ac2",
+            "title": "A prompt_failed with content 'connection reset by peer' returns a providerError with usageLimit null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-detect.ac3",
+            "title": "A turn_completed after a prompt_failed returns null, and a trailing prompt_stalled record is skipped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kimi-pane",
+        "title": "Kimi Code pane-text usage-limit matcher",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/kimi-pane-usage-limit.ts",
+            "src/lib/overdeck/__tests__/kimi-pane-usage-limit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/kimi-pane-usage-limit.test.ts"
+          ],
+          "expected_outputs": [
+            "kimi-pane-usage-limit.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and CP-1. New src/lib/overdeck/kimi-pane-usage-limit.ts: kimiUsageLimitFromPane(screen) looks at the last 15 non-empty lines (ANSI stripped) for the newest line starting with 'Server:' or 'LLM provider error:' that matches /\\b(403|429)\\b/ and /usage limit|rate limit|quota/i; returns { headline, key } (both the line, headline <= 200 chars) or null. CP-1: capture a real Kimi Code limit line on a throwaway session if possible and add it to the test; record the outcome in the PR."
+        },
+        "items": [
+          {
+            "id": "kimi-pane.ac1",
+            "title": "Given a pane whose last lines contain \"Server: Error code: 403 - You've reached your 5-hour usage limit\", kimiUsageLimitFromPane returns that line as headline and key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kimi-pane.ac2",
+            "title": "A pane that quotes 'usage limit' in ordinary output without the Server:/LLM provider error: prefix returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kimi-pane.ac3",
+            "title": "A matching line older than the last 15 non-empty lines returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reader-registry",
+        "title": "Per-transcript-kind usage-limit detection registry; scheduled messages stay Claude-only",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-usage-limit.ts",
+            "src/lib/overdeck/__tests__/conversation-usage-limit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-usage-limit.test.ts src/lib/overdeck/__tests__/conversation-usage-limit-feed.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-usage-limit tests exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "hold-sources"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and D-4. In src/lib/overdeck/conversation-usage-limit.ts change USAGE_LIMIT_READER to Record<HarnessTranscriptKind, UsageLimitDetection | null> ('claude','codex','acp','kimi-pane'; null for ohmypi, muse, prime-agent). Export usageLimitDetectionFor(harness) and readUsageLimitFromTranscript(path, detection). harnessHasUsageLimitReader = detection !== null. conversationSupportsScheduledMessages returns true only for transcriptKind 'claude-jsonl' (and not vault). readConversationUsageLimit dispatches by detection (kimi-pane -> null). Widen ConversationLimitState.source."
+        },
+        "items": [
+          {
+            "id": "reader-registry.ac1",
+            "title": "usageLimitDetectionFor returns 'codex' for harness codex, 'acp' for opencode and grok, 'kimi-pane' for kimi-code and null for pi.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader-registry.ac2",
+            "title": "conversationSupportsScheduledMessages returns false for a Codex conversation and true for a Claude Code conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader-registry.ac3",
+            "title": "Given a Codex conversation whose rollout is the codex-detect fixture, readConversationUsageLimit returns limited true with the rollout resetsAt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader-registry.ac4",
+            "title": "Given an ACP conversation ending in a limit prompt_failed, readConversationUsageLimit returns limited true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-reset",
+        "title": "resolveHoldResetAt: structured transcript, then snapshot, then text, then pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/usage-limit-hold.ts",
+            "tests/unit/lib/usage-limit-hold.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/usage-limit-hold.test.ts"
+          ],
+          "expected_outputs": [
+            "usage-limit-hold.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 and D-5. In src/lib/usage-limit-hold.ts add snapshotResetsAt to the resolveHoldResetAt input and widen transcript.source. Order: transcript source quota-limits|rollout-rate-limits, then snapshotResetsAt (source 'snapshot'), then transcript message-text, then pane text, else null. Skip any candidate more than 31 days after firstSeenAtMs."
+        },
+        "items": [
+          {
+            "id": "hold-reset.ac1",
+            "title": "Given a transcript reset with source 'rollout-rate-limits' and a different snapshot reset, resolveHoldResetAt returns the transcript reset.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-reset.ac2",
+            "title": "Given a transcript reset with source 'message-text' and a snapshot reset, resolveHoldResetAt returns the snapshot reset with source 'snapshot'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-reset.ac3",
+            "title": "A candidate 40 days after firstSeenAtMs is skipped and the next source wins.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-sources",
+        "title": "Usage-limit hold tracks transcript and pane-text limits for every harness",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/usage-limit-hold-sources.ts",
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold-sources.test.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-limit-hold-sources.test.ts src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/services/usage-limit-hold.ts"
+          ],
+          "expected_outputs": [
+            "both usage-limit-hold service test files exit 0",
+            "typecheck completes without errors",
+            "line count at most 850"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "hold-auto-continue",
+            "hold-notify",
+            "limit-card",
+            "limited-marks"
+          ],
+          "parallelSafeReason": "Touches only the hold service and its new sources module; no other item edits these files until hold-auto-continue, which waits on it."
+        },
+        "narrative": {
+          "Action": "PRD WI-10 and D-3/D-6. New src/dashboard/server/services/usage-limit-hold-sources.ts holds listing and per-subject detection; services/usage-limit-hold.ts stays <= 850 lines. Listing keeps today's liveness filters but admits any harness with usageLimitDetectionFor !== null. Detection: claude -> pane menu (unchanged) else transcript; codex/acp -> transcript (agents via resolveAgentTranscriptCandidate, conversations via resolveSessionFile); kimi-pane -> kimiUsageLimitFromPane. HoldRecord gains limitKey; blocked transcript/pane-text entries are removed only when detection is null or the key differs; menu-gone deletion applies to pane-menu entries only; resumedKeys stops re-creation of a resumed key. resumeEntry skips the menu answer for non pane-menu entries and calls deliverContinueMessage. Entry fields detection/harness/provider/message/variant/headline; snapshotResetsAt = exhaustedResetAt(readSnapshot(), provider, now, model) via an injected dep. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "hold-sources.ac1",
+            "title": "Given a live Codex conversation whose rollout is the codex-detect fixture, one scan creates one entry with detection 'transcript', provider 'codex' and resetsAt from the rollout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-sources.ac2",
+            "title": "The transcript entry survives a second scan with the same transcript, and after a delivered resume the same limitKey does not create a new entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-sources.ac3",
+            "title": "A new failure record with a later timestamp creates a new entry for the same session.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-sources.ac4",
+            "title": "startDueAutoResumes returns null for an ACP limit entry with unknown reset, and the existing Claude pane-menu test cases in usage-limit-hold.test.ts produce the same results unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-sources.ac5",
+            "title": "wc -l prints at most 850 for src/dashboard/server/services/usage-limit-hold.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-auto-continue",
+        "title": "Auto-continue for conversations, per-entry cancel/resume routes, snooze_limited, hold fixture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/usage-limit-hold.ts",
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/routes/usage-limit-hold.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/usage-limit-hold-routes.test.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "tests/unit/lib/usage-limit-hold.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/usage-limit-hold-routes.test.ts src/dashboard/server/services/__tests__/usage-limit-hold.test.ts tests/unit/lib/usage-limit-hold.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "hold route, service and telemetry-docs tests exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and D-7. holdResumeMode takes { autoContinueConversations, cancelled, stale, autoResumesInLast24h } and is recomputed every scan; conversations are auto when usage.auto_continue and not cancelled. Two guards apply to every transcript/pane-text entry (agents included; pane-menu entries unchanged): stale = the entry was first seen more than 30 minutes after its resetsAt (an old limit record still at the tail of an idle session, e.g. after a dashboard restart) -> operator; and after 3 automatic resumes of the same session within 24 h -> operator. Cancellations persist across dashboard restarts in ~/.overdeck/state/usage-limit-hold-cancelled.json keyed '<session>:<limitKey>' (async atomic write, entries older than 7 days pruned on write). Add setHoldAutoContinue and resumeHoldEntryNow; routes POST /api/usage-limit-hold/:id/auto-continue {enabled} and POST /api/usage-limit-hold/:id/resume (scope operate) with route-scopes rows, telemetry client_route entries, docs/TELEMETRY.md entries and no-loss-matrix rows. snooze_limited snoozes a new conversation entry until resetsAt via applyTriageUpdate. OVERDECK_USAGE_LIMIT_HOLD_FIXTURE makes getUsageLimitHoldSnapshot return fixture entries and the per-entry routes answer without acting."
+        },
+        "items": [
+          {
+            "id": "hold-auto-continue.ac1",
+            "title": "Given usage.auto_continue true, a held operator conversation entry is auto-resumed at resetsAt + 60 s (fake timers) and sends USAGE_LIMIT_RESUME_MESSAGE.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-auto-continue.ac2",
+            "title": "POST /api/usage-limit-hold/:id/auto-continue with {enabled:false} returns 200 and the entry is not auto-resumed at its reset; an unknown id returns 404; POST /api/usage-limit-hold/:id/resume returns 202 and starts an operator run for that one entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-auto-continue.ac3",
+            "title": "Given a transcript entry first seen 45 minutes after its resetsAt, startDueAutoResumes returns null for it (stale guard), and a session auto-resumed 3 times in 24 h falls back to operator.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-auto-continue.ac4",
+            "title": "A cancellation persists across a simulated restart: after _resetUsageLimitHoldForTests and a rescan of the same session and limitKey, the entry still reports autoContinueCancelled true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-auto-continue.ac5",
+            "title": "route-scopes.ts contains both new paths with scope 'operate', usage.snooze_limited applies snoozedUntil = resetsAt through applyTriageUpdate, and telemetry-docs.test.ts passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-notify",
+        "title": "Activity entry, desktop notification and TTS when a session becomes held",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/usage-limit-hold-sources.ts",
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold-sources.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-limit-hold-sources.test.ts"
+          ],
+          "expected_outputs": [
+            "usage-limit-hold-sources.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. When the hold stores a new entry, emitActivityEntryOnce with id 'usage-limit-hit:<session>:<limitKey>', level warn, message '<label> stopped on the <provider> <window> usage limit; resets <clock>' (or 'reset time unknown'), link to the conversation or agent, desktop = usage.notify; on 'appended' and notify, emitActivityTts priority 1 eventType 'usage-limit.hit'."
+        },
+        "items": [
+          {
+            "id": "hold-notify.ac1",
+            "title": "When a new entry is stored, the hold emits one activity entry with id 'usage-limit-hit:<session>:<limitKey>' and level 'warn'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-notify.ac2",
+            "title": "A second scan of the same entry emits no new activity entry and no TTS.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-notify.ac3",
+            "title": "With usage.notify false, the hold emits the activity entry with desktop false and emits no activity.tts event.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit-card",
+        "title": "Conversation usage-limit card with resume, auto-continue, snooze and copy actions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/UsageLimitReachedCard.tsx",
+            "src/dashboard/frontend/src/components/chat/UsageLimitActions.tsx",
+            "src/dashboard/frontend/src/lib/useUsageLimitHoldEntry.ts",
+            "src/dashboard/frontend/src/lib/usageLimitHold.ts",
+            "src/dashboard/frontend/src/components/chat/MessagesTimeline.logic.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/TimelineRowRenderer.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/PaneChoiceCard.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/UsageLimitReachedCard.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/UsageLimitReachedCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "UsageLimitReachedCard.test.tsx exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "parallelSafeReason": "Frontend-only; the files it edits are not edited by any item that can run at the same time except via the declared edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-13. New UsageLimitReachedCard.tsx (messagesTimeline), UsageLimitActions.tsx, lib/useUsageLimitHoldEntry.ts (useUsageLimitHoldEntry(session), useUsageLimitHoldIndex() over the existing ['usage-limit-hold'] query), API helpers in lib/usageLimitHold.ts. New timeline row kind 'usage-limit' in MessagesTimeline.logic.ts, mounted via MessagesTimeline.tsx (<= 895 lines), TimelineRowRenderer.tsx and ConversationPanel.tsx (<= 925 lines). Copy per mockup state c-limit and PRD WI-13. PaneChoiceCard's UsageLimitCard renders UsageLimitActions (no Resume now). Append new frontend tests to scripts/frontend-test-subset.txt. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "limit-card.ac1",
+            "title": "Given a hold entry with detection 'transcript', provider 'codex' and a future resetsAt, the conversation renders 'Usage limit reached' with 'Resets at <clock>' and the countdown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card.ac2",
+            "title": "Given resetsAt null, the card renders 'Reset time unknown.', enables Resume now and hides Snooze until reset.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card.ac3",
+            "title": "Clicking Cancel posts {enabled:false} to /api/usage-limit-hold/:id/auto-continue and the status line then shows 'Auto-continue is off · Turn on'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card.ac4",
+            "title": "Clicking Copy error stores the entry message on the clipboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card.ac5",
+            "title": "wc -l prints at most 895 for MessagesTimeline.tsx and at most 925 for ConversationPanel.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit-card-handoff",
+        "title": "Switch model and Hand off actions open the handoff dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ForkModal.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/DeckDialogsHost.tsx",
+            "src/dashboard/frontend/src/components/chat/UsageLimitActions.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/UsageLimitActions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/UsageLimitActions.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "UsageLimitActions.test.tsx exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 and D-8. ForkModal gains initialLaunchModel?: string; DeckDialogsHost passes detail.launchModel through. Hand off dispatches overdeck:open-fork-modal {conversation, mode:'handoff'}; Switch model dispatches the same with launchModel = usage.fallback_model when set, else the first picker model whose provider modelExhaustion reports not exhausted. Hidden for agents. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "limit-card-handoff.ac1",
+            "title": "Clicking Hand off opens the handoff dialog through overdeck:open-fork-modal with mode 'handoff' for the conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card-handoff.ac2",
+            "title": "Clicking Switch model with usage.fallback_model 'claude-sonnet-5-5' opens ForkModal with that launch model preselected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card-handoff.ac3",
+            "title": "Given an agent entry (no conversation), the card renders neither Switch model nor Hand off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit-card-chatgpt",
+        "title": "ChatGPT workspace-cap and credits-depleted variants of the limit card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/UsageLimitReachedCard.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/UsageLimitReachedCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/UsageLimitReachedCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "UsageLimitReachedCard.test.tsx exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. In UsageLimitReachedCard: variant workspace-cap renders head 'ChatGPT usage limit reached', the workspace sentence, Copy request for admin (fixed text with the date) and Manage usage (Codex manageUsageUrl from src/lib/plan-usage/plan-capacity.ts, copied into the frontend constant if it cannot be imported). credits-depleted renders 'Your ChatGPT credits are used up.' and Manage usage. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "limit-card-chatgpt.ac1",
+            "title": "Given variant 'workspace-cap', the card renders \"You've reached your workspace's limit for using your ChatGPT plan in other apps.\" and a Copy request for admin button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card-chatgpt.ac2",
+            "title": "Clicking Copy request for admin stores the admin request text on the clipboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-card-chatgpt.ac3",
+            "title": "Given variant 'credits-depleted', the card renders 'Your ChatGPT credits are used up.' with a Manage usage link to https://chatgpt.com/#settings/Usage.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limited-marks",
+        "title": "'Limited' marks on conversation rows and agent rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversationMeta.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Use useUsageLimitHoldIndex() keyed by session. ConversationRow.tsx (<= 945 lines): gauge mark before the AwaitingInputIndicator branch with title 'Usage limit reached · resets <clock>' or 'Continues automatically at <clock>'. conversationMeta.ts stateWord returns 'Limited' for a held conversation before 'Needs you'. AgentStepRow.tsx (<= 885 lines): same mark beside AwaitingInputIndicator. Warning colour token only. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "limited-marks.ac1",
+            "title": "Given a held conversation, stateWord returns 'Limited'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-marks.ac2",
+            "title": "A held conversation row renders a mark whose title starts with 'Continues automatically at' when its entry resumeMode is 'auto'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-marks.ac3",
+            "title": "A held agent renders the mark in its rail row; an unheld agent renders none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-marks.ac4",
+            "title": "wc -l prints at most 945 for ConversationRow.tsx and at most 885 for AgentStepRow.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit-toast",
+        "title": "Toast when a session becomes held",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/useUsageLimitToasts.ts",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/useUsageLimitToasts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/plan-usage/__tests__/useUsageLimitToasts.test.ts"
+          ],
+          "expected_outputs": [
+            "useUsageLimitToasts.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. New components/plan-usage/useUsageLimitToasts.ts mounted once in components/frame/LeftColumn.tsx. Entries present on the first data load do not toast; each later new id+limitKey shows toast.warning('Usage limit reached', {description: label, action: Open -> navigate to the conversation or agent}). Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "limit-toast.ac1",
+            "title": "Given entries present on the first hold load, the hook shows no toast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-toast.ac2",
+            "title": "When a new entry appears in a later hold response, the hook shows toast.warning with 'Usage limit reached' and the entry label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit-toast.ac3",
+            "title": "When the same entry is in the next response, the hook shows no second toast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "near-limit-server",
+        "title": "Near-limit and exhaustion activity entries from plan_usage.changed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-alerts.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-alerts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-alerts.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/main.ts"
+          ],
+          "expected_outputs": [
+            "plan-usage-alerts.test.ts exits 0",
+            "typecheck completes without errors",
+            "main.ts line count at most 992"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18 and D-9. New src/dashboard/server/services/plan-usage-alerts.ts subscribes to the event store; on plan_usage.changed it computes nearLimitWindows(snapshot, warnPercent) and exhausted windows and calls emitActivityEntryOnce with ids plan-usage-near:<accountKey>:<windowId>:<resetBucket> (level warn) and plan-usage-out:... (level error), message like 'Claude weekly limit at 84% · resets Sat 4:00 PM', desktop = usage.notify; TTS on 'appended' and notify. Add one line to src/dashboard/server/main.ts after line 223 to start it on the primary dashboard."
+        },
+        "items": [
+          {
+            "id": "near-limit-server.ac1",
+            "title": "Given a snapshot with the Claude weekly window at 84 percent, the service calls emitActivityEntryOnce once with id 'plan-usage-near:claude:native:<windowId>:<bucket>'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "near-limit-server.ac2",
+            "title": "The same snapshot emitted twice produces one appended entry and one 'duplicate' outcome, and no second TTS.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "near-limit-server.ac3",
+            "title": "A window at 100 percent with limitReached emits a 'plan-usage-out:' entry with level 'error'; a window at 79 percent emits nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "near-limit-server.ac4",
+            "title": "wc -l prints at most 992 for src/dashboard/server/main.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "near-limit-needs-you",
+        "title": "One Needs-you row per near-limit window, derived from the snapshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/planUsageAlerts.ts",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageAlertCard.tsx",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/components/DecisionsPanel.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/planUsageAlerts.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/planUsageAlerts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "planUsageAlerts.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19 and D-9. New lib/planUsageAlerts.ts (planUsageAlertDecisions(snapshot, warnPercent, dismissed)), components/plan-usage/PlanUsageAlertCard.tsx; reads warn_percent through useUsageSettings (created by fallback-resolve). useDecisions.ts (<= 850 lines) adds a non-blocking planUsageAlert decision; DecisionsPanel.tsx renders PlanUsageAlertCard: '<Provider> <window> at <N>% · resets <clock>', Open usage (dispatch overdeck:open-plan-usage {provider}), Dismiss (localStorage by row id). Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "near-limit-needs-you.ac1",
+            "title": "Given two active-account windows at 84 and 91 percent and warnPercent 80, planUsageAlertDecisions returns exactly two non-blocking decisions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "near-limit-needs-you.ac2",
+            "title": "planUsageAlertDecisions returns no decision for a dismissed row id and returns it again for a new reset bucket.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "near-limit-needs-you.ac3",
+            "title": "DecisionsPanel renders PlanUsageAlertCard text 'Claude weekly at 84%' for the decision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "near-limit-needs-you.ac4",
+            "title": "wc -l prints at most 850 for useDecisions.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-alert",
+        "title": "cost_alert reaches the activity log",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/service-health.ts",
+            "src/lib/cloister/__tests__/service-health-cost-alert.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/service-health-cost-alert.test.ts"
+          ],
+          "expected_outputs": [
+            "service-health-cost-alert.test.ts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20 and D-10. In checkCostAlerts (src/lib/cloister/service-health.ts) after host.emit, call void emitActivityEntryOncePortable with id 'cost-alert:<type>:<entity>:<level>:<YYYY-MM-DD>', source 'cloister', level error for limit_reached else warn, message with the type, entity and dollar amounts, desktop true only for limit_reached."
+        },
+        "items": [
+          {
+            "id": "cost-alert.ac1",
+            "title": "When checkCostAlerts sees a new per_issue limit_reached alert, it calls emitActivityEntryOncePortable once with level 'error' and desktop true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-alert.ac2",
+            "title": "A warning-level alert emits level 'warn' with desktop false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-alert.ac3",
+            "title": "An alert already in activeCostAlertKeys emits no activity entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "headroom-lib",
+        "title": "Pure headroom warnings and routed-model helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/headroom.ts",
+            "src/lib/plan-usage/__tests__/headroom.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/headroom.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "headroom.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 and D-11. New src/lib/plan-usage/headroom.ts: headroomWarnings(snapshot, models, warnPercent) -> one line per distinct provider whose active-account tightest window >= warnPercent ('Headroom: Claude weekly limit at 84% (resets Sat 4:00 PM). The run starts anyway.'); routedModels('swarm', {issueId, workspace}) = [resolveRoutedSpawnModel({role:'work', issueId, workspace})]; routedModels('flywheel') = [(await resolveFlywheelLaunch({})).model, resolveModel('work', undefined, cfg)]; fetchSnapshotForCli() = callDashboard('/api/plan-usage'), null on any error."
+        },
+        "items": [
+          {
+            "id": "headroom-lib.ac1",
+            "title": "Given a snapshot with Claude weekly at 84 percent and models ['claude-opus-5-5', 'claude-sonnet-5-5'], headroomWarnings returns exactly one line starting 'Headroom: Claude'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headroom-lib.ac2",
+            "title": "Given a null snapshot, headroomWarnings returns an empty array.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "headroom-lib.ac3",
+            "title": "A provider at 79 percent with warnPercent 80 produces no line, and a model with no plan-usage provider is ignored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preflight-swarm",
+        "title": "pan swarm prints headroom warnings and still starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/swarm.ts",
+            "tests/unit/cli/commands/swarm-headroom.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/swarm-headroom.test.ts tests/unit/cli/commands/swarm.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "swarm-headroom.test.ts and swarm.test.ts exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. In src/cli/commands/swarm.ts (<= 970 lines) add an injectable deps.headroomWarnings (default: fetchSnapshotForCli + routedModels('swarm') + headroomWarnings with readPlanUsageConfig().warnPercent) and print each line with console.warn(chalk.yellow(...)) just before deps.ensureSwarmForeman(. Exit code unchanged."
+        },
+        "items": [
+          {
+            "id": "preflight-swarm.ac1",
+            "title": "Given deps.headroomWarnings returning one line, swarmCommand prints that line and then calls ensureSwarmForeman.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-swarm.ac2",
+            "title": "When deps.headroomWarnings rejects, swarmCommand still calls ensureSwarmForeman and prints no headroom line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-swarm.ac3",
+            "title": "wc -l prints at most 970 for src/cli/commands/swarm.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preflight-flywheel",
+        "title": "Flywheel start returns and prints headroom warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/flywheel.ts",
+            "src/dashboard/server/routes/flywheel.ts",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelConversationPane.tsx",
+            "src/dashboard/server/routes/__tests__/flywheel-headroom.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/flywheel-headroom.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "flywheel-headroom.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. flywheelStartCommand (src/cli/commands/flywheel.ts) prints headroom lines after the start line; postFlywheelStartPayload (src/dashboard/server/routes/flywheel.ts) adds headroomWarnings: string[] to the success body using getPlanUsageSnapshot(); FlywheelConversationPane.tsx shows toast.warning per returned line on start success."
+        },
+        "items": [
+          {
+            "id": "preflight-flywheel.ac1",
+            "title": "When the snapshot has a routed provider at or above 80 percent, postFlywheelStartPayload returns 200 with a non-empty headroomWarnings array and the flywheel starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-flywheel.ac2",
+            "title": "With a null snapshot the body contains headroomWarnings [].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-flywheel.ac3",
+            "title": "flywheelStartCommand prints each headroom line in yellow after the start confirmation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preflight-orders",
+        "title": "Order-book start returns and prints headroom warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/frontend/src/components/orders/BookHeader.tsx",
+            "src/dashboard/server/routes/__tests__/orders-headroom.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/orders-headroom.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "orders-headroom.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. runOrdersStart (src/cli/commands/orders.ts) prints headroom lines; postOrderStartPayload (src/dashboard/server/routes/orders.ts) appends them to warnings on success; BookHeader.tsx shows toast.warning for every returned warning (it ignores warnings today)."
+        },
+        "items": [
+          {
+            "id": "preflight-orders.ac1",
+            "title": "When a routed provider is at or above 80 percent, postOrderStartPayload returns ok true with the headroom line inside warnings and the book starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-orders.ac2",
+            "title": "runOrdersStart prints the headroom line and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-orders.ac3",
+            "title": "BookHeader shows one toast per returned warning after a successful start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fallback-resolve",
+        "title": "resolveNewConversationModel and quick-create substitution",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/fallbackModel.ts",
+            "src/dashboard/frontend/src/components/plan-usage/useUsageSettings.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useCreateConversation.ts",
+            "src/dashboard/frontend/src/lib/__tests__/fallbackModel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/fallbackModel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "fallbackModel.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25 and D-12. New lib/fallbackModel.ts: resolveNewConversationModel({defaultModel, harness, fallbackModel, snapshot, nowMs}) returns {model, fallbackFrom|null} using modelExhaustion; no substitution when fallbackModel is null, equals the default, or is itself exhausted. New components/plan-usage/useUsageSettings.ts reads the ['settings'] query's usage block with the WI-1 defaults (shared later by near-limit-needs-you, limit-card-handoff and compact-send-ui). useCreateConversation.ts applies it and toasts 'Using <fallback>: <Provider> is out of usage · resets <clock>'. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "fallback-resolve.ac1",
+            "title": "Given fallbackModel null, resolveNewConversationModel returns the default model with fallbackFrom null for every fixture snapshot, including an exhausted one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-resolve.ac2",
+            "title": "Given an exhausted Claude weekly window and fallbackModel 'gpt-5.6' with Codex not exhausted, it returns 'gpt-5.6' with fallbackFrom.provider 'claude'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-resolve.ac3",
+            "title": "Given the fallback model's own provider exhausted, it returns the default model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-resolve.ac4",
+            "title": "Given quick create with no fallback set, useCreateConversation posts the default model in the /api/conversations body.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fallback-notice",
+        "title": "Fallback banner in the Home composer and the new-conversation dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/FallbackModelNotice.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/FallbackModelNotice.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/FallbackModelNotice.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "FallbackModelNotice.test.tsx exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26. New components/chat/FallbackModelNotice.tsx; used in home/HomeComposer.tsx and newConversation/NewConversationDialog.tsx. Copy per mockup c-fallback: 'Using <fallback name>', '<Provider> is out of usage for <model> (<window>) · resets <clock>', button 'Use <default name>' reverts the draft to the default, dismiss stored per provider and reset in localStorage. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "fallback-notice.ac1",
+            "title": "Given a fallback in use, the Home composer renders 'Using <fallback name>' and the reset clock.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-notice.ac2",
+            "title": "Clicking 'Use <default name>' updates the draft model to the default and closes the banner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-notice.ac3",
+            "title": "A dismissed banner stays hidden for the same provider and reset and returns for a new reset.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-readout",
+        "title": "Composer limits readout with per-window, pool, Set up and Context rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/LimitsReadout.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/ProviderLimitRows.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/usePlanUsagePrefs.ts",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/LimitsReadout.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/plan-usage/__tests__/LimitsReadout.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LimitsReadout.test.tsx exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ],
+          "parallelSafeReason": "New components plus a one-line mount; ComposerToolbar and the plan-usage widget are touched by no concurrent item."
+        },
+        "narrative": {
+          "Action": "PRD WI-29, D-14, D-17. New components/plan-usage/LimitsReadout.tsx and ProviderLimitRows.tsx; mount in ComposerToolbar.tsx left of ContextWindowMeter; usePlanUsagePrefs.ts gains composerReadout (default true); PlanUsageWidget.tsx listens to overdeck:open-plan-usage and opens the popover drill-in for detail.provider. Button '5h NN% wk NN%'; panel rows with MiniBar-style hairline and pace tick; pool row (mean headline of enabled accounts) when two or more accounts; 'Limits — Set up' when not_configured; Context row with the tick from autoCompactThresholdTokens. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "composer-readout.ac1",
+            "title": "Given a Claude conversation and a snapshot with session 40 percent and weekly 20 percent, the toolbar renders a readout button showing '5h 40%' and 'wk 20%'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-readout.ac2",
+            "title": "Opening the readout renders one row per window, a pool row when the provider has two enabled accounts, and a Context row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-readout.ac3",
+            "title": "A provider with status not_configured renders 'Limits' with a Set up button that opens Settings → Usage.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-readout.ac4",
+            "title": "Clicking a window row dispatches overdeck:open-plan-usage with provider 'claude', and with composerReadout false no readout button renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-limits-command",
+        "title": "/usage-limits composer command and inline banner",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/slashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/UsageLimitsBanner.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/UsageLimitsBanner.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/UsageLimitsBanner.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "UsageLimitsBanner.test.tsx exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-28. slashCommands.ts adds /usage-limits to STATIC_SLASH_COMMANDS; new components/chat/UsageLimitsBanner.tsx (rows from ProviderLimitRows, email redacted until clicked, Open usage dispatches overdeck:open-plan-usage, Manage usage link, dismiss); ComposerFooter.tsx intercepts /^\\/usage-limits\\s*$/i like /handoff and mounts the banner beside LimitResetNotice; no provider data -> toast('Usage limits are unavailable for this provider'). ComposerFooter.tsx stays <= 950 lines. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "usage-limits-command.ac1",
+            "title": "getSlashCommands returns a '/usage-limits' entry for claude-code and codex harnesses.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limits-command.ac2",
+            "title": "Submitting '/usage-limits' sends no message and renders the 'Usage limits' banner with one row per window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limits-command.ac3",
+            "title": "Given a conversation with no plan-usage provider, submitting '/usage-limits' shows the toast 'Usage limits are unavailable for this provider'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-limits-command.ac4",
+            "title": "wc -l prints at most 950 for ComposerFooter.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "autocompact-tick",
+        "title": "Auto-compact tick on the context meter; compaction precedence test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/contextWindow.ts",
+            "src/dashboard/frontend/src/components/chat/ContextWindowMeter.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/contextWindow.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/context-usage-compaction.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/contextWindow.test.ts src/dashboard/server/services/conversation/__tests__/context-usage-compaction.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "contextWindow.test.ts and context-usage-compaction.test.ts exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-30 and CP-3. lib/contextWindow.ts adds autoCompactThresholdTokens(maxTokens, harness): the Claude Code formula if CP-3 confirms it from the installed binary, else null. ContextWindowMeter.tsx draws the tick and the tooltip 'Compacts automatically at about N tokens.' or 'Context compacts automatically when needed.'. Server test: a usage record before the last compact boundary does not count after it (T39). Record the CP-3 result in the PR. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "autocompact-tick.ac1",
+            "title": "When autoCompactThresholdTokens returns null, the meter popover shows 'Context compacts automatically when needed.' and renders no tick.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "autocompact-tick.ac2",
+            "title": "When it returns a number N, the meter renders a tick at N / maxTokens and the tooltip 'Compacts automatically at about N tokens.'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "autocompact-tick.ac3",
+            "title": "computeContextUsage on a transcript with a large usage record before a compact boundary and a small one after returns the small post-boundary value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compact-send-door",
+        "title": "POST /api/conversations/:name/compact-and-send door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-compact-send.ts",
+            "src/dashboard/server/routes/conversation-compact-send.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/overdeck/__tests__/conversation-compact-send.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-compact-send.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-compact-send.test.ts and telemetry-docs.test.ts exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-31 and D-16. New src/lib/overdeck/conversation-compact-send.ts and top-level route file src/dashboard/server/routes/conversation-compact-send.ts registered in server.ts; route-scopes row (operate), telemetry client_route, docs/TELEMETRY.md, no-loss-matrix row. Claude Code only (400 otherwise, 422 ended, 409 working). Returns 202; background: send '/compact' via handleConversationMessage, poll findLastCompactBoundary every 2 s up to 10 minutes, then send the message; on timeout send the message anyway and emit an activity entry. Tests with fake timers."
+        },
+        "items": [
+          {
+            "id": "compact-send-door.ac1",
+            "title": "POST for a Claude Code conversation returns 202 and sends '/compact' before the message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compact-send-door.ac2",
+            "title": "When the compact boundary offset changes after 3 polls, the message is sent once, after the boundary moved (fake timers).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compact-send-door.ac3",
+            "title": "When the boundary never moves, the message is sent after 10 minutes and an activity entry records the timeout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compact-send-door.ac4",
+            "title": "POST for a Codex conversation returns 400 and sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compact-send-ui",
+        "title": "Compact and send button for idle large Claude conversations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useCompactAndSend.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/useCompactAndSend.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/useCompactAndSend.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useCompactAndSend.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-32 and D-15. New components/chat/useCompactAndSend.ts; ComposerFooter.tsx (<= 990 lines in total). Offer when usage.idle_compaction !== 'never', harness claude-code, not working, contextUsage.estimatedTokens >= 200000 and lastTurnAt older than 60 minutes: send label 'Compact and send' (tooltip 'Summarize <N> tokens of history, then send'), toggle 'Compact <N>' / 'Keep <N>' defaulting to Keep (the send label becomes 'Compact and send' only when the toggle is on Compact); Compact posts to /api/conversations/:name/compact-and-send, Keep sends normally. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "compact-send-ui.ac1",
+            "title": "Given an idle claude-code conversation at 250k tokens with lastTurnAt 90 minutes ago, the hook returns offer true and the composer renders the toggle on 'Keep 250k'; switching it to Compact changes the send label to 'Compact and send'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compact-send-ui.ac2",
+            "title": "Given lastTurnAt 30 minutes ago or usage.idle_compaction 'never', the hook returns offer false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compact-send-ui.ac3",
+            "title": "When the toggle is on Keep, the composer sends through the normal message route and not compact-and-send.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compact-send-ui.ac4",
+            "title": "wc -l prints at most 990 for ComposerFooter.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "idle-compaction-patrol",
+        "title": "Opt-in before_cache_expiry compaction patrol",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/idle-compaction.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/__tests__/idle-compaction.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/idle-compaction.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/main.ts"
+          ],
+          "expected_outputs": [
+            "idle-compaction.test.ts exits 0",
+            "typecheck completes without errors",
+            "main.ts line count at most 993"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-33. New src/dashboard/server/services/idle-compaction.ts started by one main.ts line after the plan-usage-alerts line. Runs only when usage.idle_compaction is 'before_cache_expiry': every 60 s, for each live idle Claude Code conversation with >= 200000 context tokens and lastTurnAt age in [50, 60) minutes, send '/compact' once per lastTurnAt and emit an activity entry. Tests with fake timers."
+        },
+        "items": [
+          {
+            "id": "idle-compaction-patrol.ac1",
+            "title": "With idle_compaction 'before_cache_expiry', a 250k-token conversation idle for 55 minutes receives '/compact' once across two ticks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-compaction-patrol.ac2",
+            "title": "With idle_compaction 'on_return' the patrol sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-compaction-patrol.ac3",
+            "title": "A conversation idle for 65 minutes or under 200k tokens receives nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-compaction-patrol.ac4",
+            "title": "wc -l prints at most 993 for src/dashboard/server/main.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-ui",
+        "title": "Settings → Usage 'When a limit is near or reached' card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "UsageSection.test.tsx exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-27. UsageSection.tsx adds the card per mockup lines 187-193: Near-limit warning (50-99, '% used'), Notify me near a limit, Continue after a limit resets, Snooze limited conversations until reset, Fallback model (the existing components/chat/ModelPicker.tsx picker plus an Off button that saves null), Compact idle conversations (When you return / Before the cache expires / Never); plus 'Limits readout in the composer' in the Display card bound to the composerReadout pref. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "settings-ui.ac1",
+            "title": "The Usage section renders a card titled 'When a limit is near or reached' with six controls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac2",
+            "title": "Changing Near-limit warning to 85 saves usage.warn_percent 85 through the settings save path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac3",
+            "title": "Choosing Off for Fallback model saves usage.fallback_model null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac4",
+            "title": "Toggling 'Limits readout in the composer' off stores composerReadout false in the plan-usage prefs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-daily-limit",
+        "title": "Issue header shows today's spend against cost_limits.per_issue_usd",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "src/dashboard/server/routes/__tests__/issue-costs-daily-limit.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issue-costs-daily-limit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issue-costs-daily-limit.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-34 and D-13. GET /api/issues/:id/costs (src/dashboard/server/routes/issues.ts) adds dailyLimit {limitUsd, spentTodayUsd, alertThreshold} | null from loadCloisterConfigSync().cost_limits and getDailyTrendsSync({days:1, issueId}); IssueCostChip (IssueHeaderFacts.tsx) appends '· today $X of $Y' with the warning tone at or above alertThreshold; update the frontend cost type. Append every new frontend test path (relative to src/dashboard/frontend) to scripts/frontend-test-subset.txt; that file is append-only, so parallel appends merge cleanly."
+        },
+        "items": [
+          {
+            "id": "issue-daily-limit.ac1",
+            "title": "With cost_limits.per_issue_usd 25 and $5 spent today, GET /api/issues/:id/costs returns dailyLimit {limitUsd: 25, spentTodayUsd: 5, alertThreshold: 0.8}.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-daily-limit.ac2",
+            "title": "Without per_issue_usd the route returns dailyLimit null and the chip renders the total cost only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-daily-limit.ac3",
+            "title": "At $21 of $25 the chip renders 'today $21.00 of $25.00' in the warning tone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document S4 limit reaction across the docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "features/usage.mdx",
+            "reference/settings.mdx",
+            "features/swarm.mdx",
+            "features/flywheel.mdx",
+            "configuration/order-books.mdx",
+            "features/costs.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6057.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-8",
+            "FR-9",
+            "FR-11",
+            "FR-14",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-35. features/conversations.mdx (usage-limit section lines 249-276 and Composer triggers), features/usage.mdx (Near-limit warnings, Limits readout in the composer, Fallback model, Before a run starts), reference/settings.mdx Usage row, features/swarm.mdx, features/flywheel.mdx, configuration/order-books.mdx, features/costs.mdx Cost limits, docs/DASHBOARD-ARCHITECTURE.md, .overdeck/context/codebase/architecture.md usage-limit hold paragraph, changelog.d/pan-6057.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx contains a statement that usage limits are detected for Claude Code, Codex, OpenCode, Grok, ACP and Kimi Code and that conversations continue automatically at the reset unless usage.auto_continue is false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "reference/settings.mdx contains usage.warn_percent, usage.notify, usage.auto_continue, usage.snooze_limited, usage.fallback_model and usage.idle_compaction with their defaults.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/swarm.mdx, features/flywheel.mdx and configuration/order-books.mdx each state that a headroom warning prints when a routed provider is at or above the warn threshold and the run still starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6057.md contains a '#### New' section and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-evidence",
+        "title": "Playwright screenshots of every S4 surface from fixture mode",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T12:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6057",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/usage-limit-hold/codex-limited.json",
+            "tests/fixtures/plan-usage/exhausted.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node -e \"JSON.parse(require('fs').readFileSync('tests/fixtures/usage-limit-hold/codex-limited.json','utf8'))\""
+          ],
+          "expected_outputs": [
+            "the hold fixture parses as JSON"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-36. Add tests/fixtures/usage-limit-hold/codex-limited.json (a Codex transcript entry with a future reset, a workspace-cap entry, an agent entry). Start a peer dashboard with OVERDECK_PLAN_USAGE_FIXTURE=tests/fixtures/plan-usage/exhausted.json and OVERDECK_USAGE_LIMIT_HOLD_FIXTURE pointing at it; with an isolated Playwright browser profile capture the Codex limit card, the workspace-cap card, a Limited conversation row, a near-limit Needs-you row, the /usage-limits banner, the composer readout, the fallback banner and the Settings card. Attach the PNGs to the PR."
+        },
+        "items": [
+          {
+            "id": "uat-evidence.ac1",
+            "title": "The fixture peer dashboard renders the Codex limit card with 'Usage limit reached' and a reset clock in the captured PNG.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac2",
+            "title": "The captured Settings PNG shows the 'When a limit is near or reached' card with six controls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac3",
+            "title": "The PR description contains the eight PNGs, each named after its surface.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "config",
+        "to": "hold-auto-continue",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "hold-notify",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "near-limit-server",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "near-limit-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "settings-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "fallback-resolve",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "idle-compaction-patrol",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "compact-send-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "headroom-lib",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "limit-card-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "hold-reset",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "hold-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "fallback-resolve",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "headroom-lib",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "composer-readout",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "near-limit-server",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "near-limit-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-limits",
+        "to": "limit-card",
+        "type": "blocks"
+      },
+      {
+        "from": "reset-text",
+        "to": "codex-detect",
+        "type": "blocks"
+      },
+      {
+        "from": "reset-text",
+        "to": "acp-detect",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-403",
+        "to": "reader-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-403",
+        "to": "codex-detect",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-detect",
+        "to": "reader-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-detect",
+        "to": "reader-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "reader-registry",
+        "to": "hold-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "kimi-pane",
+        "to": "hold-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-reset",
+        "to": "hold-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-sources",
+        "to": "hold-auto-continue",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-sources",
+        "to": "hold-notify",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-auto-continue",
+        "to": "hold-notify",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-reset",
+        "to": "hold-auto-continue",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-auto-continue",
+        "to": "limit-card",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card",
+        "to": "limit-card-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card",
+        "to": "limit-card-chatgpt",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card",
+        "to": "limited-marks",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card",
+        "to": "limit-toast",
+        "type": "blocks"
+      },
+      {
+        "from": "fallback-resolve",
+        "to": "limit-card-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "near-limit-server",
+        "to": "idle-compaction-patrol",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-readout",
+        "to": "near-limit-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "headroom-lib",
+        "to": "preflight-swarm",
+        "type": "blocks"
+      },
+      {
+        "from": "headroom-lib",
+        "to": "preflight-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "headroom-lib",
+        "to": "preflight-orders",
+        "type": "blocks"
+      },
+      {
+        "from": "fallback-resolve",
+        "to": "fallback-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "fallback-resolve",
+        "to": "near-limit-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "fallback-resolve",
+        "to": "compact-send-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "autocompact-tick",
+        "to": "composer-readout",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-readout",
+        "to": "usage-limits-command",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-readout",
+        "to": "settings-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-limits-command",
+        "to": "compact-send-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "compact-send-door",
+        "to": "compact-send-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "compact-send-door",
+        "to": "hold-auto-continue",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-ui",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card-chatgpt",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "limited-marks",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-toast",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "near-limit-needs-you",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "near-limit-server",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "preflight-swarm",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "preflight-flywheel",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "preflight-orders",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fallback-notice",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-limits-command",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "compact-send-ui",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "idle-compaction-patrol",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-daily-limit",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-alert",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-notify",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card-chatgpt",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "limit-card-handoff",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "limited-marks",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "near-limit-needs-you",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "fallback-notice",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-limits-command",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-readout",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-ui",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-auto-continue",
+        "to": "uat-evidence",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
