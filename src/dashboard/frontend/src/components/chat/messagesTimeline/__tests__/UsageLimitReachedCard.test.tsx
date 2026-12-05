@@ -79,4 +79,24 @@ describe('UsageLimitReachedCard (PAN-6057)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resume now' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/usage-limit-hold/spark/resume', expect.objectContaining({ method: 'POST' })));
   });
+
+  // PAN-6057 WI-15
+  it('explains a ChatGPT workspace cap and copies a request for the admin (limit-card-chatgpt.ac1, ac2)', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderCard(<UsageLimitReachedCard entry={entry({ variant: 'workspace-cap' })} />);
+    expect(screen.getByText('ChatGPT usage limit reached')).toBeInTheDocument();
+    expect(screen.getByTestId('usage-limit-variant')).toHaveTextContent("You've reached your workspace's limit for using your ChatGPT plan in other apps.");
+    fireEvent.click(screen.getByRole('button', { name: 'Copy request for admin' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(
+      "Please raise our ChatGPT workspace's limit for using the plan in other apps (Codex). I hit it on Dec 5, 2026.",
+    ));
+  });
+
+  it('says ChatGPT credits are used up and links to Manage usage (limit-card-chatgpt.ac3)', () => {
+    renderCard(<UsageLimitReachedCard entry={entry({ variant: 'credits-depleted' })} />);
+    expect(screen.getByTestId('usage-limit-variant')).toHaveTextContent('Your ChatGPT credits are used up.');
+    expect(screen.getByRole('link', { name: /Manage usage/ })).toHaveAttribute('href', 'https://chatgpt.com/#settings/Usage');
+    expect(screen.queryByRole('button', { name: 'Copy request for admin' })).toBeNull();
+  });
 });
