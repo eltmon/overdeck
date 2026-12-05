@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6057",
   "created": "2026-12-05T11:10:14.428Z",
-  "updated": "2026-12-05T15:11:56.024Z",
+  "updated": "2026-12-05T15:18:54.042Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -612,9 +612,26 @@
       "doneAt": "2026-12-05T15:11:48.513Z"
     },
     "usage-limits-command": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6057",
-      "claimedAt": "2026-12-05T15:11:56.024Z"
+      "claimedAt": "2026-12-05T15:11:56.024Z",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
     }
   }
 }
