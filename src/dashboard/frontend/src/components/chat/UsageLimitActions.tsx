@@ -5,12 +5,76 @@
  * conversation's usage-limit card and, under Claude Code's own menu card, by
  * PaneChoiceCard (without Resume now: the menu covers it).
  */
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Clock } from 'lucide-react';
-import type { UsageLimitHoldEntry } from '@overdeck/contracts';
+import { modelExhaustion, type PlanUsageSnapshot, type UsageLimitHoldEntry } from '@overdeck/contracts';
 import { postUsageLimitHoldEntry, USAGE_LIMIT_HOLD_QUERY_KEY } from '../../lib/usageLimitHold';
+import { selectPlanUsage, useDashboardStore } from '../../lib/store';
+import type { Conversation } from '../CommandDeck/ConversationList';
+import { useAvailableModels, type ModelGroup } from '../shared/ModelPicker';
 import { formatClock } from '../plan-usage/usageFormat';
+import { useUsageSettings } from '../plan-usage/useUsageSettings';
+
+/**
+ * PAN-6057 WI-14: the conversation the cards render in (ConversationPanel
+ * provides it), so Switch model and Hand off can open the handoff dialog
+ * without threading the row through the timeline. Agents have none.
+ */
+export const UsageLimitConversationContext = createContext<Conversation | null>(null);
+
+/**
+ * D-8: a started conversation cannot change model, so Switch model hands off to
+ * a new conversation on usage.fallback_model when set and not used up, else on
+ * the first picker model whose plan is not used up.
+ */
+export function switchModelTarget(input: {
+  currentModel: string | null;
+  fallbackModel: string | null;
+  groups: readonly ModelGroup[];
+  snapshot: PlanUsageSnapshot | null;
+  nowMs: number;
+}): string | undefined {
+  const { currentModel, fallbackModel, groups, snapshot, nowMs } = input;
+  const usable = (model: string) => model !== currentModel && modelExhaustion(snapshot, model, null, nowMs) === null;
+  if (fallbackModel && usable(fallbackModel)) return fallbackModel;
+  return groups.flatMap((group) => group.models).map((model) => model.id).find(usable);
+}
+
+function openHandoff(conversation: Conversation, launchModel?: string): void {
+  window.dispatchEvent(new CustomEvent('overdeck:open-fork-modal', {
+    detail: { conversation, mode: 'handoff', ...(launchModel ? { launchModel } : {}) },
+  }));
+}
+
+/** Switch model and Hand off; nothing for an agent or outside a conversation view. */
+export function UsageLimitHandoffActions({ entry, nowMs }: { entry: UsageLimitHoldEntry; nowMs: number }) {
+  const conversation = useContext(UsageLimitConversationContext);
+  if (entry.kind !== 'conversation' || !conversation) return null;
+  return <HandoffButtons conversation={conversation} nowMs={nowMs} />;
+}
+
+function HandoffButtons({ conversation, nowMs }: { conversation: Conversation; nowMs: number }) {
+  const { fallbackModel } = useUsageSettings();
+  const { groups } = useAvailableModels();
+  const snapshot = useDashboardStore(selectPlanUsage);
+  const target = switchModelTarget({ currentModel: conversation.model ?? null, fallbackModel, groups, snapshot, nowMs });
+  return (
+    <>
+      <button
+        type="button"
+        className={LIMIT_BUTTON}
+        title={target ? `Continue in a new conversation on ${target}` : 'Continue in a new conversation on another model'}
+        onClick={() => openHandoff(conversation, target)}
+      >
+        Switch model
+      </button>
+      <button type="button" className={LIMIT_BUTTON} onClick={() => openHandoff(conversation)}>
+        Hand off
+      </button>
+    </>
+  );
+}
 
 export const LIMIT_BUTTON =
   'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-border px-2.5 py-1 text-[12.5px] hover:bg-accent disabled:opacity-50';
@@ -125,7 +189,7 @@ export function UsageLimitActions({ entry, nowMs, showResume = true, handoffActi
             Resume now
           </button>
         )}
-        {handoffActions}
+        {handoffActions ?? <UsageLimitHandoffActions entry={entry} nowMs={nowMs} />}
         <button type="button" className={LIMIT_BUTTON} onClick={() => void copyError()}>
           {copied ? 'Copied' : 'Copy error'}
         </button>
