@@ -35,8 +35,10 @@ See [Costs and spend](/features/costs) for what the page shows today.
 The report reads one data source, the cost event log at
 `~/.overdeck/costs/events.jsonl`, after `pan cost backfill` has rebuilt events
 from stored Claude Code, Pi/ohmypi and Codex session transcripts. It covers
-April 11 to July 6, 2026. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117
-calls, about &#36;54k) was deliberately not imported.
+April 11 to December 5, 2026, and counts each provider request once: the log
+holds repeated rows from writers that recorded the same call twice, and the
+report drops them. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
+about &#36;54k) was deliberately not imported.
 
 ### Key Sections
 
@@ -90,8 +92,9 @@ The workflow runs on pushes to `main` that change `docs/token-spend-report/` or 
 
 ## Data Freshness
 
-- **Last regenerated:** 2026-07-06
-- **Data through:** 2026-07-06
-- **Git commits counted:** 6,934
-- **Total tracked calls:** 76,462
-- **Total spend:** &#36;15,552
+- **Last regenerated:** 2026-12-05
+- **Data through:** 2026-12-05
+- **Git commits counted:** 21,619
+- **Total tracked calls:** 844,480
+- **Total spend:** &#36;92,406
+- **Codebase timelapse through:** 2026-12-05
