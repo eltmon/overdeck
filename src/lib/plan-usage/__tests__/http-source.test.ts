@@ -66,6 +66,15 @@ describe('pollHttpSource', () => {
   });
 });
 
+describe('httpQuotaAccounts ids', () => {
+  it('hashes an id that holds an email before sanitizing it', () => {
+    const [account] = httpQuotaAccounts('0a1b2c3d', { version: 1, accounts: [{ id: 'alice@corp.com', label: 'Alice', windows: [] }] });
+    expect(account!.key).toMatch(/^http:0a1b2c3d:h[0-9a-f]{12}$/);
+    expect(account!.key).not.toContain('alice');
+    expect(account!.key).not.toContain('corp');
+  });
+});
+
 describe('httpQuotaAccounts bounds', () => {
   it('keeps 50 of 60 accounts, 20 windows each and 80-character labels', () => {
     const windows = Array.from({ length: 25 }, (_, i) => ({ id: `w${i}`, kind: 'other' as const, label: 'W', usedPercent: 1 }));

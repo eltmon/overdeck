@@ -299,6 +299,26 @@ describe('HTTP sources', () => {
     expect(account(getPlanUsageSnapshot(), 'http:0a1b2c3d:team').windows).toHaveLength(1);
   });
 
+  it('publishes no email from any HTTP-source field: id, label, plan, window label or group', async () => {
+    const body = {
+      version: 1,
+      accounts: [{
+        id: 'alice@corp.com',
+        label: 'Quota for alice@corp.com',
+        plan: 'Team plan (owner bob@corp.com)',
+        windows: [{ id: 'carol@corp.com', kind: 'other', label: 'Pool of dave@corp.com', usedPercent: 5, group: 'erin@corp.com' }],
+      }],
+    };
+    const h = harness({ sourcePollers: { http: pollHttpSource } });
+    h.deps.collectorIo = { ...h.deps.collectorIo, fetch: async () => new Response(JSON.stringify(body), { status: 200 }) };
+    h.config.sources = [{ id: '0a1b2c3d', kind: 'http', url: 'https://quota.internal.example.com/v1', label: null }];
+    await start(h);
+    const published = JSON.stringify(getPlanUsageSnapshot());
+    expect(published).not.toContain('@');
+    expect(published).not.toContain('corp.com');
+    expect(published).not.toContain('alice');
+  });
+
   it('lists a source account that names a known provider under that provider', async () => {
     const poller = vi.fn(async (): Promise<SourceAccount[]> => [{ ...okAccount('http:0a1b2c3d:kimi'), provider: 'kimi' }]);
     const h = harness({ sourcePollers: { http: poller } });

@@ -14,6 +14,7 @@
  * is a known usage provider, else under the source's own provider.
  */
 
+import { createHash } from 'node:crypto';
 import { HttpQuotaResponse, type PlanUsageWindow } from '@overdeck/contracts';
 import { Schema } from 'effect';
 
@@ -114,6 +115,18 @@ function toWindow(window: HttpQuotaResponse['accounts'][number]['windows'][numbe
   };
 }
 
+/**
+ * The account id as used in its key: `[A-Za-z0-9._-]`, at most 64 characters.
+ * An id that holds an email (a source keyed by login) is replaced by a hash
+ * first, so no form of the address reaches the key: sanitizing would turn
+ * `alice@corp.com` into `alice_corp.com`, which the email masking no longer
+ * recognizes.
+ */
+function accountKeyId(raw: string): string {
+  if (raw.includes('@')) return `h${createHash('sha256').update(raw).digest('hex').slice(0, 12)}`;
+  return cut(raw.replace(/[^A-Za-z0-9._-]/g, '_'), 64);
+}
+
 /** Map a decoded body to accounts, within the NFR-6 bounds. */
 export function httpQuotaAccounts(sourceId: string, quota: HttpQuotaResponse): HttpSourceAccount[] {
   return quota.accounts.slice(0, HTTP_QUOTA_MAX_ACCOUNTS).map((entry) => {
@@ -121,7 +134,7 @@ export function httpQuotaAccounts(sourceId: string, quota: HttpQuotaResponse): H
     for (const window of entry.windows.slice(0, HTTP_QUOTA_MAX_WINDOWS).map(toWindow)) {
       if (!windows.some((existing) => existing.id === window.id)) windows.push(window);
     }
-    const id = cut(entry.id.replace(/[^A-Za-z0-9._-]/g, '_'), 64);
+    const id = accountKeyId(entry.id);
     return {
       key: `http:${sourceId}:${id}`,
       label: cut(entry.label, MAX_LABEL),
