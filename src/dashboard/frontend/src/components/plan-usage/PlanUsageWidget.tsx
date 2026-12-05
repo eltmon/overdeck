@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
+import { PlanUsagePopover } from './PlanUsagePopover';
 import {
   activeAccount,
   formatDuration,
@@ -33,6 +34,8 @@ import { usePlanUsagePrefs } from './usePlanUsagePrefs';
 export interface PlanUsageWidgetProps {
   /** The 48 px rail column. */
   collapsed: boolean;
+  /** The left column is the narrow-window drawer (the popover then sits bottom-left). */
+  drawer?: boolean;
 }
 
 interface ChipModel {
@@ -260,11 +263,12 @@ function useRowWidth(ref: RefObject<HTMLElement | null>): number | null {
   return width;
 }
 
-export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
+export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetProps) {
   const snapshot = useDashboardStore(selectPlanUsage);
   const [prefs] = usePlanUsagePrefs();
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLButtonElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const providers = visibleProviders(snapshot, prefs.hidden);
   const soon = providers.some((provider) =>
     activeAccount(provider)?.windows.some((window) => {
@@ -277,12 +281,24 @@ export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
 
   if (!snapshot || providers.length === 0) return null;
 
+  const toggle = () => setOpen((value) => !value);
+  const close = (restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>('button[aria-label="Usage"], button[data-testid^="plan-usage-ring-"]')?.focus());
+    }
+  };
+  const popover = open && (
+    <PlanUsagePopover snapshot={snapshot} nowMs={nowMs} anchorRef={wrapperRef} drawer={drawer} onClose={close} />
+  );
+
   if (collapsed) {
     return (
-      <div data-testid="plan-usage-widget-rail" className="flex shrink-0 flex-col items-center gap-0.5 border-t border-border py-1.5">
+      <div ref={wrapperRef} data-testid="plan-usage-widget-rail" className="flex shrink-0 flex-col items-center gap-0.5 border-t border-border py-1.5">
         {providers.map((provider) => (
-          <RailRing key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} open={open} onToggle={() => setOpen((v) => !v)} />
+          <RailRing key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} open={open} onToggle={toggle} />
         ))}
+        {popover}
       </div>
     );
   }
@@ -294,11 +310,12 @@ export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
 
   return (
     <div
+      ref={wrapperRef}
       data-testid="plan-usage-widget"
       className={`relative shrink-0 border-t border-border px-2 py-1.5 ${open ? 'bg-muted' : ''}`}
     >
       <div className="flex h-5 items-center gap-1.5 px-0.5">
-        <button type="button" className="text-[11px] font-medium text-muted-foreground hover:text-foreground" onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="text-[11px] font-medium text-muted-foreground hover:text-foreground" onClick={toggle}>
           Plan usage
         </button>
         <span className="ml-auto text-[11px] text-muted-foreground" title={`Percentages show what is ${unitWord(prefs.unit)}`}>
@@ -321,7 +338,7 @@ export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
           aria-label="Usage"
           aria-expanded={open}
           className="list-row flex max-h-[220px] w-full flex-col overflow-y-auto rounded-md py-0.5 text-left"
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggle}
         >
           {providers.map((provider) => (
             <DetailRow key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} />
@@ -334,7 +351,7 @@ export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
           aria-label="Usage"
           aria-expanded={open}
           className="list-row flex w-full items-center gap-1 overflow-hidden rounded-md pb-px pt-[3px] text-left"
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggle}
         >
           {chips.map((chip) => (
             <Chip key={chip.provider.id} chip={chip} unit={prefs.unit} nowMs={nowMs} hidden={fit.hidden.has(chip.provider.id)} tight={fit.tight} />
@@ -350,6 +367,7 @@ export function PlanUsageWidget({ collapsed }: PlanUsageWidgetProps) {
           )}
         </button>
       )}
+      {popover}
     </div>
   );
 }

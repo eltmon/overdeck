@@ -193,7 +193,7 @@ export function LeftColumn({
           </div>
         )}
         {collapsed && <div className="flex-1" />}
-        <PlanUsageWidget collapsed={collapsed} />
+        <PlanUsageWidget collapsed={collapsed} drawer={isDrawer} />
         <LeftColumnFooter
           activeTab={activeTab}
           onTabChange={onTabChange}
