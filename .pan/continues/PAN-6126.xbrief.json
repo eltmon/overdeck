@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6126",
   "created": "2026-12-05T22:41:30.109Z",
-  "updated": "2026-12-05T23:20:32.485Z",
+  "updated": "2026-12-05T23:21:02.763Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "shared-picker-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T23:20:32.485Z"
+    },
+    "switcher-adopts-shared": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6126",
+      "claimedAt": "2026-12-05T23:21:02.763Z"
     }
   }
 }
