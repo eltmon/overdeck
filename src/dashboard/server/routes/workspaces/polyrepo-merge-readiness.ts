@@ -63,8 +63,9 @@ async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapter
  * Wait until every member can merge now. Merges nothing. Returns null when
  * all can, or the refusal to report: the first blocked member(s), or the
  * members still pending when the wait runs out. PAN-6070 review: an automatic
- * merge passes `timeoutMs: 0` (one check, no wait), so a pending member
- * defers it instead of holding the executor's tick for up to 15 minutes.
+ * merge that pushed no target merge passes `timeoutMs: 0` (one check, no
+ * wait), so a pending member defers it instead of holding the executor's tick;
+ * one that pushed a target merge keeps the full wait to land it (D9).
  * Either way the pending refusal starts with `Cannot merge: after `.
  */
 export async function awaitPolyrepoMergeReady(

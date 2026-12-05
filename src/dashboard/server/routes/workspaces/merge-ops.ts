@@ -583,7 +583,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
         cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(approvedHead ? { requirePipelineRun: true } : {}),
       }));
-      const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter, approvedHead ? { timeoutMs: 0 } : {});
+      // PAN-6070 review: an automatic attempt checks once, unless it just pushed a target merge, which it must land in this attempt (D9).
+      const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter, approvedHead && update.merged.length === 0 ? { timeoutMs: 0 } : {});
       if (notReady) {
         const error = `${notReady} (${await disarmPolyrepoMembers(members, new Set(), getForgeAdapter)})`;
         // PAN-6070 (D6): members still pending when the wait ran out (a pipeline still running) defer an automatic merge.

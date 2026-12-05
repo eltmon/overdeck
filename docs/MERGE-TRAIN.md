@@ -195,10 +195,13 @@ gate passes again.
 
 Forge approval is required for every member and is never waived. A GitHub
 member's verdict marker stops counting once the PR head is newer than it, and
-the door's own target merge makes such a commit. So when an automatic attempt
-pushed a target merge into a GitHub member and then stopped (deferred or
-retryable), the next gate read says `<repo>: PR is not approved` and the row
-blocks until a new review.
+the door's own target merge makes such a commit. So an automatic attempt that
+pushed a target merge must land it in the same run: it waits (up to 15
+minutes) for the pushed head's checks, while an attempt that pushed nothing
+checks readiness once and defers if a member is pending, so it does not hold
+the executor's tick. If a pushed head's checks outlast the wait, or the
+attempt stops for another reason (deferred or retryable), the next gate read
+says `<repo>: PR is not approved` and the row blocks until a new review.
 
 With the train on, a normal-priority polyrepo feature still routes to a batch,
 and a polyrepo batch is never auto-promoted, so it waits for the operator.

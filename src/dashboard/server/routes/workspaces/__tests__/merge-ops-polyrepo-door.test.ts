@@ -696,6 +696,60 @@ describe('polyrepo merge door (PAN-5815)', () => {
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });
 
+    it('lands a target merge it pushed in the same attempt, waiting for its pipeline (PAN-6070 review, D9)', async () => {
+      doorMerges({ 'repo-a': 'merged-a', 'repo-b': 'merged-b' });
+      mocks.doorMergeChainRefusal.mockResolvedValue(null);
+      // The pushed head's checks run for one poll, then pass.
+      let reads = 0;
+      mocks.readMergeReadiness.mockImplementation(async () => (++reads <= 2 ? { state: 'pending', reason: 'checks running' } : { state: 'ready' }));
+
+      const result = automatic();
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'merged-a' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'merged-b' }));
+    });
+
+    it('defers only after the bounded wait when its pushed target merge is still running; the gate then holds the GitHub member (D9)', async () => {
+      doorMerges({ 'repo-a': 'old-a', 'repo-b': 'merged-b' });
+      mocks.doorMergeChainRefusal.mockResolvedValue(null);
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        input.cwd?.endsWith('repo-b') ? { state: 'pending', reason: 'checks running' } : { state: 'ready' }
+      ));
+
+      const result = automatic();
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({
+        success: false, deferred: true, outcome: 'queued',
+        error: expect.stringContaining('Cannot merge: after 15 minutes, repo-b checks running'),
+      }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+
+      // The executor's retry: repo-b's head is now the door's merge commit, newer than its verdict marker,
+      // so the merge-set gate holds it as unapproved (D9) until a new review.
+      const { evaluateMergeSetGate } = await vi.importActual<typeof import('../../../services/merge-set-gate.js')>('../../../services/merge-set-gate.js');
+      const repoB = mocks.mergeSet.repos.find((entry: { repoKey: string }) => entry.repoKey === 'repo-b');
+      const gate = await evaluateMergeSetGate('PAN-5815', {
+        optedIn: () => true,
+        reviewed: async () => ({ heads: { 'repo-a': 'old-a', 'repo-b': 'old-b' }, runId: 'r', anchor: ANCHOR }),
+        members: async () => ({ mergeSet: mocks.mergeSet, alreadyLanded: new Set<string>(), activeRepos: [repoB], blockers: [] }),
+        workspacePath: async () => '/workspace',
+        memberFacts: async () => ({
+          issueId: 'PAN-5815', forge: 'github', url: repoB.artifactUrl, number: 1, exists: true, open: true, merged: false, closed: false,
+          draft: false, headSha: mocks.heads.get('repo-b')!, headBranch: 'feature/pan-5815', reviewDecision: null, approved: false,
+          approvedAtHead: false, changesRequested: false, mergeable: true, mergeableState: 'clean', checks: 'green', testChecks: 'none',
+          testJobSucceeded: false, uatVerdict: null,
+        }),
+        memberCiNone: () => new Set<string>(),
+        mergeStart: async () => ({ head: 'merged-b', reviewedHead: 'old-b', workspace: 'merged-b' }),
+        guards: async () => ({ ok: true }),
+        ciTestsRequired: () => false,
+      });
+      expect(gate).toEqual(expect.objectContaining({ ready: false, reason: 'repo-b: PR is not approved' }));
+    });
+
     it('fails, not defers, when a member is blocked by its forge', async () => {
       mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
         input.cwd?.endsWith('repo-b') ? { state: 'blocked', reason: 'pipeline failed' } : { state: 'ready' }

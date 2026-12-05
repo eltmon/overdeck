@@ -347,8 +347,9 @@ bypasses it.
    the merge-set head `sha1(anchor)` must be the one the row was scheduled at.
    Its outcomes: the merge-set gate refuses, the reviewed heads are gone, or
    the merge-set head changed → `refused` (the row blocks and re-arms when the
-   gate passes); its one readiness check finds members still pending (a
-   pipeline still running after the door's target merge) → `deferred`; a
+   gate passes); members still pending after the readiness check → `deferred`
+   (an attempt that pushed nothing checks once; one that pushed a target merge
+   waits up to 15 minutes to land it in the same run); a
    required verification gate whose infrastructure is down (a stopped
    container) → `retryable`; anything else (a member blocked by its forge, a
    target-merge conflict, a failed verification, a partial landing) →
@@ -599,9 +600,11 @@ bypasses it.
      An armed auto-merge found on the way is cancelled
      (`cancel_merge_when_pipeline_succeeds`) before the error is reported.
      A manual polyrepo merge waits, with the same bound, until every member can
-     merge now before it merges any member; an automatic one checks once and
-     defers when a member is still pending, so it never holds the auto-merge
-     executor's tick (PAN-6070)
+     merge now before it merges any member; an automatic one that pushed no
+     target merge checks once and defers when a member is still pending, so it
+     does not hold the auto-merge executor's tick, while one that pushed a
+     target merge waits the same bound so it lands that merge in the same run
+     (PAN-6070)
      ([`polyrepo-merge-readiness.ts`](../src/dashboard/server/routes/workspaces/polyrepo-merge-readiness.ts)),
      so a pipeline that fails or still runs refuses the run with no repo
      merged. A GitHub member is read through the GitHub App (merged,
