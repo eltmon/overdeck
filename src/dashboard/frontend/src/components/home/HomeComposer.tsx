@@ -1,18 +1,24 @@
 /**
- * PAN-4280 (WI-9) — the Home composer: the "type and go" input mounted on
- * both Simple and Advanced Home. It wraps the existing Launcher with the Home
- * intent order (buildHomeIntents), a project chip (D4), and type-to-focus
- * (useTypeToFocus), and can start an agent conversation, the discuss-first
- * flow (Simple only), or a terminal — none of which need a project.
+ * PAN-4280 (WI-9) / PAN-6032 — the Home composer, mounted on both Simple and
+ * Advanced Home. It is the conversation composer's card adapted for Home: a
+ * `ComposerPromptEditor` (draft key `home-composer`, no `/` commands, `@`
+ * files only inside a project) over a toolbar with the project chip, model
+ * and Thinking pickers, and a split send button. Enter starts a conversation,
+ * Ctrl/Cmd+Enter runs the text in a terminal, Ctrl/Cmd+Shift+Enter asks Codex
+ * when it is installed, and the send menu also offers "Talk it through first".
+ * None of them need a project. A successful send empties the editor and its
+ * draft before leaving Home; an error keeps the text for a retry.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 
-import { Launcher } from '../Stage/HomePane/Launcher';
-import { dispatchLauncherIntent } from '../Stage/HomePane/launcherActions';
-import { buildHomeIntents, seedDiscussPrompt } from './homeComposerIntents';
+import { ComposerPromptEditor } from '../chat/ComposerPromptEditor';
+import { clearDraft, loadDraft } from '../../lib/composerDraft';
+import { homeEditorHint, homeSendRoutes, homeWhere, seedDiscussPrompt, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
+import { HomeSendButton } from './HomeSendButton';
 import { writePendingTerminal } from './pendingTerminal';
 import { ModelPicker, MODEL_EFFORT_SUPPORT, type Harness } from '../chat/ModelPicker';
 import { EffortPicker, loadStoredEffort, type EffortLevel } from '../chat/EffortPicker';
@@ -20,13 +26,14 @@ import { pickerEffortLevels } from '../shared/ModelPicker';
 import { ensureDefaultConversationModel, getDefaultConversationModel } from '../chat/defaultConversationModel';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { NO_PROJECT_KEY } from '../CommandDeck/projectsData';
+import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import type { UiMode } from '../../lib/simple/uiMode';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import styles from '../CommandDeck/styles/command-deck.module.css';
 
-const NATIVE_INPUT_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+/** The prompt editor's draft key on Home: its draft lives in `conv-draft:home-composer`. */
+const HOME_DRAFT_KEY = 'home-composer';
 
 const TALK_PROJECT_STORAGE_KEY = 'overdeck:talk-project';
-const ADVANCED_PLACEHOLDER = 'Ask an agent, or run a command…';
 
 interface ConversationSpawn {
   name: string;
@@ -52,17 +59,24 @@ export interface HomeComposerProps {
   mode: UiMode;
 }
 
-export function HomeComposer({ mode }: HomeComposerProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+export function HomeComposer({ mode: _mode }: HomeComposerProps) {
+  const editorRef = useRef<LexicalEditor | null>(null);
+  const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   useTypeToFocus((char) => {
-    const input = inputRef.current;
-    if (!input) return false;
-    input.focus();
-    NATIVE_INPUT_VALUE_SETTER.call(input, input.value + char);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const editor = editorRef.current;
+    if (!editor) return false;
+    editor.update(() => {
+      $getRoot().selectEnd();
+      const selection = $getSelection();
+      if ($isRangeSelection(selection)) selection.insertText(char);
+    });
+    editor.focus();
     return true;
   });
+  useEffect(() => {
+    if (autoFocus) editorRef.current?.focus();
+  }, [autoFocus]);
 
   const [model, setModel] = useState(getDefaultConversationModel);
   const [harness, setHarness] = useState<Harness>();
@@ -84,6 +98,15 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   // project); null = the user explicitly chose "no project".
   const [projectChoice, setProjectChoice] = useState<string | null | undefined>(undefined);
   const projectKey = projectChoice === undefined ? initialProjectKey(projects) : (projectChoice ?? undefined);
+  const selectedProject = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
+  const selectedProjectLabel = projectKey ? (selectedProject?.name ?? projectKey) : undefined;
+
+  // D-9: one agents-working read, grouped by project for the chip's "<n> active".
+  const { rows: workingRows } = useAgentsWorking();
+  const activeCounts: Record<string, number> = {};
+  for (const row of workingRows) {
+    if (row.projectKey) activeCounts[row.projectKey] = (activeCounts[row.projectKey] ?? 0) + 1;
+  }
 
   const prerequisitesQuery = useQuery({
     queryKey: ['prerequisites'],
@@ -97,10 +120,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   });
   const codexAvailable = prerequisitesQuery.data?.checks?.find((c) => c.id === 'codex')?.found === true;
 
-  const intents = useMemo(
-    () => buildHomeIntents({ mode, harness, codexAvailable }),
-    [mode, harness, codexAvailable],
-  );
+  const routes = homeSendRoutes({ where: homeWhere(selectedProjectLabel), codexAvailable, harness });
 
   const effortLevels = model
     ? (pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT])
@@ -111,6 +131,14 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       if (key) localStorage.setItem(TALK_PROJECT_STORAGE_KEY, key);
       else localStorage.removeItem(TALK_PROJECT_STORAGE_KEY);
     } catch { /* ignore */ }
+  };
+
+  // FR-10: the prompt editor re-saves its latest text on pagehide and unmount,
+  // so empty the editor first, synchronously, then drop the draft.
+  const clearComposer = () => {
+    editorRef.current?.update(() => { $getRoot().clear(); }, { discrete: true });
+    clearDraft(HOME_DRAFT_KEY);
+    setText('');
   };
 
   const spawn = useMutation({
@@ -134,64 +162,75 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     },
     onSuccess: (conv) => {
       rememberProjectChoice(projectKey);
+      clearComposer();
       window.location.assign(`/conv/${encodeURIComponent(conv.name)}`);
     },
   });
 
-  const openAgent = (intentId: string, query: string) => {
-    const message = query.trim();
-    if (!message || !model || spawn.isPending) return;
-    spawn.mutate({ message, codex: intentId === 'codex' });
+  const openAgent = (message: string, codex: boolean) => {
+    if (!model || spawn.isPending) return;
+    spawn.mutate({ message, codex });
   };
 
-  const openTalk = (query: string) => {
-    const message = query.trim();
-    if (!message || !model || spawn.isPending) return;
+  const openTalk = (message: string) => {
+    if (!model || spawn.isPending) return;
     spawn.mutate({ message: seedDiscussPrompt(message), codex: false });
   };
 
-  const openTerminal = (query: string) => {
+  const openTerminal = (command: string) => {
     const deckKey = projectKey ?? NO_PROJECT_KEY;
-    writePendingTerminal({ deckKey, command: query.trim() });
+    writePendingTerminal({ deckKey, command });
+    clearComposer();
     window.location.assign(`/command-deck/${encodeURIComponent(deckKey)}`);
   };
 
-  const placeholder = mode === 'simple' ? SIMPLE_STRINGS.home.composerPlaceholder : ADVANCED_PLACEHOLDER;
+  // D-6: every route does nothing when the trimmed text is empty.
+  const send = (id: HomeRouteId) => {
+    const message = text.trim();
+    if (!message) return;
+    if (id === 'conversation') openAgent(message, false);
+    else if (id === 'codex') openAgent(message, true);
+    else if (id === 'talk') openTalk(message);
+    else openTerminal(message);
+  };
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <div className="min-w-0 flex-1">
-        <Launcher
-          intents={intents}
-          inputRef={inputRef}
-          autoFocus={autoFocus}
-          inputTestId="home-composer-input"
-          placeholder={placeholder}
-          busy={spawn.isPending}
-          errorText={spawn.error?.message}
-          onSelect={(intent, query) =>
-            dispatchLauncherIntent(intent, query, {
-              openAgent: (i, q) => openAgent(i.id, q),
-              openTerminal,
-              openWeb: () => {},
-              openTalk,
-            })
-          }
+    <div>
+      <div className={styles.composerBox} data-testid="home-composer-card">
+        <ComposerPromptEditor
+          conversationName={HOME_DRAFT_KEY}
+          slashCommandsEnabled={false}
+          fileRootId={projectKey ? `project:${projectKey}` : null}
+          placeholder={homeEditorHint(Boolean(projectKey))}
+          disabled={spawn.isPending}
+          onCommandKeyDown={(key) => send(key === 'Enter' ? 'conversation' : 'terminal')}
+          onShiftCommandEnter={() => {
+            if (codexAvailable) send('codex');
+          }}
+          editorRef={editorRef}
+          onChange={setText}
+          contentEditableTestId="home-composer-input"
         />
+        <div className={styles.composerToolbar}>
+          <HomeComposerProjectChip
+            projects={projects}
+            value={projectKey}
+            onChange={(key) => setProjectChoice(key ?? null)}
+            activeCounts={activeCounts}
+            disabled={spawn.isPending}
+          />
+          <div className="min-w-0 max-w-full">
+            <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={setHarness} followProviderDefault disabled={spawn.isPending} />
+          </div>
+          <div className="min-w-0 max-w-full">
+            <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} />
+          </div>
+          <div className={styles.composerToolbarSpacer} />
+          <HomeSendButton routes={routes} disabled={!text.trim() || spawn.isPending} onSend={send} />
+        </div>
       </div>
-      <HomeComposerProjectChip
-        projects={projects}
-        value={projectKey}
-        onChange={(key) => setProjectChoice(key ?? null)}
-        disabled={spawn.isPending}
-      />
-      <div className="min-w-0 max-w-full">
-        <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={setHarness} followProviderDefault disabled={spawn.isPending} />
-      </div>
-      <div className="min-w-0 max-w-full">
-        <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} />
-      </div>
-      {!model && <p className="w-full text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
+      {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
+      {!model && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
     </div>
   );
 }
