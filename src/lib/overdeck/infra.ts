@@ -4,7 +4,7 @@
  * blocking boot, and getOverdeckDatabaseSync follows them with a report-only
  * schema audit that warns about drift without mutating the database.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -882,6 +882,8 @@ export class Projects extends Context.Service<Projects, ProjectsServiceShape>()(
 
 export interface CostArchiveServiceShape {
   readonly append: (event: unknown) => Effect.Effect<void>;
+  /** One appendFileSync for every not-yet-seen key; also skips keys repeated within the call. */
+  readonly appendMany: (events: ReadonlyArray<unknown>) => Effect.Effect<void>;
 }
 
 export class CostArchive extends Context.Service<CostArchive, CostArchiveServiceShape>()('overdeck/CostArchive') {}
@@ -932,20 +934,27 @@ export const CostArchiveLive = Layer.succeed(
       return loaded;
     };
 
-    return {
-      append: (event) => Effect.sync(() => {
+    const appendMany = (events: ReadonlyArray<unknown>) => Effect.sync(() => {
+      const archiveSeen = loadSeen();
+      const lines: string[] = [];
+      const keys: string[] = [];
+      const batchKeys = new Set<string>();
+      for (const event of events) {
         const normalized = toCostArchiveEvent(event as Record<string, unknown>);
         const key = archiveKey(normalized);
-        const archiveSeen = loadSeen();
-        if (key && archiveSeen.has(key)) return;
+        if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
+        if (key) { batchKeys.add(key); keys.push(key); }
+        lines.push(JSON.stringify(normalized));
+      }
+      if (lines.length === 0) return;
+      const path = costArchivePath();
+      mkdirSync(dirname(path), { recursive: true });
+      // appendFileSync creates a missing file; keys join the seen set only after the write succeeds.
+      appendFileSync(path, `${lines.join('\n')}\n`, 'utf8');
+      for (const key of keys) archiveSeen.add(key);
+    });
 
-        const path = costArchivePath();
-        mkdirSync(dirname(path), { recursive: true });
-        if (!existsSync(path)) writeFileSync(path, '', 'utf8');
-        appendFileSync(path, `${JSON.stringify(normalized)}\n`, 'utf8');
-        if (key) archiveSeen.add(key);
-      }),
-    };
+    return { append: (event) => appendMany([event]), appendMany };
   })()),
 );
 
