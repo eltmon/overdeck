@@ -14,11 +14,13 @@
  * consumed; when it returns false the event is left alone. The latest `onType`
  * is read through a ref, so the listener registers once.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 export function useTypeToFocus(onType: (char: string) => boolean) {
   const onTypeRef = useRef(onType);
-  onTypeRef.current = onType;
+  useLayoutEffect(() => {
+    onTypeRef.current = onType;
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
