@@ -431,6 +431,43 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       }
     }
 
+    case 'agent.live_figures_changed': {
+      const agent = state.agentsById[event.payload.agentId]
+      if (!agent) return { ...state, sequence: Math.max(state.sequence, event.sequence) }
+      const nextAgent = { ...agent }
+      if ('costSoFar' in event.payload) {
+        if (event.payload.costSoFar === null || event.payload.costSoFar === undefined) {
+          delete nextAgent.costSoFar
+        } else {
+          nextAgent.costSoFar = event.payload.costSoFar
+        }
+      }
+      if ('lastActivity' in event.payload) {
+        const incomingActivity = event.payload.lastActivity
+        if (incomingActivity === null || incomingActivity === undefined) {
+          delete nextAgent.lastActivity
+        } else {
+          // A delayed emission (the publisher's read raced a later
+          // agent.stopped) must not move a newer stored lastActivity
+          // backward — only accept it with no stored value, or one that
+          // doesn't parse, or one it doesn't precede.
+          const storedAt = nextAgent.lastActivity ? Date.parse(nextAgent.lastActivity) : NaN
+          const incomingAt = Date.parse(incomingActivity)
+          if (!Number.isFinite(storedAt) || !Number.isFinite(incomingAt) || incomingAt >= storedAt) {
+            nextAgent.lastActivity = incomingActivity
+          }
+        }
+      }
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        agentsById: {
+          ...state.agentsById,
+          [event.payload.agentId]: nextAgent,
+        },
+      }
+    }
+
     case 'agent.stopped': {
       const stoppedAgent = state.agentsById[event.payload.agentId]
       const nextAgentsById = stoppedAgent

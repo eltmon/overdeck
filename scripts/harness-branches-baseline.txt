@@ -23,12 +23,14 @@
 1 src/dashboard/frontend/src/components/newConversation/newConversationApi.ts
 1 src/dashboard/server/routes/agents/shared.ts
 1 src/dashboard/server/services/agent-directory.ts
+1 src/dashboard/server/services/agent-enrichment-service.ts
 1 src/dashboard/server/services/conversation-lifecycle.ts
 1 src/dashboard/server/services/fly-machine-service.ts
 2 src/dashboard/server/services/vault-continue.ts
 2 src/dashboard/server/services/vault-settle-poller.ts
 2 src/dashboard/server/ws-rpc.ts
 1 src/lib/agents/activity.ts
+1 src/lib/agents/agent-live-figures.ts
 1 src/lib/agents/agent-state.ts
 4 src/lib/agents/delivery.ts
 1 src/lib/agents/hook-readiness.ts
@@ -41,7 +43,7 @@
 4 src/lib/agents/runtime-command.ts
 3 src/lib/agents/runtime-pid-probe.ts
 1 src/lib/agents/spawn-prep.ts
-23 src/lib/agents/spawn.ts
+21 src/lib/agents/spawn.ts
 1 src/lib/agents/supervisor-channels.ts
 1 src/lib/agents/termination.ts
 1 src/lib/anywhere/fly/codex-auth.ts

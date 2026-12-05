@@ -56,8 +56,12 @@ Shows:
 - Workspace location
 - Harness, model, effort and role
 - A Gate line when paused or troubled, and STACK BROKEN when the workspace Docker stack is broken
+- Spend for the current run and the time of the agent's last activity
 
 `pan status --context` also shows each agent's context-window use.
+
+`pan status --json` carries the same spend and activity figures as `costSoFar` and `lastActivity`;
+either key is omitted when nothing is known for that agent.
 
 The dashboard's **Agents** page is the visual counterpart to this command. It is experimental: turn on Settings → Experimental → **Experimental features** to show it. It opens on a Live view that groups running and in-pipeline agents into Needs you, Live and Waiting, one row per agent with its issue, reason, current tool and age, beside a preview of the selected agent's transcript. History lists finished agents.
 
