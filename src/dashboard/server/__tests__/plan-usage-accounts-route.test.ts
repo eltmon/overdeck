@@ -14,6 +14,7 @@ const service = vi.hoisted(() => ({
   publishPlanUsageOverride: vi.fn((snapshot: PlanUsageSnapshot) => snapshot),
   redactSnapshotEmails: (snapshot: PlanUsageSnapshot) => snapshot,
   refreshPoolNow: vi.fn<() => Promise<PlanUsageSnapshot | null>>(),
+  refreshPlanUsage: vi.fn(async () => null),
 }));
 vi.mock('../services/plan-usage-service.js', () => service);
 const preferred = vi.hoisted(() => ({ savePreferredAccount: vi.fn(async () => undefined) }));
@@ -46,6 +47,15 @@ vi.mock('../../../lib/cliproxy.js', () => ({
   getCliproxyBinary: () => '/home/op/.overdeck/bin/cliproxy',
   getCliproxyConfigPath: () => '/home/op/.overdeck/cliproxy/config.yaml',
 }));
+// PAN-6058 WI-12: the native login identities a swap compares.
+const identities = vi.hoisted(() => ({
+  claude: 'old@example.com' as string | null,
+  codex: { mode: 'oauth', accessToken: 't', accountId: 'acct-old', email: 'old@example.com' } as Record<string, unknown> | null,
+}));
+vi.mock('../../../lib/claude-auth.js', () => ({ readClaudeAccountEmail: async () => identities.claude }));
+vi.mock('../../../lib/plan-usage/codex.js', () => ({ readNativeCodexToken: async () => identities.codex }));
+const credits = vi.hoisted(() => ({ clearCodexResetCreditsOverlay: vi.fn() }));
+vi.mock('../services/plan-usage-reset-credits.js', () => credits);
 const validateOrigin = vi.hoisted(() => vi.fn(() => ({ ok: true }) as { ok: boolean; error?: string }));
 const hasInternalToken = vi.hoisted(() => vi.fn(() => false));
 vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
@@ -54,7 +64,7 @@ vi.mock('../routes/origin-validation.js', async (importOriginal) => ({
   hasInternalToken,
 }));
 
-const { planUsageAccountsRouteLayer } = await import('../routes/plan-usage-accounts.js');
+const { planUsageAccountsRouteLayer, resetNativeSwapsForTests } = await import('../routes/plan-usage-accounts.js');
 const { maskEmails } = await import('../services/plan-usage-redact.js');
 
 const EMAIL_FILE = 'codex-dana@example.com-plus.json';
@@ -123,6 +133,61 @@ afterEach(() => {
   validateOrigin.mockImplementation(() => ({ ok: true }));
   hasInternalToken.mockImplementation(() => false);
   auth.isHeadlessAuthHost.mockReturnValue(false);
+});
+
+describe('POST /api/plan-usage/accounts/native-swap', () => {
+  const swap = (provider: string, phase: string) => post('/api/plan-usage/accounts/native-swap', { provider, phase });
+
+  beforeEach(() => {
+    resetNativeSwapsForTests();
+    identities.claude = 'old@example.com';
+    identities.codex = { mode: 'oauth', accessToken: 't', accountId: 'acct-old', email: 'old@example.com' };
+  });
+
+  it('answers changed false when the login did not change', async () => {
+    expect((await swap('claude', 'begin')).body).toEqual({ ok: true });
+    const { status, body } = await swap('claude', 'finish');
+    expect(status).toBe(200);
+    expect(body).toEqual({ changed: false, stillOnOld: [] });
+    expect(affected.affectedConversations).not.toHaveBeenCalled();
+  });
+
+  it('answers changed with the conversations on the old login, and clears the Codex credits overlay', async () => {
+    await swap('codex', 'begin');
+    identities.codex = { mode: 'oauth', accessToken: 't', accountId: 'acct-new', email: 'new@example.com' };
+    const { body } = await swap('codex', 'finish');
+    expect(body).toEqual({ changed: true, stillOnOld: [{ name: 'conv-a', title: 'A', busy: false }] });
+    expect(affected.affectedConversations).toHaveBeenCalledWith('codex', 'native');
+    expect(credits.clearCodexResetCreditsOverlay).toHaveBeenCalledOnce();
+    expect(service.refreshPlanUsage).toHaveBeenCalledWith({ manual: true });
+    expect((await swap('codex', 'finish')).status).toBe(409);
+  });
+
+  it('never returns an email', async () => {
+    const begin = await swap('claude', 'begin');
+    identities.claude = 'new@example.com';
+    const finish = await swap('claude', 'finish');
+    expect(JSON.stringify([begin.body, finish.body])).not.toContain('@');
+    expect(credits.clearCodexResetCreditsOverlay).not.toHaveBeenCalled();
+  });
+
+  it('refuses finish without a recent begin', async () => {
+    expect((await swap('claude', 'finish')).body).toEqual({ error: 'Start the swap first' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await swap('claude', 'begin');
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      expect((await swap('claude', 'finish')).status).toBe(409);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is not available in fixture mode and refuses a bad body', async () => {
+    expect((await swap('claude', 'later')).status).toBe(400);
+    service.isPlanUsageFixtureMode.mockImplementation(() => true);
+    expect((await swap('claude', 'begin')).status).toBe(409);
+  });
 });
 
 describe('POST /api/plan-usage/accounts/sign-in', () => {

@@ -14,6 +14,11 @@
  *   dashboard terminal running the CLI's own login (native) or CLIProxy's
  *   login (pool). Commands come from a fixed table; no request text reaches
  *   them. The answer sets the one-time `pan_codex_reauth` terminal cookie.
+ * - `POST /api/plan-usage/accounts/native-swap` `{ provider, phase }`: the
+ *   guided native swap. `begin` remembers the CLI login's identity (memory
+ *   only, never returned); `finish` reads it again and answers `changed` plus
+ *   the conversations still on the old login. Overdeck never writes a
+ *   credential: the CLI's own login (the sign-in terminal) does.
  *
  * Every route here is admin-only: deliberately absent from ROUTE_SCOPES, so
  * agent, phone and connector tokens cannot switch accounts (D-9). A browser
@@ -28,6 +33,8 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 
 import { getCliproxyBinary, getCliproxyConfigPath } from '../../../lib/cliproxy.js';
 import { getPoolSnapshot } from '../../../lib/cliproxy-routing.js';
+import { readClaudeAccountEmail } from '../../../lib/claude-auth.js';
+import { readNativeCodexToken } from '../../../lib/plan-usage/codex.js';
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
 import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
@@ -38,12 +45,14 @@ import { savePreferredAccount } from '../../../lib/plan-usage/preferred-accounts
 import { jsonResponse } from '../http-helpers.js';
 import { affectedConversations } from '../services/plan-usage-affected.js';
 import { maskEmails } from '../services/plan-usage-redact.js';
+import { clearCodexResetCreditsOverlay } from '../services/plan-usage-reset-credits.js';
 import {
   getPlanUsageSnapshot,
   isPlanUsageFixtureMode,
   isPlanUsageServiceRunning,
   publishPlanUsageOverride,
   redactSnapshotEmails,
+  refreshPlanUsage,
   refreshPoolNow,
 } from '../services/plan-usage-service.js';
 import { isHeadlessAuthHost, startAuthTerminal } from './codex-auth.js';
@@ -214,6 +223,65 @@ const signInRoute = HttpRouter.add(
   })),
 );
 
+/** How long a native-swap `begin` stays valid for its `finish`. */
+export const NATIVE_SWAP_MAX_AGE_MS = 60 * 60_000;
+
+/** The login each provider had at `begin`; memory only, never returned. */
+const swapBaselines = new Map<'claude' | 'codex', { identity: string | null; at: number }>();
+
+/** Test seam: forget every swap baseline. */
+export function resetNativeSwapsForTests(): void {
+  swapBaselines.clear();
+}
+
+/** The native CLI login's identity: Claude's email; Codex's account id or email ('api-key' in API-key mode). */
+async function nativeIdentity(provider: 'claude' | 'codex'): Promise<string | null> {
+  try {
+    if (provider === 'claude') return await readClaudeAccountEmail();
+    const token = await readNativeCodexToken();
+    if (token === null) return null;
+    return token.mode === 'api-key' ? 'api-key' : token.accountId ?? token.email;
+  } catch {
+    return null;
+  }
+}
+
+const nativeSwapRoute = HttpRouter.add(
+  'POST',
+  '/api/plan-usage/accounts/native-swap',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuseOrigin(request);
+    if (refused) return jsonResponse({ error: refused }, { status: 403 });
+    const body = (yield* readJsonBody) as { provider?: unknown; phase?: unknown } | undefined;
+    const provider = body?.provider;
+    const phase = body?.phase;
+    if (!isProvider(provider) || (phase !== 'begin' && phase !== 'finish')) {
+      return jsonResponse({ error: 'Expected { provider: "claude" | "codex", phase: "begin" | "finish" }' }, { status: 400 });
+    }
+    if (isPlanUsageFixtureMode()) return jsonResponse({ error: 'Account swap is not available in fixture mode' }, { status: 409 });
+    const peer = refusePeer();
+    if (peer) return peer;
+    if (phase === 'begin') {
+      swapBaselines.set(provider, { identity: yield* Effect.promise(() => nativeIdentity(provider)), at: Date.now() });
+      return jsonResponse({ ok: true });
+    }
+    const baseline = swapBaselines.get(provider);
+    if (!baseline || Date.now() - baseline.at > NATIVE_SWAP_MAX_AGE_MS) {
+      return jsonResponse({ error: 'Start the swap first' }, { status: 409 });
+    }
+    const identity = yield* Effect.promise(() => nativeIdentity(provider));
+    const changed = identity !== null && identity !== baseline.identity;
+    if (!changed) return jsonResponse({ changed: false, stillOnOld: [] });
+    swapBaselines.delete(provider);
+    // The banked Codex count belonged to the old login.
+    if (provider === 'codex') clearCodexResetCreditsOverlay();
+    void refreshPlanUsage({ manual: true }).catch(() => undefined);
+    const stillOnOld = yield* Effect.promise(() => affectedConversations(provider, 'native'));
+    return jsonResponse({ changed: true, stillOnOld });
+  })),
+);
+
 const MAX_RESTART_NAMES = 50;
 
 const restartSessionsRoute = HttpRouter.add(
@@ -257,4 +325,4 @@ const restartSessionsRoute = HttpRouter.add(
   })),
 );
 
-export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute, restartSessionsRoute, signInRoute);
+export const planUsageAccountsRouteLayer = Layer.mergeAll(switchAccountRoute, restartSessionsRoute, signInRoute, nativeSwapRoute);
