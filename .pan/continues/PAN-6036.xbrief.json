@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6036",
   "created": "2026-12-05T01:34:04.470Z",
-  "updated": "2026-12-05T01:34:04.470Z",
+  "updated": "2026-12-05T01:45:48.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "mockup-shell": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6036",
-      "claimedAt": "2026-12-05T01:34:04.470Z"
+      "claimedAt": "2026-12-05T01:34:04.470Z",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
     }
   }
 }
