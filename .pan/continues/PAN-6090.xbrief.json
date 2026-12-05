@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6090",
   "created": "2026-12-05T14:40:20.430Z",
-  "updated": "2026-12-05T15:27:52.157Z",
+  "updated": "2026-12-05T15:27:58.848Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "dedup-stream.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T15:27:52.157Z"
+    },
+    "backfill-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6090",
+      "claimedAt": "2026-12-05T15:27:58.847Z"
     }
   }
 }
