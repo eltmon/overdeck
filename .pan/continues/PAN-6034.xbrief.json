@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6034",
   "created": "2026-12-05T20:06:45.752Z",
-  "updated": "2026-12-05T21:01:54.305Z",
+  "updated": "2026-12-05T21:02:05.820Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "schedule-contract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T21:01:54.304Z"
+    },
+    "limit-fallback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:02:05.820Z"
     }
   }
 }
