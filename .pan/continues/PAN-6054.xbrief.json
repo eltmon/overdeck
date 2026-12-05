@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T05:08:44.689Z",
+  "updated": "2026-12-05T05:08:49.898Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "service-sources.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T05:08:44.689Z"
+    },
+    "service-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:08:49.898Z"
     }
   }
 }
