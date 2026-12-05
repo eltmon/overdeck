@@ -27,8 +27,8 @@
  *
  * - Issue agents only: an `agent-*` or `planning-*` id with role plan, work,
  *   review, test or ship. Conversations (`conv-*`), workers, strike and
- *   sequencer agents, and remote Fly states (which carry no role and so never
- *   reach `listAgentStates`) are never touched.
+ *   sequencer agents, and remote Fly agents (whose state is
+ *   `remote-state.json`, which `listAgentStates` never reads) are never touched.
  * - A `running` work agent is left to `resumeCrashedWorkAgents`: its
  *   candidates are `running` rows, so writing `stopped` first would disable
  *   auto-resume.
@@ -49,7 +49,8 @@
  * streak and the surfaced generations are in memory: after a deacon child
  * restart a settle waits one more tick.
  */
-import { getAgentState, listAgentStatesSync, type AgentState } from '../agents/agent-state-read.js';
+import { getAgentState, type AgentState } from '../agents/agent-state-read.js';
+import { listAgentStates } from '../agents.js';
 import type { Role } from '../agents/role.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
@@ -98,7 +99,8 @@ export interface DeadAgentSettleDeps {
 // passes it, because the notifier is registered on deacon-lite's module.
 const defaultDeps: DeadAgentSettleDeps = {
   liveAgentInventory: async () => (await import('../terminal-backends/inventory.js')).liveAgentInventory(),
-  listAgents: () => listAgentStatesSync(),
+  // The same registry read as the other deacon-lite routines (and their test seam).
+  listAgents: () => listAgentStates(),
   readAgentState: (agentId) => getAgentState(agentId),
   isAlive: (agentId) => isAlive(agentId),
   isStartInFlight: async (agentId) => (await import('../agents/start-claim.js')).isAgentStartInFlight(agentId),
