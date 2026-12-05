@@ -6,7 +6,7 @@
  * send /compact first. The toggle defaults to Keep, so Enter never compacts
  * unless the operator chose Compact.
  */
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { ContextWindowSnapshot } from '../../lib/contextWindow';
 import { formatContextWindowTokens } from '../../lib/contextWindow';
 import type { IdleCompactionMode } from '../plan-usage/useUsageSettings';
@@ -52,8 +52,8 @@ export function useCompactAndSend(input: {
   const turnKey = `${conversationName}:${usage?.lastTurnAt ?? ''}`;
   const [compactFor, setCompactFor] = useState<string | null>(null);
   const offer = shouldOfferCompactAndSend({ idleCompaction, harness, isWorking, usage, nowMs });
-  const setCompact = useCallback((on: boolean) => setCompactFor(on ? turnKey : null), [turnKey]);
-  const send = useCallback(async (message: string): Promise<string | null> => {
+  const setCompact = (on: boolean) => setCompactFor(on ? turnKey : null);
+  const send = async (message: string): Promise<string | null> => {
     try {
       const res = await fetch(`/api/conversations/${encodeURIComponent(conversationName)}/compact-and-send`, {
         method: 'POST',
@@ -66,6 +66,6 @@ export function useCompactAndSend(input: {
     } catch {
       return 'Could not reach the dashboard';
     }
-  }, [conversationName]);
+  };
   return { offer, tokensLabel: formatContextWindowTokens(usage?.usedTokens ?? 0), compact: offer && compactFor === turnKey, setCompact, send };
 }

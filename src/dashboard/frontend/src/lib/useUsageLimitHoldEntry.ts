@@ -4,7 +4,6 @@
  * them. Readers make no request and need no QueryClient (NFR-7). The hold is
  * the single source of "this session is limited" (D-2).
  */
-import { useMemo } from 'react';
 import { create } from 'zustand';
 import type { UsageLimitHoldEntry, UsageLimitHoldSnapshot } from '@overdeck/contracts';
 
@@ -53,9 +52,7 @@ export function useUsageLimitHoldIndex(): ReadonlyMap<string, UsageLimitHoldEntr
 /** A conversation's hold entry by conversation name (entry id), or null. No request: the hold poll publishes it. */
 export function useConversationUsageLimitEntry(name: string | null | undefined): UsageLimitHoldEntry | null {
   const index = useUsageLimitHoldIndex();
-  return useMemo(() => {
-    if (!name) return null;
-    for (const entry of index.values()) if (entry.kind === 'conversation' && entry.id === name) return entry;
-    return null;
-  }, [index, name]);
+  if (!name) return null;
+  for (const entry of index.values()) if (entry.kind === 'conversation' && entry.id === name) return entry;
+  return null;
 }

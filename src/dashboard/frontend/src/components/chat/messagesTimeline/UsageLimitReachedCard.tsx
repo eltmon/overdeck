@@ -4,7 +4,7 @@
  * Code's own menu keeps PaneChoiceCard's UsageLimitCard. Copy follows the
  * approved mockup (state c-limit).
  */
-import { memo, useState } from 'react';
+import { useState } from 'react';
 import { ExternalLink, Gauge } from 'lucide-react';
 import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
@@ -50,7 +50,7 @@ export interface UsageLimitReachedCardProps {
   handoffActions?: React.ReactNode;
 }
 
-export const UsageLimitReachedCard = memo(function UsageLimitReachedCard({ entry, handoffActions }: UsageLimitReachedCardProps) {
+export function UsageLimitReachedCard({ entry, handoffActions }: UsageLimitReachedCardProps) {
   const nowMs = useNow();
   const providerEntry = useDashboardStore((state) => selectPlanUsage(state)?.providers.find((p) => p.id === entry.provider) ?? null);
   const plan = providerEntry?.plan ?? null;
@@ -93,4 +93,4 @@ export const UsageLimitReachedCard = memo(function UsageLimitReachedCard({ entry
       </div>
     </div>
   );
-});
+}

@@ -4,7 +4,7 @@
  * until clicked), its plan, one row per window, Open usage (the widget's
  * drill-in, D-14) and Manage usage. Mockup state c-slash. Dismissible.
  */
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ExternalLink, Gauge, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { planUsageProviderForModel, type PlanUsageProvider } from '@overdeck/contracts';
@@ -69,7 +69,7 @@ export function UsageLimitsBanner({ provider, onDismiss }: { provider: PlanUsage
 export function useUsageLimitsBanner(model: string | null, harness: string | null): { show: () => boolean; node: ReactNode } {
   const snapshot = useDashboardStore(selectPlanUsage);
   const [providerId, setProviderId] = useState<string | null>(null);
-  const show = useCallback(() => {
+  const show = () => {
     const id = planUsageProviderForModel(model, harness);
     const provider = id ? snapshot?.providers.find((entry) => entry.id === id) : undefined;
     const account = provider ? activeAccount(provider) : null;
@@ -79,7 +79,7 @@ export function useUsageLimitsBanner(model: string | null, harness: string | nul
     }
     setProviderId(provider.id);
     return true;
-  }, [model, harness, snapshot]);
+  };
   const provider = providerId ? snapshot?.providers.find((entry) => entry.id === providerId) ?? null : null;
   return { show, node: provider ? <UsageLimitsBanner provider={provider} onDismiss={() => setProviderId(null)} /> : null };
 }
