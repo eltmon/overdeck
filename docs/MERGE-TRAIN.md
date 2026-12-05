@@ -15,7 +15,7 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 | **Train flag (project)** | `merge_train: enabled \| disabled` in `projects.yaml`, read by `isMergeTrainEnabledForProject()`. `disabled` turns this project's train off; `enabled` and absent both mean "on while the master switch is on". |
 | **Hold project** | A project whose policy holds merges for UAT (`projectHoldsForUat`): its `auto_merge_default` is `hold`, or it has none and the global `require_uat_before_merge` is on. Shown with the chip **Holds for UAT**. |
 | **Auto project** | Any other project. Shown with the chip **Auto-merge**, or **Merges by hand** when it is a manual-merge project. |
-| **Manual-merge project** | A project the per-PR scheduler never schedules and auto-promote never covers: `OVERDECK_DISABLE_AUTO_MERGE=1` is set, its workspace is polyrepo, or its forge is GitLab (first match wins; `manualMergeReason`, `src/lib/cloister/manual-merge-reason.ts`). The board sends the reason as `BoardProject.manualMerge`. Nothing there merges without a click: the operator promotes a batch or uses the issue page's Merge button. |
+| **Manual-merge project** | A project the per-PR scheduler never schedules and auto-promote never covers: `OVERDECK_DISABLE_AUTO_MERGE=1` is set, or it is a single-repo project whose forge is GitLab (first match wins; `manualMergeReason`, `src/lib/cloister/manual-merge-reason.ts`). A polyrepo project is never a manual-merge project: its merge sets auto-merge (PAN-6070). Single-repo GitLab waits for a GitLab approval bound to a head (PAN-6075). The board sends the reason as `BoardProject.manualMerge`. Nothing there merges without a click: the operator promotes a batch or uses the issue page's Merge button. |
 | **Issue policy** | The per-issue override carried by tracker labels: `auto-merge` (Auto), `hold-for-uat` (Hold), neither (follow the project). |
 | **Merge route** | Where a ready PR goes, from `mergeRouteFor` (`src/lib/cloister/merge-route.ts`): `per-pr` (the auto-merge scheduler merges it alone after the cooldown) or `batch` (it waits for a batch). |
 | **High priority** | A PR that never waits for a batch: a strike branch `strike/<id>`, or an issue labeled `critical`, `blocks-main`, `P0` or `urgent`, or both `substrate-improvement` and `bug`. |
@@ -155,6 +155,42 @@ The batch window and auto-promote still apply only to GitHub monorepo auto
 projects (`batchWindowAppliesToProject`). A GitLab or polyrepo project batches
 on today's terms: the batch assembles at once, and the operator tests and
 promotes it.
+
+### Polyrepo merge sets
+
+With the train off (or for a high-priority feature), a polyrepo issue merges
+on its own like a single-repo PR (PAN-6070). The per-PR scheduler lists every
+member repo on its own forge (`listMergeSetCandidates` in
+`auto-merge-scheduler.ts`); if any member's listing cannot be read, the whole
+project gets the "PR listing unavailable" skip and nothing in it is scheduled.
+A draft, a conflict or failing GitHub checks on any member drop the issue,
+naming that member.
+
+The merge-set gate (`evaluateMergeSetGate` in
+`src/dashboard/server/services/merge-set-gate.ts`) judges every active member:
+the server's reviewed heads are read first, then the door's own member
+preflight (`resolveMergeSetMembers`), then each member's forge facts (open, not
+a draft, approved by its forge, checks passing, mergeable) and
+`polyrepoMergeStart`, which pins the member to its reviewed head. One member
+that is not ready holds the whole issue. The scheduler, the schedule door and
+the executor reach it through `automaticMergeGate` /
+`automaticMergeEligibility`; every other issue still gets the one-PR gate.
+
+The row's `head_sha` is the merge-set head, `sha1(anchor)` of the reviewed
+anchor (40 hex), and its `pr_url` is the first active member's artifact. The
+merge-set head changes only when a new review approval is recorded, so a
+failed automatic merge stays failed until a new review, and a blocked one
+re-arms when the gate passes again.
+
+Forge approval is required for every member and is never waived. A GitHub
+member's verdict marker stops counting once the PR head is newer than it, and
+the door's own target merge makes such a commit. So when an automatic attempt
+pushed a target merge into a GitHub member and then stopped (deferred or
+retryable), the next gate read says `<repo>: PR is not approved` and the row
+blocks until a new review.
+
+With the train on, a normal-priority polyrepo feature still routes to a batch,
+and a polyrepo batch is never auto-promoted, so it waits for the operator.
 
 ## Batches and their status reason
 

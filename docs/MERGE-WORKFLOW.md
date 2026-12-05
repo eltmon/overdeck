@@ -28,14 +28,14 @@ verdict, every time it's asked.
 > An `auto-merge` label releases the feature in a held project.
 >
 > **Each ready feature has one merge path (PAN-4970).** When the per-PR
-> auto-merge train is active for the project (GitHub forge, single repo,
-> `OVERDECK_DISABLE_AUTO_MERGE` unset) and the feature's merge route is
+> auto-merge train is active for the project (a GitHub single-repo or a
+> polyrepo project, `OVERDECK_DISABLE_AUTO_MERGE` unset) and the feature's merge route is
 > per-PR (see below), or it already has a `pending`/`merging` auto-merge row
 > (and is not held), the per-PR path merges it and no batch includes it. Held
 > features, normal-priority features while the merge train is on, Deft
 > human-merge features, a cancelled auto-merge, an auto-merge that failed at
-> the current PR head, GitLab and polyrepo projects, and every feature while
-> the kill switch is set stay on the batch path.
+> the current PR head, single-repo GitLab projects (PAN-6075), and every
+> feature while the kill switch is set stay on the batch path.
 
 ### Merge train on or off (PAN-4753)
 
@@ -337,10 +337,23 @@ bypasses it.
    result, never through the work agent
    (see [auto-merge](../configuration/auto-merge.mdx)). A git read that fails
    while checking where it may start is retried, never counted against that
-   head for good. Automatic merges are refused for polyrepo projects (their
-   merge sets are left to the operator) and for branches that track
-   `.planning/` files (stripping them pushes a head nobody approved); merge
-   those by hand. A manual merge is pinned as well: to the head the gate
+   head for good. An automatic polyrepo merge (PAN-6070) is gated by
+   `mergeSetDoorGate` (`src/dashboard/server/services/merge-set-gate.ts`)
+   instead of the one-PR gate: every active member must be ready by its forge
+   (approval always required) and at its server-recorded reviewed head, and
+   the merge-set head `sha1(anchor)` must be the one the row was scheduled at.
+   Its outcomes: the merge-set gate refuses, the reviewed heads are gone, or
+   the merge-set head changed → `refused` (the row blocks and re-arms when the
+   gate passes); the readiness wait runs out with members still pending (a
+   pipeline still running after the door's target merge) → `deferred`; a
+   required verification gate whose infrastructure is down (a stopped
+   container) → `retryable`; anything else (a member blocked by its forge, a
+   target-merge conflict, a failed verification, a partial landing) →
+   `failed`. A GitHub member the door advanced with a target merge in an
+   attempt that then stopped needs a new review: its verdict marker is older
+   than the new head. Automatic merges are still refused for branches that
+   track `.planning/` files (stripping them pushes a head nobody approved);
+   merge those by hand. A manual merge is pinned as well: to the head the gate
    passed, refused if the PR moved off it before a merge that lands the PR as
    it is, or to the commit its own rebase or `.planning/` strip produced
    (see [PIPELINE-GATES](PIPELINE-GATES.md)). Otherwise it:
@@ -641,8 +654,9 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
 
 - **`failed`** means a merge command actually ran and failed, or the retry
   budget ran out. It also covers a refusal that only the operator can clear:
-  a closed PR, a PR other than the one the gate judged, a polyrepo merge set,
-  or `.planning/` files. A failed row is never re-armed at the same head; a
+  a closed PR, a PR other than the one the gate judged, or `.planning/`
+  files. For a polyrepo merge set the "head" is the merge-set head, which
+  changes only when a new review approval is recorded. A failed row is never re-armed at the same head; a
   new head re-arms it.
 - **`blocked`** means nothing was merged because something refused first, and
   the merge gate checks the same thing again before it re-arms the row. That

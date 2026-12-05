@@ -314,7 +314,7 @@ volumes:
 
 ## Polyrepo Merge Considerations
 
-A polyrepo issue has one PR or MR per repo. **Merge** handles them together as one merge set, and verifies every repo. Automatic merging skips polyrepo issues, so merge them from the dashboard.
+A polyrepo issue has one PR or MR per repo. **Merge** handles them together as one merge set, and verifies every repo. Automatic merging works for polyrepo issues too: after the cooldown, the whole merge set merges once every repo's PR or MR is approved at the commit the review read, its checks are green and it can merge. One repo that is not ready holds the whole issue. With the [merge train](/features/merge-batches) on, a normal-priority polyrepo feature joins a batch that waits for you to merge it.
 
 | Feature | Status | Notes |
 |---------|--------|-------|
@@ -322,7 +322,7 @@ A polyrepo issue has one PR or MR per repo. **Merge** handles them together as o
 | Branch management | ✅ Supported | Each repo gets its own feature branch |
 | Agent work | ✅ Supported | Agents can work across repos |
 | Merge | ✅ Supported | **Merge** lands every repo's PR as one merge set |
-| Automatic merging | ⏭️ Skipped | Merge polyrepo issues from the dashboard |
+| Automatic merging | ✅ Supported | Merges after the cooldown once every repo's PR/MR is approved at its reviewed head, green and mergeable |
 
 ## Quality Gates in Polyrepo Projects
 

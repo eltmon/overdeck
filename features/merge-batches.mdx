@@ -21,7 +21,7 @@ is green: when `batch_size` PRs are ready (default 3) or the oldest has waited
 High-priority PRs (strikes, `critical`, `blocks-main`, `P0`, `urgent`, or
 `substrate-improvement` plus `bug`) merge on their own. A PR only you may merge
 (held for UAT, an auto-merge you cancelled, or a Deft human-merge policy) waits
-in its own batch for you. With the switch off, nothing batches: every ready PR that is not held for UAT merges on its own five minutes after it is ready, and a held one waits for you to merge it from the issue page. GitLab and polyrepo projects never merge automatically: their batches wait for you to merge them, and with the switch off you merge each PR yourself.
+in its own batch for you. With the switch off, nothing batches: every ready PR that is not held for UAT merges on its own five minutes after it is ready, and a held one waits for you to merge it from the issue page. Single-repo GitLab projects never merge automatically: their batches wait for you to merge them, and with the switch off you merge each PR yourself. A project spanning several repos merges each ready change on its own with the switch off; with it on, its batches wait for you to merge them.
 
 Automatic batches need batch CI: a GitHub Actions workflow named `CI` that runs
 on pushes to `uat/**` branches. Without it, a batch waits at most 10 minutes for
@@ -38,9 +38,9 @@ Each card has:
 
 - **A mode chip and a Train switch.** **Auto-merge** projects merge ready work
   on their own; **Holds for UAT** projects wait for you to test and merge a
-  batch. A project Overdeck cannot merge automatically — GitLab, several
-  repos, or automatic merging turned off on the server — shows **Merges by
-  hand** instead: nothing there merges without a click, in any train state.
+  batch. A project Overdeck cannot merge automatically — single-repo GitLab,
+  or automatic merging turned off on the server — shows **Merges by hand**
+  instead: nothing there merges without a click, in any train state.
   The switch turns the train off for that project. When the train is
   off, a banner says no batches assemble. In a Holds for UAT project held features then wait until the train is on again; in an Auto-merge project each ready PR merges on its own
   after the cooldown; in a Merges by hand project nothing merges on its own,
@@ -156,8 +156,10 @@ count toward that limit, so the train recovers once the cause is fixed.
 A polyrepo project, one where a single issue's work lands across several member
 repositories, gets batch trains too. There is no separate setting: the
 merge-train flag is the only gate. Polyrepo batches never merge on their own:
-there is no batch window, no automatic batch merge and no per-PR auto-merge, so
-each batch waits for you to test and merge it.
+there is no batch window and no automatic batch merge, so each batch waits for
+you to test and merge it. With the train off, or for a high-priority feature,
+a polyrepo feature merges on its own after the cooldown, like a single-repo PR,
+once every repo's request is ready.
 
 A feature is ready there when **every** pull or merge request it has open
 across the member repos is approved, has green checks and can merge. Each
