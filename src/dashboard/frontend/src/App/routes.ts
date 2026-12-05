@@ -201,9 +201,15 @@ export function normalizeLegacyAwaitingMergeRoute(_path = window.location.pathna
   return null;
 }
 
+/** Retired page paths and where they live now (PAN-6056: the Costs page folded into Usage). */
+export const LEGACY_REDIRECTS: Record<string, string> = {
+  '/costs': '/usage?metric=cost',
+};
+
+/** Rewrites a retired path in place (replaceState), so a bookmark lands on its new home. */
 export function normalizeCurrentRoute() {
-  // No legacy route normalization needed currently — Awaiting Merge is a
-  // first-class page at /awaiting-merge again.
+  const target = LEGACY_REDIRECTS[window.location.pathname];
+  if (target) window.history.replaceState(window.history.state, '', target);
 }
 
 /** Extract conversation route key from /conv/:key path, or null if not matching. */
