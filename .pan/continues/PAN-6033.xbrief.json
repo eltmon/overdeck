@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:09:41.365Z",
+  "updated": "2026-12-05T01:10:11.113Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -53,6 +53,26 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6033",
       "claimedAt": "2026-12-05T01:09:41.364Z"
+    },
+    "wi3-sheet-primitives": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:11.113Z"
+    },
+    "wi3-sheet-primitives.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:11.113Z"
+    },
+    "wi3-sheet-primitives.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:11.113Z"
+    },
+    "wi3-sheet-primitives.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:11.113Z"
+    },
+    "wi3-sheet-primitives.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:11.113Z"
     }
   }
 }
