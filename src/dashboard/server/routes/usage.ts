@@ -7,18 +7,22 @@
  * The answers come from `services/usage-spend.ts` (the usage ledger and the
  * rollup folds). A `machines` list naming linked machines merges their answers
  * (`services/usage-fleet.ts`) and adds `coverage`; the default is this machine
- * only. Building this layer starts the ledger's first full scan so the first
+ * only. That fan-out is refused (403) for a linked machine's channel and for
+ * callers the dashboard does not authenticate, as the fleet routes are. Building this layer starts the ledger's first full scan so the first
  * page open does not wait for it.
  */
 import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { isUsagePeriod } from '../../../lib/costs/usage-rollup-totals.js';
+import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { readFleetSpend } from '../services/usage-fleet.js';
 import { getUsageLedger } from '../services/usage-ledger.js';
 import { buildUsageSpend, buildWindowIssues } from '../services/usage-spend.js';
+import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { refuseFleetRequest } from './machines-fleet.js';
 
 export const PERIOD_ERROR = 'period must be 24h, 7d, 30d or 90d';
 
@@ -42,11 +46,18 @@ const getUsageSpendRoute = HttpRouter.add(
   'GET',
   '/api/usage/spend',
   httpHandler(Effect.gen(function* () {
-    const params = queryParams(yield* HttpServerRequest.HttpServerRequest);
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const params = queryParams(request);
     const period = params.get('period') ?? '30d';
     if (!isUsagePeriod(period)) return jsonResponse({ error: PERIOD_ERROR }, { status: 400 });
     const providers = listParam(params.get('providers'));
     const peers = listParam(params.get('machines')).filter((id) => id !== 'self');
+    // Fanning out to linked machines acts as the operator, so it follows the fleet routes' rule:
+    // a linked machine (or any non-dashboard credential) may read this machine's spend, not its links'.
+    if (peers.length > 0) {
+      const refused = refuseFleetRequest(channelOfRequest(request) !== null, () => rejectUnauthorizedDashboardRequest(request));
+      if (refused) return refused;
+    }
     return yield* Effect.tryPromise({
       try: async () => {
         const self = await buildUsageSpend(period, providers);

@@ -14,6 +14,11 @@ const { home } = await vi.hoisted(async () => {
 });
 
 const linkFetch = vi.hoisted(() => vi.fn());
+const channel = vi.hoisted(() => ({ marker: null as unknown }));
+vi.mock('../../channel-peer.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../channel-peer.js')>()),
+  channelOfRequest: () => channel.marker,
+}));
 vi.mock('../../../../lib/anywhere/link-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/anywhere/link-client.js')>()),
   linkFetch,
@@ -106,15 +111,31 @@ describe('readFleetSpend', () => {
   });
 });
 
-describe('GET /api/usage/spend machines=self', () => {
-  it('asks no linked machine and adds no coverage', async () => {
-    const { usageRouteLayer } = await import('../../routes/usage.js');
-    const req = HttpServerRequest.fromWeb(new Request('http://localhost/api/usage/spend?period=7d&machines=self'));
-    const response = await Effect.runPromise(
-      Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(usageRouteLayer), (app) =>
-        Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))),
-    );
-    const body = JSON.parse(new TextDecoder().decode((response.body as { body?: Uint8Array }).body));
+async function spendRoute(query: string) {
+  const { usageRouteLayer } = await import('../../routes/usage.js');
+  const req = HttpServerRequest.fromWeb(new Request(`http://localhost/api/usage/spend?${query}`));
+  const response = await Effect.runPromise(
+    Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(usageRouteLayer), (app) =>
+      Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))),
+  );
+  return { response, body: JSON.parse(new TextDecoder().decode((response.body as { body?: Uint8Array }).body)) };
+}
+
+describe('GET /api/usage/spend machines', () => {
+  afterEach(() => {
+    channel.marker = null;
+  });
+
+  it('refuses to fan out for a linked machine\'s channel', async () => {
+    channel.marker = { mode: 'link', remoteKeyHex: 'ab'.repeat(32), pairingId: null };
+    const { response, body } = await spendRoute('period=7d&machines=self,env-desk');
+    expect(response.status).toBe(403);
+    expect(body.error).toContain('linked machine');
+    expect(linkFetch).not.toHaveBeenCalled();
+  });
+
+  it('asks no linked machine and adds no coverage for machines=self', async () => {
+    const { response, body } = await spendRoute('period=7d&machines=self');
     expect(response.status).toBe(200);
     expect(body).not.toHaveProperty('coverage');
     expect(linkFetch).not.toHaveBeenCalled();
