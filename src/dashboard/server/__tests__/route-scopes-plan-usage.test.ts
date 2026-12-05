@@ -9,6 +9,11 @@ describe('plan-usage route scopes', () => {
     expect(requiredScopeFor('POST', '/api/plan-usage/refresh')).toBe('operate');
   });
 
+  it('maps GET /api/plan-usage/tightest to read:state and keeps the machines readout admin-only (PAN-6058)', () => {
+    expect(requiredScopeFor('GET', '/api/plan-usage/tightest')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/plan-usage/machines')).toBe('admin');
+  });
+
   it('keeps GET /api/plan-usage/emails admin-only', () => {
     expect(requiredScopeFor('GET', '/api/plan-usage/emails')).toBe('admin');
   });

@@ -8,8 +8,12 @@
  *   picks a machine: no timer, no cache file (D-11). An older peer answers
  *   404 and gets an explicit row, and so does a peer whose snapshot does not
  *   decode (an older plan-usage contract).
+ * - `GET /api/plan-usage/tightest` (`read:state`): the fullest window of any
+ *   provider's active account (`tightestLimit`, shared with `/m` and the
+ *   desktop tray). It records no client interest, so the tray's poll never
+ *   keeps the plan-usage poller awake.
  */
-import { PlanUsageSnapshot as PlanUsageSnapshotSchema, type PlanUsageSnapshot } from '@overdeck/contracts';
+import { PlanUsageSnapshot as PlanUsageSnapshotSchema, tightestLimit, type PlanUsageSnapshot } from '@overdeck/contracts';
 import { Effect, Layer, Option, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
@@ -115,4 +119,16 @@ const getPlanUsageMachinesRoute = HttpRouter.add(
   }),
 );
 
-export const planUsageReadoutsRouteLayer = Layer.mergeAll(getPlanUsageMachinesRoute);
+/** The tightest limit of the published snapshot; never records client interest. */
+export function planUsageTightest(snapshot: PlanUsageSnapshot | null = getPlanUsageSnapshot()) {
+  if (snapshot === null) return { generatedAt: null, tightest: null };
+  return { generatedAt: snapshot.generatedAt, tightest: tightestLimit(redactSnapshotEmails(snapshot)) };
+}
+
+const getPlanUsageTightestRoute = HttpRouter.add(
+  'GET',
+  '/api/plan-usage/tightest',
+  Effect.sync(() => jsonResponse(planUsageTightest())),
+);
+
+export const planUsageReadoutsRouteLayer = Layer.mergeAll(getPlanUsageMachinesRoute, getPlanUsageTightestRoute);

@@ -50,6 +50,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/plan-usage/emails',                    kind: 'http', disposition: 'READ',       door: 'getPlanUsageAccountEmails (PAN-6054): admin-only account emails for the drill-in; the snapshot and read model carry none' },
   { surface: 'POST /api/plan-usage/refresh',                  kind: 'http', disposition: 'WRITE',      door: 'refreshPlanUsage (PAN-6054): manual refresh, at most once per 60 s per account' },
   { surface: 'GET /api/plan-usage/machines',                  kind: 'http', disposition: 'READ',       door: 'planUsageByMachine (PAN-6058): on-demand peer reads, never polled' },
+  { surface: 'GET /api/plan-usage/tightest',                  kind: 'http', disposition: 'READ',       door: 'tightestLimit (PAN-6058): the fullest active-account window, for /m and the tray; records no interest' },
   { surface: 'POST /api/plan-usage/accounts/switch',          kind: 'http', disposition: 'WRITE',      door: 'switchPlanUsageAccount (PAN-6058): pin an account; routing ranks it first' },
   { surface: 'POST /api/plan-usage/accounts/restart-sessions', kind: 'http', disposition: 'WRITE',     door: 'restartIdleConversations (PAN-6058): restart only idle conversations an account switch left on the old account' },
   { surface: 'POST /api/plan-usage/accounts/sign-in',         kind: 'http', disposition: 'WRITE',      door: 'startAuthTerminal (PAN-6058): a sign-in terminal; the CLI writes its own credentials' },

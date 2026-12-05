@@ -1,10 +1,25 @@
 /**
  * PAN-6058 WI-14: every machine's plan usage, read on demand.
  */
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
-import { buildPlanUsageMachines, PLAN_USAGE_PEER_TIMEOUT_MS, type PlanUsageReadoutDeps } from '../routes/plan-usage-readouts.js';
+import { tightestLimit } from '@overdeck/contracts';
+import {
+  buildPlanUsageMachines,
+  PLAN_USAGE_PEER_TIMEOUT_MS,
+  planUsageReadoutsRouteLayer,
+  planUsageTightest,
+  type PlanUsageReadoutDeps,
+} from '../routes/plan-usage-readouts.js';
+
+const service = vi.hoisted(() => ({ notePlanUsageInterest: vi.fn(), getPlanUsageSnapshot: vi.fn(() => null) }));
+vi.mock('../services/plan-usage-service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/plan-usage-service.js')>()),
+  ...service,
+}));
 
 const SNAPSHOT: PlanUsageSnapshot = { generatedAt: '2026-12-05T12:00:00.000Z', refreshMinutes: 5, claudePolling: true, providers: [] };
 
@@ -63,5 +78,45 @@ describe('buildPlanUsageMachines', () => {
     const { machines } = await pending;
     expect(machines[1]).toMatchObject({ snapshot: null, error: 'Could not read this machine' });
     expect(fetchPeer.mock.calls[0]![2].aborted).toBe(true);
+  });
+});
+
+describe('planUsageTightest (WI-15)', () => {
+  it('answers nothing before the first snapshot', () => {
+    expect(planUsageTightest(null)).toEqual({ generatedAt: null, tightest: null });
+  });
+
+  it('equals tightestLimit of the published snapshot', () => {
+    const published: PlanUsageSnapshot = {
+      ...SNAPSHOT,
+      providers: [{
+        id: 'codex', name: 'Codex', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'codex:native', preferredAccountKey: null,
+        accounts: [{
+          key: 'codex:native', provider: 'codex', label: 'Codex sign-in', email: null, isNative: true, plan: null, status: 'ok', error: null,
+          stale: false, source: 'oauth', checkedAt: null, lastGoodAt: null, credits: null, breakdown: [], routingRank: null,
+          resetCredits: null, needsSignIn: false,
+          windows: [{ id: 'session', kind: 'session', label: '5-hour', shortLabel: '5h', usedPercent: 85, resetsAt: '2026-12-05T14:00:00.000Z', windowMinutes: 300, modelScope: null, limitReached: false }],
+        }],
+      }],
+    };
+    const answer = planUsageTightest(published);
+    expect(answer.generatedAt).toBe(published.generatedAt);
+    expect(answer.tightest).toEqual(tightestLimit(published));
+    expect(answer.tightest).toMatchObject({ providerId: 'codex', usedPercent: 85 });
+  });
+});
+
+describe('GET /api/plan-usage/tightest', () => {
+  it('answers from the published snapshot and records no client interest', async () => {
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/plan-usage/tightest'));
+    const response = await Effect.runPromise(Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(planUsageReadoutsRouteLayer), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ));
+    const body = JSON.parse(new TextDecoder().decode((response.body as { body: Uint8Array }).body)) as unknown;
+    expect(response.status).toBe(200);
+    expect(body).toEqual({ generatedAt: null, tightest: null });
+    expect(service.getPlanUsageSnapshot).toHaveBeenCalled();
+    expect(service.notePlanUsageInterest).not.toHaveBeenCalled();
   });
 });
