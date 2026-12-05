@@ -264,6 +264,27 @@ describe('readPool', () => {
     expect(account.exhausted).toBe(false);
   });
 
+  it('does not mark a claude account exhausted when only a model-scoped window is full (PAN-6054)', async () => {
+    const usage = {
+      limits: [
+        { kind: 'weekly_all', percent: 40, severity: 'normal', resets_at: '2026-12-08T18:59:59+00:00' },
+        {
+          kind: 'weekly_scoped', percent: 100, severity: 'critical',
+          resets_at: '2026-12-08T18:59:59+00:00', scope: { model: { id: null, display_name: 'Fable' } },
+        },
+      ],
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.windows.find((window) => window.id === 'scoped:fable')?.limitReached).toBe(true);
+    expect(account.exhausted).toBe(false);
+  });
+
   it('skips usage reads for disabled and gemini accounts', async () => {
     const fetchMock = stubFetch(
       [

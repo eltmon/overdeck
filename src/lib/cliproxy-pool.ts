@@ -199,14 +199,18 @@ function usageRequest(entry: ListedAccount): { url: string; header: Record<strin
   };
 }
 
+/** Window kinds whose exhaustion blocks the whole account; a full model-scoped window does not. */
+const ACCOUNT_WIDE_KINDS: ReadonlySet<PlanUsageWindow['kind']> = new Set(['session', 'weekly', 'monthly']);
+
 /**
  * Adapt a plan-usage reading to the pool's display windows, so routing and
  * the CLIProxy accounts panel keep working unchanged. `weeklyResetsAt` is the
- * weekly window's reset, else the longest window's.
+ * weekly window's reset, else the longest window's. `exhausted` counts only
+ * account-wide windows plus `accountLimitReached` (the provider's own flag).
  */
 export function toPoolWindows(
   windows: readonly PlanUsageWindow[],
-  limitReached: boolean,
+  accountLimitReached: boolean,
 ): { windows: PoolWindow[]; weeklyResetsAt: string | null; exhausted: boolean } {
   const pool = windows.map((window): PoolWindow => ({
     label: window.kind === 'session' ? '5-hour' : window.kind === 'weekly' ? 'weekly' : window.label,
@@ -223,7 +227,8 @@ export function toPoolWindows(
   return {
     windows: pool,
     weeklyResetsAt: weekly?.resetsAt ?? null,
-    exhausted: limitReached || windows.some((window) => window.limitReached || window.usedPercent >= 100),
+    exhausted: accountLimitReached || windows.some((window) =>
+      ACCOUNT_WIDE_KINDS.has(window.kind) && (window.limitReached || window.usedPercent >= 100)),
   };
 }
 
@@ -264,7 +269,8 @@ async function readUsage(managementKey: string, entry: ListedAccount): Promise<P
   const plan = account.provider === 'codex' && isRecord(body) ? stringOrNull(body.plan_type) ?? account.plan : account.plan;
   return {
     ...account,
-    ...toPoolWindows(reading.windows, reading.limitReached),
+    // Codex's limitReached carries the wham limit_reached/allowed flag; Claude's is derived from windows only.
+    ...toPoolWindows(reading.windows, account.provider === 'codex' && reading.limitReached),
     usage: { windows: reading.windows, credits: reading.credits, breakdown },
     plan,
   };
