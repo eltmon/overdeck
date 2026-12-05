@@ -4,17 +4,17 @@
     "created": "2026-12-05T10:59:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6056: Plan usage S3: Usage page (Limits, Cost, Tokens) replaces the Costs page, account attribution of cost events",
-    "updated": "2026-12-05T10:59:08.210Z"
+    "updated": "2026-12-05T11:02:39.480Z"
   },
   "plan": {
     "id": "pan-6056",
     "title": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces the Costs page, account attribution of cost events",
-    "status": "proposed",
+    "status": "running",
     "uid": "7693ddaa-85a6-438c-b307-e1fb08420292",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T10:59:06Z",
-    "updated": "2026-12-05T10:59:08.210Z",
+    "updated": "2026-12-05T11:02:39.480Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6056",
@@ -2487,5 +2487,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
