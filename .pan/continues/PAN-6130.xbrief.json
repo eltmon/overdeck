@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6130",
   "created": "2026-12-05T22:41:30.451Z",
-  "updated": "2026-12-05T23:13:00.543Z",
+  "updated": "2026-12-05T23:13:14.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "pan-done-pr-title.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T23:13:00.543Z"
+    },
+    "review-pipeline-pr-title": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6130",
+      "claimedAt": "2026-12-05T23:13:14.618Z"
     }
   }
 }
