@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home composer · skills · mockup</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { padding-bottom: 96px; }
+  .page { padding-top: 56px; }
+  .menu[data-for="skills"] { left: 12px; top: 46px; width: 460px; padding: 0; }
+  .sk-head { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px 7px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+  .sk-head b { color: var(--foreground); font-weight: 500; }
+  .sk-head .count { margin-left: auto; font-family: var(--font-mono); font-size: 11px; }
+  .sk-list { max-height: 292px; overflow-y: auto; padding: 4px; }
+  .sk-list .menu-label { padding: 8px 8px 3px; }
+  .sk { display: grid; grid-template-columns: minmax(0, 168px) minmax(0, 1fr) auto; align-items: baseline; gap: 12px; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; text-align: left; color: var(--foreground); }
+  .sk:hover, .sk.hl { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+  .sk .nm { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk .ds { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk .tg { font-size: 11px; color: var(--muted-foreground); }
+  .sk mark { background: color-mix(in srgb, var(--primary) 16%, transparent); color: inherit; border-radius: 2px; }
+  .sk-empty { padding: 14px 12px; font-size: 12.5px; color: var(--muted-foreground); }
+  .sk-foot { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted-foreground); }
+  .sk-foot .note { flex: 1; min-width: 0; }
+  .sk-foot a { color: var(--primary-ink); white-space: nowrap; }
+  .hint-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 12px; color: var(--body-foreground); }
+  .hint-warn .i { color: var(--state-needs-you); flex: none; margin-top: 2px; }
+  .hint-warn a { color: var(--primary-ink); }
+  .notes { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); }
+  .notes h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+  .notes p, .notes li { color: var(--body-foreground); max-width: 72ch; }
+  .notes ul { padding-left: 20px; }
+  .notes li { margin: 5px 0; }
+  @media (max-width: 640px) {
+    .menu[data-for="skills"] { left: 0; right: 0; width: auto; }
+    .sk { grid-template-columns: minmax(0, 1fr) auto; row-gap: 1px; }
+    .sk .ds { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div><h1 class="page-title">How can I help you?</h1></div>
+    <a class="linkish" href="index.html" style="font-size:12px">All mockups</a>
+  </div>
+  <div id="slot"></div>
+
+  <section class="notes" aria-labelledby="notes-h">
+    <h2 id="notes-h">How skills work on Home</h2>
+    <ul>
+      <li><b>Two ways in, one list.</b> Type <span class="code">$</span> anywhere, or <span class="code">/</span> at the start of the message. Both open the same skills menu. On Home the <span class="code">/</span> menu holds skills only: the conversation-only commands (<span class="code">/clear</span>, <span class="code">/handoff</span>, <span class="code">/pan</span>) need a running conversation.</li>
+      <li><b>Scoped to the project chip.</b> The list is what the conversation will actually have: the skills turned on for the chosen project. With no project, it is the skills turned on everywhere. Changing the project reloads the list.</li>
+      <li><b>Written for the agent that will run it.</b> Claude Code gets <span class="code">/bug-fix</span>; Codex gets <span class="code">$bug-fix</span>. If you pick a skill and then send with Ask Codex, Home rewrites the skills you picked into Codex's form. Nothing else in the text changes.</li>
+      <li><b>The hint line says what will happen.</b> "↵ starts a conversation in overdeck and runs /bug-fix". If a picked skill is off in the chosen project, the line says so before you send, with a link to turn it on.</li>
+      <li><b>206 skills need search, not scrolling.</b> The menu filters as you type, puts your last few picks first, and marks your personal skills "yours".</li>
+    </ul>
+  </section>
+</main>
+
+<script src="shared.js"></script>
+<script>
+(function () {
+  const SKILLS = [["bug-fix","overdeck","Systematic approach to investigating and fixing bugs"],["code-review","personal","Comprehensive code review covering correctness, security, performance"],["code-review-performance","overdeck","Deep performance analysis focusing on algorithms and resources"],["code-review-security","overdeck","Deep security analysis focusing on OWASP Top 10"],["codebase-design","overdeck","Shared vocabulary for designing deep modules"],["dependency-update","overdeck","Safe approach to updating dependencies"],["domain-modeling","overdeck","Build and sharpen a project's domain model"],["feature-work","overdeck","Standard workflow for implementing new features with testing"],["grilling","overdeck","Grill the user relentlessly about a plan, decision, or idea"],["impeccable","overdeck","Design, redesign, critique, audit or polish a frontend interface"],["incident-response","overdeck","Structured approach to production incidents"],["myn-api","personal","Mind Your Now productivity platform REST API"],["myn-release","personal","MYN version release workflow: bump the version and sync it to every platform"],["okf","overdeck","Maintain a project knowledge wiki in Open Knowledge Format"],["onboard-codebase","overdeck","Systematic approach to understanding a new codebase"],["pan-plan","overdeck","Start issue planning, including non-interactive --auto mode"],["pan-recap","overdeck","Executive recap of the most recent day's work across the pipeline"],["pan-review","overdeck","Manage the code review lifecycle: re-request, abort or restart review"],["pan-start","overdeck","Spawn a work agent for an issue in its own pane and workspace"],["pan-status","overdeck","Show running agents and system health"],["pan-worker","overdeck","Delegate a bounded task to a registered, issue-linked worker"],["pipeline-status","overdeck","Cross-room status board for every issue in the pipeline"],["react-best-practices","overdeck","React and Next.js performance guidelines from Vercel Engineering"],["refactor","overdeck","Safe refactoring approach with test coverage first"],["session-health","overdeck","Detect and clean up stuck or corrupted Claude Code sessions"],["spec-readiness","overdeck","Evaluate an issue's requirements readiness before development begins"],["web-design-guidelines","overdeck","Review UI code for Web Interface Guidelines compliance"],["write-xbrief","overdeck","Write an xBRIEF spec without launching the planning agent"]];
+  const TOTAL = 206;
+  const RECENT = ['bug-fix', 'pan-plan', 'impeccable'];
+  const OFF_IN = { botland: ['myn-release'] };
+
+  const STATES = {
+    menu: { label: '$ menu', text: '$', project: 'overdeck', harness: 'claude', menu: true },
+    filter: { label: 'Filtering', text: 'Look into the archive bug $rev', project: 'overdeck', harness: 'claude', menu: true },
+    slash: { label: '/ at the start', text: '/', project: 'overdeck', harness: 'claude', menu: true },
+    picked: { label: 'Skill picked', text: '/bug-fix Archive fails with "Missing origin" on a fresh clone', project: 'overdeck', harness: 'claude', picked: ['bug-fix'] },
+    everywhere: { label: 'No project', text: '$', project: null, harness: 'claude', menu: true },
+    codex: { label: 'Codex', text: '$', project: 'overdeck', harness: 'codex', menu: true },
+    missing: { label: 'Skill off here', text: '/myn-release Ship 4.2 to TestFlight', project: 'botland', harness: 'claude', picked: ['myn-release'] },
+  };
+  const key = (location.hash || '#menu').slice(1);
+  const S = STATES[key] || STATES.menu;
+  let project = S.project;
+  const harness = S.harness;
+  const picked = new Set(S.picked || []);
+  const form = (n) => (harness === 'codex' ? '$' : '/') + n;
+
+  const claudeMark = '<svg class="claude-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.5l1.3 6.2 4.9-4-3.1 5.5 6.4-.6-5.9 2.4 5.9 2.4-6.4-.6 3.1 5.5-4.9-4L12 21.5l-1.3-6.2-4.9 4 3.1-5.5-6.4.6 5.9-2.4-5.9-2.4 6.4.6-3.1-5.5 4.9 4z"/></svg>';
+  const modelBtn = harness === 'codex'
+    ? `${icon('terminal', 'i-14')}<span class="lbl">GPT-5.5 via Codex</span>`
+    : `${claudeMark}<span class="lbl">Claude Fable 5 (1M context)</span><span class="warn" title="Costs more per message than most models">${icon('warn', 'i-12')}</span>`;
+  const placeholder = project ? 'Ask anything, or describe what to build. @ files, $ skills' : 'Ask anything, or describe what to build. $ skills';
+
+  document.getElementById('slot').outerHTML = `
+  <div class="composer-wrap" id="home-composer">
+    <div class="composer">
+      <label class="sr-only" for="composer-input">Message</label>
+      <textarea id="composer-input" rows="1" placeholder="${placeholder}"></textarea>
+      <div class="composer-bar">
+        <button class="cbtn square" title="Attach files" aria-label="Attach files">${icon('plus')}</button>
+        <button class="cbtn project" data-menu="project" aria-haspopup="menu" aria-expanded="false" title="Where the work runs"></button>
+        <button class="cbtn model" aria-haspopup="menu">${modelBtn}${icon('chev', 'i-12 chev')}</button>
+        <button class="cbtn">Thinking: high${icon('chev', 'i-12 chev')}</button>
+        <span class="spacer"></span>
+        <button class="cbtn" style="width:30px;padding:0;justify-content:center" aria-label="Voice input">${icon('mic')}</button>
+        <div class="send"><button class="go" aria-label="Start a conversation">${icon('send', 'i-14')}</button><button class="more" data-menu="route" aria-haspopup="menu" aria-expanded="false" aria-label="Other ways to send">${icon('chev', 'i-12')}</button></div>
+      </div>
+    </div>
+    <div class="composer-hint"><span class="route">${icon('enter', 'i-12')} <span data-hint-text></span></span><span class="route"><span class="keycap">⌃↵</span> terminal</span><span class="route"><span class="keycap">⌘⇧↵</span> Codex</span></div>
+    <div data-warn></div>
+    <div class="menu" data-for="skills" role="listbox" aria-label="Skills"></div>
+    <div class="menu" data-for="project" role="menu" style="left:36px;top:calc(100% - 30px);width:260px">
+      ${['overdeck', 'mind-your-now', 'botland', 'okf'].map((p) => `<button class="mi" data-pick="${p}">${icon('folder', 'i-14')}${p}</button>`).join('')}
+      <hr><button class="mi" data-pick="">${icon('folder', 'i-14')}Not in a project</button>
+    </div>
+    <div class="menu" data-for="route" role="menu" style="right:0;top:calc(100% - 30px);width:340px"></div>
+  </div>`;
+
+  const ta = document.getElementById('composer-input');
+  const sk = document.querySelector('.menu[data-for="skills"]');
+  let hl = 0;
+  let rows = [];
+
+  function offHere(n) { return project && (OFF_IN[project] || []).includes(n); }
+  function available() { return SKILLS.filter(([n]) => !offHere(n)); }
+
+  function trigger() {
+    const before = ta.value.slice(0, ta.selectionStart);
+    let m = before.match(/(?:^|\s)\$([\w-]*)$/);
+    if (m) return { char: '$', filter: m[1], start: before.length - m[1].length - 1 };
+    m = before.match(/^\/([\w-]*)$/);
+    if (m) return { char: '/', filter: m[1], start: 0 };
+    return null;
+  }
+
+  function renderMenu() {
+    const t = trigger();
+    if (!t) { sk.classList.remove('open'); return; }
+    const f = t.filter.toLowerCase();
+    const list = available();
+    const scope = project ? `Skills in <b>${project}</b>` : 'Skills turned on <b>everywhere</b>';
+    const row = ([n, origin, d]) => {
+      const name = f ? form(n).replace(new RegExp(`(${f.replace(/[-]/g, '\\-')})`, 'i'), '<mark>$1</mark>') : form(n);
+      return `<button class="sk" role="option" data-skill="${n}"><span class="nm">${name}</span><span class="ds">${d}</span><span class="tg">${origin === 'personal' ? 'yours' : ''}</span></button>`;
+    };
+    let body;
+    if (f) {
+      const hits = list.filter(([n, , d]) => n.includes(f) || d.toLowerCase().includes(f)).sort((a, b) => (a[0].startsWith(f) ? 0 : 1) - (b[0].startsWith(f) ? 0 : 1));
+      rows = hits.map((h) => h[0]);
+      body = hits.length ? hits.map(row).join('') : `<div class="sk-empty">No skill matches "${t.filter}". Keep typing to send it as plain text.</div>`;
+    } else {
+      const rec = list.filter(([n]) => RECENT.includes(n));
+      const rest = list.filter(([n]) => !RECENT.includes(n));
+      rows = [...rec, ...rest].map((h) => h[0]);
+      body = `<div class="menu-label">Recently used</div>${rec.map(row).join('')}<div class="menu-label">All skills</div>${rest.map(row).join('')}`;
+    }
+    hl = Math.min(hl, Math.max(rows.length - 1, 0));
+    const note = project ? '' : '<span class="note">Pick a project to add its project skills.</span>';
+    sk.innerHTML = `<div class="sk-head">${scope}<span class="count">${f ? rows.length + ' of ' : ''}${TOTAL}</span></div>
+      <div class="sk-list">${body}</div>
+      <div class="sk-foot">${note || '<span class="note"><span class="keycap">↑↓</span> move · <span class="keycap">↵</span> insert · <span class="keycap">Esc</span> close</span>'}<a href="#" data-toast="Opens Settings › Skills for ${project || 'every project'}">Skill settings</a></div>`;
+    sk.querySelectorAll('.sk').forEach((b, i) => b.classList.toggle('hl', i === hl));
+    sk.classList.add('open');
+  }
+
+  function insert(n) {
+    const t = trigger();
+    if (!t) return;
+    const pos = ta.selectionStart;
+    ta.value = ta.value.slice(0, t.start) + form(n) + ' ' + ta.value.slice(pos);
+    const c = t.start + form(n).length + 1;
+    ta.setSelectionRange(c, c);
+    picked.add(n);
+    sk.classList.remove('open');
+    sync();
+  }
+
+  function sync() {
+    const where = project ? `in <b>${project}</b>` : 'in your home folder';
+    const used = [...picked].filter((n) => ta.value.includes(form(n)) || ta.value.includes('/' + n) || ta.value.includes('$' + n));
+    const runs = used.length ? ` and runs <span class="code">${used.map(form).join(' ')}</span>` : '';
+    document.querySelector('[data-hint-text]').innerHTML = `starts a conversation ${where}${runs}`;
+    const off = used.filter(offHere);
+    document.querySelector('[data-warn]').innerHTML = off.length
+      ? `<div class="hint-warn">${icon('warn', 'i-12')}<span><span class="code">${form(off[0])}</span> is turned off in ${project}, so the agent gets it as plain text. <a href="#" data-toast="Turns ${off[0]} on for ${project}">Turn it on</a></span></div>` : '';
+    document.querySelector('.cbtn.project').innerHTML = `${icon('folder', 'i-14')}${project ? `<span class="in">In</span><span class="lbl">${project}</span>` : '<span class="lbl">Not in a project</span>'}${icon('chev', 'i-12 chev')}`;
+    ta.placeholder = project ? 'Ask anything, or describe what to build. @ files, $ skills' : 'Ask anything, or describe what to build. $ skills';
+    const codexRewrite = harness !== 'codex' && used.length ? `Sends ${used.map((n) => '/' + n).join(' ')} as ${used.map((n) => '$' + n).join(' ')}` : 'Starts a Codex conversation instead';
+    const termNote = used.length ? 'Skills only run in a conversation' : `Runs the text as a command ${where}`;
+    document.querySelector('.menu[data-for="route"]').innerHTML = `<div class="menu-label">When you send</div>
+      <button class="mi hl">${icon('talk', 'i-14')}<span>Start a conversation<span class="sub">${harness === 'codex' ? 'GPT-5.5' : 'Claude Fable 5'} answers ${where}</span></span><span class="tail keycap">↵</span></button>
+      <button class="mi">${icon('talk', 'i-14')}<span>Talk it through first<span class="sub">Discuss the idea. It files an issue only when you say so.</span></span></button>
+      <button class="mi">${icon('terminal', 'i-14')}<span>Run in a terminal<span class="sub">${termNote}</span></span><span class="tail keycap">⌃↵</span></button>
+      ${harness === 'codex' ? '' : `<button class="mi">${icon('terminal', 'i-14')}<span>Ask Codex<span class="sub">${codexRewrite}</span></span><span class="tail keycap">⌘⇧↵</span></button>`}`;
+    document.querySelector('.send').classList.toggle('ready', ta.value.trim().length > 0);
+    ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+  }
+
+  ta.addEventListener('input', () => { hl = 0; renderMenu(); sync(); });
+  ta.addEventListener('click', renderMenu);
+  ta.addEventListener('keydown', (e) => {
+    if (sk.classList.contains('open')) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        hl = (hl + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(rows.length, 1);
+        sk.querySelectorAll('.sk').forEach((b, i) => b.classList.toggle('hl', i === hl));
+        const cur = sk.querySelector('.sk.hl'); cur && cur.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && rows.length) { e.preventDefault(); insert(rows[hl]); return; }
+      if (e.key === 'Escape') { sk.classList.remove('open'); return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!ta.value.trim()) return;
+      const codex = (e.metaKey || e.ctrlKey) && e.shiftKey;
+      mockToast(codex ? 'Mockup: would ask Codex' : e.ctrlKey ? 'Mockup: would run this in a terminal' : 'Mockup: would start a conversation and open it');
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-skill]');
+    if (s) { insert(s.dataset.skill); ta.focus(); return; }
+    const m = e.target.closest('[data-menu]');
+    if (m) { const menu = document.querySelector(`.menu[data-for="${m.dataset.menu}"]`); const was = menu.classList.contains('open'); document.querySelectorAll('.menu.open').forEach((x) => x.classList.remove('open')); if (!was) menu.classList.add('open'); return; }
+    const p = e.target.closest('[data-pick]');
+    if (p) { project = p.dataset.pick || null; document.querySelectorAll('.menu.open').forEach((x) => x.classList.remove('open')); sync(); ta.focus(); return; }
+    const t = e.target.closest('[data-toast]');
+    if (t) { e.preventDefault(); mockToast('Mockup: ' + t.dataset.toast); return; }
+    if (e.target.closest('.send .go')) { mockToast('Mockup: would start a conversation and open it'); return; }
+    if (!e.target.closest('.menu') && e.target !== ta) document.querySelectorAll('.menu.open').forEach((x) => x.classList.remove('open'));
+  });
+
+  const toast = document.createElement('div'); toast.className = 'toast'; toast.setAttribute('role', 'status'); document.body.appendChild(toast);
+  let tt; window.mockToast = (msg) => { toast.textContent = msg; toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), 2200); };
+
+  const bar = document.createElement('div'); bar.className = 'mock-bar';
+  bar.innerHTML = Object.entries(STATES).map(([k, v]) => `<a href="#${k}" class="${STATES[key] === v || (!STATES[key] && k === 'menu') ? 'on' : ''}">${v.label}</a>`).join('') + '<span class="sep"></span><a href="index.html">All mockups</a>';
+  document.body.appendChild(bar);
+  window.addEventListener('hashchange', () => location.reload());
+
+  ta.value = S.text;
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  sync();
+  if (S.menu) renderMenu();
+})();
+</script>
+</body>
+</html>
