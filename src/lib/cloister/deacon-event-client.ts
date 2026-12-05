@@ -1,5 +1,6 @@
 import type { DomainEvent } from '@overdeck/contracts';
-import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
+import { INTERNAL_TOKEN_HEADER } from '../internal-token.js';
+import { dashboardAuthHeaders } from '../dashboard-client/agent-credential.js';
 
 export interface DeaconEventClientOptions {
   dashboardUrl?: string;
@@ -50,6 +51,8 @@ function internalDashboardOrigin(): string {
 
 export function createDeaconEventClient(options: DeaconEventClientOptions = {}): DeaconEventClient {
   const dashboardUrl = options.dashboardUrl ?? internalDashboardOrigin();
+  // PAN-5754: an explicit token wins; otherwise the process credential (the agent token when isolated).
+  const authHeaders = (): Record<string, string> => (options.token ? { [INTERNAL_TOKEN_HEADER]: options.token } : dashboardAuthHeaders());
   const fetchImpl = options.fetchImpl ?? fetch;
   const warn = options.warn ?? ((message) => console.warn(message));
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
@@ -94,13 +97,12 @@ export function createDeaconEventClient(options: DeaconEventClientOptions = {}):
     inFlight = true;
     const batch = queue.slice(0, batchSize);
     try {
-      const token = options.token ?? ensureInternalToken();
       const response = await fetchImpl(new URL('/api/internal/events', dashboardUrl), {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           origin: dashboardUrl,
-          [INTERNAL_TOKEN_HEADER]: token,
+          ...authHeaders(),
         },
         body: JSON.stringify({ events: batch }),
       });
@@ -118,11 +120,10 @@ export function createDeaconEventClient(options: DeaconEventClientOptions = {}):
   }
 
   async function fetchJson<T>(url: URL, signal?: AbortSignal): Promise<T> {
-    const token = options.token ?? ensureInternalToken();
     const response = await fetchImpl(url, {
       signal,
       headers: {
-        [INTERNAL_TOKEN_HEADER]: token,
+        ...authHeaders(),
         origin: dashboardUrl,
       },
     });
@@ -196,13 +197,12 @@ export function createDeaconEventClient(options: DeaconEventClientOptions = {}):
       const controller = new AbortController();
       const deadline = setTimeout(() => controller.abort(), appendOnceTimeoutMs);
       try {
-        const token = options.token ?? ensureInternalToken();
         const response = await fetchImpl(new URL('/api/internal/events/append-once', dashboardUrl), {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             origin: dashboardUrl,
-            [INTERNAL_TOKEN_HEADER]: token,
+            ...authHeaders(),
           },
           body: JSON.stringify({ event, idempotencyKey }),
           signal: controller.signal,
@@ -253,7 +253,7 @@ export function createDeaconEventClient(options: DeaconEventClientOptions = {}):
           const response = await fetchImpl(url, {
             signal: abortController.signal,
             headers: {
-              [INTERNAL_TOKEN_HEADER]: options.token ?? ensureInternalToken(),
+              ...authHeaders(),
               origin: dashboardUrl,
             },
           });

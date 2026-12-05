@@ -54,7 +54,18 @@ function assertText(value: unknown, what: string): asserts value is string {
 /** The full argv for `verb` (prefix first). Throws SelfJobArgError on any invalid piece. */
 export function buildSelfJobArgv(verb: SelfJobVerb, args: readonly SelfJobArg[] = []): string[] {
   if (!Object.hasOwn(SELF_JOB_VERBS, verb)) throw new SelfJobArgError(`unknown job verb ${String(verb).slice(0, 40)}`);
-  const argv: string[] = [...SELF_JOB_VERBS[verb]];
+  return buildArgvFromPieces(SELF_JOB_VERBS[verb], args);
+}
+
+const VERB_WORD_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+
+/**
+ * PAN-5754 D-7: argv from a fixed prefix of verb words (a forwarded-verb row, server code)
+ * and validated pieces, with the same piece rules as `buildSelfJobArgv` (H-6 ref rule included).
+ */
+export function buildArgvFromPieces(prefix: readonly string[], args: readonly SelfJobArg[] = []): string[] {
+  if (prefix.length === 0 || prefix.some((word) => !VERB_WORD_PATTERN.test(word))) throw new SelfJobArgError('invalid verb prefix');
+  const argv: string[] = [...prefix];
   args.forEach((arg, index) => {
     if ('ref' in arg) {
       if (typeof arg.ref !== 'string' || !SELF_JOB_REF_PATTERN.test(arg.ref)) {

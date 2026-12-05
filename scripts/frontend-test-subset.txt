@@ -206,7 +206,11 @@ src/components/Settings/sections/__tests__/PermissionsSection.test.tsx
 src/components/Settings/sections/__tests__/SecuritySection.test.tsx
 src/components/Settings/sections/__tests__/TelemetrySection.test.tsx
 src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx
+src/components/Settings/sections/__tests__/UsageAccessList.test.tsx
+src/components/Settings/sections/__tests__/UsageCredentialsList.test.tsx
 src/components/Settings/sections/__tests__/UsageSection.test.tsx
+src/components/Settings/sections/__tests__/UsageSourcesList.test.tsx
+src/components/Settings/sections/__tests__/UsageTemplateEditor.test.tsx
 src/components/Settings/sections/__tests__/tiered-crews.test.ts
 src/components/ShutdownBanner.test.tsx
 src/components/ShutdownDialog.test.tsx
@@ -470,6 +474,7 @@ src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx
 src/components/issue-detail/issueTabs.test.ts
+src/components/issue-view/ActiveAgentPanel.test.tsx
 src/components/issue-view/IssueBannerSlot.test.tsx
 src/components/issue-view/IssueChecksChip.test.tsx
 src/components/issue-view/IssueChecksPanel.test.tsx
@@ -519,10 +524,13 @@ src/components/newConversation/__tests__/MachineField.test.tsx
 src/components/newConversation/__tests__/NewConversationDialog.test.tsx
 src/components/open/OpenPathHost.test.tsx
 src/components/palette-conversation-hits.test.ts
+src/components/plan-usage/__tests__/PlanUsageEmptyState.test.tsx
+src/components/plan-usage/__tests__/PlanUsageNotices.test.tsx
 src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx
 src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx
 src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx
 src/components/plan-usage/__tests__/usageFormat.test.ts
+src/components/plan-usage/__tests__/usageTemplate.test.ts
 src/components/plan-usage/__tests__/usePlanUsagePrefs.test.ts
 src/components/primitives/VerbBadge.test.tsx
 src/components/primitives/issuePullRequest.test.ts
@@ -582,6 +590,7 @@ src/components/workspace-rail-filter.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/hooks/__tests__/useColorTheme.test.ts
+src/hooks/__tests__/useRollingSpend.test.tsx
 src/hooks/__tests__/useTheme.test.ts
 src/lib/__tests__/agentPendingInputGate.test.ts
 src/lib/__tests__/appearance.test.ts

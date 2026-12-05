@@ -234,7 +234,11 @@ List, Board and Analytics buttons switch views. A Review-lane row reads REVIEW
 RUNNING only while a review, test or UAT pane is working (or blocked on a
 prompt) for the issue. Otherwise it reads CHANGES REQUESTED, DRAFT PR, PR
 OUTSIDE PIPELINE or AWAITING REVIEW. The Review running tile counts issues
-with such a running reviewer.
+with such a running reviewer. Work-lane and Plan-lane rows follow the same
+rule: WORK RUNNING and PLANNING appear only while an agent pane for the issue
+is working (or blocked on a prompt); otherwise the row reads AGENT IDLE, WORK
+STARTING, WORK STOPPED, PLAN READY, PLAN RELEASED or NO AGENT. The Work
+running tile counts issues with a working work agent.
 
 <ThemedImage
   light="/images/dashboard/pipeline-light.png"

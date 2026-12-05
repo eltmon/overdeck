@@ -157,8 +157,6 @@ async function performKillAndSpawn(
       effortSource: relaunchEffort.source,
     });
 
-    // Preserve accumulated cost without reintroducing legacy phase/complexity routing fields.
-    newState.costSoFar = state.costSoFar || 0;
     saveAgentStateSync(newState);
 
     return {

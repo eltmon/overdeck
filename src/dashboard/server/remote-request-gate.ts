@@ -79,6 +79,7 @@ import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
 import { publicIngressOf } from './public-ingress.js';
+import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import {
   hostnameOfHostHeader,
@@ -161,6 +162,7 @@ export type RemoteGateRejection =
   | { status: 401 }
   | { status: 403; missingScope: AccessTokenScope }
   | { status: 403; code: 'agent-fenced' }
+  | { status: 403; code: 'isolated-fenced' }
   | { status: 403; code: 'cross-site' }
   | { status: 403; code: 'host-not-allowed' }
   | { status: 404 }
@@ -227,6 +229,8 @@ export function remoteGateRejection(
   if (credential !== null) {
     // PAN-4650 D-4650-7: an agent on a linked machine reads conversations but never changes them.
     if (linkActorFence(credential, request.method, casedPath)) return { status: 403, code: 'agent-fenced' };
+    // PAN-5754: an isolated agent's token never drives an unisolated session.
+    if (isolatedAgentFence(credential, request.method, casedPath)) return { status: 403, code: 'isolated-fenced' };
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
     return scopeSatisfies(credentialScopes(credential), required) ? null : { status: 403, missingScope: required };
@@ -251,6 +255,7 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
       if (rejection?.status === 403 && 'code' in rejection) {
         const error = rejection.code === 'cross-site' ? CROSS_SITE_MESSAGE
           : rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE
+          : rejection.code === 'isolated-fenced' ? ISOLATED_FENCED_MESSAGE
           : AGENT_FENCED_MESSAGE;
         return jsonResponse({ error, code: rejection.code }, { status: 403 });
       }

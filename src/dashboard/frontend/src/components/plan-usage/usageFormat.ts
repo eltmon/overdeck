@@ -112,9 +112,11 @@ export function health(used: number, limitReached: boolean): UsageHealth {
   return 'ok';
 }
 
-/** The window with the highest used %, scoped windows included. */
+/** The provider's preferred window (PAN-6055), else the one with the highest used %, scoped windows included. */
 export function headline(account: PlanUsageAccount | null): PlanUsageWindow | null {
   if (!account) return null;
+  const preferred = account.windows.find((window) => window.preferred === true);
+  if (preferred) return preferred;
   return account.windows.reduce<PlanUsageWindow | null>((best, window) => (!best || window.usedPercent > best.usedPercent ? window : best), null);
 }
 
@@ -138,6 +140,7 @@ function statusRank(account: PlanUsageAccount | null): number {
     case 'ok': return 0;
     case 'fetching': return 1;
     case 'error': return 2;
+    // not_configured, needs_consent, unavailable: nothing to show.
     default: return 3;
   }
 }
@@ -191,4 +194,19 @@ export function overageSuffix(account: PlanUsageAccount | null): string {
   if (credits.balance === null) return '';
   if (credits.currency) return ` · ${formatMoney(credits.balance, credits.currency)} bal`;
   return ` · ${Math.round(credits.balance).toLocaleString('en-US')} credits`;
+}
+
+/**
+ * A prepaid amount with the currency's narrow symbol ("¥110.00", "$4.20"):
+ * the shared formatter's output without the country letters en-US puts
+ * before some symbols ("CN¥" → "¥").
+ */
+export function formatBalance(amount: number, currency: string): string {
+  return formatMoney(amount, currency).replace(/^([-−]?)[A-Z]{1,3}(?=[^\sA-Za-z0-9])/, '$1');
+}
+
+/** Prepaid balances as "¥110.00 · $4.20"; '' when there are none (PAN-6055). */
+export function balanceText(account: PlanUsageAccount | null): string {
+  const balances = account?.balances ?? [];
+  return balances.map((balance) => formatBalance(balance.total, balance.currency)).join(' · ');
 }

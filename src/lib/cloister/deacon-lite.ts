@@ -15,8 +15,11 @@
  * records a launch stuck at `starting` as failed, and moves a dead non-work
  * agent's `running` row to `stopped`. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
  * wakes a Flywheel loop whose tick timer died and resumes one a host reboot
- * stopped. Every routine's action lines go to deacon.log. See
- * docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
+ * stopped. Every routine's action lines go to deacon.log. `reapClosedIssueAgents`
+ * (the closed-issue reaper) runs beside the patrol as a single-flight pass,
+ * started by each tick and never awaited — a first pass after a deacon
+ * restart revisits every closed issue and can take tens of minutes (PAN-6066).
+ * See docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
  * FR-11, D1/D4/D5/D6/D7).
  *
  * No heartbeat file, no patrol-result aggregation, no firing budgets, no
@@ -744,37 +747,60 @@ function logActions(actions: readonly string[]): void {
   for (const action of actions) logDeaconEvent(`[deacon-lite] ${action}`);
 }
 
+let currentRoutine: { name: string; startedAt: number } | null = null;
+
+function elapsedSeconds(startedAt: number): number {
+  return Math.round((Date.now() - startedAt) / 1000);
+}
+
+/** PAN-6066: run one routine, log its lines, and log its duration when it outlasts the interval. */
+async function runRoutine(name: string, run: () => Promise<readonly string[]>): Promise<void> {
+  const startedAt = Date.now();
+  currentRoutine = { name, startedAt };
+  try {
+    logActions(await run());
+  } finally {
+    if (currentRoutine?.startedAt === startedAt && currentRoutine.name === name) currentRoutine = null;
+    if (Date.now() - startedAt > DEACON_LITE_INTERVAL_MS) {
+      logDeaconEvent(`[deacon-lite] ${name} took ${elapsedSeconds(startedAt)}s, longer than the ${DEACON_LITE_INTERVAL_MS / 1000}s patrol interval`);
+    }
+  }
+}
+
 export async function runDeaconLite(): Promise<void> {
   // D7 keeps DeaconPauseToggle / pan admin cloister pause — honor it here so
   // a manual "run patrol now" and the interval both respect it. Host hygiene
   // is unaffected (FR-11 runs it outside deacon-lite).
   if (isDeaconGloballyPaused()) return;
   // PAN-5667: first, so slow routines below never delay the Flywheel's wake-up.
-  logActions(await watchFlywheelLoop());
-  logActions(await checkStuckWorkAgents());
-  logActions(await checkApiErrorAgents());
-  logActions(await reconcileAgentLiveness());
+  await runRoutine('watchFlywheelLoop', watchFlywheelLoop);
+  await runRoutine('checkStuckWorkAgents', checkStuckWorkAgents);
+  await runRoutine('checkApiErrorAgents', checkApiErrorAgents);
+  await runRoutine('reconcileAgentLiveness', reconcileAgentLiveness);
   // PAN-5354: resume a work agent the liveness pass above confirmed dead.
-  logActions(await resumeCrashedWorkAgents());
+  await runRoutine('resumeCrashedWorkAgents', resumeCrashedWorkAgents);
   // PAN-6068: after both, so a dead `running` work agent stays the resume routine's.
-  logActions(await settleDeadAgentStates(Date.now(), {
+  await runRoutine('settleDeadAgentStates', () => settleDeadAgentStates(Date.now(), {
     notifyStatusChanged: (state, previousStatus) => agentStatusChangedNotifier?.(state, previousStatus, false),
   }));
-  logActions(await reapClosedIssueAgents());
-  logActions(await recoverStalledReviews());
+  // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
+  // after a deacon restart revisits every closed issue and took ~40 minutes,
+  // holding every routine below (deferred hand-off retries among them).
+  void runClosedIssueReapPass();
+  await runRoutine('recoverStalledReviews', recoverStalledReviews);
   // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.
-  logActions(await surfaceVerificationDeferrals());
+  await runRoutine('surfaceVerificationDeferrals', surfaceVerificationDeferrals);
   // PAN-5766: the verification worker journals failures it cannot announce.
-  logActions(await surfaceVerificationFailures());
-  logActions(await recoverUndispatchedReviews());
+  await runRoutine('surfaceVerificationFailures', surfaceVerificationFailures);
+  await runRoutine('recoverUndispatchedReviews', recoverUndispatchedReviews);
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
-  logActions(await recoverSilentReviewers());
+  await runRoutine('recoverSilentReviewers', recoverSilentReviewers);
   // PAN-4155: re-send a planning hand-off a spawn guardrail refused.
-  logActions(await retryDeferredHandoffs());
+  await runRoutine('retryDeferredHandoffs', retryDeferredHandoffs);
   // PAN-4295: hand finished Fly remote agents to review (the PAN-1676 patrol call the Cut dropped).
-  logActions(await reapFinishedRemoteAgents());
+  await runRoutine('reapFinishedRemoteAgents', reapFinishedRemoteAgents);
   // PAN-5218: file advisory follow-ups the post-merge kick missed (restart, or a relay that finished after the merge).
-  logActions(await recoverAdvisoryFollowups());
+  await runRoutine('recoverAdvisoryFollowups', recoverAdvisoryFollowups);
 }
 
 // ============================================================================
@@ -795,10 +821,42 @@ let lastRunAt: string | null = null;
 let lastRunError: string | null = null;
 let patrolRunObserver: ((report: PatrolRunReport) => void) | null = null;
 let patrolInFlight: Promise<void> | null = null;
+let closedIssueReap: { promise: Promise<void>; startedAt: number } | null = null;
 
 /** Registered by the deacon child to relay each completed tick to its parent process (PAN-3922). */
 export function setPatrolRunObserver(fn: ((report: PatrolRunReport) => void) | null): void {
   patrolRunObserver = fn;
+}
+
+/** PAN-6066: start a reaper pass, or join the one already running. */
+export function runClosedIssueReapPass(): Promise<void> {
+  if (closedIssueReap) {
+    if (Date.now() - closedIssueReap.startedAt > DEACON_LITE_INTERVAL_MS) {
+      logDeaconEvent(`[deacon-lite] reapClosedIssueAgents still running: ${elapsedSeconds(closedIssueReap.startedAt)}s`);
+    }
+    return closedIssueReap.promise;
+  }
+  const startedAt = Date.now();
+  const promise: Promise<void> = reapClosedIssueAgents()
+    .then(logActions)
+    .catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[deacon-lite] reapClosedIssueAgents failed:', err);
+      logDeaconEvent(`[deacon-lite] reapClosedIssueAgents failed: ${message}`);
+    })
+    .finally(() => {
+      if (closedIssueReap?.promise === promise) closedIssueReap = null;
+      if (Date.now() - startedAt > DEACON_LITE_INTERVAL_MS) {
+        logDeaconEvent(`[deacon-lite] reapClosedIssueAgents took ${elapsedSeconds(startedAt)}s, longer than the ${DEACON_LITE_INTERVAL_MS / 1000}s patrol interval`);
+      }
+    });
+  closedIssueReap = { promise, startedAt };
+  return promise;
+}
+
+/** Test seam: forget an in-flight reaper pass between test cases. */
+export function __resetClosedIssueReapForTests(): void {
+  closedIssueReap = null;
 }
 
 /**
@@ -808,12 +866,16 @@ export function setPatrolRunObserver(fn: ((report: PatrolRunReport) => void) | n
  * same tracker reads.
  */
 export function runDeaconLitePatrol(): Promise<void> {
-  if (!patrolInFlight) {
-    const patrol: Promise<void> = runDeaconLitePatrolOnce().finally(() => {
-      if (patrolInFlight === patrol) patrolInFlight = null;
-    });
-    patrolInFlight = patrol;
+  if (patrolInFlight) {
+    if (currentRoutine && Date.now() - currentRoutine.startedAt > DEACON_LITE_INTERVAL_MS) {
+      logDeaconEvent(`[deacon-lite] patrol still running: ${currentRoutine.name} has run ${elapsedSeconds(currentRoutine.startedAt)}s`);
+    }
+    return patrolInFlight;
   }
+  const patrol: Promise<void> = runDeaconLitePatrolOnce().finally(() => {
+    if (patrolInFlight === patrol) patrolInFlight = null;
+  });
+  patrolInFlight = patrol;
   return patrolInFlight;
 }
 
@@ -850,6 +912,8 @@ export function stopDeaconLite(): void {
   deaconLiteInterval = null;
   // A restarted loop must not join a patrol left over from the stopped one.
   patrolInFlight = null;
+  // PAN-6066 D10: nor a reaper pass left over from the stopped one.
+  closedIssueReap = null;
 }
 
 export function isDeaconLiteRunning(): boolean {

@@ -19,6 +19,7 @@
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, mkdirSync, chmodSync, copyFileSync, lstatSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
+import { runtimeLaunchIsolation, wrapCommandWithIsolation } from '../agent-isolation/runtime-launch.js'
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -678,11 +679,15 @@ export class CodexRuntimeSync implements AgentRuntimeSync {
     // Per-agent CODEX_HOME: ~/.overdeck/agents/<id>/codex-home-v2
     const codexHomeDir = config.codexHome ?? join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2')
 
+    // PAN-5754 WI-29 (D-13): an isolated agent never runs danger-full-access.
+    const { isolation } = await runtimeLaunchIsolation(config, 'codex')
+    const requestedSandbox = toCodexSandboxValue(config.codexSandboxMode)
+    const sandbox = isolation && requestedSandbox === 'danger-full-access' ? 'workspace-write' : requestedSandbox
+
     // 1. Create the private CODEX_HOME structure (config + sessions; no AGENTS.md).
-    initCodexHome(codexHomeDir, { effort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'codex' }).effort })
+    initCodexHome(codexHomeDir, { effort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'codex' }).effort, ...(isolation ? { sandboxMode: sandbox } : {}) })
 
     // 2. Build the codex exec command — shell-quote every interpolated value.
-    const sandbox = toCodexSandboxValue(config.codexSandboxMode)
     const tokens: string[] = [shellQuote(harnessLaunch.binaryPath), 'exec']
     if (config.model) tokens.push('-m', shellQuote(config.model))
     tokens.push('-c', 'approval_policy=never')
@@ -690,7 +695,7 @@ export class CodexRuntimeSync implements AgentRuntimeSync {
     tokens.push('--skip-git-repo-check')
     if (config.prompt) tokens.push(shellQuote(config.prompt))
 
-    const fullCmd = `CODEX_HOME=${shellQuote(codexHomeDir)} ${tokens.join(' ')}`
+    const fullCmd = wrapCommandWithIsolation(`CODEX_HOME=${shellQuote(codexHomeDir)} ${tokens.join(' ')}`, isolation)
 
     // 3. Launch the tmux session on the overdeck socket.
     await tmuxCreateSession(agentId, config.workspace, fullCmd, {

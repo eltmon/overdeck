@@ -397,4 +397,65 @@ describe('reapIssueResidue', () => {
     const source = readFileSync(join(process.cwd(), 'src/lib/cloister/reap-issue-residue.ts'), 'utf-8');
     expect(source).not.toContain('execSync');
   });
+
+  describe('PAN-6066: patrol-path Docker hint and quiet no-op', () => {
+    it('skips Docker teardown when the patrol snapshot shows no stack and no volumes', async () => {
+      await reapIssueResidue(projectPath, 'PAN-2054', {
+        dockerResidue: { stack: false, volumes: false },
+      });
+
+      expect(mocks.teardownWorkspaceDockerByName).not.toHaveBeenCalled();
+    });
+
+    it('tears down when the snapshot shows only volumes and the merge is proven, keeping wipeVolumes true', async () => {
+      const actions = await reapIssueResidue(projectPath, 'PAN-2054', {
+        dockerResidue: { stack: false, volumes: true },
+      });
+
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+      expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
+    });
+
+    it('does not tear down kept volumes of an unmerged issue when the snapshot shows only volumes', async () => {
+      mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+      await reapIssueResidue(projectPath, 'PAN-2054', {
+        dockerResidue: { stack: false, volumes: true },
+      });
+
+      expect(mocks.teardownWorkspaceDockerByName).not.toHaveBeenCalled();
+    });
+
+    it('tears down unconditionally when dockerResidue is null or omitted', async () => {
+      await reapIssueResidue(projectPath, 'PAN-2054');
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+
+      mocks.teardownWorkspaceDockerByName.mockClear();
+      await reapIssueResidue(projectPath, 'PAN-2054', { dockerResidue: null });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+    });
+
+    it('returns no lines for a patrol-path call that did nothing', async () => {
+      mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+      const actions = await reapIssueResidue(projectPath, 'PAN-2054', {
+        dockerResidue: { stack: false, volumes: false },
+        silentWhenNothingDone: true,
+      });
+
+      expect(actions).toEqual([]);
+    });
+
+    it('still returns the skipped-disk-reap line when teardown ran', async () => {
+      mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+      const actions = await reapIssueResidue(projectPath, 'PAN-2054', {
+        dockerResidue: { stack: true, volumes: false },
+        silentWhenNothingDone: true,
+      });
+
+      expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
+      expect(actions.some((action) => action.includes('skipped disk reap') && action.includes('merge not proven'))).toBe(true);
+    });
+  });
 });

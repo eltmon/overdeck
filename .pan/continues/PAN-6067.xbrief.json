@@ -1,0 +1,111 @@
+{
+  "version": "1",
+  "issueId": "PAN-6067",
+  "created": "2026-12-05T12:25:41.969Z",
+  "updated": "2026-12-05T14:25:41.563Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "verb-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6067",
+      "claimedAt": "2026-12-05T12:25:41.969Z",
+      "doneAt": "2026-12-05T12:50:56.301Z"
+    },
+    "verb-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:50:56.301Z"
+    },
+    "verb-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:50:56.301Z"
+    },
+    "verb-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:50:56.301Z"
+    },
+    "verb-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:50:56.301Z"
+    },
+    "verb-badge-variants": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6067",
+      "claimedAt": "2026-12-05T12:51:08.694Z",
+      "doneAt": "2026-12-05T13:20:00.645Z"
+    },
+    "verb-badge-variants.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:20:00.645Z"
+    },
+    "verb-badge-variants.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:20:00.645Z"
+    },
+    "row-verbs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6067",
+      "claimedAt": "2026-12-05T13:20:11.407Z",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "row-verbs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:46:49.898Z"
+    },
+    "work-tile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6067",
+      "claimedAt": "2026-12-05T13:47:01.868Z",
+      "doneAt": "2026-12-05T14:22:59.645Z"
+    },
+    "work-tile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:22:59.645Z"
+    },
+    "work-tile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:22:59.645Z"
+    },
+    "work-tile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:22:59.645Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6067",
+      "claimedAt": "2026-12-05T14:23:09.232Z",
+      "doneAt": "2026-12-05T14:25:41.562Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:25:41.562Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:25:41.562Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:25:41.562Z"
+    }
+  }
+}

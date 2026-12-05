@@ -1,0 +1,13 @@
+{
+  "login": "redacted",
+  "access_type_sku": "free_limited_copilot",
+  "copilot_plan": "individual",
+  "chat_enabled": true,
+  "quota_reset_date": "2027-01-01",
+  "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
+  "quota_snapshots": {
+    "chat": { "entitlement": 200, "remaining": 200, "quota_remaining": 200, "percent_remaining": 100, "unlimited": false, "has_quota": true, "overage_permitted": false, "overage_count": 0, "timestamp_utc": "2026-12-05T10:00:00.000Z", "quota_reset_at": 0 },
+    "completions": { "entitlement": 2000, "remaining": 2000, "quota_remaining": 2000, "percent_remaining": 100, "unlimited": false, "has_quota": true, "overage_permitted": false, "overage_count": 0, "timestamp_utc": "2026-12-05T10:00:00.000Z", "quota_reset_at": 0 },
+    "premium_interactions": { "entitlement": 0, "remaining": 0, "quota_remaining": 0, "percent_remaining": 0, "unlimited": false, "has_quota": false, "overage_permitted": false, "overage_count": 0, "timestamp_utc": "2026-12-05T10:00:00.000Z", "quota_reset_at": 0 }
+  }
+}

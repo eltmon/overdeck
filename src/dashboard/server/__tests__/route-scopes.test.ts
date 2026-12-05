@@ -28,6 +28,8 @@ describe('route-scope table (PAN-2351)', () => {
     expect(requiredScopeFor('GET', '/api/issues/PAN-1/check-runs')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/issues/PAN-1/costs')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/issues/PAN-1/pr')).toBe('admin');
+    // PAN-6098: Pipeline Spend tile; agent tokens never read it (PAN-6093).
+    expect(requiredScopeFor('GET', '/api/costs/rolling')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/registered-projects')).toBe('read:state');
     expect(requiredScopeFor('GET', '/api/github/identities')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/registered-projects')).toBe('admin');
@@ -101,6 +103,19 @@ describe('route-scope table (PAN-2351)', () => {
       expect(own, path).toBeLessThan(Math.min(idRow, turnRow));
       expect(ROUTE_SCOPES[own]!.scope, path).toBe('read:conversations');
     }
+  });
+
+  it('maps the routes isolated agents call with their own token (PAN-5754 WI-15)', () => {
+    for (const path of ['/api/agents/x/heartbeat', '/api/agents/x/work-complete', '/api/agents/x/stuck', '/api/agents/x/plan-checklist', '/api/agents/x/classify-completion']) {
+      expect(requiredScopeFor('POST', path), path).toBe('tell');
+    }
+    for (const path of ['/api/hooks/turn-complete', '/api/hooks/user-prompt-submit', '/api/hooks/permission-event', '/api/memory/inject', '/api/memory/session/start', '/api/memory/turn', '/api/internal/agents/x/permissions/request', '/api/conversations/conv-a/control-ack', '/api/specialists/review-agent/auto-complete']) {
+      expect(requiredScopeFor('POST', path), path).toBe('tell');
+    }
+    expect(requiredScopeFor('POST', '/api/issues/PAN-1/complete-planning')).toBe('operate');
+    expect(requiredScopeFor('GET', '/api/agents/x/runtime')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/agents/x/conversation')).toBe('read:conversations');
+    expect(requiredScopeFor('POST', '/api/self/cli')).toBe('read:state');
   });
 
   it('lets a read:state credential read the telemetry client config', () => {

@@ -4,8 +4,8 @@
  *
  * Every launch site spreads `await prepareClaudeOverdeckMcp(owner)` into its
  * `generateLauncherScript` config. The helper mints (or reuses) the owner's agent
- * token, writes `<dir>/overdeck-mcp.json` next to `<dir>/mcp-token`, and returns
- * its path. The config names only the token file; the token never leaves `mcp-token`.
+ * token (in `<home>/agent-tokens/<kind>/<id>/mcp-token`, PAN-5754 D-4), writes
+ * `<dir>/overdeck-mcp.json`, and returns its path. The config names only the token file; the token never leaves `mcp-token`.
  * It returns `{}` when injection is off and never throws: a failed mint starts the
  * agent without the server and logs one warning.
  * The file is Claude Code's `--mcp-config` format; the ACP host reads the same file and converts it (PAN-4934).
@@ -32,6 +32,8 @@ import { atlassianNeedsInteractiveAuth } from '../skill-packs/atlassian.js';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
 import { CLAUDE_OVERDECK_MCP_CONFIG_FILE, OVERDECK_MCP_SERVER_NAME } from './overdeck-mcp-args.js';
 import { resolveSemgrepMcpServer, SEMGREP_MCP_SERVER_NAME, type SemgrepMcpServer } from '../semgrep/in-session.js';
+import { checkIsolatedLaunch, finishIsolatedLaunch } from '../agent-isolation/launch.js';
+import type { LaunchIsolation } from '../agent-isolation/launcher-lines.js';
 
 export { harnessGetsOverdeckMcp, overdeckMcpEnabledFor } from './overdeck-mcp-gate.js';
 
@@ -141,7 +143,7 @@ async function mintOverdeckTokenFile(owner: OverdeckMcpLaunchOwner): Promise<{ d
   if (!(await overdeckMcpEnabledFor(owner.harness))) return null;
   const dir = launchDir(owner);
   if (dir === undefined) throw new Error('a conversation launch needs its state dir');
-  const { tokenFile } = await ensureAgentMcpToken({ agentId: owner.agentId, agentKind: owner.agentKind, role: owner.role, dir });
+  const { tokenFile } = await ensureAgentMcpToken({ agentId: owner.agentId, agentKind: owner.agentKind, role: owner.role });
   return { dir, tokenFile };
 }
 
@@ -286,4 +288,19 @@ export async function prepareCodexOverdeckMcp(owner: OverdeckMcpLaunchOwner): Pr
     console.warn(`[agent-injection] pack MCP skipped for ${owner.agentId}: ${(error as Error).message}`);
   }
   return servers;
+}
+
+/**
+ * PAN-5754 WI-7: the launcher fields every managed agent launch site spreads: the overdeck MCP
+ * config (`prepareClaudeOverdeckMcp`, never throws) and the isolation fields
+ * (`checkIsolatedLaunch` before the MCP token, then `finishIsolatedLaunch`; throws to fail the
+ * launch closed). One call per site, so no site can wire one without the other. Here, not in agent-isolation/, so the sites gain no import edge.
+ */
+export async function prepareAgentLaunchAccess(
+  owner: OverdeckMcpLaunchOwner,
+): Promise<Awaited<ReturnType<typeof prepareClaudeOverdeckMcp>> & { isolation?: LaunchIsolation }> {
+  // PAN-5754: a refused isolated launch mints no token at all, so every isolation check runs first.
+  const checked = await checkIsolatedLaunch(owner);
+  const mcp = await prepareClaudeOverdeckMcp(owner);
+  return { ...mcp, ...(checked ? await finishIsolatedLaunch(checked) : {}) };
 }

@@ -38,6 +38,7 @@ import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { isolatedLaunchRefusal } from '../isolated-agent-fence.js';
 import { type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import type { SelfJobArg } from '../services/self-job-argv.js';
 import { selfJobAnswer, selfJobs, type SelfJobs } from '../services/self-jobs.js';
@@ -72,6 +73,9 @@ export async function handleSelfLaneStart(
   if (caller.agentKind !== 'conversation') return { status: 409, body: NOT_A_CONVERSATION };
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { status: 400, body: { error: 'body must be a JSON object' } };
   const { parent: _parent, force: _force, ...rest } = raw as Record<string, unknown>;
+  // PAN-5754: what an isolated agent starts stays isolated, here and in its own directory.
+  const launchRefusal = isolatedLaunchRefusal(credential, rest, ['machine', 'needs', 'at', 'project']);
+  if (launchRefusal) return { status: 403, body: launchRefusal };
   const parsed = parseLaneLaunchBody({ ...rest, parent: caller.agentId });
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   // A token credential always yields a fleet caller.

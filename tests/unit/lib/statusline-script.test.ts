@@ -139,3 +139,16 @@ describe('statusline.sh plan usage (PAN-6054)', () => {
     expect(existsSync(legacy) ? statSync(legacy).mtimeMs : null).toBe(before);
   });
 });
+
+describe('statusline.sh usage access off (PAN-6055 D-4)', () => {
+  it('makes no request, writes no live drop and shows no plan usage while the marker exists', async () => {
+    mkdirSync(cacheDir(), { recursive: true });
+    writeFileSync(join(cacheDir(), 'claude-access-off'), '');
+    const { code, stdout } = await run({ rate_limits: { five_hour: { used_percentage: 61, resets_at: 1783091462 } } });
+    expect(code).toBe(0);
+    expect(existsSync(join(home, 'curl.log'))).toBe(false);
+    expect(existsSync(join(cacheDir(), 'live'))).toBe(false);
+    expect(existsSync(join(cacheDir(), 'statusline-fetch.json'))).toBe(false);
+    expect(stdout.replace(ANSI, '')).not.toMatch(/7d \d/);
+  });
+});

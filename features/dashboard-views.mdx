@@ -135,7 +135,10 @@ another column does nothing. To move an issue forward, use its action menu inste
 
 The Pipeline (`/pipeline`) has a `List` / `Board` / `Analytics` switch (Board opens the Board view,
 Analytics opens Metrics, which is experimental, so with [Experimental features](#experimental-features) off it lands on Home) and five metric tiles: Active issues, Work running, Review running, Ship,
-and Spend (24h). Rows are grouped into five lanes, in order: **Ship**, **Review**, **Work**, **Plan**,
+and Spend (24h). Spend is the total recorded model spend of the last 24 hours (a rolling window,
+every project and conversation), refreshed a few seconds after new spend is recorded, at least once
+a minute while the page is visible, and when you return to the tab. It shows a dash when the total
+cannot be read. Rows are grouped into five lanes, in order: **Ship**, **Review**, **Work**, **Plan**,
 **Ready**. Raw backlog issues are not shown; a backlog issue appears under Ready once it carries the
 `ready` label or the tracker marks it unstarted.
 
