@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6066",
   "created": "2026-12-05T10:51:44.423Z",
-  "updated": "2026-12-05T11:34:16.706Z",
+  "updated": "2026-12-05T11:34:35.961Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "reaper-gate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:34:16.706Z"
+    },
+    "detach-reaper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6066",
+      "claimedAt": "2026-12-05T11:34:35.960Z"
     }
   }
 }
