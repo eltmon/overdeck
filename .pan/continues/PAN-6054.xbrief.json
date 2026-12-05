@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6054",
   "created": "2026-12-05T04:17:53.533Z",
-  "updated": "2026-12-05T05:14:14.432Z",
+  "updated": "2026-12-05T05:14:20.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -244,6 +244,11 @@
     "routes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T05:14:14.431Z"
+    },
+    "cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6054",
+      "claimedAt": "2026-12-05T05:14:20.071Z"
     }
   }
 }
