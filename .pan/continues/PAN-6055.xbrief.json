@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T13:59:15.759Z",
+  "updated": "2026-12-05T13:59:23.603Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -478,6 +478,11 @@
     "fe-empty-cta.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T13:59:15.759Z"
+    },
+    "fe-notices": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T13:59:23.603Z"
     }
   }
 }
