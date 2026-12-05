@@ -26,6 +26,8 @@ import { loadRecentSkills, pickedInText, rememberSkill } from './homeSkills';
 import { skillMentionInsert } from '../chat/composerTriggers';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { homeSkillMenuChrome } from './HomeSkillMenuChrome';
+import { SkillOffWarning } from './SkillOffWarning';
+import { useHomeSkillStates } from './useHomeSkillStates';
 import { VoiceWidget } from '../chat/VoiceWidget';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
 import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
@@ -228,6 +230,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   // FR-9, FR-10: picked skills still in the text, in the selected harness's form.
   const skillForm = getHarnessBehavior(harness ?? 'claude-code').capabilities.skillMention;
   const pickedInUse = pickedInText(picked, text);
+  const skillStates = useHomeSkillStates(projectKey, pickedInUse.length > 0);
   const runsSkills = skillForm ? pickedInUse.map((name) => skillMentionInsert(name, skillForm).trimEnd()).join(' ') : '';
   const routes = homeSendRoutes({
     where: homeWhere(selectedProjectLabel),
@@ -429,6 +432,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           </button>
         )}
       </div>
+      <SkillOffWarning skills={pickedInUse} states={skillStates} projectKey={projectKey} projectLabel={selectedProjectLabel} form={skillForm} />
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
       {terminalError && <p role="alert" className="mt-1.5 text-xs text-destructive">{terminalError}</p>}
       {planError && <p role="alert" className="mt-1.5 text-xs text-destructive">{planError}</p>}

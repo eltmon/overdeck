@@ -97,6 +97,7 @@ src/components/frame/deck/__tests__/useOpenConversation.test.tsx
 src/components/frame/deck/__tests__/useProjectScope.test.ts
 src/components/home/__tests__/GetSetUpCard.test.tsx
 src/components/home/__tests__/SetupStrip.test.tsx
+src/components/home/__tests__/SkillOffWarning.test.tsx
 src/components/home/__tests__/homeComposerSeed.test.tsx
 src/components/home/advanced/__tests__/AdvancedFinishedSection.test.tsx
 src/components/home/advanced/__tests__/AdvancedNeedsYouSection.test.tsx
