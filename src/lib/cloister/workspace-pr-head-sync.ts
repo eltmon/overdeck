@@ -32,7 +32,7 @@ import { basename } from 'path';
 import { promisify } from 'util';
 
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
-import { overdeckContinueFilePath } from './bookkeeping-paths.js';
+import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
 const execAsync = promisify(exec);
@@ -101,15 +101,15 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * PAN-5925: whether the only uncommitted tracked change is the issue's own
- * continue file, which Overdeck writes itself (`overdeckContinueFilePath`).
- * `-z --no-renames` lists both sides of a rename, unquoted, and the trimmed
- * output cannot lose a leading status space because it has none.
+ * PAN-5925: whether the only uncommitted tracked change, staged or not, is the
+ * issue's own continue file, which Overdeck writes itself. Reads
+ * `git status --porcelain` untrimmed (the trimmed `PrHeadGit` output would lose
+ * the leading status space of the first line) and judges it with
+ * `hasChangesBeyondContinueFile`, which sees index and worktree changes alike.
  */
-async function onlyContinueFileDirty(dir: string, issueId: string, git: PrHeadGit): Promise<boolean> {
-  const paths = (await git(dir, ['diff', '--name-only', '-z', '--no-renames', 'HEAD'])).split('\0').filter(Boolean);
-  const continueFile = overdeckContinueFilePath(issueId);
-  return paths.length > 0 && paths.every((path) => path === continueFile);
+async function onlyContinueFileDirty(dir: string, issueId: string): Promise<boolean> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: dir, encoding: 'utf-8', timeout: 60_000 });
+  return stdout.trim().length > 0 && !hasChangesBeyondContinueFile(stdout, issueId);
 }
 
 /**
@@ -159,7 +159,7 @@ export async function syncWorkspaceToPrHead(
       }
     }
     const dirty = Boolean(await git(dir, ['status', '--porcelain', '--untracked-files=no']));
-    if (dirty && !(behind && issueId && await onlyContinueFileDirty(dir, issueId, git))) {
+    if (dirty && !(behind && issueId && await onlyContinueFileDirty(dir, issueId))) {
       return {
         kind: 'refused',
         reason: 'dirty-workspace',

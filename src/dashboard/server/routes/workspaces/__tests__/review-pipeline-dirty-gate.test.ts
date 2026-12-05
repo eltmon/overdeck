@@ -37,10 +37,9 @@ import {
   getDirtyWorkspaceErrorForReviewRequest,
   getDirtyWorkspaceErrorForReviewRequestStatus,
   getResumeDispatchTreeReason,
-  hasChangesBeyondContinueFile,
-  porcelainLinePaths,
   readLocalTreeStatus,
 } from '../review-dirty-check.js';
+import { hasChangesBeyondContinueFile, porcelainLinePaths } from '../../../../../lib/cloister/bookkeeping-paths.js';
 import { clearFeedbackFiles } from '../../../../../lib/cloister/feedback-writer.js';
 import { resolveWorkspaceRepoRoots } from '../../../../../lib/project-repos.js';
 

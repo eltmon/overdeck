@@ -931,9 +931,12 @@ worker already ran:
   and skips exactly one file: the issue's own continue file,
   `.pan/continues/<ISSUE>.xbrief.json` (`overdeckContinueFilePath` in
   `cloister/bookkeeping-paths.ts`). Overdeck writes it itself — `resumeAgent`
-  appends a `resume` entry, the reviewer's own resume included — and no review
-  input reads it: the review manifest, reviewer prompts and plan lookups read
-  `.pan/specs`, never `.pan/continues`. Every other path still declines,
+  appends a `resume` entry, the reviewer's own resume included — and no
+  reviewer reads it: the review manifest, reviewer prompts and plan lookups read
+  `.pan/specs`, never `.pan/continues`. The one reader is the test agent, whose
+  prompt (`test-agent-queue.ts`) points it at this file for checklist state.
+  That is harmless: the file is review-free bookkeeping the agent could commit
+  as it is anyway, so leaving it uncommitted grants nothing. Every other path still declines,
   including other `.pan/` files, because reviewers do not read only committed
   HEAD: `review-context.ts` reads the spec from the working tree. A conflict
   entry or a line that cannot be parsed declines too. For a polyrepo issue the tree check runs in every member repo root
@@ -954,8 +957,9 @@ worker already ran:
   `source` alone grants nothing. Overdeck wrote that file, and the agent may
   not be running to commit it. Before this, the same continue-file entry that
   declined the resumed dispatch also refused every deacon-lite re-request, so
-  the review never ran. Because the skipped file is read by no review input, a
-  request that wrongly qualifies changes nothing about what is reviewed.
+  the review never ran. Because no reviewer reads the skipped file, and the
+  test agent's read of it sees nothing the agent could not commit, a request
+  that wrongly qualifies changes nothing about what is reviewed or tested.
 - **A dispatch skipped as merged is recorded once (PAN-5851).** The review
   dispatch refuses a branch whose PR is merged (`shouldSkipDispatchAsMerged`
   in `cloister/merge-verification.ts`) unless the same branch carries an open

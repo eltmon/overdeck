@@ -173,6 +173,20 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
         .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
     });
 
+    it('still refuses a staged change whose worktree copy was restored (status MM)', async () => {
+      const before = git(ws, 'rev-parse', 'HEAD');
+      pushFromElsewhere();
+      dirtyContinue();
+      writeFileSync(join(ws, 'base.txt'), 'staged\n');
+      git(ws, 'add', 'base.txt');
+      writeFileSync(join(ws, 'base.txt'), 'base\n');
+      expect(git(ws, 'status', '--porcelain', '--untracked-files=no')).toContain('MM base.txt');
+
+      await expect(syncWorkspaceToPrHead(ws, BRANCH, 'main', undefined, 'PAN-1'))
+        .resolves.toMatchObject({ kind: 'refused', reason: 'dirty-workspace' });
+      expect(git(ws, 'rev-parse', 'HEAD')).toBe(before);
+    });
+
     it('still refuses a reset, which would discard the entry', async () => {
       machineMergeOfMain();
       const stale = git(ws, 'rev-parse', 'HEAD');

@@ -11,15 +11,15 @@
  * PAN-5925: requests Overdeck makes itself (the resumed dispatch, and
  * deacon-lite's re-request when it carries the internal token) do not count
  * an uncommitted change to the issue's own continue file
- * (`overdeckContinueFilePath`) as dirt: Overdeck writes it, and no review
- * input reads it. Every other path still blocks, other `.pan/` files
+ * (`overdeckContinueFilePath`) as dirt: Overdeck writes it, and no reviewer
+ * reads it (see that function for the test agent's harmless read). Every other path still blocks, other `.pan/` files
  * included, because review inputs such as the spec are read from the working
  * tree. An agent's own request stays strict.
  */
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { overdeckContinueFilePath } from '../../../../lib/cloister/bookkeeping-paths.js';
+import { hasChangesBeyondContinueFile } from '../../../../lib/cloister/bookkeeping-paths.js';
 import { resolveWorkspaceRepoRoots } from '../../../../lib/project-repos.js';
 
 const execAsync = promisify(exec);
@@ -44,94 +44,6 @@ function firstErrorLine(err: unknown): string {
     ? stderr
     : err instanceof Error ? err.message : String(err);
   return text.trim().split('\n')[0] ?? '';
-}
-
-/**
- * Undo git's C-style path quoting (`core.quotePath`): a path with a quote,
- * backslash, control or non-ASCII byte is printed as `"..."` with `\"`,
- * `\\`, `\t`, `\n` and three-digit octal escapes. Returns null for any
- * escape this does not know, so the caller treats the entry as blocking.
- */
-function unquoteGitPath(raw: string): string | null {
-  if (!raw.startsWith('"')) return raw;
-  if (raw.length < 2 || !raw.endsWith('"')) return null;
-  const body = raw.slice(1, -1);
-  const bytes: number[] = [];
-  const simple: Record<string, number> = { '"': 0x22, '\\': 0x5c, a: 0x07, b: 0x08, f: 0x0c, n: 0x0a, r: 0x0d, t: 0x09, v: 0x0b };
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i]!;
-    if (ch !== '\\') {
-      bytes.push(...Buffer.from(ch, 'utf8'));
-      continue;
-    }
-    const next = body[i + 1];
-    if (next === undefined) return null;
-    if (/[0-7]/.test(next)) {
-      const octal = body.slice(i + 1, i + 4);
-      if (!/^[0-7]{3}$/.test(octal)) return null;
-      bytes.push(Number.parseInt(octal, 8));
-      i += 3;
-    } else if (next in simple) {
-      bytes.push(simple[next]!);
-      i += 1;
-    } else {
-      return null;
-    }
-  }
-  return Buffer.from(bytes).toString('utf8');
-}
-
-/**
- * PAN-5925: the paths one `git status --porcelain` line names — both sides of
- * a rename or copy (`R  old -> new`). Returns null for a line this cannot
- * parse with confidence, which the caller treats as blocking. An unquoted
- * path that itself contains ` -> ` splits wrongly, but only into a piece that
- * is not bookkeeping, so the tree still blocks.
- */
-export function porcelainLinePaths(line: string): string[] | null {
-  if (line.length < 4 || line[2] !== ' ') return null;
-  const rest = line.slice(3);
-  const isRenameOrCopy = /[RC]/.test(line.slice(0, 2));
-  const sides = isRenameOrCopy ? splitRename(rest) : [rest];
-  if (!sides) return null;
-  const paths = sides.map(unquoteGitPath);
-  return paths.every((path): path is string => path !== null && path.length > 0) ? paths : null;
-}
-
-function splitRename(rest: string): string[] | null {
-  if (rest.startsWith('"')) {
-    // A quoted source ends at the first unescaped quote.
-    let end = 1;
-    while (end < rest.length && rest[end] !== '"') end += rest[end] === '\\' ? 2 : 1;
-    const source = rest.slice(0, end + 1);
-    const tail = rest.slice(end + 1);
-    return tail.startsWith(' -> ') ? [source, tail.slice(' -> '.length)] : null;
-  }
-  const arrow = rest.indexOf(' -> ');
-  return arrow < 0 ? null : [rest.slice(0, arrow), rest.slice(arrow + ' -> '.length)];
-}
-
-/** Unmerged (conflict) entries: `DD AU UD UA DU AA UU`. */
-const UNMERGED_STATUS = /^(DD|AU|UD|UA|DU|AA|UU)$/;
-
-/**
- * PAN-5925: whether `git status --porcelain` output names any change other
- * than the issue's own continue file (`overdeckContinueFilePath`). Each line
- * is judged on its own; a line that cannot be parsed, a conflict entry, or a
- * rename with another path on either side blocks. Lines are split before any
- * trimming, because the status column of an unstaged change is a leading
- * space (` M .pan/continues/PAN-1.xbrief.json`).
- */
-export function hasChangesBeyondContinueFile(status: string, issueId: string): boolean {
-  const continueFile = overdeckContinueFilePath(issueId);
-  for (const line of status.split('\n')) {
-    const entry = line.replace(/\r$/, '');
-    if (!entry.trim()) continue;
-    if (UNMERGED_STATUS.test(entry.slice(0, 2))) return true;
-    const paths = porcelainLinePaths(entry);
-    if (!paths || !paths.every((path) => path === continueFile)) return true;
-  }
-  return false;
 }
 
 /**
@@ -212,7 +124,7 @@ export async function getDirtyWorkspaceErrorForReviewRequest(
  * `confirmResumedDispatch` journals: the member path and its state.
  * PAN-5925: an uncommitted change to the issue's own continue file is not
  * dirt here. Overdeck writes it itself (a resume appends to
- * `.pan/continues/<issue>.xbrief.json`), and no review input reads it.
+ * `.pan/continues/<issue>.xbrief.json`), and no reviewer reads it.
  */
 export async function getResumeDispatchTreeReason(
   issueId: string,
