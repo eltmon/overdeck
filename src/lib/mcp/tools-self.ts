@@ -202,7 +202,7 @@ const requestSecret: OverdeckTool = {
 const secretWait: OverdeckTool = {
   name: 'secret_wait',
   description:
-    'Wait up to 50 s for the operator to answer a request_secret call. Answers status "pending" with next: call next again, never sleep or poll. On "delivered" it answers file, a private 0600 file holding the value: read it in your shell straight into the program that needs it, for example KEY="$(cat <file>)" some-command; never print, echo or cat it to the terminal, and never pass it in a tool argument. "declined" or "expired" means you get no secret. An unknown request (HTTP 404) means the dashboard restarted: call request_secret again.',
+    'Wait up to 50 s for the operator to answer a request_secret call. Answers status "pending" with next: call next again, never sleep or poll. On "delivered" it answers file, a private 0600 file holding the value: read it in your shell straight into the program that needs it, for example KEY="$(cat <file>)" some-command; never print, echo or cat it to the terminal, and never pass it in a tool argument. "declined" or "expired" means you get no secret. An unknown request (HTTP 404) means it expired while the dashboard was down or ended over an hour ago: call request_secret again.',
   scope: 'read:state',
   audience: 'agent',
   inputSchema: {
@@ -238,7 +238,7 @@ const linkMachine: OverdeckTool = {
 const linkMachineWait: OverdeckTool = {
   name: 'link_machine_wait',
   description:
-    'Wait up to 50 s for the operator to link the machine a link_machine call asked for. Answers status "pending" with next: call next again, never sleep or poll. On "linked" it answers machine { environmentId, label }: pass the label as machine to delegate_task, start_worker or start_conversation. "declined" or "expired" means no machine was linked for you. An unknown request (HTTP 404) means the dashboard restarted: call link_machine again.',
+    'Wait up to 50 s for the operator to link the machine a link_machine call asked for. Answers status "pending" with next: call next again, never sleep or poll. On "linked" it answers machine { environmentId, label }: pass the label as machine to delegate_task, start_worker or start_conversation. "declined" or "expired" means no machine was linked for you. An unknown request (HTTP 404) means it expired while the dashboard was down or ended over an hour ago: call link_machine again.',
   scope: 'read:state',
   audience: 'agent',
   inputSchema: {

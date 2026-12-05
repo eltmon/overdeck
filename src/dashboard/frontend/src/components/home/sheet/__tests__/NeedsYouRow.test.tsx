@@ -132,6 +132,18 @@ describe('NeedsYouRow', () => {
     expect(onOpenIssue).not.toHaveBeenCalled();
   });
 
+  it('a Flywheel item with a target shows it as a secondary link beside Open', () => {
+    const open = vi.fn();
+    const c = card({ derivation: undefined, item: item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined, open, target: 'https://linear.app/x/issue/MIN-1' }), title: 'Connect the docs' });
+    renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
+    const link = screen.getByTestId('needs-you-row-target');
+    expect(link).toHaveAttribute('href', 'https://linear.app/x/issue/MIN-1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveTextContent('Open linear.app');
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('carries the item key and the test id of each variant', () => {
     const { unmount } = renderRow(<NeedsYouRow card={card()} variant="simple" onOpenIssue={vi.fn()} />);
     expect(screen.getByTestId('simple-needs-you-card')).toHaveAttribute('data-needs-you-key', 'issue:PAN-1');
