@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6037",
   "created": "2026-12-05T01:50:19.355Z",
-  "updated": "2026-12-05T02:56:34.052Z",
+  "updated": "2026-12-05T03:02:20.867Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -388,6 +388,11 @@
     "shutdown.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T02:56:34.051Z"
+    },
+    "cli-setup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6037",
+      "claimedAt": "2026-12-05T03:02:20.867Z"
     }
   }
 }
