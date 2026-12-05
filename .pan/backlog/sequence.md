@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T16:44:45Z · model: claude-opus-5-5 · open: 742_
+_Last sequenced: 2026-12-05T17:06:22Z · model: claude-opus-5-5 · open: 742_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -122,7 +122,6 @@ _Last sequenced: 2026-12-05T16:44:45Z · model: claude-opus-5-5 · open: 742_
 | 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
 | 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 80 | PAN-5754 | L | high | ok |  |  | Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh. |
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
@@ -131,7 +130,7 @@ _Last sequenced: 2026-12-05T16:44:45Z · model: claude-opus-5-5 · open: 742_
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
-| 85 | PAN-6004 | XL | high | ok | ✓ | PAN-5754 | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet. |
+| 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
 | 88 | PAN-3100 | S | critical | ok |  |  | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
 | 89 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
@@ -148,6 +147,7 @@ _Last sequenced: 2026-12-05T16:44:45Z · model: claude-opus-5-5 · open: 742_
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 104 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
 | 105 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
+| 105 | PAN-6103 | S | high | ok |  |  | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
 | 106 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
 | 107 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 108 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
@@ -1077,7 +1077,7 @@ New issue: every fresh install shows a false red tracker error from a one-line d
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T16:44:45Z",
+  "generatedAt": "2026-12-05T17:06:22Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 742,
@@ -2606,19 +2606,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "planning": "auto"
     },
     {
-      "issue": "PAN-5754",
-      "rank": 80,
-      "size": "L",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh.",
-      "rationale": "PAN-5696 merged (envelope and author filter), so the blocking decision is made; rank holds at 80 and condition stays needs-refinement until the body reflects it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5996",
       "rank": 81,
       "size": "M",
@@ -2729,11 +2716,9 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "importance": "high",
       "score": 64,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5754"
-      ],
-      "why": "Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet.",
-      "rationale": "New substrate epic following PAN-5754 (layer 1); ranked with the existing isolation follow-ups (PAN-5996..PAN-6002) since its children are not yet filed as issues and layer 1 is still in the pipeline.",
+      "dependsOn": [],
+      "why": "Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged.",
+      "rationale": "PAN-5754 (isolation layer 1) merged, so this epic's prerequisite is gone; rank holds at 85 with the isolation follow-ups because its children are not yet filed as issues.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -2947,6 +2932,19 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "dependsOn": [],
       "why": "Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer.",
       "rationale": "New substrate-improvement issue, so it gets the high-importance floor. It closes a look-alike folder-name gap that could let a .pan/ path skip review, but the body calls it low-priority hardening, so it sits beside similar small security follow-ups (PAN-5888, PAN-5909) rather than above the pipeline-blocking substrate work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6103",
+      "rank": 105,
+      "size": "S",
+      "importance": "high",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route.",
+      "rationale": "New substrate data-safety bug from the PAN-6090 review; exposure is low because only an unused, slated-for-deletion route calls it, so it ranks with the other hardening follow-ups rather than near the top.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11292,48 +11290,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "confidence": 0.6
     },
     {
-      "from": "PAN-5754",
-      "to": "PAN-5996",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5754",
-      "to": "PAN-5997",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5754",
-      "to": "PAN-5998",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5754",
-      "to": "PAN-6002",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5754",
-      "to": "PAN-6004",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5754",
-      "to": "PAN-6007",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
@@ -11817,6 +11773,13 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "confidence": 0.7
     },
     {
+      "from": "PAN-6090",
+      "to": "PAN-6103",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6093",
       "to": "PAN-6098",
       "type": "informs",
@@ -11829,13 +11792,6 @@ New issue: every fresh install shows a false red tracker error from a one-line d
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-6099",
-      "to": "PAN-5754",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-750",
