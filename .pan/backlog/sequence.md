@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T23:09:14Z · model: claude-opus-5-5 · open: 776_
+_Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,7 +11,6 @@ _Last sequenced: 2026-12-05T23:09:14Z · model: claude-opus-5-5 · open: 776_
 | 1 | PAN-6136 | M | critical | ok |  |  | In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min. |
 | 1 | PAN-6137 | XS | high | ok |  |  | In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes. |
 | 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
-| 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues → Queue → PRs landing view across projects; mockup first, then PRD, no new pipeline state. |
 | 1 | PAN-6144 | S | high | ok |  |  | In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever. |
 | 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -808,10 +807,6 @@ New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn mai
 
 New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.
 
-### PAN-6143 (rank 1)
-
-New in-pipeline UI-discoverability issue pinned at rank 1; the body requires an interactive mockup and operator reaction before the PRD.
-
 ### PAN-6144 (rank 1)
 
 New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).
@@ -1104,6 +1099,10 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
 
 New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.
 
+### PAN-4675 (rank 22)
+
+New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1111,10 +1110,10 @@ New substrate-labelled issue: the operator cannot map issue numbers to work, so 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T23:09:14Z",
+  "generatedAt": "2026-12-05T23:23:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 776,
+  "openCount": 775,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1193,19 +1192,6 @@ New substrate-labelled issue: the operator cannot map issue numbers to work, so 
       "dependsOn": [],
       "why": "In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses.",
       "rationale": "New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6143",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: one Issues → Queue → PRs landing view across projects; mockup first, then PRD, no new pipeline state.",
-      "rationale": "New in-pipeline UI-discoverability issue pinned at rank 1; the body requires an interactive mockup and operator reaction before the PRD.",
       "gate": "auto",
       "planning": "auto"
     },
