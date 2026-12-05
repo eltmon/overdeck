@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:52:22.142Z",
+  "updated": "2026-12-05T01:52:49.495Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -406,9 +406,22 @@
       "doneAt": "2026-12-05T01:52:13.883Z"
     },
     "wi16-memory-failure-alert": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T01:52:22.142Z"
+      "claimedAt": "2026-12-05T01:52:22.142Z",
+      "doneAt": "2026-12-05T01:52:49.495Z"
+    },
+    "wi16-memory-failure-alert.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:52:49.495Z"
+    },
+    "wi16-memory-failure-alert.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:52:49.495Z"
+    },
+    "wi16-memory-failure-alert.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:52:49.495Z"
     }
   }
 }
