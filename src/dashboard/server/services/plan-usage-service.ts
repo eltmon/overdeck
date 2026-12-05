@@ -82,6 +82,7 @@ import {
   type LiveDrop,
 } from './plan-usage-files.js';
 import { maskEmails, redactSnapshotEmails } from './plan-usage-redact.js';
+import { current, httpError, iso, planLong, requestError, withTimeout } from './plan-usage-helpers.js';
 
 export {
   CLAUDE_NATIVE_CACHE_FILE,
@@ -95,7 +96,7 @@ export {
 export { redactSnapshotEmails } from './plan-usage-redact.js';
 
 export const PLAN_USAGE_TICK_MS = 15_000;
-export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
+export { PLAN_USAGE_REQUEST_TIMEOUT_MS } from './plan-usage-helpers.js';
 /** The whole pool read (list + up to 4 usage reads at a time, 15 s each) gives up after this. */
 export const PLAN_USAGE_POOL_TIMEOUT_MS = 60_000;
 export const PLAN_USAGE_MANUAL_MIN_MS = 60_000;
@@ -294,19 +295,6 @@ resetState();
 
 // ─── Snapshot assembly ───────────────────────────────────────────────────────
 
-function iso(ms: number | null): string | null {
-  return ms === null ? null : new Date(ms).toISOString();
-}
-
-/** Drop windows whose reset has passed (NFR-3). An unparseable reset is kept. */
-function current(windows: readonly PlanUsageWindow[], nowMs: number): PlanUsageWindow[] {
-  return windows.filter((window) => {
-    if (window.resetsAt === null) return true;
-    const at = Date.parse(window.resetsAt);
-    return Number.isNaN(at) || at > nowMs;
-  });
-}
-
 function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
   const kept = record.good !== null && (record.status !== 'error' || nowMs - record.good.at <= record.keepGoodMs)
     ? record.good
@@ -329,12 +317,6 @@ function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccount {
     breakdown: kept ? [...kept.breakdown] : [],
     routingRank: record.routingRank,
   };
-}
-
-function planLong(provider: 'claude' | 'codex', plan: string | null): string | null {
-  if (plan === null) return null;
-  if (provider === 'claude') return `Claude ${plan}`;
-  return plan === 'ChatGPT' ? 'ChatGPT' : `ChatGPT ${plan}`;
 }
 
 function buildSnapshot(nowMs: number): PlanUsageSnapshot {
@@ -401,29 +383,7 @@ function publish(): void {
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────
 
-class RequestTimeoutError extends Error {}
-
-/** Run `fn` with an abort after `timeoutMs` (10 s by default; AbortController + setTimeout, so fake timers drive it). */
-async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = PLAN_USAGE_REQUEST_TIMEOUT_MS): Promise<T> {
-  const controller = new AbortController();
-  let handle: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    handle = setTimeout(() => {
-      controller.abort();
-      reject(new RequestTimeoutError('request timed out'));
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([fn(controller.signal), timeout]);
-  } finally {
-    clearTimeout(handle);
-  }
-}
-
 type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null };
-
-const PROVIDER_NAME = { claude: 'Anthropic', codex: 'OpenAI' } as const;
-const SIGN_IN_APP = { claude: 'Claude Code', codex: 'Codex' } as const;
 
 /** A login that is gone or cannot report usage: forget its reading so nothing old is served. */
 function setNoUsage(record: AccountRecord, status: 'not_configured' | 'unavailable', error: string | null): void {
@@ -459,18 +419,6 @@ function failAccount(record: AccountRecord, error: string, status = 0): void {
   record.status = 'error';
   record.error = error;
   record.keepGoodMs = status === 429 ? PLAN_USAGE_KEEP_GOOD_AFTER_429_MS : PLAN_USAGE_KEEP_GOOD_MS;
-}
-
-function httpError(provider: 'claude' | 'codex', status: number): string {
-  if (status === 401 || status === 403) return `Sign-in expired — open ${SIGN_IN_APP[provider]} to refresh it`;
-  if (status === 429) return `Rate limited by ${PROVIDER_NAME[provider]}`;
-  return `HTTP ${status} from provider`;
-}
-
-function requestError(err: unknown): string {
-  return err instanceof RequestTimeoutError || (err instanceof Error && err.name === 'AbortError')
-    ? 'request timed out'
-    : 'request failed';
 }
 
 /** Turn an upstream response into an outcome, updating `record` (read is the provider's parsed reading). */
