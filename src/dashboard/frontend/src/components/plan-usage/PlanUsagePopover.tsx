@@ -121,13 +121,13 @@ function StatusRow({ provider, account }: { provider: PlanUsageProvider; account
   return (
     <div className="flex w-full items-center gap-2 rounded-md px-2 py-[7px] text-[13px]" data-testid={`plan-usage-pop-row-${provider.id}`}>
       <Tile provider={provider} />
-      <span className="min-w-0 flex-1 truncate">{provider.name}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-2 text-[11.5px]">
-        <span className="text-muted-foreground">
+      <span className="shrink-0">{provider.name}</span>
+      <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 text-[11.5px]">
+        <span className="min-w-0 truncate text-muted-foreground" title={message}>
           {account?.status === 'error' && <TriangleAlert className="mr-1 inline h-[11px] w-[11px]" aria-hidden />}
           {message}
         </span>
-        <button type="button" className="rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" disabled={allowing} onClick={onAction}>
+        <button type="button" className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground" disabled={allowing} onClick={onAction}>
           {action.label}
         </button>
       </span>

@@ -48,6 +48,21 @@ const account = {
 }
 
 describe("plan-usage contract (PAN-6055)", () => {
+  it("decodes the S2 UAT fixtures: every provider, plus one HTTP source", async () => {
+    const all = Schema.decodeUnknownSync(PlanUsageSnapshot)(JSON.parse(await readFile(fixture("all-providers.json"), "utf8")))
+    expect(all.providers.map((provider) => provider.id)).toEqual([
+      "claude", "codex", "kimi", "grok", "zai", "opencode-go", "cursor", "copilot",
+      "minimax", "deepseek", "antigravity", "muse", "http:0a1b2c3d",
+    ])
+    const status = (id: string) => all.providers.find((provider) => provider.id === id)!.accounts[0]!.status
+    expect([status("copilot"), status("zai"), status("antigravity"), status("muse"), status("minimax")]).toEqual([
+      "needs_consent", "unavailable", "unavailable", "unavailable", "not_configured",
+    ])
+    const empty = Schema.decodeUnknownSync(PlanUsageSnapshot)(JSON.parse(await readFile(fixture("empty.json"), "utf8")))
+    expect(empty.providers).toHaveLength(12)
+    expect(empty.providers.every((provider) => provider.accounts.every((account) => account.status === "not_configured"))).toBe(true)
+  })
+
   it("still decodes the S1 fixtures", async () => {
     for (const name of ["mixed.json", "exhausted.json"]) {
       const raw: unknown = JSON.parse(await readFile(fixture(name), "utf8"))
