@@ -373,6 +373,7 @@ export function extractCostEvents(
         // The launch env is not recoverable from a transcript; hook events for
         // the same request id carry the real key and win the dedup (PAN-6056).
         accountKey: 'unknown',
+        ...(pricing ? {} : { warnings: [{ type: 'unpriced-model' as const, provider, model, reason: 'unpriced-model' }] }),
       });
     } catch {
       // Skip malformed lines

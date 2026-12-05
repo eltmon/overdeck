@@ -200,6 +200,12 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       scanningFromStart = offset === 0;
       try {
         await readAppended(path, info.size);
+      } catch (error) {
+        // A read that fails part-way has folded some lines without advancing the
+        // offset; drop everything so the next catchUp rescans instead of counting them twice.
+        reset();
+        inode = null;
+        throw error;
       } finally {
         scanningFromStart = false;
       }

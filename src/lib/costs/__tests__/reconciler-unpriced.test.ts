@@ -30,6 +30,7 @@ describe('Claude reconciler unpriced models', () => {
     const events = extractCostEvents(claudeLine('claude-future-9', 'r1'), 'agent-pan-1', 'PAN-1', 'work', 's1');
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ model: 'claude-future-9', cost: 0, input: 1200, output: 300, cacheRead: 400, cacheWrite: 50 });
+    expect(events[0]!.warnings).toEqual([expect.objectContaining({ type: 'unpriced-model', model: 'claude-future-9' })]);
   });
 
   it('leaves a priced model unchanged', () => {
@@ -37,6 +38,7 @@ describe('Claude reconciler unpriced models', () => {
     const pricing = getPricing('anthropic', 'claude-sonnet-4-6')!;
     expect(event!.cost).toBe(calculateCost({ inputTokens: 1200, outputTokens: 300, cacheReadTokens: 400, cacheWriteTokens: 50, cacheTTL: '5m' }, pricing));
     expect(event!.cost).toBeGreaterThan(0);
+    expect(event!.warnings).toBeUndefined();
   });
 });
 

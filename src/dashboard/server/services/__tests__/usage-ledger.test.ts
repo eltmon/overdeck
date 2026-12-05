@@ -161,4 +161,32 @@ describe('usage ledger', () => {
     expect(ledger.oldestTs()).toBe(NOW - 5 * HOUR);
     expect(ledger.rows(0).map((row) => row.accountKey).sort()).toEqual(['claude:pool', null].sort());
   });
+
+  it('rescans after a read that fails part-way instead of counting lines twice', async () => {
+    writeFileSync(file, event(HOUR) + event(2 * HOUR));
+    let failNext = true;
+    const open = (async (path: Parameters<typeof openFile>[0], flags?: Parameters<typeof openFile>[1]) => {
+      const handle = await openFile(path, flags);
+      if (failNext) {
+        failNext = false;
+        const read = handle.read.bind(handle) as (...args: unknown[]) => Promise<{ bytesRead: number }>;
+        let calls = 0;
+        (handle as unknown as { read: unknown }).read = async (...args: unknown[]) => {
+          calls += 1;
+          if (calls > 1) throw new Error('disk error');
+          // Return only the first line so a partial fold happens before the failure.
+          const first = event(HOUR).length;
+          const result = await read(args[0], 0, first, 0);
+          return result;
+        };
+      }
+      return handle;
+    }) as typeof openFile;
+    const ledger = createUsageLedger({ file, now: () => NOW, open });
+    await expect(ledger.catchUp()).rejects.toThrow('disk error');
+    expect(ledger.rows(0)).toHaveLength(0);
+    await ledger.catchUp();
+    expect(ledger.rows(0).reduce((sum, row) => sum + row.count, 0)).toBe(2);
+  });
 });
+

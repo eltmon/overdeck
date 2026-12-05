@@ -76,10 +76,16 @@ function HeaderMenu({ label, children, testId }: { label: string; children: Reac
   );
 }
 
-function MenuCheckbox({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
+function MenuCheckbox({ checked, onChange, disabled = false, title, children }: {
+  checked: boolean;
+  onChange?: () => void;
+  disabled?: boolean;
+  title?: string;
+  children: ReactNode;
+}) {
   return (
-    <label className="list-row flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1">
-      <input type="checkbox" checked={checked} onChange={onChange} />
+    <label className={`list-row flex items-center gap-2 rounded-sm px-2 py-1 ${disabled ? 'cursor-default text-muted-foreground' : 'cursor-pointer'}`} title={title}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange ?? (() => undefined)} />
       {children}
     </label>
   );
@@ -150,7 +156,7 @@ export function UsagePage() {
           <h1 className="display-lg">Usage</h1>
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
           <HeaderMenu label={machineLabel} testId="usage-machine-menu">
-            <MenuCheckbox checked onChange={() => {}}>This machine</MenuCheckbox>
+            <MenuCheckbox checked disabled title="This machine is always included">This machine</MenuCheckbox>
             {linked.map((machine) => (
               <MenuCheckbox key={machine.environmentId} checked={machines.includes(machine.environmentId)} onChange={() => toggleMachine(machine.environmentId)}>
                 <span className="flex-1">{machine.label}</span>
