@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T19:47:54Z · model: claude-opus-5-5 · open: 755_
+_Last sequenced: 2026-12-05T20:04:08Z · model: claude-opus-5-5 · open: 755_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6070 | L | high | ok |  |  | In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head. |
 | 1 | PAN-6109 | M | high | ok |  |  | In pipeline: batch pan cost backfill --write so per-row commits stop starving overdeck.db and looping dashboard restarts. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -21,6 +20,7 @@ _Last sequenced: 2026-12-05T19:47:54Z · model: claude-opus-5-5 · open: 755_
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
+| 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -767,10 +767,6 @@ _Last sequenced: 2026-12-05T19:47:54Z · model: claude-opus-5-5 · open: 755_
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
-### PAN-6070 (rank 1)
-
-New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.
-
 ### PAN-6109 (rank 1)
 
 New in-pipeline substrate bug, pinned at rank 1. The unbatched reconciler write loop caused a 28-minute dashboard restart loop on 2026-12-05, and it blocks the PAN-6086 spend report refresh.
@@ -826,6 +822,10 @@ New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the ea
 ### PAN-6079 (rank 11)
 
 Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.
+
+### PAN-6127 (rank 11)
+
+New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.
 
 ### PAN-4733 (rank 12)
 
@@ -1090,7 +1090,7 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T19:47:54Z",
+  "generatedAt": "2026-12-05T20:04:08Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 755,
@@ -1105,19 +1105,6 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "dependsOn": [],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6070",
-      "rank": 1,
-      "size": "L",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: polyrepo and GitLab projects auto-merge like single-repo ones, gating every member PR/MR at its reviewed head.",
-      "rationale": "New in-pipeline issue, pinned at rank 1. Mind Your Now merges only by hand today; the per-repo reviewed-head pinning from PAN-5786/5814 removes the old reason for the refusal.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1300,6 +1287,19 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "dependsOn": [],
       "why": "Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically.",
       "rationale": "Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6127",
+      "rank": 11,
+      "size": "S",
+      "importance": "critical",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused.",
+      "rationale": "New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11469,6 +11469,13 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "confidence": 0.6
     },
     {
+      "from": "PAN-5663",
+      "to": "PAN-6127",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-5685",
       "to": "PAN-6008",
       "type": "informs",
@@ -11943,13 +11950,6 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6070",
-      "to": "PAN-6075",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6087",
