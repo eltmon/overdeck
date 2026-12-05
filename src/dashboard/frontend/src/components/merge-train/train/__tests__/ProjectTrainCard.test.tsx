@@ -72,10 +72,16 @@ describe('ProjectTrainCard', () => {
 
   it('shows Merges by hand with the reason as the title for a manual-merge auto project (PAN-5965)', () => {
     mockFetch({});
-    renderCard(project({ manualMerge: 'polyrepo', projectKey: 'myn-poly' }));
-    const chip = screen.getByTestId('mode-chip-myn-poly');
+    renderCard(project({ manualMerge: 'gitlab', forge: 'gitlab', projectKey: 'gl-only' }));
+    const chip = screen.getByTestId('mode-chip-gl-only');
     expect(chip.textContent).toBe('Merges by hand');
-    expect(chip.getAttribute('title')).toBe('Overdeck does not merge a change that spans several repos automatically.');
+    expect(chip.getAttribute('title')).toBe('Overdeck does not merge GitLab merge requests automatically.');
+  });
+
+  it('shows Auto-merge for a polyrepo auto project (PAN-6070)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: null, polyrepo: ['frontend', 'api'], projectKey: 'myn-poly' }));
+    expect(screen.getByTestId('mode-chip-myn-poly').textContent).toBe('Auto-merge');
   });
 
   it('the Train switch posts the project override', async () => {
