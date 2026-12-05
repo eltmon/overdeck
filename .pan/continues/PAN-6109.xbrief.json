@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:08:07.334Z",
+  "updated": "2026-12-05T23:08:13.742Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,9 +16,10 @@
       "doneAt": "2026-12-05T23:08:07.333Z"
     },
     "paced-batch-writer": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6109",
-      "claimedAt": "2026-12-05T21:00:14.809Z"
+      "claimedAt": "2026-12-05T21:00:14.809Z",
+      "doneAt": "2026-12-05T23:08:13.741Z"
     },
     "costwriter-record-all": {
       "status": "pending"
@@ -53,6 +54,30 @@
     "archive-append-many.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "paced-batch-writer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
     }
   }
 }
