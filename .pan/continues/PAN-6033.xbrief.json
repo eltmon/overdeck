@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T02:10:06.777Z",
+  "updated": "2026-12-05T02:10:34.358Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -554,9 +554,10 @@
       "doneAt": "2026-12-05T02:10:05.363Z"
     },
     "wi22b-docs-quickstart": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6033",
-      "claimedAt": "2026-12-05T02:10:06.776Z"
+      "claimedAt": "2026-12-05T02:10:06.776Z",
+      "doneAt": "2026-12-05T02:10:34.357Z"
     },
     "wi22a-docs-dashboard-views.ac1": {
       "status": "completed",
@@ -569,6 +570,14 @@
     "wi22a-docs-dashboard-views.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T02:10:05.363Z"
+    },
+    "wi22b-docs-quickstart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:34.357Z"
+    },
+    "wi22b-docs-quickstart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:34.357Z"
     }
   }
 }
