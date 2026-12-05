@@ -19,7 +19,8 @@ import type { PaneWrapperProps } from '../types'
 import styles from './browser/BrowserPane.module.css'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
 import { BrowserPagePrompt, type BrowserExternalAppOffer, type BrowserFileChooserOffer } from './browser/BrowserPagePrompt'
-import { BrowserStreamView, type BrowserStreamHandle } from './browser/BrowserStreamView'
+import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
+import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { browserPaneOwner, useBrowserTab } from './browser/useBrowserTab'
 
@@ -41,6 +42,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const [fileChooser, setFileChooser] = useState<BrowserFileChooserOffer | null>(null)
   const [externalApp, setExternalApp] = useState<BrowserExternalAppOffer | null>(null)
   const [promptError, setPromptError] = useState<string | null>(null)
+  const [selectMenu, setSelectMenu] = useState<{ readonly menu: BrowserSelectMenuOffer; readonly anchor: StreamBox | null } | null>(null)
   const [popup, setPopup] = useState<{ readonly tabId: string; readonly openerTitle: string } | null>(null)
   const [closed, setClosed] = useState(false)
   const shownTabId = popup?.tabId ?? binding.tabId
@@ -53,6 +55,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     setLatencyMs(null)
     setFileChooser(null)
     setExternalApp(null)
+    setSelectMenu(null)
     setPopup(next)
   }
 
@@ -66,6 +69,19 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     else if (output.type === 'fileChooserClosed') setFileChooser((open) => (open?.id === output.id ? null : open))
     else if (output.type === 'externalApp') setExternalApp({ id: output.id, url: output.url, scheme: output.scheme, origin: output.origin })
     else if (output.type === 'externalAppClosed') setExternalApp((open) => (open?.id === output.id ? null : open))
+    else if (output.type === 'selectMenu') {
+      const menu: BrowserSelectMenuOffer = {
+        id: output.id,
+        options: output.options,
+        selectedIndex: output.selectedIndex,
+        x: output.x,
+        y: output.y,
+        width: output.width,
+        height: output.height,
+      }
+      setSelectMenu({ menu, anchor: streamRef.current?.pageBoxToLocal(menu) ?? null })
+    } else if (output.type === 'selectMenuClosed') setSelectMenu((open) => (open?.menu.id === output.id ? null : open))
+    else if (output.type === 'control' && output.controller !== 'you') setSelectMenu(null)
   }
 
   return (
@@ -108,18 +124,33 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               if (connected) return
               setFileChooser(null)
               setExternalApp(null)
+              setSelectMenu(null)
             }}
             overlay={
-              <BrowserPagePrompt
-                tabId={shownTabId}
-                control={control}
-                fileChooser={fileChooser}
-                externalApp={externalApp}
-                send={send}
-                onFileChooserDone={() => setFileChooser(null)}
-                onExternalAppDone={() => setExternalApp(null)}
-                onError={setPromptError}
-              />
+              <>
+                {selectMenu ? (
+                  <BrowserSelectMenu
+                    key={selectMenu.menu.id}
+                    menu={selectMenu.menu}
+                    anchor={selectMenu.anchor}
+                    onChoose={(index) => {
+                      send({ type: 'selectMenu', id: selectMenu.menu.id, index })
+                      setSelectMenu(null)
+                    }}
+                    onClose={() => setSelectMenu(null)}
+                  />
+                ) : null}
+                <BrowserPagePrompt
+                  tabId={shownTabId}
+                  control={control}
+                  fileChooser={fileChooser}
+                  externalApp={externalApp}
+                  send={send}
+                  onFileChooserDone={() => setFileChooser(null)}
+                  onExternalAppDone={() => setExternalApp(null)}
+                  onError={setPromptError}
+                />
+              </>
             }
             onGone={() => {
               // A popup that closes itself returns the pane to its opener.

@@ -57,8 +57,8 @@ interface Viewport {
   readonly height: number
 }
 
-/** A box in page CSS px, mapped to client px over the canvas (letterbox included). */
-export interface ClientBox {
+/** A page box mapped to px within the stream element (letterbox included). */
+export interface StreamBox {
   readonly left: number
   readonly top: number
   readonly width: number
@@ -68,8 +68,8 @@ export interface ClientBox {
 export interface BrowserStreamHandle {
   /** Sends one input; false when it was dropped (not connected, or not the controller). */
   readonly send: (input: BrowserStreamInput) => boolean
-  /** Maps a page box to client px, for menus drawn over the page; null before the first frame. */
-  readonly pageBoxToClient: (box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => ClientBox | null
+  /** Maps a page box to px within the stream element, for menus drawn over the page; null before the first frame. */
+  readonly pageBoxToLocal: (box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => StreamBox | null
 }
 
 export interface BrowserStreamViewProps {
@@ -150,7 +150,7 @@ export function BrowserStreamView({
   }
 
   /** The letterboxed image box inside the canvas element, in client px. */
-  const imageBox = (): (ClientBox & { readonly viewport: Viewport }) | null => {
+  const imageBox = (): (StreamBox & { readonly viewport: Viewport }) | null => {
     const canvas = canvasRef.current
     const viewport = viewportRef.current
     if (!canvas || !viewport || !hasFrameRef.current || !canvas.width || !canvas.height) return null
@@ -185,12 +185,19 @@ export function BrowserStreamView({
 
   useImperativeHandle(ref, () => ({
     send,
-    pageBoxToClient: (pageBox) => {
+    // Port of t3code's `selectMenuAnchor`; the canvas fills the stream element.
+    pageBoxToLocal: (pageBox) => {
       const box = imageBox()
-      if (!box) return null
+      const rect = canvasRef.current?.getBoundingClientRect()
+      if (!box || !rect) return null
       const scaleX = box.width / box.viewport.width
       const scaleY = box.height / box.viewport.height
-      return { left: box.left + pageBox.x * scaleX, top: box.top + pageBox.y * scaleY, width: pageBox.width * scaleX, height: pageBox.height * scaleY }
+      return {
+        left: box.left - rect.left + pageBox.x * scaleX,
+        top: box.top - rect.top + pageBox.y * scaleY,
+        width: pageBox.width * scaleX,
+        height: pageBox.height * scaleY,
+      }
     },
   }))
 

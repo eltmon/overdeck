@@ -28,7 +28,10 @@ class FakeWebSocket {
   addEventListener(type: string, listener: Listener) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
   }
-  send() {}
+  readonly sent: string[] = []
+  send(data: string) {
+    this.sent.push(data)
+  }
   close() {}
   emit(type: string, event: { data?: unknown; code?: number; reason?: string } = {}) {
     if (type === 'open') this.readyState = 1
@@ -169,6 +172,32 @@ describe('popups (D-9)', () => {
     })
     await waitFor(() => expect(FakeWebSocket.sockets.length).toBeGreaterThan(before))
     expect(FakeWebSocket.sockets.at(-1)!.url).toContain('tabId=tab-7')
+  })
+})
+
+describe('select menus (WI-18)', () => {
+  it('opens the offered menu, sends the choice, and closes when the server withdraws it', async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-7' ? { status: 200, body: snapshot('tab-7', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserTabId: 'tab-7' })
+    const { findByRole, queryByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7'))).toBe(true))
+    const socket = socketFor('tab-7')
+    const menu = { type: 'selectMenu', id: 'menu-1', options: [{ label: 'Alpha', disabled: false }, { label: 'Bravo', disabled: false }], selectedIndex: 0, x: 0, y: 0, width: 100, height: 20 }
+    act(() => {
+      socket.emit('open')
+      socket.emit('message', { data: JSON.stringify({ type: 'control', canOperate: true, controller: 'you', agent: null, generation: 1, dialog: null }) })
+      socket.emit('message', { data: JSON.stringify(menu) })
+    })
+    const listbox = await findByRole('listbox', { name: 'Page select options' })
+    act(() => {
+      listbox.querySelectorAll('[role="option"]')[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(socket.sent.map((data) => JSON.parse(data))).toContainEqual({ type: 'selectMenu', id: 'menu-1', index: 1 })
+    expect(queryByRole('listbox')).toBeNull()
+    act(() => socket.emit('message', { data: JSON.stringify({ ...menu, id: 'menu-2' }) }))
+    expect(await findByRole('listbox')).toBeTruthy()
+    act(() => socket.emit('message', { data: JSON.stringify({ type: 'selectMenuClosed', id: 'menu-2' }) }))
+    await waitFor(() => expect(queryByRole('listbox')).toBeNull())
   })
 })
 
