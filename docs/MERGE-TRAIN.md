@@ -434,9 +434,10 @@ read as an empty ready set.
 `POST /api/merge-train/generations/:name/void`. The route is operator only: it
 has no row in `route-scopes.ts`, so it keeps the `admin` scope that no agent
 token holds. It voids a `ready` or `superseded` batch: the row becomes
-`invalidated` with the reason as its status reason, the UAT stack stops (the
-answer waits at most 120 seconds for that), and an activity entry journals the
-void. The journal entry is written before the teardown. Voiding a batch that is
+`invalidated` with the reason as its status reason, an activity entry journals
+the void, and the UAT stack teardown is attempted (the answer waits at most 120
+seconds and reports `stackTeardown: done | failed`; cleanup retries a failed
+teardown). The journal entry is written before the teardown. Voiding a batch that is
 already `invalidated` succeeds and changes nothing (`alreadyVoided: true`), so
 a retry after a lost answer is safe. It refuses an `assembling` batch, because
 the engine's final write would overwrite the void; a batch a promote is
@@ -504,7 +505,15 @@ row; carries `mergeAt` and the row id for Cancel), `held` (batch-routed, in
 the ready set, not in a live `ready`/`assembling` batch), `ready`. A member of
 a live batch carries `liveBatch`; the UI shows it inside the batch, not as a
 row. `readyAt` is the D4 ready-since clock (newest check completion on the
-head), shown only once the PR is approved. A ready car the scheduler skipped
+head), shown only once the PR is approved; it is null while any check on the
+head is still running, and ignores a `0001-01-01` zero-time `completedAt`
+that `gh` reports for a check that has not finished (PAN-6130) — without
+either rule a still-running head could report a stale, arbitrarily old
+`readyAt`. A car's (and strike's) title is the PR title with its issue-id
+prefix stripped (`PAN-1: Fix x` or `[PAN-1] Fix x` → `Fix x`), falling back to
+the issue title when the PR has none, and to the bare issue id when neither
+is known — pipeline PRs are opened titled with the bare issue id, so the
+board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
 skipped whole (PAN-5036) carries it in the card's `notices`.
 

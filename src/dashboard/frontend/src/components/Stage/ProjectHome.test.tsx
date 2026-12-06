@@ -237,8 +237,9 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
 
     expect(screen.queryByRole('button', { name: /^Files/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Browser' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^More/ }))
-    expect(screen.getByRole('menuitem', { name: 'Browser' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Browser' })).toBeNull()
   })
 
   it('opens the main checkout of a registered project through More ▾', () => {

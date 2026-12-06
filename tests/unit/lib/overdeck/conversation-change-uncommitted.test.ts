@@ -102,7 +102,7 @@ describe('listUncommittedFiles', () => {
     expect(files).toEqual([{
       path: 'docs/shared.md',
       status: 'M',
-      additions: 6,
+      additions: 4,
       deletions: 0,
       attribution: 'lines',
       turnIds: ['a1'],
@@ -144,6 +144,101 @@ describe('listUncommittedFiles', () => {
 
     expect(files).toEqual([{
       path: 'notes/new.md', status: 'A', additions: 3, deletions: 0, attribution: 'lines', turnIds: ['a1'], otherLines: 0,
+    }]);
+  });
+
+  it('lists a path known only from turn evidence with its anchor id and own-line count', async () => {
+    commitFile('shell.txt', 'base\n');
+    writeFileSync(join(repo, 'shell.txt'), 'base\nshell line\n');
+
+    const files = await listUncommittedFiles({
+      repoRoot: repo,
+      cwd: repo,
+      parsed: parse([]),
+      others: noOthers,
+      turnEvidence: new Map([['shell.txt', {
+        turnIds: new Set(['a-shell']),
+        writtenLines: new Set(['shell line']),
+        removedLines: new Set<string>(),
+        binary: false,
+      }]]),
+    });
+
+    expect(files).toEqual([{
+      path: 'shell.txt', status: 'M', additions: 1, deletions: 0,
+      attribution: 'lines', turnIds: ['a-shell'], otherLines: 0,
+    }]);
+  });
+
+  it('drops a non-binary evidence path when none of its changed lines belong to the conversation', async () => {
+    commitFile('foreign.txt', 'base\n');
+    writeFileSync(join(repo, 'foreign.txt'), 'base\nsomeone else\n');
+
+    const files = await listUncommittedFiles({
+      repoRoot: repo,
+      cwd: repo,
+      parsed: parse([]),
+      others: noOthers,
+      turnEvidence: new Map([['foreign.txt', {
+        turnIds: new Set(['a1']),
+        writtenLines: new Set(['my different line']),
+        removedLines: new Set<string>(),
+        binary: false,
+      }]]),
+    });
+
+    expect(files).toEqual([]);
+  });
+
+  it('keeps a binary path even though its textual own-line counts are zero', async () => {
+    commitFile('binary.dat', '\0old');
+    writeFileSync(join(repo, 'binary.dat'), '\0new');
+
+    const files = await listUncommittedFiles({
+      repoRoot: repo,
+      cwd: repo,
+      parsed: parse([]),
+      others: noOthers,
+      turnEvidence: new Map([['binary.dat', {
+        turnIds: new Set(['a-binary']),
+        writtenLines: new Set<string>(),
+        removedLines: new Set<string>(),
+        binary: true,
+      }]]),
+    });
+
+    expect(files).toEqual([{
+      path: 'binary.dat', status: 'M', additions: 0, deletions: 0,
+      attribution: 'lines', turnIds: ['a-binary'], otherLines: 0,
+    }]);
+  });
+
+  it('keeps numstat deletions when a Write record cannot identify removed lines', async () => {
+    commitFile('write.txt', 'old one\nold two\n');
+    writeFileSync(join(repo, 'write.txt'), 'new line\n');
+    const file = join(repo, 'write.txt');
+    const parsed = parse([{
+      id: 'write', createdAt: AT, label: 'Write', toolTitle: 'Write', tone: 'tool',
+      toolInput: { file_path: file, content: 'new line\n' },
+    }], [['a1', file]]);
+
+    expect(await listUncommittedFiles({ repoRoot: repo, cwd: repo, parsed, others: noOthers })).toEqual([{
+      path: 'write.txt', status: 'M', additions: 1, deletions: 2,
+      attribution: 'lines', turnIds: ['a1'], otherLines: 0,
+    }]);
+  });
+
+  it('counts a solo re-indent Edit as entirely owned even when trimmed lines are unchanged', async () => {
+    const before = 'one\ntwo\nthree\nfour\n';
+    const after = '  one\n  two\n  three\n  four\n';
+    commitFile('indent.txt', before);
+    writeFileSync(join(repo, 'indent.txt'), after);
+    const file = join(repo, 'indent.txt');
+    const parsed = parse([edit('indent', file, before, after)], [['a1', file]]);
+
+    expect(await listUncommittedFiles({ repoRoot: repo, cwd: repo, parsed, others: noOthers })).toEqual([{
+      path: 'indent.txt', status: 'M', additions: 4, deletions: 4,
+      attribution: 'lines', turnIds: ['a1'], otherLines: 0,
     }]);
   });
 });

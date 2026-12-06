@@ -23,6 +23,7 @@ import { setActivityEventStoreProvider } from '../../lib/activity-logger.js';
 import { getOverdeckDatabasePath } from '../../lib/overdeck/paths.js';
 import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
+import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
 /** Default workspace-id resolver: the real workspaces resolver against the global overdeck.db. */
@@ -250,10 +251,13 @@ export async function openEventDb(): Promise<DbAdapter> {
 export interface CreateEventStoreOptions {
   /** Override the workspaceId lookup used by withWorkspaceId — defaults to the real resolver against the global overdeck.db. Pass a stub in unit tests to avoid touching it. */
   resolveWorkspaceId?: (issueId: string) => string | undefined;
+  /** PAN-6118: issue-title lookup for activity notifications; defaults to the registered issue-cache resolver. */
+  resolveIssueTitle?: (issueId: string) => string | null | undefined;
 }
 
 export function createEventStore(db: DbAdapter, options?: CreateEventStoreOptions): EventStore {
   const resolveWorkspaceId = options?.resolveWorkspaceId ?? defaultResolveWorkspaceId;
+  const resolveIssueTitle = options?.resolveIssueTitle ?? cachedIssueTitle;
   const emitter = new EventEmitter();
   // Allow many subscribers (one per WebSocket connection)
   emitter.setMaxListeners(0);
@@ -405,7 +409,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function append(event: Omit<DomainEvent, 'sequence'>): number {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
 
@@ -429,7 +433,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function appendAsync(event: Omit<DomainEvent, 'sequence'>): Promise<number> {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     return new Promise((resolve) => {
       const timestamp = eventTimestampMillis(event);
       const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
@@ -448,7 +452,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function emitOnly(event: Omit<DomainEvent, 'sequence'>): void {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const stored: StoredEvent = {
       sequence: -1, // sentinel: in-memory only, not persisted
@@ -537,7 +541,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     event: Omit<DomainEvent, 'sequence'>,
     idempotencyKey: string,
   ): { outcome: 'appended' | 'duplicate'; sequence: number } {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     const stmts = getIdempotencyStmts();
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});

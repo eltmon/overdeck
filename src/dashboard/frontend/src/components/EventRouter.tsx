@@ -12,9 +12,12 @@
  * Degraded mode (PAN-4279): EventRouter never shows a blocking overlay. It
  * feeds the connection store (`streamLive`, `serverReachable` via
  * `/api/health` probes, `lastLiveAt`) and the one `DegradedModeBanner` reports
- * the outage. Bootstrap is bounded by `BOOTSTRAP_TIMEOUT_MS` and retries with
- * backoff forever; the banner's Retry (`requestReconnect`) always starts a
- * fresh attempt, abandoning any attempt still in flight.
+ * the outage. Bootstrap is bounded by `bootstrapTimeoutMs()` — `BOOTSTRAP_TIMEOUT_MS`
+ * in the browser, `NATIVE_BOOTSTRAP_TIMEOUT_MS` in the phone app (PAN-6156
+ * D-7: a 5+ MB snapshot over a relay can be slower than the browser's
+ * budget) — and retries with backoff forever; the banner's Retry
+ * (`requestReconnect`) always starts a fresh attempt, abandoning any attempt
+ * still in flight.
  */
 
 import { useEffect, useRef } from 'react'
@@ -24,6 +27,7 @@ import { getTransport, resetTransport, type PanRpcProtocolClient } from '../lib/
 import type { DomainEvent, DashboardSnapshot, ReplayEventsResult } from '@overdeck/contracts'
 import { WS_METHODS } from '@overdeck/contracts'
 import { Stream } from 'effect'
+import { isNativeShell } from '../lib/nativeShell'
 import { loadSnapshotCacheEntry } from '../lib/snapshotCache'
 import { dispatchBackendReconnected, dispatchBackendReconnecting } from '../lib/backendConnectionEvents'
 import { probeServerHealth, useConnectionState } from '../lib/connectionState'
@@ -32,6 +36,11 @@ import { holdAgentPendingInput, settleAgentPendingInput } from '../lib/agentPend
 const SNAPSHOT_FALLBACK_INTERVAL_MS = 2_000
 const STREAM_STALENESS_TIMEOUT_MS = 35_000
 export const BOOTSTRAP_TIMEOUT_MS = 20_000
+/** PAN-6156 D-7: the native phone app's bootstrap budget — a slower relay path over a large snapshot. */
+export const NATIVE_BOOTSTRAP_TIMEOUT_MS = 60_000
+export function bootstrapTimeoutMs(): number {
+  return isNativeShell() ? NATIVE_BOOTSTRAP_TIMEOUT_MS : BOOTSTRAP_TIMEOUT_MS
+}
 export const EVENT_ROUTER_RECONNECT_BASE_DELAY_MS = 2_000
 export const EVENT_ROUTER_RECONNECT_MAX_DELAY_MS = 30_000
 export const EVENT_ROUTER_RECONNECT_JITTER_RATIO = 0.2
@@ -196,7 +205,7 @@ export function EventRouter() {
     const cached = loadSnapshotCacheEntry()
     if (cached) {
       syncSnapshot(cached.data)
-      connection.markSnapshotCached(Date.parse(cached.timestamp))
+      connection.markSnapshotCached(Date.parse(cached.timestamp), cached.issuesStripped)
     }
 
     // ── Activity backfill: HTTP fetch of persisted activity entries ──────────
@@ -224,14 +233,15 @@ export function EventRouter() {
         // bootstrapInFlight forever (PAN-4279).
         let timeout: ReturnType<typeof setTimeout> | undefined
         try {
+          const timeoutMs = bootstrapTimeoutMs()
           const snapshot = await Promise.race([
             getTransport().request((client) =>
               (client as PanRpcProtocolClient)[WS_METHODS.getSnapshot]({}),
             ) as Promise<DashboardSnapshot>,
             new Promise<never>((_, reject) => {
               timeout = setTimeout(
-                () => reject(new Error(`getSnapshot timed out after ${BOOTSTRAP_TIMEOUT_MS}ms`)),
-                BOOTSTRAP_TIMEOUT_MS,
+                () => reject(new Error(`getSnapshot timed out after ${timeoutMs}ms`)),
+                timeoutMs,
               )
             }),
           ])

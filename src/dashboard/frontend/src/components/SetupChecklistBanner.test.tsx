@@ -100,4 +100,32 @@ describe('SetupChecklistBanner', () => {
     );
     expect(await screen.findByText(/Finish setting up Overdeck/)).toBeInTheDocument();
   });
+
+  // PAN-6151: the server caches the catalog for five minutes; Re-check bypasses it.
+  it('re-checks with refresh=1 and stores the fresh report', async () => {
+    const tool = (found: boolean) => ({
+      id: 'tmux', name: 'tmux', required: true, purpose: 'Plain terminals', found, version: found ? '3.4' : null,
+      install: { linux: 'install tmux', mac: 'install tmux', win: 'install tmux' },
+    });
+    const missing = { platform: 'linux', allRequiredFound: false, checks: [tool(false), { ...tool(false), id: 'git', name: 'git' }] };
+    const refreshed = { platform: 'linux', allRequiredFound: false, checks: [tool(true), { ...tool(false), id: 'git', name: 'git' }] };
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (url === '/api/prerequisites?refresh=1' ? refreshed : missing),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SetupChecklistBanner />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show checklist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Re-check' }));
+
+    await waitFor(() => expect(queryClient.getQueryData(['prerequisites'])).toEqual(refreshed));
+    expect(fetchMock).toHaveBeenCalledWith('/api/prerequisites?refresh=1');
+  });
 });

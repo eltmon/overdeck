@@ -7,7 +7,8 @@
  * (D-6), control (D-5: reads on the observe lane, mutations claim the tab and run on the agent
  * lane; the operator runs on the system lane without claiming), the foreign-profile rule (D-9),
  * named-URL checks (D-8), reveal (D-16), resize with viewport follow (D-18) and the 50 s cap
- * on every wait (D-19).
+ * on every wait (D-19). Resize and appearance go through P3's `adjust` (PAN-6039), so the setting
+ * is stored, survives navigation and reaches every viewer.
  */
 import {
   BROWSER_AUTOMATION_DEFAULT_TIMEOUT_MS,
@@ -26,7 +27,8 @@ import {
   type BrowserTabEvent,
   type BrowserTabOwner,
   type BrowserTabSnapshot,
-  type BrowserViewportSize,
+  type BrowserViewportSetting,
+  type BrowserAppearance,
 } from '@overdeck/contracts';
 
 import { callerReaches, type BrowserCaller } from './agent-caller.js';
@@ -48,7 +50,8 @@ export interface AgentBrowserHost {
   readonly openTab: (input: { readonly owner: BrowserTabOwner; readonly url?: string; readonly hidden?: boolean; readonly profileId?: string }) => Promise<BrowserTabSnapshot>;
   readonly closeTab: (tabId: string) => Promise<void>;
   readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Promise<A>;
-  readonly setViewport: (tabId: string, size: BrowserViewportSize) => Promise<void>;
+  /** P3's `adjust` chrome input: stores the setting and tells every viewer (D-18). */
+  readonly adjust: (tabId: string, adjustment: { readonly viewport?: BrowserViewportSetting; readonly appearance?: BrowserAppearance }) => Promise<void>;
   readonly observeTabEvents: (listener: (event: BrowserTabEvent) => void) => () => void;
 }
 
@@ -333,23 +336,27 @@ export class AgentBrowser {
     return this.status(caller, target.snapshot.tabId);
   }
 
-  /** Sizes the viewport; every viewer follows (D-18). */
+  /** Sets P3's viewport setting; every viewer follows (D-18). */
   async resize(caller: BrowserCaller, input: BrowserAutomationResizeInput): Promise<BrowserAutomationResizeResult> {
     const target = await this.resolveTarget(caller, input.tabId);
     const setting = resolveBrowserViewport(input);
-    const size = setting._tag === 'fill' ? target.snapshot.viewport : { width: setting.width, height: setting.height };
-    await this.runMutation(caller, target, async () => this.deps.host.setViewport(target.snapshot.tabId, size), capTimeout(input.timeoutMs));
-    return { tabId: target.snapshot.tabId, setting, viewport: size };
+    const viewport = await this.runMutation(
+      caller,
+      target,
+      async (tab) => {
+        await this.deps.host.adjust(target.snapshot.tabId, { viewport: setting });
+        return tab.page.viewportSize();
+      },
+      capTimeout(input.timeoutMs),
+    );
+    return { tabId: target.snapshot.tabId, setting, ...(viewport ? { viewport } : {}) };
   }
 
   /** Emulates `prefers-color-scheme`; `system` clears it. */
   async appearance(caller: BrowserCaller, input: BrowserAutomationSetColorSchemeInput): Promise<BrowserAutomationSetColorSchemeResult> {
     const target = await this.resolveTarget(caller, input.tabId);
-    await this.runMutation(caller, target, async (tab) => {
-      await tab.cdp.send('Emulation.setEmulatedMedia', {
-        features: input.colorScheme === 'system' ? [] : [{ name: 'prefers-color-scheme', value: input.colorScheme }],
-      });
-    });
+    // P3's display setting, so navigation re-applies it instead of resetting it.
+    await this.runMutation(caller, target, async () => this.deps.host.adjust(target.snapshot.tabId, { appearance: input.colorScheme }));
     return { tabId: target.snapshot.tabId, colorScheme: input.colorScheme };
   }
 }

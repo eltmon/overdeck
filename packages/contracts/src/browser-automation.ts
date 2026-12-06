@@ -27,12 +27,10 @@ import {
   BROWSER_VIEWPORT_MIN_DIMENSION,
   BrowserTabId,
   BrowserTabOwner,
-} from "./browser"
-import {
-  BrowserRenderedViewportSize,
+  BrowserViewportOrientation,
   BrowserViewportPresetId,
   BrowserViewportSetting,
-} from "./browser-viewport-presets"
+} from "./browser"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -60,6 +58,13 @@ const OptionalTimeoutMs = Schema.optional(
 const OptionalExpectUrl = Schema.optional(BoundedUrl).annotate({
   description: "Refuse the step when the tab's URL is not exactly this.",
 })
+
+/** A measured viewport; Fill can measure below the selectable minimum (t3code `PreviewRenderedViewportSize`). */
+export const BrowserRenderedViewportSize = Schema.Struct({
+  width: Schema.Int.check(Schema.isGreaterThan(0)),
+  height: Schema.Int.check(Schema.isGreaterThan(0)),
+})
+export type BrowserRenderedViewportSize = typeof BrowserRenderedViewportSize.Type
 
 // ── Tab target ────────────────────────────────────────────────────────────
 
@@ -231,7 +236,7 @@ export const BrowserAutomationResizeInput = Schema.Struct({
   preset: Schema.optional(BrowserViewportPresetId),
   width: Schema.optional(ResizeDimension),
   height: Schema.optional(ResizeDimension),
-  orientation: Schema.optional(Schema.Literals(["portrait", "landscape"])),
+  orientation: Schema.optional(BrowserViewportOrientation),
   timeoutMs: OptionalTimeoutMs,
 }).check(
   Schema.makeFilter((input) => {

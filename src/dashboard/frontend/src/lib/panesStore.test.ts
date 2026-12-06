@@ -310,3 +310,28 @@ describe('closeConversationPanes (archived conversations must not leave tabs)', 
     expect(editor).not.toHaveProperty('citeConversationName')
   })
 })
+
+describe('browser panes (PAN-6039 §6.6, D-18)', () => {
+  const browser = (spec: Partial<WorkspacePane>) =>
+    usePanesStore.getState().addPane(WS, { paneType: 'browser', label: 'Browser', ...spec })
+
+  it("adds a second pane for a pinned tab instead of focusing the owner's pane", () => {
+    const owner = { kind: 'conversation', name: 'conv-a' } as const
+    const first = browser({ browserOwner: owner })
+    const pinned = browser({ browserOwner: owner, browserTabId: 'tab-2', browserPinnedTab: true })
+    expect(pinned).not.toBe(first)
+    // Opening the owner's browser again still focuses its one unpinned pane.
+    expect(browser({ browserOwner: owner })).toBe(first)
+    expect(panes().filter((pane) => pane.paneType === 'browser')).toHaveLength(2)
+  })
+
+  it('names a new floating pane\'s tab group after the pane, and keeps a group it was given', () => {
+    const plain = browser({})
+    const floating = browser({ browserOwner: { kind: 'floating' } })
+    const grouped = browser({ browserOwner: { kind: 'floating', group: 'other-pane' } })
+    const owners = Object.fromEntries(panes().map((pane) => [pane.paneId, pane.browserOwner]))
+    expect(owners[plain]).toEqual({ kind: 'floating', group: plain })
+    expect(owners[floating]).toEqual({ kind: 'floating', group: floating })
+    expect(owners[grouped]).toEqual({ kind: 'floating', group: 'other-pane' })
+  })
+})

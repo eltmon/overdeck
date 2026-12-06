@@ -23,11 +23,8 @@ import {
   BrowserAutomationTarget,
   BrowserAutomationWaitForInput,
 } from "../browser-automation"
-import {
-  BROWSER_VIEWPORT_PRESETS,
-  BROWSER_VIEWPORT_PRESET_IDS,
-  resolveBrowserViewport,
-} from "../browser-viewport-presets"
+import { fixedViewportSize } from "../browser-chrome"
+import { resolveBrowserViewport } from "../browser-viewport-presets"
 
 // PAN-6042: the agent browser contract decodes every action, target and flag, and caps timeouts at 50 s.
 
@@ -197,21 +194,14 @@ describe("other inputs", () => {
   })
 })
 
-describe("browser viewport presets", () => {
-  it("has a preset for every id and swaps for orientation", () => {
-    expect(BROWSER_VIEWPORT_PRESETS.map((preset) => preset.id)).toEqual([...BROWSER_VIEWPORT_PRESET_IDS])
-    expect(resolveBrowserViewport({ mode: "preset", preset: "iphone-se", orientation: "landscape" })).toEqual({
-      _tag: "preset",
-      width: 667,
-      height: 375,
-      presetId: "iphone-se",
-    })
-    expect(resolveBrowserViewport({ mode: "fill" })).toEqual({ _tag: "fill" })
-    expect(resolveBrowserViewport({ mode: "freeform", width: 800, height: 600 })).toEqual({
-      _tag: "freeform",
-      width: 800,
-      height: 600,
-    })
+describe("resolveBrowserViewport", () => {
+  it("maps each resize mode to P3's viewport setting", () => {
+    const landscape = resolveBrowserViewport({ mode: "preset", preset: "iphone-se", orientation: "landscape" })
+    expect(landscape).toEqual({ _tag: "Preset", presetId: "iphone-se", orientation: "landscape" })
+    expect(fixedViewportSize(landscape)).toEqual({ width: 667, height: 375 })
+    expect(resolveBrowserViewport({ mode: "preset", preset: "pixel-7" })).toEqual({ _tag: "Preset", presetId: "pixel-7", orientation: "portrait" })
+    expect(resolveBrowserViewport({ mode: "fill" })).toEqual({ _tag: "Fill" })
+    expect(resolveBrowserViewport({ mode: "freeform", width: 800, height: 600 })).toEqual({ _tag: "Freeform", width: 800, height: 600 })
   })
 })
 

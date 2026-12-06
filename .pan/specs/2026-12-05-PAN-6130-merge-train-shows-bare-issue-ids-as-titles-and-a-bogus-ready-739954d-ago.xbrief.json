@@ -1,0 +1,625 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T22:02:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6130: Merge train shows bare issue ids as titles and a bogus 'ready 739954d ago'",
+    "updated": "2026-12-05T22:40:50.861Z"
+  },
+  "plan": {
+    "id": "pan-6130",
+    "title": "Merge train shows bare issue ids as titles and a bogus 'ready 739954d ago'",
+    "status": "running",
+    "uid": "c839290c-3e72-4bb9-ae4c-e85745b769ba",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-05T22:02:46Z",
+    "updated": "2026-12-05T22:40:50.861Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6130",
+        "label": "PAN-6130",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6130.md",
+        "label": "PRD draft (.pan/drafts/pan-6130.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "merge-train",
+      "dashboard",
+      "forge",
+      "pipeline",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The Flywheel page's 'Waiting to merge' rows read 'PAN-6058  PAN-6058' because pipeline PRs are opened with the bare issue id as their title and the merge-train board prefers the PR title over the issue title. The expanded row reads 'ready 739954d ago' because readySinceFromRollup accepts Go's zero time (0001-01-01T00:00:00Z) that gh returns as completedAt for unfinished checks; the same bad value mis-sorts the queue and feeds the batch window.",
+      "Proposal": "Add src/lib/review-artifact-title.ts (stripIssueIdPrefix, formatReviewArtifactTitle, readPlanIssueTitle). The board shows the PR title without its own issue-id prefix, else the issue title, else the id. The three pipeline PR-opening paths (pan done, server review pipeline, ensurePRExists + explorer pipeline) title new PRs '<ID>: <plan title>'. The forge adapters pass the title through an environment variable so untrusted issue-title text never reaches a shell. readySinceFromRollup ignores completedAt before 1971 and returns null while any rollup row is pending (the merge gate's own rule). Docs and a changelog.d entry describe the new behavior.",
+      "NonGoals": "- Retitling existing open PRs (the board fix covers them).\n- Adding a tracker or forge read per PR creation or per board read.\n- Converting other forge.ts commands from exec to execFile.\n- Implementing PAN-6118 (issue titles in notifications).\n- Computing readySince for GitLab MRs (stays null).\n- Reconciling the board's held-car waiting clock (readySince ?? now) with the batch window's firstSeenReady fallback.\n- Changing the frontend TrainCarRow / trainCopy rendering.\n- Changing UAT batch member titles (ready-set.ts takes them from the PR title; new PRs give them '<ID>: <title>' automatically).\n- Changing PRs that agents open by hand with gh pr create (Deft work prompt, handoff prompts); the board fix shows their issue titles."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Board title rule: strip a leading copy of the car's own issue id from the PR title; if empty use the issue title; else the issue id.",
+        "rationale": "The row already prints the id beside the title, and once new PRs are titled '<ID>: <title>' a plain PR-title-wins rule would double the id again."
+      },
+      {
+        "summary": "New pipeline PR title format is '<ISSUE-ID>: <issue title>', whitespace collapsed, capped at 200 characters with an ellipsis; bare id when no title is known.",
+        "rationale": "The issue names this exact format; 200 stays under GitHub's 256 and GitLab's 255 limits."
+      },
+      {
+        "summary": "The issue title comes from the workspace xBRIEF plan.title via the existing findPlan lookup; the explorer pipeline passes the title of the issue it just created; merge-ops.ts:332 (no cwd) keeps the bare id.",
+        "rationale": "plan.title equals the tracker title on 8 of 8 sampled specs, needs no tracker credentials (works in isolated agent sandboxes), and adds no network call."
+      },
+      {
+        "summary": "Forge adapters pass the PR/MR title via PAN_PR_TITLE / PAN_MR_TITLE environment variables instead of interpolating it into the shell command string.",
+        "rationale": "Issue titles are untrusted tracker text that often contains backticks, $ and quotes; GitLab already passes the body this way (PAN_MR_BODY)."
+      },
+      {
+        "summary": "'Any required check still running' is defined as the merge gate's pending rule: a rollup row with status other than COMPLETED, or state PENDING/EXPECTED.",
+        "rationale": "The rollup carries no required flag and summarizeStatusCheckRollup treats every row as blocking, so a PR with a pending row is not merge-ready anyway."
+      },
+      {
+        "summary": "Any completedAt before 1971-01-01T00:00:00Z is treated as missing.",
+        "rationale": "The issue specifies this threshold; it removes Go's zero time and any similarly bogus value."
+      },
+      {
+        "summary": "Squash-merge subjects on main change to '<ID>: <title> (#N)'; this is intended.",
+        "rationale": "The only subject parser (src/lib/flywheel/health.ts) takes the first [A-Z]+-\\d+ and the trailing (#N), both still match, and no CI job lints PR titles."
+      },
+      {
+        "summary": "The board shows the issue title only when Overdeck's issue cache (getTrackerIssue) knows the issue; otherwise the id, as today. No fallback tracker read is added.",
+        "rationale": "NFR-2 forbids a tracker read per board read, and issues with open pipeline PRs are normally in the cache."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One bug report with two coupled display defects, 8 small items and about 19 files. The subsystem count reaches 7 only because the lint counts each top-level doc file (docs/MERGE-TRAIN.md, features/issue-pipeline.mdx, features/merge-batches.mdx, changelog.d/pan-6130.md) as its own subsystem; the code spans src/lib, src/dashboard and src/cli.",
+      "canonicalFilename": "2026-12-05-PAN-6130-merge-train-shows-bare-issue-ids-as-titles-and-a-bogus-ready-739954d-ago.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "title-helpers",
+        "title": "Add src/lib/review-artifact-title.ts with stripIssueIdPrefix, formatReviewArtifactTitle and readPlanIssueTitle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/review-artifact-title.ts",
+            "src/lib/__tests__/review-artifact-title.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/review-artifact-title.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "review-artifact-title.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/review-artifact-title.ts exactly as PRD WI-1 specifies. stripIssueIdPrefix(title, issueId): case-insensitive regex from the escaped id, ^\\s*(?:\\[<ID>\\]|<ID>(?=$|[\\s:\\-–—|]))\\s*[:\\-–—|]*\\s* — the bare id must be followed by end of string, whitespace or a separator, and the bracket form must close — return the trimmed remainder. formatReviewArtifactTitle(issueId, issueTitle): collapse \\s+ to one space, trim, strip the id prefix; empty => issueId; else `${issueId}: ${rest}`, truncated so the whole is at most 200 chars ending in '…'. readPlanIssueTitle(workspacePath): Effect.runPromise(findPlan(workspacePath)) from src/lib/xbrief/io.ts, readFile + JSON.parse, return doc.plan.title when a non-empty string; any error => null (never throws). Async only; do not add a sync twin. Write src/lib/__tests__/review-artifact-title.test.ts with the PRD WI-1 cases (for the reader, write a plan whose plan.id is 'pan-4242' and plan.title is 'Fix the board' to <tmp>/workspaces/feature-pan-4242/.overdeck/spec.vbrief.json, the workspace runtime draft path that findPlan falls back to; findWorkspaceDraftPlan rejects a draft whose plan.id names another issue)."
+        },
+        "items": [
+          {
+            "id": "title-helpers.ac1",
+            "title": "Given title 'PAN-6058: Fix x' or '[pan-6058] - Fix x', stripIssueIdPrefix(title, 'PAN-6058') returns 'Fix x'; given 'PAN-60581 thing', 'PAN-1A fixes' or 'PAN-1ish' (with the matching id) it returns the input unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-helpers.ac2",
+            "title": "formatReviewArtifactTitle('PAN-1', 'Fix  the\\nboard') returns 'PAN-1: Fix the board', and returns 'PAN-1' for a null, empty or 'PAN-1' title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-helpers.ac3",
+            "title": "Given a 300-character issue title, formatReviewArtifactTitle returns a string of exactly 200 characters ending in '…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-helpers.ac4",
+            "title": "readPlanIssueTitle returns plan.title for a temp feature-pan-4242 workspace holding a draft plan, and returns null (no throw) for a workspace with no plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "forge-title-env",
+        "title": "Pass the PR/MR title to gh and glab through an environment variable in src/lib/forge.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "pan-done-pr-title",
+            "review-pipeline-pr-title"
+          ],
+          "files_scope": [
+            "src/lib/forge.ts",
+            "src/lib/__tests__/forge-create-review-artifact-title.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/forge-create-review-artifact-title.test.ts src/lib/__tests__/forge-github-cancel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "forge-create-review-artifact-title.test.ts passes",
+            "forge-github-cancel.test.ts still passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In githubForgeAdapter.createReviewArtifact (src/lib/forge.ts ~line 474) replace --title \"${input.title}\" with --title \"$PAN_PR_TITLE\" and add env: { ...process.env, PAN_PR_TITLE: input.title } to the execAsync options. In gitlabForgeAdapter.createReviewArtifact (~line 646) replace --title \"${input.title}\" with --title \"$PAN_MR_TITLE\" and add PAN_MR_TITLE: input.title to the env object that already carries PAN_MR_BODY (keep shell: '/bin/bash'). Change no other forge command. New test file src/lib/__tests__/forge-create-review-artifact-title.test.ts using the exec promisify-custom mock pattern of forge-github-cancel.test.ts: answer the pre-create list lookup with no existing PR/MR so the create path runs, call createReviewArtifact with title 'PAN-1: Fix `pan done` $(touch x) \"quoted\"', and assert on the create call's command string and env."
+        },
+        "items": [
+          {
+            "id": "forge-title-env.ac1",
+            "title": "Given a title containing a backtick, $(…) and a double quote, the GitHub adapter's gh pr create command string contains --title \"$PAN_PR_TITLE\" and does not contain the title text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forge-title-env.ac2",
+            "title": "The GitHub create call passes options.env.PAN_PR_TITLE that contains the input title byte-for-byte (strict equality)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forge-title-env.ac3",
+            "title": "The GitLab adapter's glab mr create command string contains --title \"$PAN_MR_TITLE\", omits the title text, and its options.env carries PAN_MR_TITLE equal to the input title alongside PAN_MR_BODY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-car-title",
+        "title": "Merge-train board shows the PR title without its issue-id prefix, else the issue title",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "merge-train-board.test.ts passes including the new 'car titles (PAN-6130)' cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/services/merge-train-board.ts add exported carTitle(issueId, prTitle, issueTitle) = stripIssueIdPrefix(prTitle ?? '', issueId) || issueTitle?.trim() || issueId, importing stripIssueIdPrefix from ../../../lib/review-artifact-title.js. Use it at the car title (line ~338, anchor 'title: pr?.title ?? deps.issueTitle(issueId) ?? issueId,') and the strike title (line ~448, anchor 'title: pr.title ?? deps.issueTitle(pr.issueId) ?? pr.issueId,'). In merge-train-board.test.ts add titles?: Record<string, string> to Fixture, make issueTitle: (id) => f.titles?.[id] ?? null, and add describe('car titles (PAN-6130)') with the six PRD WI-3 cases. carTitle falls back to the id when deps.issueTitle returns null (cache miss); add no tracker read."
+        },
+        "items": [
+          {
+            "id": "board-car-title.ac1",
+            "title": "Given an open PR titled 'PAN-1' (and, separately, a null PR title) and issue title 'Fix the board', the board's car for PAN-1 returns title 'Fix the board'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-car-title.ac2",
+            "title": "Given a PR titled 'Real PR title' the car title is 'Real PR title'; given 'PAN-1: Fix the board' the car title is 'Fix the board'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-car-title.ac3",
+            "title": "Given a PR titled 'PAN-1' and no known issue title, the car title falls back to 'PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-car-title.ac4",
+            "title": "Given a strike PR titled with its bare issue id and a known issue title, the board's strike entry returns the issue title as its title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pan-done-pr-title",
+        "title": "pan done opens pull requests titled '<ID>: <plan title>'",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/done.ts",
+            "src/cli/commands/__tests__/done-pr-title.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/done-pr-title.test.ts src/cli/commands/__tests__/done.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "done-pr-title.test.ts passes",
+            "done.test.ts still passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "acJustification": "Two outcomes (title known, title unknown) fully cover this one-line call-site change; the formatting rules are covered by title-helpers."
+        },
+        "narrative": {
+          "Action": "In openOrUpdatePullRequests (src/cli/commands/done.ts ~line 228) compute once before the repo loop: const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath)); and pass title instead of 'title: issueId' (~line 239). Import both from ../../lib/review-artifact-title.js. New test src/cli/commands/__tests__/done-pr-title.test.ts: vi.mock ../../../lib/project-repos.js (one repo root pointing at a temp dir containing a .git dir), ../../../lib/forge.js (getForgeAdapter returns { forge: 'github', createReviewArtifact: vi.fn() resolving { created: true, url } }), ../../../lib/review-artifact-title.js readPlanIssueTitle (keep the real formatReviewArtifactTitle via importOriginal), ../../../lib/overdeck/conversation-pull-requests.js, and 'child_process' execFile (done.ts imports from 'child_process', not 'node:child_process'; mock that exact specifier with the promisify.custom pattern used in ensure-pr.test.ts) (git diff --quiet rejects => has changes; gh pr ready resolves). Do not read source files in the test."
+        },
+        "items": [
+          {
+            "id": "pan-done-pr-title.ac1",
+            "title": "Given readPlanIssueTitle resolves 'Fix the board', openOrUpdatePullRequests('PAN-1', ws) calls createReviewArtifact with title 'PAN-1: Fix the board'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan-done-pr-title.ac2",
+            "title": "Given readPlanIssueTitle resolves null, openOrUpdatePullRequests falls back to title 'PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-pipeline-pr-title",
+        "title": "Server review pipeline (createReviewArtifactsForIssue) opens PRs titled '<ID>: <plan title>'",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/review-artifacts.ts",
+            "src/lib/__tests__/review-artifacts-title.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/review-artifacts-title.test.ts src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "review-artifacts-title.test.ts passes",
+            "review-pipeline-route.test.ts still passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "acJustification": "Two outcomes (title known, title unknown) fully cover this one-line call-site change; the formatting rules are covered by title-helpers."
+        },
+        "narrative": {
+          "Action": "In createReviewArtifactsForIssue (src/lib/review-artifacts.ts ~line 101), after 'const body = await buildRichReviewArtifactBody(...)', add const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath)); and pass title instead of 'title: issueId' (~line 131). Import from ./review-artifact-title.js. New test src/lib/__tests__/review-artifacts-title.test.ts: vi.mock ../merge-set.js (ensureMergeSetForIssue returns a one-repo single-repo set; withRepoState/withRepoArtifactUrl/upsertMergeSet as pass-throughs), ../forge.js (adapter with createReviewArtifact vi.fn), ../review-artifact-title.js readPlanIssueTitle (real formatter via importOriginal), ../activity-logger.js, ../overdeck/conversation-pull-requests.js, and node:child_process exec (git fetch resolves, git diff --quiet rejects with code 1). Use a temp workspace dir containing a .git dir."
+        },
+        "items": [
+          {
+            "id": "review-pipeline-pr-title.ac1",
+            "title": "Given readPlanIssueTitle resolves 'Fix the board', createReviewArtifactsForIssue('PAN-1', ws) calls the forge adapter's createReviewArtifact with title 'PAN-1: Fix the board'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-pipeline-pr-title.ac2",
+            "title": "Given readPlanIssueTitle resolves null, createReviewArtifactsForIssue falls back to title 'PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ensure-pr-title",
+        "title": "ensurePRExists titles new PRs '<ID>: <title>' and the explorer pipeline passes its issue title",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/ensure-pr.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/ensure-pr.test.ts",
+            "src/dashboard/server/services/explorer/edit-workspace-pipeline.ts",
+            "src/dashboard/server/services/explorer/__tests__/edit-workspace-pipeline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/ensure-pr.test.ts src/dashboard/server/services/explorer/__tests__/edit-workspace-pipeline.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ensure-pr.test.ts passes including the new issueTitle case",
+            "edit-workspace-pipeline.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/routes/workspaces/ensure-pr.ts add issueTitle?: string to ensurePRExists's options; compute const title = formatReviewArtifactTitle(issueId, options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null)); and pass title as the '--title' argv value (~line 86, anchor \"'--title', issueId\"). Keep execFile argv (no shell). In src/dashboard/server/services/explorer/edit-workspace-pipeline.ts add issueTitle?: string to the EnsurePr options type (~line 32) and pass issueTitle: input.title at the ensurePr call (~line 109). Tests: in ensure-pr.test.ts add a case where ensurePRExists('PAN-4563', { issueTitle: 'Fix the board' }) runs gh with args containing '--title', 'PAN-4563: Fix the board'; existing cases keep passing. In edit-workspace-pipeline.test.ts assert ensurePr was called with options containing issueTitle equal to the input title."
+        },
+        "items": [
+          {
+            "id": "ensure-pr-title.ac1",
+            "title": "Given options.issueTitle 'Fix the board', ensurePRExists('PAN-4563', …) invokes gh pr create with argv '--title', 'PAN-4563: Fix the board'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ensure-pr-title.ac2",
+            "title": "Given no cwd and no issueTitle, ensurePRExists falls back to argv '--title', 'PAN-4563' and the existing duplicate-PR and failure cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ensure-pr-title.ac3",
+            "title": "When the explorer sends a workspace through the pipeline with input title 'Tidy the header', ensurePr receives options with issueTitle 'Tidy the header'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ready-since-zero-time",
+        "title": "readySinceFromRollup ignores Go zero-time completions and returns null while any check is pending",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/batch-window.ts",
+            "src/lib/cloister/__tests__/batch-window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/batch-window.test.ts src/dashboard/server/services/__tests__/merge-train-batching.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "batch-window.test.ts passes including the zero-time and pending cases",
+            "merge-train-batching.test.ts still passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/batch-window.ts add const MIN_COMPLETED_AT_MS = Date.UTC(1971, 0, 1) and a local checkStillRunning(check) restating the merge gate's pending rule from summarizeStatusCheckRollup in src/lib/cloister/pr-facts.ts (status non-empty and not COMPLETED, or state PENDING/EXPECTED, both upper-cased). readySinceFromRollup returns null as soon as any row is still running, and skips any completedAt below MIN_COMPLETED_AT_MS. Do not import pr-facts.ts (this module stays pure). Update the doc comment. Add the four PRD WI-7 cases to describe('readySinceFromRollup') in src/lib/cloister/__tests__/batch-window.test.ts, using the literal '0001-01-01T00:00:00Z'."
+        },
+        "items": [
+          {
+            "id": "ready-since-zero-time.ac1",
+            "title": "Given every rollup row is IN_PROGRESS with completedAt '0001-01-01T00:00:00Z', readySinceFromRollup returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-since-zero-time.ac2",
+            "title": "Given a COMPLETED row at 2026-11-14T10:00:00Z plus a QUEUED row (or a StatusContext row with state PENDING), readySinceFromRollup returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-since-zero-time.ac3",
+            "title": "Given two COMPLETED rows, one with completedAt '0001-01-01T00:00:00Z' and one at 2026-11-14T10:00:00Z, readySinceFromRollup returns Date.parse('2026-11-14T10:00:00Z')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-since-zero-time.ac4",
+            "title": "The existing 'newest check completion' and 'null when no completion time' cases still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document PR titles and the ready-since clock in MERGE-TRAIN.md, issue-pipeline.mdx, merge-batches.mdx and changelog.d/pan-6130.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:02:46Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-TRAIN.md",
+            "features/issue-pipeline.mdx",
+            "features/merge-batches.mdx",
+            "changelog.d/pan-6130.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "docs/MERGE-TRAIN.md (~line 506, anchor '`readyAt` is the D4 ready-since clock (newest check completion on the'): state that the clock is null while any check on the head is still running, that a zero-time completedAt (0001-01-01) is ignored, and that a car's title is the PR title without its issue-id prefix, else the issue title. features/issue-pipeline.mdx (~line 52, anchor 'opens or updates the pull request and marks it ready'): state the PR is titled '<issue id>: <issue title>' with an example. features/merge-batches.mdx (~line 74, anchor '\"Waiting to merge (N)\" in an auto project'): state each row shows the issue id and the issue title, and 'ready N ago' appears once every check has finished. Create changelog.d/pan-6130.md with a '#### Fixed' heading and two bullets (board rows show issue titles and new pipeline PRs are titled '<id>: <title>'; 'ready N ago' no longer shows a 739954-day age after a push), each linking [#6130](https://github.com/eltmon/overdeck/issues/6130). Follow changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/MERGE-TRAIN.md's board paragraph contains the rule that readyAt is null while any check is still running and that a 0001-01-01 completedAt is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "features/issue-pipeline.mdx states pan done opens a PR titled '<issue id>: <issue title>', and features/merge-batches.mdx states queue rows show the issue title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6130.md exists with a '#### Fixed' section linking #6130, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "title-helpers",
+        "to": "board-car-title",
+        "type": "blocks"
+      },
+      {
+        "from": "title-helpers",
+        "to": "pan-done-pr-title",
+        "type": "blocks"
+      },
+      {
+        "from": "title-helpers",
+        "to": "review-pipeline-pr-title",
+        "type": "blocks"
+      },
+      {
+        "from": "title-helpers",
+        "to": "ensure-pr-title",
+        "type": "blocks"
+      },
+      {
+        "from": "forge-title-env",
+        "to": "pan-done-pr-title",
+        "type": "blocks"
+      },
+      {
+        "from": "forge-title-env",
+        "to": "review-pipeline-pr-title",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

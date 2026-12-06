@@ -8,6 +8,7 @@ describe('config-yaml security.semgrep block (PAN-4585)', () => {
     const { config } = mergeConfigs(null);
     expect(config.security.semgrep).toEqual({
       enabled: false,
+      tier: 'local',
       mcp: false,
       edit_hook: false,
       gate: 'advisory',
@@ -54,13 +55,30 @@ describe('config-yaml security.semgrep block (PAN-4585)', () => {
     expect(() => mergeConfigs({ security: [] })).toThrow(/security must be a mapping/);
   });
 
+  it('reads the Platform tier and lets a higher-priority layer override it', () => {
+    const { config } = mergeConfigs(
+      { security: { semgrep: { tier: 'local' } } },
+      { security: { semgrep: { tier: 'platform' } } },
+    );
+    expect(config.security.semgrep.tier).toBe('local');
+  });
+
+  it('rejects an invalid tier with the config path', () => {
+    expect(() =>
+      mergeConfigs({
+        // @ts-expect-error — exercising runtime validation of a bad tier
+        security: { semgrep: { tier: 'cloud' } },
+      }),
+    ).toThrow('config.yaml: security.semgrep.tier must be one of local, platform (got: cloud)');
+  });
+
   it('ignores unknown keys under security.semgrep', () => {
     const { config } = mergeConfigs({
       // @ts-expect-error — exercising runtime validation of unknown keys
-      security: { semgrep: { enabled: true, tier: 'platform' } },
+      security: { semgrep: { enabled: true, future_option: 'value' } },
     });
     expect(config.security.semgrep.enabled).toBe(true);
-    expect(config.security.semgrep).not.toHaveProperty('tier');
+    expect(config.security.semgrep).not.toHaveProperty('future_option');
   });
 
   it('reads the sast gate keys (PAN-4590)', () => {

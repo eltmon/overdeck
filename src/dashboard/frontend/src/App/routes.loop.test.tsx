@@ -1,0 +1,52 @@
+/**
+ * PAN-6143 (WI-9, FR-1, FR-22) — /loop is the Loop tab, and AppRoutes renders
+ * LoopPage behind the bootstrap gate.
+ */
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { getTabFromPath, TAB_PATHS } from './routes';
+import { AppRoutes } from './AppRoutes';
+
+let bootstrapped = true;
+vi.mock('../components/loop/LoopPage', () => ({
+  LoopPage: ({ keyboardShortcutsDisabled }: { keyboardShortcutsDisabled?: boolean }) => (
+    <div data-testid="loop-page-stub" data-disabled={String(keyboardShortcutsDisabled)} />
+  ),
+}));
+vi.mock('../components/BootstrapGate', () => ({
+  BootstrapGate: ({ fallback, children }: { fallback: ReactNode; children: ReactNode }) => <>{bootstrapped ? children : fallback}</>,
+}));
+vi.mock('../components/skeletons/PipelineSkeleton', () => ({ PipelineSkeleton: () => <div data-testid="pipeline-skeleton" /> }));
+vi.mock('./BackendConnectionBoundary', () => ({
+  BackendConnectionBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  bootstrapped = true;
+});
+
+function renderRoutes(keyboardShortcutsDisabled = false) {
+  return render(<AppRoutes {...({ activeTab: 'loop', keyboardShortcutsDisabled } as unknown as Parameters<typeof AppRoutes>[0])} />);
+}
+
+describe('the /loop route', () => {
+  it('maps /loop to the loop tab and back', () => {
+    window.history.replaceState(null, '', '/loop');
+    expect(getTabFromPath()).toBe('loop');
+    expect(TAB_PATHS.loop).toBe('/loop');
+  });
+
+  it('renders LoopPage for the loop tab and passes keyboardShortcutsDisabled', () => {
+    renderRoutes(true);
+    expect(screen.getByTestId('loop-page-stub').dataset.disabled).toBe('true');
+  });
+
+  it('shows the pipeline skeleton until the first snapshot arrives', () => {
+    bootstrapped = false;
+    renderRoutes();
+    expect(screen.getByTestId('pipeline-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('loop-page-stub')).toBeNull();
+  });
+});

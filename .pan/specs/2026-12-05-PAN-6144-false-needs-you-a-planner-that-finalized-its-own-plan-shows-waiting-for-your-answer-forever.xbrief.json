@@ -1,0 +1,470 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T22:52:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6144: False Needs-you: a planner that finalized its own plan shows 'waiting for your answer' forever",
+    "updated": "2026-12-05T23:41:42.641Z"
+  },
+  "plan": {
+    "id": "pan-6144",
+    "title": "False Needs-you: a planner that finalized its own plan shows 'waiting for your answer' forever",
+    "status": "running",
+    "uid": "f8aff00e-9bc8-4182-8930-1a34c3a4b87c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 6,
+    "created": "2026-12-05T22:52:39Z",
+    "updated": "2026-12-05T23:41:42.641Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6144",
+        "label": "PAN-6144",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "enrichment",
+      "needs-you",
+      "planning",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "After a planner finalizes its own plan, complete-planning runs with skipKill=true and leaves the pane alive at a prompt (PAN-3338). Its state.json keeps status running (the finalize-time stop is only an event, PAN-3917), so the enrichment poller keeps enriching it. computeAgentEnrichment treats every idle plan-role agent as having ended its turn and waiting (PAN-2765), so the resting planner raises a permanent 'The agent is waiting for your answer' Needs-you item until someone closes the pane by hand (planning-pan-6039, -6109, -6118 on 2026-12-05).",
+      "Proposal": "complete-planning (completePlanningForIssue) appends a new pipeline-journal entry `planning.finalized` (source complete-planning, data.agentId) only after a successful finalize, right after the planning.sync completed event. A new module src/lib/planning/planner-handoff.ts owns the writer recordPlanningFinalized and the reader plannerHasHandedOff: true when the planner's workspace journal holds that entry at or after the planner's CURRENT launch time (latest of startedAt, launchStartedAt, lastResumeAt), or agent-<issue> launched at or after it; any read failure answers false. computeAgentEnrichment gates turnEndedWaiting on it for idle plan-role agents, so turnEndedDetection, agentTurnEnded, hasPendingQuestion and the prompt clear together, while AskUserQuestion, pane modals, waiting-on-human and pan ask keep surfacing. Docs: ISSUE-VIEW.md, PIPELINE-GATES.md journal table, jev.mdx (enrichment route only), changelog.d/pan-6144.md.",
+      "NonGoals": "- A prose question a planner asks after it handed off (same launch) no longer raises the item; do not add detection for it.\n- Do not change isInteractiveRoleAgent or its test.\n- Do not write stopped to state.json at finalize; do not change skipKill or the pane lifetime.\n- Do not use spec file existence or mtime as finalize evidence.\n- Do not add planning.finalized to isHousekeepingEntry.\n- Do not change fallbackDetection, the parked idle-running route (src/lib/parked/resolver.ts) or conv-* turn-end behavior.\n- No frontend change.\n- No backfill of journal entries for planners finalized before this change.\n- Do not raise any file-size allowlist row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Finalize evidence is a new pipeline-journal entry planning.finalized written by completePlanningForIssue after the planning.sync completed event.",
+        "rationale": "The journal is the sanctioned append-only record written at the moment of an action; spec mtimes are unreliable (worktree checkout refreshes them; spec write precedes later failure points), as the round-1 critique showed."
+      },
+      {
+        "summary": "Compare evidence against the planner's current launch time (max of startedAt, launchStartedAt, lastResumeAt).",
+        "rationale": "startedAt is the first spawn; a resumed planner revising its plan must raise its prose question again until it re-finalizes."
+      },
+      {
+        "summary": "Keep a second evidence path: agent-<issue> launched at or after the planner's launch.",
+        "rationale": "Matches the issue's 'or a work agent exists' and covers planners finalized before this change ships, which have no journal entry."
+      },
+      {
+        "summary": "Fail open: any lookup failure answers 'not handed off'.",
+        "rationale": "A false waiting row is the existing visible bug; a swallowed real question would be worse. Keeps existing tests independent of the machine."
+      },
+      {
+        "summary": "Fix in computeAgentEnrichment by gating turnEndedWaiting, not by persisting stopped at finalize.",
+        "rationale": "Persisting stopped drops the planner from enrichment, silencing an AskUserQuestion after finalize (issue test c); PAN-4210 forbids gating on that label."
+      },
+      {
+        "summary": "planning.finalized is skipped by lastPipelineStep/lastPipelineEntry via a new isPipelineStepEntry, and labeled 'plan finalized' in JOURNAL_ACTIVITY_LABELS.",
+        "rationale": "Plan critique round 2: the label map is an exhaustive Record (typecheck), and a finalize after review.dispatched would otherwise hide an in-flight review from issue pause and other last-step readers; fixing the shared reader covers all of them."
+      }
+    ],
+    "items": [
+      {
+        "id": "journal-step-semantics",
+        "title": "Register planning.finalized as a labeled, non-step pipeline-journal entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6144",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "planner-handoff-module",
+            "journal-finalize"
+          ],
+          "files_scope": [
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/flywheel/board.ts",
+            "src/lib/cloister/__tests__/pipeline-journal.test.ts",
+            "src/lib/agents/__tests__/issue-pause.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pipeline-journal.test.ts src/lib/agents/__tests__/issue-pause.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass including the three new cases",
+            "typecheck completes without errors (exhaustive JOURNAL_ACTIVITY_LABELS compiles)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-0. In src/lib/cloister/pipeline-journal.ts add `| 'planning.finalized'` to PipelineJournalEntryType on the handoff.* line; add exported isPipelineStepEntry(entry) = !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized' (with the PAN-6144 doc comment from the PRD) right after isHousekeepingEntry; use it in lastPipelineStep and in the no-prefix branch of lastPipelineEntry; update their doc comments; leave isHousekeepingEntry unchanged. In src/lib/flywheel/board.ts add `'planning.finalized': 'plan finalized',` after the 'handoff.started' label. Tests: in pipeline-journal.test.ts add 'skips planning.finalized: review.dispatched then planning.finalized returns review.dispatched' (also lastPipelineStep, and the 'planning.' prefix lookup still returns it) and an isPipelineStepEntry case; in issue-pause.test.ts add a case modeled on \"stops only this issue's running review and test agents, the synthesis parent last\" that journals review.dispatched then planning.finalized before pausing and asserts the review agents are still stopped."
+        },
+        "items": [
+          {
+            "id": "journal-step-semantics.ac1",
+            "title": "Given a journal with review.dispatched followed by planning.finalized, lastPipelineEntry(workspace) and lastPipelineStep(entries) return the review.dispatched entry, and lastPipelineEntry(workspace, 'planning.') returns the planning.finalized entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-step-semantics.ac2",
+            "title": "isPipelineStepEntry returns false for stack.reclaimed and planning.finalized and true for review.dispatched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-step-semantics.ac3",
+            "title": "Given review.dispatched then planning.finalized journaled for an issue, pausing that issue still stops its running review agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-step-semantics.ac4",
+            "title": "When npm run typecheck runs, it passes with JOURNAL_ACTIVITY_LABELS mapping 'planning.finalized' to 'plan finalized'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planner-handoff-module",
+        "title": "Add src/lib/planning/planner-handoff.ts (recordPlanningFinalized, plannerHasHandedOff, launchMs)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:52:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6144",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/planning/planner-handoff.ts",
+            "src/lib/planning/__tests__/planner-handoff.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/planner-handoff.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "planner-handoff.test.ts passes all eight named cases",
+            "lint:circular reports no new cycle",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "journal-finalize",
+            "turn-end-gate"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. The 'planning.finalized' union member comes from journal-step-semantics; do not edit pipeline-journal.ts here. Create src/lib/planning/planner-handoff.ts with the header comment and code from the PRD: export launchMs(state) = latest parsable of startedAt/launchStartedAt/lastResumeAt in ms or null; export recordPlanningFinalized(workspacePath, issueId, agentId) calling appendPipelineEntry with { type: 'planning.finalized', issueId: upper, source: 'complete-planning', data: { agentId } }; export async plannerHasHandedOff(planner, deps: { getAgentState, readJournal? }) returning true when (a) readJournal(planner.workspace) has a planning.finalized entry for the planner's issue (case-insensitive), whose data.agentId is absent or equals planner.id, with Date.parse(at) >= launchMs(planner), or (b) deps.getAgentState('agent-<issue-lower>') has launchMs >= launchMs(planner). Every missing input or thrown read answers false. Import AgentState as a type only from ../agents/agent-state-read.js; no child processes, no Effect wrapper, no sync twin. Run npm run lint:circular (checkpoint: if a cycle appears, move the module to src/lib/agents/ and record it in the commit body). Write the eight tests named in PRD WI-1, including a real temp-dir round trip with pipeline-notifier mocked."
+        },
+        "items": [
+          {
+            "id": "planner-handoff-module.ac1",
+            "title": "Given readJournal returns a planning.finalized entry for PAN-9001 with at after the planner's launch, plannerHasHandedOff returns true; given the entry's at is before the planner's launchStartedAt (resumed planner with an older startedAt), it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-handoff-module.ac2",
+            "title": "Given an entry for another issue, or with data.agentId of another agent, plannerHasHandedOff returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-handoff-module.ac3",
+            "title": "Given getAgentState('agent-pan-9001') with a launch time at or after the planner's, it returns true; with an earlier launch time it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-handoff-module.ac4",
+            "title": "Given a missing workspace, missing issueId, no parsable launch time, or a readJournal/getAgentState that throws, it returns false and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-handoff-module.ac5",
+            "title": "When recordPlanningFinalized writes to a real temp workspace, plannerHasHandedOff with the real reader returns true for a planner launched before the write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "journal-finalize",
+        "title": "Journal planning.finalized from completePlanningForIssue after a successful finalize",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:52:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6144",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-status-event.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/planning-promotion-status-event.test.ts",
+            "npm run lint:file-size",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "planning-promotion-status-event.test.ts passes including the two new cases",
+            "lint:file-size passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In src/lib/overdeck/planning-promotion.ts, immediately after the eventStore.append of { type: 'planning.sync', payload: { issueId: id, status: 'completed' } } inside completePlanningForIssue, add `// PAN-6144: finalize evidence for the resting planner's turn-end check.` and `if (workspacePath) recordPlanningFinalized(workspacePath, id, sessionName);` (workspacePath may be ''), and import recordPlanningFinalized from '../planning/planner-handoff.js'. Change nothing else. In src/lib/overdeck/__tests__/planning-promotion-status-event.test.ts add vi.mock('../../planning/planner-handoff.js', () => ({ recordPlanningFinalized: vi.fn() })) and two cases: a successful finalize calls it exactly once with (workspacePath, issueId, 'planning-<issue-lower>'); a PRD-gate rejection (testState.prdGateOk = false) calls it zero times."
+        },
+        "items": [
+          {
+            "id": "journal-finalize.ac1",
+            "title": "When completePlanningForIssue succeeds in the existing harness, recordPlanningFinalized is called exactly once with the workspace path, the issue id and 'planning-<issue-lower>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-finalize.ac2",
+            "title": "When the PRD gate rejects the finalize, recordPlanningFinalized is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-finalize.ac3",
+            "title": "When npm run lint:file-size runs, it passes with planning-promotion.ts under its allowlist row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-end-gate",
+        "title": "Gate turnEndedWaiting in computeAgentEnrichment on plannerHasHandedOff for idle plan-role agents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T22:52:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6144",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-enrichment.ts",
+            "src/lib/__tests__/compute-agent-enrichment-planner-handoff.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/compute-agent-enrichment-planner-handoff.test.ts src/lib/__tests__/compute-agent-enrichment.test.ts src/dashboard/server/services/__tests__/agent-enrichment-service.test.ts src/dashboard/server/services/__tests__/agent-enrichment-service-turn-end.test.ts",
+            "npm run typecheck",
+            "npm run lint:file-size",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "all four test files pass, including new tests (a)-(f) and the unmodified existing turn-end tests",
+            "typecheck completes without errors",
+            "lint:file-size passes with agent-enrichment.ts under 1000 lines",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. In computeAgentEnrichment replace `const stateRole = getAgentState(agentId)?.role` with `const agentState = getAgentState(agentId)` and `const stateRole = agentState?.role`. Replace `const turnEndedWaiting = isInteractiveRole && runtimeState?.state === 'idle'` with `const turnEndedWaiting = isInteractiveRole && runtimeState?.state === 'idle' && !(role === 'plan' && agentState != null && await plannerHasHandedOff(agentState, { getAgentState }))` plus the 4-line PAN-6144 comment from the PRD. Use loose `!= null`. Import plannerHasHandedOff from './planning/planner-handoff.js'. Change nothing else. Create src/lib/__tests__/compute-agent-enrichment-planner-handoff.test.ts copying the vi.mock block from compute-agent-enrichment.test.ts lines 13-42 plus vi.mock('../planning/planner-handoff.js', () => ({ plannerHasHandedOff: vi.fn() })), and write tests (a)-(f) from the PRD. Do not edit compute-agent-enrichment.test.ts or isInteractiveRoleAgent."
+        },
+        "items": [
+          {
+            "id": "turn-end-gate.ac1",
+            "title": "Given an idle plan agent for which plannerHasHandedOff resolves true and no other detector fires, computeAgentEnrichment returns pendingInputKinds [], hasPendingQuestion false, pendingQuestionPrompt undefined and no turnEndAssessment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-gate.ac2",
+            "title": "Given an idle plan agent for which plannerHasHandedOff resolves false, computeAgentEnrichment returns pendingInputKinds ['agentTurnEnded'] with prompt 'Agent finished its turn and is waiting for your reply'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-gate.ac3",
+            "title": "Given a handed-off plan agent with a pending AskUserQuestion, a tool_permission pane detection, or runtime state waiting-on-human, computeAgentEnrichment returns hasPendingQuestion true with askUserQuestion, permissionRequest, or the waiting notification prompt respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-gate.ac4",
+            "title": "When the agent is an active plan agent, an idle conv-* agent or an idle work agent, plannerHasHandedOff is called zero times and the idle conv agent still returns agentTurnEnded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-gate.ac5",
+            "title": "When the pre-existing 'computeAgentEnrichment interactive turn-end' tests run with no edits to compute-agent-enrichment.test.ts, they pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the finalized-planner rule and the planning.finalized journal entry, with a changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:52:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6144",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "docs/PIPELINE-GATES.md",
+            "configuration/jev.mdx",
+            "changelog.d/pan-6144.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'A finalized planner is not waiting (PAN-6144)' docs/ISSUE-VIEW.md",
+            "grep -n 'planning.finalized' docs/PIPELINE-GATES.md",
+            "grep -n 'PAN-6144' configuration/jev.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "each grep prints a matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. docs/ISSUE-VIEW.md: add `### A finalized planner is not waiting (PAN-6144)` directly before `### Full-screen artifact overlays`, with the prose the PRD specifies (turn-end item from PAN-2765; resting planner after finalize from PAN-3338; handed off = planning.finalized journaled after the planner's current launch or a work agent launched after it, via plannerHasHandedOff in src/lib/planning/planner-handoff.ts; a resumed planner raises it again until it re-finalizes; AskUserQuestion, permission prompts, waiting-on-human and pan ask always raise it; a prose question after finalize does not). docs/PIPELINE-GATES.md: add the planning.finalized row after the handoff.started row of the journal entry table, text from the PRD (it states the entry is not a pipeline step, so lastPipelineStep / lastPipelineEntry skip it). configuration/jev.mdx `## Turn-end classification`: append the sentence from the PRD, scoped to the enrichment route and noting the parked idle-running route can still assess a planner. Create changelog.d/pan-6144.md with the `#### Fixed` entry from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/ISSUE-VIEW.md contains a '### A finalized planner is not waiting (PAN-6144)' section that names plannerHasHandedOff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md's journal entry table contains a planning.finalized row naming completePlanningForIssue as the writer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "configuration/jev.mdx's Turn-end classification section contains a PAN-6144 sentence stating that the parked idle-running route can still assess a finalized planner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "changelog.d/pan-6144.md contains one '#### Fixed' heading and a bullet linking issue #6144, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "journal-step-semantics",
+        "to": "planner-handoff-module",
+        "type": "blocks"
+      },
+      {
+        "from": "planner-handoff-module",
+        "to": "journal-finalize",
+        "type": "blocks"
+      },
+      {
+        "from": "planner-handoff-module",
+        "to": "turn-end-gate",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6144-false-needs-you-a-planner-that-finalized-its-own-plan-shows-waiting-for-your-answer-forever.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

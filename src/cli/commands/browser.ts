@@ -7,51 +7,11 @@
 import type { Command } from 'commander';
 
 import { agentHistory, registerBrowserAgentCommands } from './browser-agent.js';
-import { callDashboard, isDashboardUnreachable } from './dashboard-call.js';
+import { registerBrowserProfileCommands } from './browser-profiles.js';
+import { registerBrowserSiteCommands } from './browser-sites.js';
+import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
 
-const NOT_RUNNING = 'The dashboard is not running. Start it with `pan up`.';
-
-interface FailureBody {
-  readonly error?: unknown;
-  readonly message?: unknown;
-  readonly fixCommand?: unknown;
-}
-
-/** Prints a failure: its message, then a `Fix:` line when the body names a fix. */
-export function printFailure(body: FailureBody | null, status: number): void {
-  const message = typeof body?.message === 'string' ? body.message : typeof body?.error === 'string' ? body.error : `HTTP ${status}`;
-  console.error(message);
-  if (typeof body?.fixCommand === 'string' && body.fixCommand !== '') console.error(`Fix: ${body.fixCommand}`);
-  process.exitCode = 1;
-}
-
-/** Calls a browser route; returns its JSON body, or null after printing the failure. */
-export async function browserRequest(
-  path: string,
-  init: { readonly method: string; readonly body?: unknown },
-): Promise<{ status: number; body: unknown } | null> {
-  let response: Response;
-  try {
-    response = await callDashboard(path, init);
-  } catch (error) {
-    if (!isDashboardUnreachable(error)) throw error;
-    console.error(NOT_RUNNING);
-    process.exitCode = 1;
-    return null;
-  }
-  const text = await response.text();
-  let body: unknown = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
-    printFailure(body as FailureBody | null, response.status);
-    return null;
-  }
-  return { status: response.status, body };
-}
+export { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot };
 
 interface StatusBody {
   readonly engine:
@@ -105,28 +65,6 @@ export async function browserSetupCommand(options: { json?: boolean }): Promise<
   process.exitCode = result.exitCode;
 }
 
-interface TabSnapshot {
-  readonly tabId: string;
-  readonly owner: { readonly kind: string; readonly name?: string; readonly issueId?: string };
-  readonly navStatus: { readonly _tag: string; readonly url?: string; readonly title?: string; readonly description?: string };
-  readonly lifecycle: { readonly _tag: string; readonly reason?: string };
-  readonly hidden: boolean;
-}
-
-function ownerLabel(owner: TabSnapshot['owner']): string {
-  if (owner.kind === 'conversation') return `conversation ${owner.name}`;
-  if (owner.kind === 'issue') return `issue ${owner.issueId}`;
-  return 'floating';
-}
-
-function tabLine(tab: TabSnapshot): string {
-  const state = tab.lifecycle.reason ? `${tab.lifecycle._tag}(${tab.lifecycle.reason})` : tab.lifecycle._tag;
-  const status = tab.navStatus._tag === 'LoadFailed' ? ` [${tab.navStatus.description}]` : '';
-  const where = tab.navStatus.url ?? 'about:blank';
-  const title = tab.navStatus.title ? `  ${tab.navStatus.title}` : '';
-  return `${tab.tabId}  ${state}  ${ownerLabel(tab.owner)}${tab.hidden ? ' (hidden)' : ''}  ${where}${status}${title}`;
-}
-
 interface OwnerFlags {
   readonly conversation?: string;
   readonly issue?: string;
@@ -142,16 +80,6 @@ function ownerFromFlags(flags: OwnerFlags): { kind: 'conversation'; name: string
   if (flags.conversation !== undefined) return { kind: 'conversation', name: flags.conversation };
   if (flags.issue !== undefined) return { kind: 'issue', issueId: flags.issue };
   return { kind: 'floating' };
-}
-
-const tabPath = (tabId: string, verb?: string) => `/api/browser/tabs/${encodeURIComponent(tabId)}${verb ? `/${verb}` : ''}`;
-
-/** Runs a tab verb and prints the resulting snapshot. */
-async function tabVerb(path: string, body: unknown, json?: boolean): Promise<void> {
-  const answer = await browserRequest(path, { method: 'POST', body });
-  if (!answer) return;
-  const tab = answer.body as TabSnapshot;
-  console.log(json ? JSON.stringify(tab, null, 2) : tabLine(tab));
 }
 
 export async function browserTabsCommand(options: OwnerFlags & { all?: boolean; json?: boolean }): Promise<void> {
@@ -178,7 +106,7 @@ export async function browserTabsCommand(options: OwnerFlags & { all?: boolean; 
 
 export async function browserOpenCommand(
   url: string | undefined,
-  options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean },
+  options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string },
 ): Promise<void> {
   const owner = ownerFromFlags(options);
   if (!owner) return;
@@ -187,6 +115,7 @@ export async function browserOpenCommand(
     {
       owner,
       ...(url === undefined ? {} : { url }),
+      ...(options.profile === undefined ? {} : { profileId: options.profile }),
       ...(options.hidden ? { hidden: true } : {}),
       ...(options.force ? { force: true } : {}),
     },
@@ -231,9 +160,10 @@ export function registerBrowserCommands(program: Command): void {
     .option('--conversation <name>', 'Owner: a conversation')
     .option('--issue <id>', 'Owner: an issue workspace')
     .option('--hidden', 'Keep the tab out of default listings')
+    .option('--profile <id>', 'Open the tab in this browser profile (default: the profile rules choose)')
     .option('--force', 'Start the engine even under CPU or memory pressure')
     .option('--json', 'Print the tab as JSON')
-    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean }) =>
+    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string }) =>
       browserOpenCommand(url, options),
     );
 
@@ -277,5 +207,8 @@ export function registerBrowserCommands(program: Command): void {
     );
 
   // PAN-6042: the agent verbs on the tab the operator sees (goto, snapshot, click, ...).
-  registerBrowserAgentCommands(browser, browserRequest);
+  registerBrowserAgentCommands(browser);
+  // PAN-6044: profiles, bindings, reopen; identity, site settings, certificates, permissions.
+  registerBrowserProfileCommands(browser);
+  registerBrowserSiteCommands(browser);
 }

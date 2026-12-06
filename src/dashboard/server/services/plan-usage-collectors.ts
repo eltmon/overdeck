@@ -455,6 +455,8 @@ function providerEntry(
     planLong: plan,
     manageUsageUrl,
     activeAccountKey: active?.key ?? null,
+    // PAN-6058: only Claude and Codex accounts can be pinned.
+    preferredAccountKey: null,
     accounts: records.map((record) => toAccount(record, nowMs)),
   };
 }

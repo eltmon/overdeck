@@ -152,6 +152,25 @@ describe('needs-you push service (PAN-2354)', () => {
     })]);
   });
 
+  it('sends a merge.failed title with the issue title, keeping it out of the public title (PAN-6118)', async () => {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    startNeedsYouPushService({
+      readConversationFeed: vi.fn(async () => ({ body: [] })),
+      store: events.store,
+      providers: [provider],
+      issueTitle: () => 'Browser stream protocol',
+    });
+    events.emit({
+      type: 'pipeline.journal',
+      payload: { issueId: 'PAN-7', entry: { type: 'merge.failed', issueId: 'PAN-7', at: '2026-11-01T00:00:00.000Z' } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.sent).toHaveLength(1);
+    expect(provider.sent[0]!.title).toContain('Browser stream protocol');
+    expect(provider.sent[0]!.publicTitle).not.toContain('Browser stream protocol');
+  });
+
   // PAN-5074: a planning agent stopped by finalize must not push "stopped responding".
   it('sends no failed push for agent.heartbeat_dead when the stop was recorded before it', async () => {
     const provider = fakeProvider(true);

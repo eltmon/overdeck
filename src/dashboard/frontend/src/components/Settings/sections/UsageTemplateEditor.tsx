@@ -34,11 +34,12 @@ function sampleProvider(nowMs: number): PlanUsageProvider {
     planLong: 'Claude Max 20x',
     manageUsageUrl: null,
     activeAccountKey: 'claude:native',
+    preferredAccountKey: null,
     accounts: [{
       key: 'claude:native', provider: 'claude', label: 'Claude Code sign-in', email: null, isNative: true, plan: 'Max 20x',
       status: 'ok', error: null, stale: false, source: 'oauth', checkedAt: null, lastGoodAt: null,
       windows: [window('session', 'session', 42, 234), window('weekly', 'weekly', 18, 3 * 1440), window('fable', 'scoped', 7, 3 * 1440)],
-      credits: null, breakdown: [], routingRank: null,
+      credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false,
     }],
   };
 }

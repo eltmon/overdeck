@@ -7,7 +7,11 @@
  * - Rich tooltip: agent count, attention items, last activity
  * - Context menu: Show Dashboard, Start/Stop Cloister, Emergency Stop, Settings, Quit
  *
- * Polls /api/health every 5s for live status.
+ * Polls /api/health every 5s for live status, and (PAN-6058) the tightest
+ * plan-usage limit from /api/plan-usage/tightest once a minute: one line at
+ * the end of the tooltip and at the top of the menu, and on macOS the
+ * menu-bar title at 80 % or more. That route is passive, so the tray never
+ * keeps the plan-usage poller awake.
  */
 
 import * as Path from "node:path";
@@ -26,11 +30,17 @@ import {
 import { resolveResourcePath } from "./main.js";
 import { getDesktopSettings } from "./settings.js";
 import { dashboardFetch, getActiveDashboard } from "./connection.js";
+import { formatTrayUsage, trayTitle, type TrayTightest } from "./tray-usage.js";
 
 export type AgentStatus = "idle" | "working" | "attention";
 
 let tray: Tray | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+/** Health ticks since start; the plan-usage line refreshes every 12th (60 s). */
+let healthTicks = 0;
+/** The tightest plan-usage limit as one line; null before the first reading or with none. */
+let usageLine: string | null = null;
+const USAGE_EVERY_TICKS = 12;
 
 // ─── Icon ─────────────────────────────────────────────────────────────────────
 
@@ -71,13 +81,16 @@ function buildTooltip(agentCount: number, attentionCount: number, lastActivity: 
   if (lastActivity) {
     lines.push(`Last: ${lastActivity}`);
   }
+  if (usageLine) lines.push(usageLine);
   return lines.join("\n");
 }
 
 // ─── Context menu ─────────────────────────────────────────────────────────────
 
 function buildContextMenu(): Electron.Menu {
+  const usage: MenuItemConstructorOptions[] = usageLine ? [{ label: usageLine, enabled: false }, { type: "separator" }] : [];
   const template: MenuItemConstructorOptions[] = [
+    ...usage,
     {
       label: "Show Dashboard",
       click: () => showOrCreateWindow(),
@@ -163,6 +176,23 @@ async function refreshTrayStatus(): Promise<void> {
   }
 }
 
+/** Read the tightest plan-usage limit; any failure keeps the last line. */
+async function refreshTrayUsage(): Promise<void> {
+  if (!tray || isQuitting) return;
+  if (!getActiveDashboard().baseUrl) return;
+  try {
+    const resp = await dashboardFetch("/api/plan-usage/tightest", { signal: AbortSignal.timeout(3_000) });
+    if (!resp.ok) return;
+    const data = (await resp.json()) as { tightest?: TrayTightest | null };
+    const tightest = data.tightest ?? null;
+    usageLine = formatTrayUsage(tightest, Date.now());
+    if (process.platform === "darwin") tray?.setTitle(trayTitle(tightest));
+    tray?.setContextMenu(buildContextMenu());
+  } catch {
+    // Server not ready yet, or an older dashboard without the route: keep the last line.
+  }
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export function createTray(): void {
@@ -177,8 +207,13 @@ export function createTray(): void {
   tray.on("click", () => showOrCreateWindow());
 
   // Start polling
-  pollTimer = setInterval(() => void refreshTrayStatus(), 5_000);
+  pollTimer = setInterval(() => {
+    void refreshTrayStatus();
+    healthTicks += 1;
+    if (healthTicks % USAGE_EVERY_TICKS === 0) void refreshTrayUsage();
+  }, 5_000);
   void refreshTrayStatus();
+  void refreshTrayUsage();
 }
 
 /** Rebuild the context menu and tooltip after a switch between this computer and the chosen machine. */
@@ -186,8 +221,12 @@ export function refreshTrayMode(): void {
   if (!tray) return;
   const active = getActiveDashboard();
   tray.setToolTip(active.kind === "remote" ? `Overdeck — ${active.label}` : "Overdeck");
+  // A different dashboard: its plan usage, not the last one's.
+  usageLine = null;
+  if (process.platform === "darwin") tray.setTitle("");
   tray.setContextMenu(buildContextMenu());
   void refreshTrayStatus();
+  void refreshTrayUsage();
 }
 
 export function destroyTray(): void {
@@ -195,6 +234,8 @@ export function destroyTray(): void {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  healthTicks = 0;
+  usageLine = null;
   tray?.destroy();
   tray = null;
 }

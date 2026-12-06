@@ -1,6 +1,6 @@
 ---
 title: "Costs and spend: how Overdeck tracks what agents cost"
-description: "See what agents and conversations spend, how Overdeck attributes cost to issues and projects, and how to read it with pan cost and the Costs page."
+description: "See what agents and conversations spend, how Overdeck attributes cost to issues and projects, how to correct a model's price, and how to read it with pan cost and the Usage page."
 ---
 
 # Costs and spend
@@ -23,6 +23,11 @@ and the `cost_events` table in `~/.overdeck/overdeck.db`. If history is missing 
 `pan cost backfill` can reconstruct events from the stored Claude Code, Pi and Codex transcripts.
 Run on its own, it only prints what it would import, as a dry run. Run
 `pan cost backfill --write` to persist the events it finds that are not already recorded.
+With `--write`, it first counts the new events and prints the expected write time. Then it
+writes them in short transactions of at most 1,000 rows and pauses 150 ms after each 100 ms
+of database lock time, so the dashboard and running agents can keep writing while it runs. It
+prints its progress every 5 seconds. If you stop it, run it again: it continues where it
+stopped and does not record any event twice.
 
 ## API prices, not your plan bill
 
@@ -36,10 +41,46 @@ know what your plan covers, so it has no way to subtract that from the total. Ev
 page and in `pan cost` is what the same tokens would cost at list API prices, not what you
 actually pay, and there is no separate plan-cost view.
 
-A model with no row in the price table records no cost: the Claude Code hook skips the event
-entirely, and Pi, Grok and Muse record it with a cost of `0` and (for Pi) an `unpriced-model` warning. A Pi or Grok
-session that reported its own cost for the message records that cost instead.
-Mis-priced models are tracked in [#4844](https://github.com/eltmon/overdeck/issues/4844).
+A model with no row in the price table is recorded with a cost of `0` and its full token counts,
+so a price you set later, or one inferred from LiteLLM, can price it when you read it. This holds
+for the Claude Code hook and the Claude, Pi, Grok and Muse sweeps; Pi events also carry an
+`unpriced-model` warning. Before this, the Claude Code hook and the Claude and Pi sweeps skipped
+such events, so older history has no record of them. A Pi or Grok session that reported its own
+cost for the message records that cost instead. Mis-priced models are tracked in
+[#4844](https://github.com/eltmon/overdeck/issues/4844).
+
+### Correct a price or map a model
+
+Prices are applied when cost is read, so a correction changes past and future figures alike and
+never rewrites a recorded event. Set them in the Usage page's **Model prices** dialog, or in
+`~/.overdeck/config.yaml`:
+
+```yaml
+usage:
+  model_prices:
+    my-model: { input: 2, output: 8 }            # USD per 1M tokens
+    my-model-cached: { input: 2, output: 8, cache_read: 0.2, cache_write: 2.5 }
+    my-alias: { map_to: claude-sonnet-4-6 }      # price it as another model
+```
+
+A blank cache rate uses the input price; enter `0` for free tokens. `map_to` prices the model as
+another model from Overdeck's table (or from LiteLLM), and any rate you also set on the row wins
+over the mapped model's. A row with a negative or non-numeric rate, or an empty `map_to`, is
+ignored when read and refused when saved. The prices apply on this machine only.
+
+### Prices from LiteLLM
+
+For a model Overdeck's own table does not have, the dashboard looks up LiteLLM's public price
+table (`model_prices_and_context_window.json` in the BerriAI/litellm repository). It fetches the
+table only after it meets an unpriced model, keeps it for 24 hours in
+`~/.overdeck/cache/litellm-prices.json`, and waits at least a minute before retrying a failed
+fetch. Prices from it are labelled **inferred** on the Usage page. On a machine that cannot reach
+GitHub, those models simply stay unpriced, and the Usage page's info tip says what share of
+tokens that is.
+
+Read-time prices are linear: the long-context price tiers that Overdeck's own table applies to
+some models (for example Haiku 5.5 above 100K input tokens) are not applied to an override, a
+mapping or an inferred price.
 
 Fly compute figures are estimates too: Overdeck prices machine runtime from Fly's published
 prices, not from your Fly invoice (see [Fly compute](#fly-compute)).
@@ -58,7 +99,7 @@ one of five tracker prefixes (`pan`, `min`, `aud`, `krux`, `cli`) followed by a 
 is recorded against that issue. Do not expect this fallback to work for other prefixes or for
 other harnesses.
 
-Spend with no issue sorts into one of three buckets, shown on the Costs page under the labels
+Spend with no issue sorts into one of three buckets, shown on the Usage page under the labels
 **Conversations** (the event belongs to a known conversation), **Flywheel orchestration** (the
 Flywheel's own conversation), or an unattributed bucket for everything else. A project's spend
 counts both its issues and the sessions of its own conversations, live or archived.
@@ -67,9 +108,11 @@ Spend is also grouped by **stage**, the role the session ran as, such as `implem
 `review.security`; there are more stages than these two examples.
 
 **Today** starts at local midnight on the dashboard machine, **week** starts at the beginning of
-the UTC day seven days ago, and **month** starts at the beginning of the UTC day 30 days ago. Project Home's weekly figure reads
-the archive for these windows, while the Costs page's issue list reads a separate rollup in the
-database; the two totals are not guaranteed to reconcile exactly.
+the UTC day seven days ago, and **month** starts at the beginning of the UTC day 30 days ago. Project Home's weekly figure and
+the Usage page read the archive for these windows, and the Usage page's 7-day and 30-day totals
+equal them. The issue drawer, the board's cost badge and the cockpit cost card read a separate
+rollup in the database, which lost Claude Code events between 2026-09-19 and the fix for
+[#5879](https://github.com/eltmon/overdeck/issues/5879), so their totals for that period are lower.
 
 ## Fly compute
 
@@ -121,10 +164,8 @@ estimate with your Fly invoice, because Fly offers no billing API for Machines.
 [Project Home](/features/mission-control#project-home) shows **Spend this week**, with today's
 spend below it. Without an issue prefix configured for the project it shows a dash and says it
 needs an issue prefix; if the read fails or takes more than 20 seconds it shows "unavailable".
-Clicking it opens the Costs page only when Experimental features is on (see
-[Dashboard views](/features/dashboard-views#experimental-features)); with Experimental features
-off, the default, the click lands back on Home with no explanation
-([#5562](https://github.com/eltmon/overdeck/issues/5562) item 4).
+Clicking it opens the [Usage page](/features/usage#the-usage-page) on this project's line of the
+project breakdown for the past 7 days.
 
 The issue drawer's **Details** tab lists each pipeline phase's agent with its cost and a **Total**
 row for the whole issue, including agents not listed above. A **Cost breakdown** expands two
@@ -132,7 +173,8 @@ tables, **By stage** and **By model** (see
 [Dashboard views](/features/dashboard-views#issue-drawer-and-full-issue-view)).
 
 On the board, hovering a card that has recorded cost shows a cost badge; clicking it opens the
-same cost breakdown.
+same cost breakdown. The breakdown, the Costs tab and the cockpit cost card each have **Open in
+Usage**, which opens the Usage page's issue breakdown with that issue highlighted.
 
 **Per-agent spend** is the sum of the cost ledger's `cost_events` rows carrying that agent's id
 since its current run started: a fresh spawn resets the window, a resume keeps counting. It shows
@@ -144,29 +186,38 @@ bug lost Claude Code's ledger rows between 2026-09-19 and the fix landing
 ([#5879](https://github.com/eltmon/overdeck/issues/5879)); current Claude Code usage records
 normally.
 
-## The Costs page
+## The Usage page
 
-The Costs page (`/costs`) needs Experimental features turned on; see
-[Dashboard views](/features/dashboard-views#experimental-features). It opens on a header
-**Cost Tracking** with three tabs: **Issues**, **Experiments** and **Machines**.
+The [Usage page](/features/usage#the-usage-page) (`/usage`) is where to read spend: totals,
+a chart, breakdowns by model, project, issue and day, recent sessions, and each linked machine's
+spend. It replaced the old cost-tracking page, and `/costs` now opens it on Cost. That page's
+**Issues** tab is the Usage page's issue breakdown, and its **Machines** tab is the Usage page's Machines
+section. Its **Experiments** tab is gone: the Caveman A/B data it read is no longer recorded.
 
-The **Issues** tab opens with four cards (**Total Cost** with the number of issues tracked,
-**Event Count**, **Budget Warnings** and **Over Budget**), then a **30-Day Cost Trend** chart, a
-**Costs by Issue** list sorted by cost, and a detail panel for the selected row with its token
-usage, by-model and by-stage breakdowns; a chart icon or **Full detail** opens the same breakdowns
-with a 30-day trend for that issue. Three of the four cards do not show real numbers yet:
-**Event Count** shows the number of issue rows, not the number of events, and **Budget Warnings**
-and **Over Budget** always show `0` ([#5562](https://github.com/eltmon/overdeck/issues/5562),
-items 2 and 3).
+## Which account served it
 
-The **Experiments** tab compares Caveman output-compression variants. With no data it points to
-setting `agents.caveman.enabled: true`; the A/B split itself needs
-`agents.caveman.ab_test: true` as well.
+Every cost event recorded since this change also says which kind of account served the request,
+as `accountKey` in the archive and `account_key` in the database:
 
-The **Machines** tab lists each linked machine's today/week/month spend, with a cached figure and
-its age for an offline machine, and an All machines row that counts a request recorded on two
-machines once; see
-[Linked machines](/configuration/linked-machines#fleet-usage).
+| Value | Meaning |
+| --- | --- |
+| `claude:native` | The Claude Code sign-in (a Claude plan). |
+| `claude:pool` | A Claude account in the CLIProxy pool. |
+| `codex:native` | The Codex sign-in (a ChatGPT plan). |
+| `codex:pool` | A ChatGPT account in the CLIProxy pool. |
+| `api` | An API key, paid per token. |
+| `unknown` | Overdeck could not tell, for example a third-party endpoint, or an event recovered from a transcript after the fact. |
+
+The four `claude:` and `codex:` values are plan accounts: a subscription covers their requests.
+The Usage page marks that cost with **PLAN** (or **PLAN 40%** when plan accounts served part of
+it), because the figure is what the requests would have cost at API prices, not money spent.
+
+The Claude Code hook decides the value from the session's environment when it records the event.
+A sweep that recovers events later cannot see that environment, so Claude transcripts it imports
+are `unknown`; Codex sessions are `codex:native`, and Pi sessions on the `openai-codex` provider
+are `codex:native`. Events recorded before this change have no value at all; the Usage page
+treats them as not recorded, which is different from `unknown`. Overdeck does not know which pool
+account served a pooled request, only that the pool did.
 
 ## pan cost from the terminal
 

@@ -1,0 +1,64 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
+import type { BrowserContextMenuOffer } from './browserChromeContext'
+import { BrowserContextMenu, CLIPBOARD_BLOCKED } from './BrowserContextMenu'
+
+// PAN-6039 (WI-29, FR-9): the page context menu.
+
+const offer = (over: Partial<BrowserContextMenuOffer> = {}): BrowserContextMenuOffer => ({
+  id: 'menu-1',
+  x: 10,
+  y: 20,
+  linkUrl: null,
+  imageUrl: null,
+  selectionText: '',
+  editable: false,
+  anchor: null,
+  ...over,
+})
+
+const withClipboard = (clipboard: Partial<Clipboard>) => Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('BrowserContextMenu', () => {
+  it('offers the link actions for a link', () => {
+    const chrome = fakeBrowserChrome({ ui: { contextMenu: offer({ linkUrl: 'https://a.test/next' }) } })
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    for (const name of ['Open link in new tab', 'Open link in system browser', 'Copy link address']) {
+      expect(screen.getByRole('menuitem', { name })).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open link in new tab' }))
+    expect(chrome.actions.newTab).toHaveBeenCalledWith('https://a.test/next', { background: true })
+    expect(chrome.actions.closeContextMenu).toHaveBeenCalled()
+    expect((screen.getByRole('menuitem', { name: 'Inspect' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("pastes this viewer's clipboard into an editable target", async () => {
+    withClipboard({ readText: vi.fn(async () => 'abc') })
+    const chrome = fakeBrowserChrome({ ui: { contextMenu: offer({ editable: true }) } })
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Paste' }))
+    await waitFor(() => expect(chrome.send).toHaveBeenCalledWith({ type: 'paste', text: 'abc' }))
+  })
+
+  it('says so when the browser refuses to read the clipboard', async () => {
+    withClipboard({ readText: vi.fn(async () => Promise.reject(new Error('denied'))) })
+    renderWithBrowserChrome(<BrowserContextMenu />, fakeBrowserChrome({ ui: { contextMenu: offer({ editable: true }) } }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Paste' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(CLIPBOARD_BLOCKED)
+  })
+
+  it('saves an image through the host and copies the page URL here', async () => {
+    const writeText = vi.fn(async () => undefined)
+    withClipboard({ writeText })
+    const chrome = fakeBrowserChrome({ ui: { contextMenu: offer({ imageUrl: 'https://a.test/cat.png' }) } })
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save image' }))
+    expect(chrome.send).toHaveBeenCalledWith({ type: 'contextAction', menuId: 'menu-1', action: 'saveImage' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy page URL' }))
+    expect(writeText).toHaveBeenCalledWith('https://shop.test/orders')
+  })
+})

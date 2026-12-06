@@ -196,6 +196,10 @@ export async function launchAgentPane(
     if (isUnsupported(workspace)) {
       throw new Error(`${resolved.name} cannot host an issue workspace: ${workspace.reason}`);
     }
+    if (request.issueId) {
+      const { repairWorkspaceFeatureBranchUpstreams } = await import('../workspaces/feature-branch-upstream.js');
+      await repairWorkspaceFeatureBranchUpstreams(request.issueId, request.cwd);
+    }
     await preTrustClaudeCodeCwd(request);
     const argv = await applyCpuClass(request);
     const pane = await Effect.runPromise(

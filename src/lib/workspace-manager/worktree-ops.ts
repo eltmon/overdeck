@@ -8,6 +8,7 @@ import { promisify } from 'util';
 import { TemplatePlaceholders, replacePlaceholders } from '../workspace-config.js';
 import { PRE_WORKTREE_METADATA_DIRS } from './types.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
+import { configureFeatureBranchUpstream } from '../workspaces/feature-branch-upstream.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -106,6 +107,7 @@ export async function createWorktree(
   branchName: string,
   defaultBranch: string = 'main'
 ): Promise<{ success: boolean; message: string }> {
+  let worktreeAdded = false;
   try {
     // PAN-3847 (FR-15): fetch the target so the new branch is cut from
     // origin/<default>, not a possibly-stale local ref. Offline falls back to
@@ -157,9 +159,11 @@ export async function createWorktree(
       await execFileAsync('git', ['worktree', 'add', targetPath, branchName], { cwd: repoPath });
     } else {
       // Create new branch from the fetched origin ref of the default branch
-      await execFileAsync('git', ['worktree', 'add', '-b', branchName, targetPath, baseRef], { cwd: repoPath });
+      await execFileAsync('git', ['worktree', 'add', '--no-track', '-b', branchName, targetPath, baseRef], { cwd: repoPath });
     }
+    worktreeAdded = true;
 
+    await configureFeatureBranchUpstream(targetPath, branchName);
     await installPreRebaseHook(targetPath);
 
     // Clear unstaged deletions from the new worktree (e.g. .planning/ files that exist on the
@@ -169,7 +173,15 @@ export async function createWorktree(
 
     return { success: true, message: `Created worktree at ${targetPath}` };
   } catch (error) {
-    return { success: false, message: `Failed to create worktree: ${error}` };
+    let cleanupFailure = '';
+    if (worktreeAdded) {
+      try {
+        await execFileAsync('git', ['worktree', 'remove', '--force', targetPath], { cwd: repoPath });
+      } catch (cleanupError) {
+        cleanupFailure = `; cleanup also failed: ${cleanupError}`;
+      }
+    }
+    return { success: false, message: `Failed to create worktree: ${error}${cleanupFailure}` };
   }
 }
 

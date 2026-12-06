@@ -2,13 +2,16 @@
 
 The browser host (`src/lib/browser/`, PAN-6037, pillar P1 of the browser epic PAN-6035) owns one Chromium engine on the Overdeck server. It launches Chromium through `playwright-core`, opens tabs that belong to a conversation, an issue workspace or nobody, and keeps them alive across crashes, sleep and server restarts. P2 (PAN-6038) streams a tab to the dashboard over `/ws/browser`, gives each tab one controller, and draws page prompts the stream cannot show.
 
-User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/browser.mdx](../features/browser.mdx). PRDs: `.pan/drafts/pan-6037.md` (host), `.pan/drafts/PAN-6038.md` (stream and pane). Ported files and their upstream commits: [research/browser/UPSTREAM.md](research/browser/UPSTREAM.md).
+Profiles, partitions and site settings came with PAN-6044 (pillar P8); see [Profiles and site settings](#profiles-and-site-settings-p8).
+
+User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/browser.mdx](../features/browser.mdx). PRDs: `.pan/drafts/pan-6037.md` (host), `.pan/drafts/PAN-6044.md` (profiles and site settings), `.pan/drafts/PAN-6038.md` (stream and pane). Ported files and their upstream commits: [research/browser/UPSTREAM.md](research/browser/UPSTREAM.md).
 
 ## Module map
 
 | File | What it owns |
 | --- | --- |
 | `packages/contracts/src/browser.ts` | Wire schemas: tab owner, nav status, lifecycle, snapshot, tab events, engine failure reasons, host status. Port of t3code `preview.ts` (subset). |
+| `packages/contracts/src/browser-chrome.ts` | P3 viewport, search, history, download, find and General-settings schemas, constants and address resolution. |
 | `src/lib/config-yaml/browser.ts`, `src/lib/browser/config.ts` | The `browser:` config block (global layer only) and `readBrowserConfig()`. |
 | `src/lib/browser/engine.ts` | Engine resolution (`bundled` then `external`), the ten failure reasons, the engine version, the CPU and memory gate for a cold launch, launch-error classification. |
 | `src/lib/browser/host-lock.ts` | `~/.overdeck/browser/host.lock` and reaping Chromium left on the profile by a dead server. |
@@ -17,6 +20,16 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/tab-manager.ts` | Tab snapshots, the revision counter, the server epoch and the tab event `PubSub`. Port of t3code `Manager.ts`. |
 | `src/lib/browser/server-browser.ts` | The `ServerBrowser` Effect service: engine start, tabs, navigation, history, load, viewers and protections, the restore list, shutdown. Port (split) of t3code `ServerBrowser.ts`. |
 | `src/lib/browser/host-types.ts` | `ServerTab` and the internals and hooks the modules below receive. A leaf module, so none of them imports the host. |
+| `src/lib/browser/server-browser-deps.ts` | The host's dependency construction, extracted from `server-browser.ts` before P3 added browser chrome. |
+| `src/lib/browser/tab-chrome.ts`, `chrome-input.ts`, `chrome-output.ts` | The P3 feature registry and lifecycle, viewer-input dispatch, and typed output helpers. |
+| `src/lib/browser/chrome-probe.ts`, `chrome-probe-script.ts` | One isolated-world binding and document-start script for hover, context menus, page-first shortcuts, copied text and media audibility. |
+| `src/lib/browser/owner-tabs.ts`, `owner-project.ts` | Owner-scoped tab publication and owner-to-project resolution for history. |
+| `src/lib/browser/tab-viewport.ts`, `tab-display.ts`, `tab-audio.ts` | Viewport sizing, per-site zoom and appearance, and persisted page-level mute. |
+| `src/lib/browser/tab-find.ts`, `tab-find-script.ts` | Isolated-world text search, CSS Highlight painting, match traversal and result output. |
+| `src/lib/browser/history-store.ts`, `tab-history.ts` | The browser-history table, queries and successful-navigation recording. |
+| `src/lib/browser/favicon-store.ts`, `tab-favicon.ts` | Origin favicon storage and snapshot updates. |
+| `src/lib/browser/tab-downloads.ts`, `tab-pdf.ts`, `tab-drop.ts` | Host downloads, inline-PDF detection and ticketed file drops. |
+| `src/lib/browser/tab-context-menu.ts`, `tab-clipboard.ts` | Page context-menu offers, edit commands, copied-text output and rich paste. |
 | `src/lib/browser/tab-page.ts` | Page event wiring, status reports, `readTabState`. |
 | `src/lib/browser/popups.ts` | Popup adoption and denied schemes. |
 | `src/lib/browser/recovery.ts` | Crash replacement, engine loss, wake validation. |
@@ -26,8 +39,27 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/stored-tabs.ts`, `tab-store.ts` | The restore list row shape and its `overdeck.db` store. |
 | `src/lib/browser/net-errors.ts`, `preview-url.ts` | Chromium net error codes and URL normalization (t3code ports). |
 | `src/lib/browser/setup.ts` | `pan browser setup`. Port of t3code `cli/browser.ts`. |
-| `src/dashboard/server/routes/browser.ts` | The nine routes. |
-| `src/cli/commands/browser.ts` | The `pan browser` verbs. |
+| `src/dashboard/server/routes/browser.ts` | The nine P1 routes. |
+| `src/cli/commands/browser.ts`, `browser-request.ts` | The `pan browser` verbs; shared request and print helpers. |
+| `packages/contracts/src/browser-profile.ts` | P8 wire schemas: profile ids, names, kinds, limits, scope, identity mode, bindings, profile views, site permissions and display, trusted certificates, certificate failures, permission requests. Port of t3code `browserProfile.ts`. |
+| `src/lib/browser/settings.ts` | Path-scoped writer for profile, identity and P3 General browser settings. |
+| `src/lib/browser/profile-store.ts`, `site-store.ts` | The five P8 tables in `overdeck.db`. |
+| `src/lib/browser/partitions.ts` | Partition key and directory (ORCA-16), the unlinked-partition sweep. |
+| `src/lib/browser/partition-lifecycle.ts` | Idle close of non-default partitions, the incognito last-tab close. |
+| `src/lib/browser/host-errors.ts` | The host's typed errors (re-exported by `server-browser.ts`). |
+| `src/lib/browser/profile-resolution.ts` | `resolveProfileForOwner`, `profileExists`, managed-profile creation. No host dependency. |
+| `src/lib/browser/profiles.ts` | The `BrowserProfiles` Effect service: list, CRUD, bindings, settings, cookie clear, site settings, certificate forget, reopen, GC. |
+| `src/lib/browser/cookie-clear.ts` | Clearing a context's cookies (all, or Google only). Port of Orca `cookie-import-exclusions.ts`. |
+| `src/lib/browser/site-identity.ts` | Identity modes, per-site rules, header rewrite. Port of Orca `browser-site-hosts.ts` and `browser-site-user-agent.ts`. |
+| `src/lib/browser/site-display.ts` | Site key, zoom presets, `applyZoom`, `applyAppearance`. Ports of Orca and t3code. |
+| `src/lib/browser/navigation-gate.ts` | The per-tab `Fetch` document gate and `prepare`. |
+| `src/lib/browser/permission-shim.ts`, `site-permissions.ts` | The page permission shim and its queue; Playwright grants and session decisions. |
+| `src/lib/browser/certificate-trust.ts` | Certificate cancels, the fingerprint probe (failure details only) and the failure description. Trust is not available in P8 (#6138). |
+| `src/lib/browser/host-status.ts`, `host-site-seams.ts` | The host's status read and its P8 seams, split out of `server-browser.ts` to keep it under its size cap. |
+| `src/lib/browser/tab-guards.ts` | Installs the gate, the shim and the certificate handler on each page; `tab.guards`. |
+| `src/dashboard/server/routes/browser-profiles.ts`, `browser-sites.ts` | The fifteen P8 routes. |
+| `src/cli/commands/browser-profiles.ts`, `browser-sites.ts` | The P8 `pan browser` verbs. |
+| `src/dashboard/frontend/src/components/Settings/browser/*`, `sections/BrowserSection.tsx` | Settings → Browser: Profiles, Session & cookies, Site settings, Browser identity. |
 | `packages/contracts/src/browser-stream.ts` | `/ws/browser` wire schemas (`BrowserStreamInput`, `BrowserViewerOutput`, `BrowserStreamDialog`) and constants (close codes, text, select and upload limits). Port of t3code `serverBrowserStream.ts` and `ServerBrowser.ts` types. |
 | `src/lib/browser/session-control.ts` | The per-tab controller and ordered work queue (`human`, `agent`, `system`, `observe` lanes, `generation`). Port of t3code `SessionControl.ts`. |
 | `src/lib/browser/frame-window.ts` | Frame flow control for one viewer. Port of t3code `PreviewFrameWindow.ts`. |
@@ -36,8 +68,30 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/viewer-input.ts` | Viewer input dispatch through the tab's `human` lane; Fill resize. |
 | `src/lib/browser/select-menu.ts`, `page-dialogs.ts`, `document-fetch.ts`, `file-chooser.ts`, `external-app.ts` | Page prompts: `<select>` menus, JS dialogs, HTTP auth, file choosers, external-app links. |
 | `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
+| `src/dashboard/server/routes/browser-history.ts`, `browser-downloads.ts`, `browser-drop.ts` | P3 history CRUD, indexed download access/actions and ticketed file-drop uploads. CP-P passed, so the planned `browser-document.ts` fallback was not created. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
 | `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx`, `panes/browser/*` | The pane: tab binding (`useBrowserTab`), stream view and input mapping, toolbar, control strip, prompts, select menu, messages. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/browserChromeContext.ts`, `useBrowserChrome.ts` | The P3 pane chrome state, stream-output reducer and action context. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/BrowserTabStrip.tsx`, `BrowserToolbar.tsx`, `BrowserOmnibox.tsx`, `browserOmniboxSuggestions.ts` | Owner tabs, navigation toolbar, address editing and history/tab/dev-server/search suggestions. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.tsx`, `BrowserNavStatus.tsx`, `BrowserReloadMenu.tsx` | New-tab content, hover/stall status and reload choices. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.tsx`, `BrowserDeviceToolbar.tsx`, `BrowserViewportResizeHandles.tsx`, `BrowserZoomIndicator.tsx` | Find, viewport presets/freeform sizing and transient zoom UI. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx`, `BrowserContextMenu.tsx` | The complete toolbar menu and page context menu. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDownloadsShelf.tsx`, `BrowserPdfView.tsx`, `BrowserDropOverlay.tsx`, `BrowserDictation.tsx` | Download management, the PDF fallback seam, file-drop UI and speech-to-page input. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserClipboard.ts`, `useBrowserDrop.ts`, `useBrowserShortcuts.ts`, `useBrowserZoomInput.ts`, `browserPictureInPicture.ts` | Viewer clipboard/drop bridges, tested browser-safe shortcuts, zoom gestures and stream picture-in-picture. |
+| `src/dashboard/frontend/src/lib/browserDevServers.ts`, `browserHistoryApi.ts`, `browserLinkRouting.ts`, `browserFloatingStore.ts`, `terminalWebLinks.ts` | Dev-server sources, history API, link routing, one floating player per deck and terminal-link ownership. |
+| `src/dashboard/frontend/src/components/palette-browser-actions.ts`, `components/Stage/HomePane/BrowserHomeCard.tsx`, `components/Stage/BrowserFloatingPlayer.tsx` | Command-palette entries, Project Home browser entry points and the floating player. |
+| `src/dashboard/frontend/src/components/Settings/browser/EnginePanel.tsx`, `GeneralPanel.tsx` | Settings → Browser Engine and General panels. |
+| `packages/contracts/src/browser-design.ts` | Design Mode wire and note schemas: `BROWSER_DESIGN_LIMITS`, the ten `design*` inputs, `designState`/`designGrab`/`designMenu`/`designPicked`, `BrowserElementContext`, `BrowserNote`, `BrowserNoteCreate` (PAN-6040). |
+| `packages/contracts/src/browser-note-format.ts` | Grab text and notes Markdown (Orca port). |
+| `src/dashboard/frontend/src/browser-page/overlay/*` | The in-page overlay: host, hit-testing, selection and labels, Region, Erase, Grab, DOM navigation, style tweaks (t3code and Orca ports). |
+| `src/dashboard/frontend/src/browser-page/element-context/index.ts`, `page-world/index.ts` | Isolated-world element context (Orca port) and the page-world react-grab + fiber walk. |
+| `scripts/build-browser-page-scripts.mjs`, `scripts/check-browser-page-scripts.mjs`, `src/lib/browser/design/*.generated.ts` | Bundles the three in-page scripts into committed strings; `lint:browser-page-scripts` fails when they are stale. |
+| `src/lib/browser/design/design-session.ts` | Design Mode sessions: start and refusals, the binding, commands on the `human` lane, lifecycle. |
+| `src/lib/browser/design/element-capture.ts`, `grab-payload.ts` | Element context across worlds (D-6) and its server clamp and redaction (Orca port). |
+| `src/lib/browser/design/screenshot.ts` | Selection crops and the clean viewport capture (t3code and Orca ports). |
+| `src/lib/browser/design/note-store.ts`, `notes.ts` | The `browser_notes` table and files; note creation, deletion and tab cleanup. |
+| `src/dashboard/server/routes/browser-design.ts` | The seven Design Mode routes. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/design/*`, `src/dashboard/frontend/src/lib/browserNotes.ts`, `src/dashboard/frontend/src/lib/markup/*` | The pane's Design Mode UI (palette, editor, Style panel, tray and pins, Grab, Draw, dictation), its REST client and the markup model (Orca port). |
 
 ## Engine order and start
 
@@ -92,6 +146,42 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `POST /api/browser/tabs/:tabId/load` | `admin` | snapshot; 404, 503 |
 | `GET /ws/browser?tabId=` | `admin` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET |
 | `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` | `admin` | multipart upload answering the page's file chooser: 204 (an empty form cancels), 404 `tab_not_found`, 409 `chooser_gone`, 413 `upload_too_large` (over 20 files or 100 MiB) |
+| `GET /api/browser/history` | `admin` | `?project=&q=&order=recent\|frequent&limit=&cursor=` → `BrowserHistoryPage` |
+| `POST /api/browser/history` | `admin` | restore one removed `BrowserHistoryEntry` for Undo → 201 `{ entry }` |
+| `DELETE /api/browser/history/:entryId` | `admin` | `{ entry }`; 404 `history_entry_not_found` |
+| `DELETE /api/browser/history` | `admin` | `?project=` → `{ removed }`; without a project clears all history |
+| `GET /api/browser/tabs/:tabId/downloads/:downloadId` | `admin` | the indexed saved file as an attachment; 404 |
+| `POST /api/browser/tabs/:tabId/downloads/:downloadId/cancel` | `admin` | 204; 409 `download_not_in_progress` |
+| `POST /api/browser/tabs/:tabId/downloads/:downloadId/reveal` | `admin` | 204 after revealing the file on the host; 404 |
+| `POST /api/browser/tabs/:tabId/drop/:dropId` | `admin` | ticket-bound multipart file drop; 204, 404, 409 `drop_gone`, 413 |
+| `POST /api/browser/tabs/:tabId/design/capture` | `admin` | `{ target: 'elements', ids }` or `{ target: 'viewport' }` → 200 `image/png`; 400, 404, 409 `design_inactive`, `selection_gone`, 503 `capture_failed` |
+| `GET /api/browser/tabs/:tabId/notes` | `admin` | `{ notes }` oldest first; 404 |
+| `POST /api/browser/tabs/:tabId/notes` | `admin` | multipart `note` (`BrowserNoteCreate` JSON) and optional `markup` PNG (≤ 8 MiB) → 201 `BrowserNote`; 400, 404, 409 `notes_full`, `selection_gone`, `design_inactive`, 413 |
+| `DELETE /api/browser/tabs/:tabId/notes` | `admin` | 204 (deletes every note of the tab) |
+| `DELETE /api/browser/tabs/:tabId/notes/:noteId` | `admin` | 204; 404 `note_not_found` |
+| `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
+| `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
+
+P8 routes (all `admin`):
+
+| Method and path | Answer |
+| --- | --- |
+| `GET /api/browser/profiles` | `BrowserProfileList` (a read: deletes nothing) |
+| `POST /api/browser/profiles` | `{ name, bindTo? }` → 201 view; 400 `invalid_name`, 409 `profile_limit_reached` |
+| `PATCH /api/browser/profiles/:profileId` | `{ name }` → view; 404 `profile_not_found`, 409 `profile_read_only` |
+| `DELETE /api/browser/profiles/:profileId` | `{ closedTabs }`; 404, 409 |
+| `POST /api/browser/profiles/:profileId/clear-cookies` | `{ scope: 'all' \| 'google' }` → `{ removed, reloadedTabs }` |
+| `PUT /api/browser/profile-bindings` | `{ scope, profileId \| null }` → `{ ok: true }` |
+| `GET` / `PUT /api/browser/settings` | `{ defaultProfileId, scope, identity }`; 400 `invalid_settings`, 422 `config_syntax_error` |
+| `POST /api/browser/tabs/:tabId/reopen` | `{ profileId }` → 201 snapshot; 400 `same_profile` |
+| `GET /api/browser/sites` | `?profile=` → `BrowserSiteSettings` |
+| `PUT /api/browser/sites/permissions` | `{ profileId, origin, permission, decision: allow \| block \| ask }` → settings |
+| `PUT /api/browser/sites/display` | `{ profileId, site, zoomPercent?, appearance? }` → settings (both null deletes) |
+| `DELETE /api/browser/sites/certificates/:id` | `{ reloadedTabs }`; 404 `certificate_not_found` |
+| `POST /api/browser/tabs/:tabId/permission` | `{ requestId, decision, remember }` → snapshot; 409 `request_not_pending` |
+| `POST /api/browser/tabs/:tabId/certificate/trust` | 409 `certificate_trust_unavailable` (P8b seam; trust is not available yet, #6138) |
+
+`POST /api/browser/tabs` also takes `profileId` (404 `profile_not_found` when unknown).
 
 Every mutation calls the dashboard mutation guard. The routes fail closed: an agent token cannot reach a tab route until P6 adds agent browser access and lowers those rows.
 
@@ -100,7 +190,49 @@ Every mutation calls the dashboard mutation guard. The routes fail closed: an ag
 - **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
 - **P6 (agent browser tools):** `ServerBrowser.claimForAgent(tabId, { agentId, label })` makes an agent the controller (refused with `BrowserControlBusyError` while a viewer controls) and returns the release; agent tools queue on the tab's `agent` lane.
 - **P6 (agent access):** `ServerBrowser.protect(tabId, reason)` keeps a live tab from being freed (protection reason `agent`). P6 also lowers the `admin` route rows.
-- **P8 (profiles):** every tab has a `profileId`, fixed at open; P1 only uses `default`, and the contexts port already keys contexts by profile.
+- **P8 (profiles):** every tab has a `profileId`, fixed at open. P8 added profiles, partitions and site settings; see below.
+
+## Profiles and site settings (P8)
+
+### Tables
+
+`profile-store.ts` and `site-store.ts` create five tables in `overdeck.db` lazily with `runSchemaTopUp`, like `tab-store.ts`. Built-in profiles (`default`, `incognito`) are never rows. Rows decode one at a time; a damaged row is skipped with one warning per read.
+
+```sql
+CREATE TABLE IF NOT EXISTS `browser_profiles` (`profile_id` text PRIMARY KEY NOT NULL, `name` text NOT NULL, `kind` text NOT NULL, `owner_kind` text, `owner_ref` text, `source_json` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)
+CREATE TABLE IF NOT EXISTS `browser_profile_bindings` (`scope_kind` text NOT NULL, `scope_ref` text NOT NULL, `profile_id` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`scope_kind`, `scope_ref`))
+CREATE TABLE IF NOT EXISTS `browser_site_permissions` (`profile_id` text NOT NULL, `origin` text NOT NULL, `permission` text NOT NULL, `decision` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`profile_id`, `origin`, `permission`))
+CREATE TABLE IF NOT EXISTS `browser_site_display` (`profile_id` text NOT NULL, `site` text NOT NULL, `zoom_percent` integer, `appearance` text, `updated_at` integer NOT NULL, PRIMARY KEY (`profile_id`, `site`))
+CREATE TABLE IF NOT EXISTS `browser_certificate_trust` (`id` text PRIMARY KEY NOT NULL, `profile_id` text NOT NULL, `origin` text NOT NULL, `error` text NOT NULL, `fingerprint256` text NOT NULL, `issuer` text NOT NULL, `subject` text NOT NULL, `valid_to` text, `created_at` integer NOT NULL)
+CREATE UNIQUE INDEX IF NOT EXISTS `browser_certificate_trust_identity` ON `browser_certificate_trust` (`profile_id`, `origin`, `error`)
+```
+
+A trust record is unique per (profile, origin, error): trusting a new fingerprint replaces the row. A profile keeps at most 200 records; the 201st deletes the oldest. Deleting a profile deletes its rows in all five tables. Cookie counts, tab counts and "in use" are read live, never stored.
+
+### Partitions
+
+A partition is one Chromium user-data directory: the pair (profile, execution host). Each persistent partition is its own Chromium process (one Playwright persistent context); `incognito` is a non-persistent context on the shared browser, which retires 60 s after its last context. Directories sit directly under `~/.overdeck/browser/profiles`: `profiles/<enc(profileId)>` for this machine and the sibling `profiles/<enc(profileId)>@<first 16 hex of sha256(environmentId)>` for a linked machine (P11), so the host lock's leftover-Chromium reaper still matches every partition. `sweepUnlinkedPartitions` deletes `@` directories whose link is gone (on `GET /api/browser/profiles` and at server start).
+
+**Close semantics (D-4).** A close the host asked for (restart, idle close, delete, incognito clear), and an unexpected close of any partition except the default one, unload only that partition's live tabs (`Unloaded{restored}`); the engine keeps running and the next use relaunches the partition. The host unloads the tabs before it closes the context, so the result never depends on Playwright reporting the context close in the same turn as its pages' closes. An unexpected close of the default partition is still an engine loss, and the lost engine's other partitions are closed with it. A non-default partition with no live tab closes after 60 s (`PARTITION_IDLE_CLOSE_MS`), also when it was opened without a tab, and never while a page is being made in it. The incognito context closes when its last tab closes. A cold partition launch passes the same CPU and memory gate as the engine start.
+
+**Profile resolution** (`profile-resolution.ts`, the host's `resolveProfile` dependency): the owner's own binding, the owner's project binding, the scope rule's managed profile (`m-project-<key>` or `m-issue-<ID>`, created on first use), `browser.default_profile`, then `default`. A binding to a deleted profile is skipped. Managed profiles whose workspace or project is gone are deleted when they have no tabs (open or restorable). The sweep runs once at server start; a read never deletes. A profile is deleted only when its owner is known to be gone: an owner lookup answers present, gone or unknown, and a missing, empty or unreadable `projects.yaml`, an unresolvable project or any filesystem error other than `ENOENT` is unknown, which keeps the profile.
+
+### Per-tab guards
+
+`installTabGuards` (`tab-guards.ts`) runs for every new page, after the identity is applied. A guard that fails to install is logged and never fails the tab; the others still install. Its handle is `tab.guards`.
+
+- **Navigation gate** (`navigation-gate.ts`, D-6). `Fetch.enable` for `Document` requests at the request stage on the tab's own CDP session. A paused main-frame request gets the site rule's identity (`Emulation.setUserAgentOverride`), the site's stored appearance (`Emulation.setEmulatedMedia`, `prefers-color-scheme`) and zoom, then continues with matching identity headers. A paused subframe request continues with rewritten headers only when the site rule differs from the mode (Chase iframes in `standard`). Every paused request is continued exactly once. Chromium holds renderer-bound Emulation commands during a navigation and delivers them at commit, so the gate sends them, continues, then awaits them (awaiting first deadlocks the navigation); `framenavigated` applies the display again. Before every navigation the host starts itself (`openTab`, `navigate`, `loadTab`) it calls `tab.guards.prepare(url)`, which applies the destination's settings while no navigation is in flight, so that document's first script sees them (CP-A, below).
+- **Permission shim** (`permission-shim.ts`, D-7). `Runtime.addBinding` with a per-process random name, and `Page.addScriptToEvaluateOnNewDocument` (`runImmediately`) of a page-world script that wraps `getUserMedia`, `getCurrentPosition`/`watchPosition`, `Notification.requestPermission` and `clipboard.read`/`readText`, and rejects `getDisplayMedia` with `NotAllowedError`. Each wrapper calls the binding with `{ id, permission }` and waits; the host answers by calling the per-process resolver in the caller's execution context, then the wrapper calls the original API. The host takes the origin from the main frame's URL, never from the payload. A stored or session decision answers at once; otherwise the request joins the tab's FIFO queue (duplicates join), the head is published as the snapshot's `permissionRequest` and a `siteState` event, and it is dismissed after 60 s or when the main frame loads a new document. Decisions are applied with Playwright grants (`site-permissions.ts`): `clearPermissions`, the `clipboard-write` baseline, one `grantPermissions` per allow, when a partition context first opens and after every change. Session decisions live until the partition closes.
+- **Certificate failures** (`certificate-trust.ts`, D-8). Every certificate error is cancelled on the tab's own session (`Security.setOverrideCertificateErrors`). A cancelled URL is remembered for 10 s, and `tab-page.ts` turns a main-frame `ERR_ABORTED` that matches one into `LoadFailed { description: 'net::<error>' }` and the snapshot's `certificateError`, whose details (issuer, subject, validity, SHA-256 fingerprint, base64 SHA-256 SPKI hash) come from the fingerprint probe (`tls.connect`, verification off, 5 s timeout, a cache of at most 64 origins for 60 s). The next main-frame navigation clears it. **Trusting a certificate is not available in P8** (operator decision 2026-12-05, after the security re-check of PR #6105; follow-up #6138): every failure reports `trustable: false` with a reason, and the trust route answers 409 `certificate_trust_unavailable`. Trust must be bound to the exact certificate Chromium received, for one (profile, origin, error), and P8 has no way to do that: CDP shows no certificate while a certificate error is pending (`Network.getCertificate` returns nothing then, and hangs while a document response is held at the Fetch response stage; Chromium reports the certificate only after the page commits), and `--ignore-certificate-errors-spki-list` is unsafe as a trust store — `services/network/ignore_errors_cert_verifier.cc` hashes every certificate the server presents (intermediates included), checks before normal verification, clears every error on a match and ignores the hostname. The trust store, forget route and Settings table stay as seams for #6138.
+
+**Hazard for P2 and P3.** `page.setViewportSize` drops the zoom override that `applyZoom` sets with `Emulation.setDeviceMetricsOverride`. Any code that calls `page.setViewportSize` must call `applyZoom(tab, tab.zoomFactor * 100)` afterwards, as t3code's `applySetting` does.
+
+### Seams for later pillars
+
+- **P8b (in-pane UI, #6071):** snapshot fields `certificateError` and `permissionRequest`, the `siteState` tab event, `POST …/permission`, `POST …/certificate/trust` (409 until #6138), `POST …/reopen`, and `NewProfileDialog`'s `extraUseFor` prop.
+- **P9 (cookie import):** the `imported` kind and `source_json` (`ProfileStore.updateProfile` sets kind and source), `GOOGLE_COOKIE_DOMAINS` / `isGoogleCookieDomain`, `ServerBrowser.partitionContext(profileId)`, and the Session & cookies panel for its rows.
+- **P11 (network):** `ExecutionHost`, `partitionKey` and `partitionDirectory` for linked-machine partitions.
+- **P6 (agent control):** `BrowserProfiles.resolveProfile(owner)` for agents' tabs, and the `admin` rows to lower.
 
 ## CP-1 result
 
@@ -122,6 +254,62 @@ New headless Chromium reports the product as `Chrome/<version>`, and its user ag
 
 **P1 ships `headless: true` with `channel: 'chromium'`.** The PRD's fallback (`headless: false` plus `--headless=new`) was not needed. Playwright's own default arguments include `--disable-extensions`; P12, which loads extensions, must drop it through `ignoreDefaultArgs`, as the probe did.
 
+## P8 checkpoint results
+
+PAN-6044 (PRD `.pan/drafts/PAN-6044.md` §8) named three live checks for the site guards. They run as `src/lib/browser/__tests__/site-guards.slow.test.ts` (`VITEST_INCLUDE_SLOW=1`, after `pan browser setup`). They were run on 2026-12-05 on Linux x64 with `playwright-core` 1.63.0 and Chromium 153.0.8010.12 (revision 1243), new headless, sandbox on. All three passed; no PRD fallback was taken.
+
+| Checkpoint | Check | Result |
+| --- | --- | --- |
+| CP-A navigation gate | (a) `page.goto` through the `Fetch` gate resolves | Pass. The host-opened page also read the standard brands (no "Google Chrome") and its site's stored appearance in its first script. |
+| CP-A | (b) a link click to another site applies that site's appearance before its first script | **Partial.** The page gets the site's appearance at commit (CSS and later `matchMedia` reads are right), but a first-script read saw the previous site's value in most runs. See below. |
+| CP-A | (c) a redirect chain completes | Pass. 302 → 302 → a cross-site page loaded and got the destination's display. |
+| CP-B permission shim | an allowed `notifications` request resolves `granted`; a blocked request is denied | Pass. `Notification.requestPermission()` resolved `granted` after Allow; a blocked `getCurrentPosition` failed with `PERMISSION_DENIED`. |
+| CP-B | the shim runs in a same-origin iframe | Pass. A `clipboard.readText()` call in an iframe published a `clipboard-read` request on the tab. `getDisplayMedia` rejected `NotAllowedError`. |
+| CP-C certificate override | the `certificateError` event fires on the tab's own session while Playwright also has a session | Pass. A self-signed `https://localhost` page failed with `net::ERR_CERT_AUTHORITY_INVALID` and the probe's fingerprint. |
+| CP-C | trust, then load succeeds; forget plus a partition restart makes the next load fail | Superseded: trusting is not available in P8 (see Certificate failures). The slow test now checks that the failure carries the probe's fingerprint and SPKI hash, that trust answers `certificate_trust_unavailable`, and that a reload fails the same way. |
+
+**Why CP-A (b) is partial.** While a navigation is in flight, Chromium holds renderer-bound `Emulation` commands (`setEmulatedMedia`, `setUserAgentOverride`, `setDeviceMetricsOverride`) sent on the page's CDP session until the new document commits. They then reach that document around its first scripts. Awaiting their answers before `Fetch.continueRequest` deadlocks the navigation. So the gate sends the settings, continues the request, then awaits the answers, and `framenavigated` applies the display again. Settings sent before a navigation starts do persist into the next document, across sites too. So the host calls `tab.guards.prepare(url)` before every navigation it starts itself (`openTab`, `navigate`, `loadTab`), and those pages see their site's settings from the first script. Request headers are rewritten in the gate either way, so the server always sees the right identity. Only a page script that reads `prefers-color-scheme`, `navigator.userAgentData` or the zoom once, at startup, after a link click or redirect to another site, can see the previous site's value.
+
+## Chrome features (P3)
+
+P3 keeps browser chrome out of the host monolith. `TAB_CHROME_FEATURES` registers the `tab-*.ts`
+modules in a fixed order. A feature can install on a live page, send current state when a viewer
+attaches, handle one chrome input and dispose before the page closes. An install failure is warned
+and does not fail the tab. `chrome-input.ts` offers each supported message to the registry until one
+handles it; `chrome-output.ts` sends state either to every viewer or only to the controller.
+
+`chrome-probe.ts` creates one `overdeck-chrome` isolated world per page and binds
+`__overdeckChrome` only in that world. The document-start script reports link hover, unhandled page
+context menus, page-first find/zoom shortcuts, copied text and media audibility. Find answers come
+from `Runtime.evaluate`, not the binding. Page JavaScript cannot observe or replace the binding.
+
+Viewport changes have one order: set the page size, set touch emulation for phone or tablet
+presets, reapply the site's zoom, then broadcast the CSS layout size after zoom. Fill follows the
+controller's pane; preset and freeform sizes ignore pane resizes. Mute is page-level because the
+streamed Chromium process produces no host audio: it mutes existing and newly playing media in the
+isolated world, restores each element's prior state on unmute, persists the tab setting, and
+reapplies it after reload or restore.
+
+P3 adds two stores to `overdeck.db`:
+
+| Table | Identity and retention |
+| --- | --- |
+| `browser_history` | One row per project/profile/URL, with visit count and last-visited time. Ephemeral profiles never write. The store keeps at most 50,000 rows and prunes the oldest 1,000 when full. |
+| `browser_favicons` | One PNG data URL per origin. Ephemeral profiles never write. The store keeps at most 5,000 rows and prunes the oldest entries. |
+
+### P3 checkpoint results
+
+The real-Chromium checks ran on Linux with Chromium 153. All selected primary paths passed, so no
+fallback route or main-world script was added.
+
+| Checkpoint | Result |
+| --- | --- |
+| CP-F find highlights | Pass. `tab-find.slow.test.ts` painted CSS Custom Highlights from the isolated world, counted open-shadow-root matches, wrapped, and left the DOM unchanged. |
+| CP-P PDFs | Pass. `tab-pdf.slow.test.ts` kept the PDF URL, produced a non-blank streamed frame and created no download. Chromium's inline viewer ships; `/api/browser/tabs/:tabId/document` was not needed. |
+| CP-D file drop | Pass. `tab-drop.slow.test.ts` delivered a file's name and size through `Input.dispatchDragEvent`; the file-input fallback was not needed. |
+| CP-M media mute | Pass. `tab-audio.slow.test.ts` muted media from the isolated world, restored pre-muted elements correctly and reapplied mute after reload. |
+| CP-H Project Home sources | Pass. `BrowserHomeCard` uses each feature's `resourceDetails.hasWorkspace` flag and queries the first five running workspaces. With none, it shows “Dev servers appear when a workspace is running.” |
+
 ## Stream protocol
 
 `GET /ws/browser?tabId=<id>&maxWidth=&maxHeight=&quality=` (defaults 1280, 800, 70; caps 7680, 4320, 100). Binary messages are frames: raw JPEG bytes from `Page.startScreencast`, or a 0-byte latency probe. Text messages are JSON with a `type`, decoded on both ends with the schemas in `packages/contracts/src/browser-stream.ts`; the server drops any client message that fails to decode.
@@ -138,6 +326,16 @@ New headless Chromium reports the product as `Chrome/<version>`, and its user ag
 | `resize` | `width`, `height` (Fill; clamped to 240..3840 and the contract's area) |
 | `navigate`, `history`, `reload` | `url`; `delta` −1/1; `ignoreCache?` |
 | `selectMenu`, `externalApp` | `id`, `index`; `id`, `open` |
+| `adjust` | optional `viewport`, zoom `in`/`out`/`reset`, `appearance` or `muted`; any viewer with `canOperate` |
+| `dropStart` | page CSS `x`, `y` and file `count`; controller only |
+| `find`, `findStop` | text, direction and find-next state; or stop; controller only |
+| `editCommand` | `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`; controller only |
+| `contextAction` | `menuId` and `copyImage` or `saveImage`; controller only |
+| `paste` | text and optional HTML; controller only |
+| `designStart`, `designTool`, `designTheme` | `tool` and `theme`; `tool`; `theme` (Design Mode, PAN-6040) |
+| `designStop`, `designClear`, `designStyleReset` | — |
+| `designNav`, `designDeselect` | `direction` parent/child/previous/next; `id` |
+| `designStyle`, `designGrab` | `property` (15 Style panel properties), `value` (≤ 200 chars or null); `ids` (1..32) |
 
 | Server → viewer | When |
 | --- | --- |
@@ -148,6 +346,16 @@ New headless Chromium reports the product as `Chrome/<version>`, and its user ag
 | `popup{tabId}` | the tab adopted a popup |
 | `stats{latencyMs}` | after a probe round trip, at most once a second and only on a change of 5 ms or more |
 | `unavailable{reason, message, fixCommand, libraries?}` | once, before close 4503 |
+| `tabs{tabs}` | owner tabs on attach and after owner-tab changes; latest-only under backpressure |
+| `linkHover{url}` | link under the pointer, or null; every viewer; latest-only |
+| `shortcut{action}` | an unhandled page-first find or zoom shortcut; controller only |
+| `contextMenu{id,x,y,linkUrl,imageUrl,selectionText,editable}` | an unhandled page context-menu request; controller only |
+| `clipboard{text?,image?}` | copied page data; controller only |
+| `findResult{text,activeIndex,total,capped}` | current find result; controller only |
+| `downloads{items}` | the tab's latest download rows; every viewer; latest-only |
+| `dropTicket{id,expiresAt}` | a 60-second ticket bound to the requesting viewer and control generation |
+| `designState{active, tool, documentId, hover, selection, region, regions, held, anchors, styleChanges, styleSeed, unsupported, ended}` | controller only; the latest survives a full queue (compacted like `control`); an end goes to every viewer |
+| `designGrab{ids, label, text}`, `designMenu{id, label, x, y}`, `designPicked{id, label}` | controller only |
 
 | Close code | Meaning | Client |
 | --- | --- | --- |
@@ -176,7 +384,7 @@ Every live tab has a `SessionControl` (`session-control.ts`). Its controller is 
 Prompts are held on the server and offered to the controller; a handoff re-offers a pending file chooser or external-app prompt with a new id, so the previous controller's answer no longer applies.
 
 - **JS dialogs (`page-dialogs.ts`):** `page.on('dialog')` holds `alert`, `confirm`, `prompt` and `beforeunload` as the tab's one dialog, shown in every viewer's `control` with the page origin. Only the controller's `dialog` input answers it, outside the queue, because queued input may wait on the dialog. A closing tab accepts `beforeunload` at once.
-- **HTTP auth (`document-fetch.ts`):** `Fetch.enable` on the tab's CDP session for document requests with `handleAuthRequests`; every paused request is continued. A challenge becomes an `auth` dialog ("<origin> asks you to sign in. It says: <realm>") answered with `ProvideCredentials` or `CancelAuth`; a second challenge while a dialog is pending is cancelled; a new main-frame navigation abandons it. Navigations wait with `settleOnAuth`, so a sign-in prompt ends the wait. Credentials go to Chromium only. **CP-B:** `document-fetch.slow.test.ts` proved `Fetch.authRequired` fires on the tab's own session while ordinary pages still load; the dedicated-session fallback was not needed.
+- **HTTP auth (`document-fetch.ts`):** `Fetch.enable` on the tab's CDP session for document requests with `handleAuthRequests`; every paused request is continued (by the P8 navigation gate when it is installed, which also rewrites identity headers; otherwise by this module). A challenge becomes an `auth` dialog ("<origin> asks you to sign in. It says: <realm>") answered with `ProvideCredentials` or `CancelAuth`; a second challenge while a dialog is pending is cancelled; a new main-frame navigation abandons it. Navigations wait with `settleOnAuth`, so a sign-in prompt ends the wait. Credentials go to Chromium only. **CP-B:** `document-fetch.slow.test.ts` proved `Fetch.authRequired` fires on the tab's own session while ordinary pages still load; the dedicated-session fallback was not needed.
 - **File chooser (`file-chooser.ts`):** a chooser that opens while a viewer controls the tab is offered to it (`accept` cut to 1024 chars); the upload route streams parts under `~/.overdeck/tmp/browser-uploads/<random>/`, hands them to the page as buffers and removes the directory. A chooser that opens with no controller is dropped, which leaves the input doing nothing, as in headless Chromium.
 - **`<select>` (`select-menu.ts`):** a controller's left press on a dropdown select is guarded (page handlers run, the native popup does not open); on release the visible options and the select's box go to that viewer as `selectMenu`. Multiple, list-box, disabled, customizable and over-10 000-option selects keep the real press. A main-frame navigation, release or handoff withdraws the menu.
 - **External apps (`external-app.ts`):** `Page.frameRequestedNavigation` on the main frame to a scheme other than `http`, `https`, `about`, `data` becomes an `externalApp` prompt; `DENIED_POPUP_SCHEMES` and `blob:` never prompt. Open makes the client call `window.open` on the viewer's device (D-14). **CP-C:** `external-app.slow.test.ts` proved the event fires in headless Chromium 153 for a `mailto:` link click and for `location.href = 'slack://open'`; the isolated-world fallback was not needed. Chromium emits a main-frame `request` for such a URL, so `tab-page.ts` ignores requests to schemes a tab cannot load, and the tab stays on its page.
@@ -190,3 +398,90 @@ Checkpoint CP-2 (epic PRD, PAN-6038 D-15) measures input-to-frame latency of `/w
 | 61.6 ms | 76.3 ms | 50.7 ms | 92.6 ms |
 
 p95 is under the 100 ms budget, so P2 ships the JPEG stream and no WebRTC/H.264 follow-up was filed.
+
+## Design Mode
+
+Design Mode (PAN-6040, P4) runs in the page on the host; the dashboard draws the palette, editor,
+tray and Draw. Nothing is injected into a tab until Design Mode starts on it.
+
+- **Overlay world.** `startDesign` refuses with `designState.unsupported` (`no-control`, `not-live`,
+  `blank`, `pdf`, `error-page`, `injection-failed`), else enables `Runtime`, adds the binding
+  `__overdeckDesign` (once per tab CDP session, `executionContextName: 'overdeck-design'`), creates
+  that isolated world for the main frame with `Page.createIsolatedWorld` and evaluates
+  `OVERLAY_SOURCE` there. The overlay host is a `popover` div with a closed shadow root and
+  constructed sheets, re-shown above page popovers and modal dialogs. Window-capture listeners
+  cancel every press and click while a picking tool is on; `wheel` passes. Only trusted events
+  change the selection.
+- **Reports.** The overlay sends one JSON batch per animation frame through the binding: the full
+  state snapshot plus ordered `picked`/`menu` events. The host validates every batch against the
+  contract and pushes `designState`, `designPicked` and `designMenu` to the controller; a malformed
+  batch is dropped. `drain()` returns the same batch (the CP-D pull fallback).
+- **Commands.** Pointer input stays ordinary `mouse` input (D-1); the `design*` commands join the
+  same `human` lane, so a command never overtakes an earlier click. The `<select>` guard is skipped
+  while Design Mode is on.
+- **Lifecycle (FR-14).** The controller's disconnect starts a 30 s grace; a viewer that takes control
+  during it resumes Design Mode with the selection and receives the current state. Another viewer
+  taking control ends it (`control-lost-viewer`), as do an agent's claim (`control-lost-agent`), the
+  controller's release (`released`) and the grace running out (`disconnected`). A main-frame
+  navigation re-injects the overlay only when its context is gone (a new document gets a new
+  `documentId` and an empty selection); `pushState` and hash changes keep it. A crash replacement or
+  close drops the session.
+- **Element context (D-6).** The isolated-world context (`ELEMENT_CONTEXT_SOURCE` on
+  `elementFor(id)`) is merged with the page world's React data: the overlay world's handle →
+  `DOM.describeNode` → `backendNodeId` → `DOM.resolveNode` (the frame's default, main world) →
+  `Runtime.callFunctionOn(PAGE_WORLD_FUNCTION)`, under a 5 s timeout. `clampGrabPayload` re-clamps
+  and redacts the result on the server.
+- **Crops.** Only overlay selection ids are cropped (NFR-3): the union, padded 20 px and clamped to
+  the viewport, with only the hover outline hidden; 3 attempts 1 s apart; a PNG over 2 MiB is
+  retaken at smaller scales. Draw's frozen frame hides the whole overlay.
+- **Notes.** `browser_notes` in `overdeck.db` (created with `runSchemaTopUp`), PNGs and pasted images
+  under `~/.overdeck/browser/notes/<tabId>/`, at most 20 per page, deleted with the tab. `listNotes`
+  is the seam P5 reads.
+
+## CP-3 result
+
+Run on 2026-12-05 against a React 19.3.1 development build in Chromium 153
+(`src/lib/browser/__tests__/page-world.slow.test.ts`). Without a document-start hook react-grab
+returns no component name and no stack: bippy learns React's renderers only through the devtools hook
+it installs, which must exist before React loads. So the PRD's fallback ships, with one addition:
+`design-session.ts` registers `PAGE_WORLD_INSTALL` with `Page.addScriptToEvaluateOnNewDocument` on the
+first Design Mode start of a tab, and the page-world bundle keeps one persistent, non-enumerable
+`__overdeckPageWorld` instance, because only the instance that installed the hook knows the renderers.
+After a reload react-grab names `CheckoutButton` and returns the component stack (`button`,
+`CheckoutButton`, `main`, `Cart`) without file names; `source` stays null on React 19, as expected. A
+page that loaded before the first start still gets the component name, from the nearest component on
+the fiber chain (`nearestComponentName`), so the PRD's "Reload the page to capture React components."
+hint is not needed and is not shown.
+
+What the install leaves in the page (an exception to NFR-4, which covers the overlay): the script
+stays registered for the tab's lifetime, so after the first start every document of the tab gets, at
+document start, `__REACT_DEVTOOLS_GLOBAL_HOOK__` (bippy's), react-grab's pass-through
+`requestAnimationFrame`/`cancelAnimationFrame` wrappers and the non-enumerable `__overdeckPageWorld`;
+the first capture that reads default styles appends react-grab's off-screen style-probe `<iframe>` to
+`document.body`. The iframe is not removed after a capture: react-grab caches it, and a removed
+iframe breaks the next capture. A real-Chromium comparison showed no other DOM or stylesheet change.
+`features/browser.mdx` Limits states this for users.
+
+## CP-D result
+
+Passed (`design-session.slow.test.ts`, 2026-12-05): `Runtime.addBinding` with
+`executionContextName: 'overdeck-design'` reaches the overlay's isolated world. A pointer move over a
+button came back through the binding as `hover.label` `button#pay.btn.primary`, a click selected it,
+and the page's own click listener did not run. The `drain()` pull fallback is not used.
+
+## CP-E result
+
+Passed (`screenshot.slow.test.ts`, 2026-12-05): `Page.captureScreenshot`'s `clip` is in document
+coordinates. On a page scrolled 600 px, the crop of a box at viewport y 100 (clip y = 100 − 20 + 600)
+is 240×80 and its centre pixel is the box's red. `CLIP_IN_DOCUMENT_COORDINATES` stays `true`.
+
+## CP-F result
+
+Passed (`page-world.slow.test.ts`, 2026-12-05): the object `DOM.resolveNode` returns for the main
+world sees React's `__reactFiber$` expandos, both with the tracked main-world `executionContextId` and
+without one (the path `element-capture.ts` ships); the isolated world's object does not.
+
+## CP-G result
+
+`npm run build:browser-page-scripts` run twice gave byte-identical files, so
+`check-browser-page-scripts.mjs` compares raw bytes with no `//#region` normalisation.

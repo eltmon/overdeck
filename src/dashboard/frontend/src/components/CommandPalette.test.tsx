@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../lib/store';
@@ -48,6 +49,11 @@ function agent(overrides: Partial<Agent>): Agent {
     killCount: 0,
     ...overrides,
   };
+}
+
+function render(ui: Parameters<typeof testingRender>[0]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return testingRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
 function renderCommandPalette() {
@@ -594,6 +600,21 @@ describe('CommandPalette navigation actions', () => {
     expect(option).not.toBeNull();
     await user.click(option as Element);
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('flywheel'));
+  });
+
+  it('lists Open Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
+    const user = userEvent.setup();
+    const { onNavigate } = renderPalette();
+
+    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'loop');
+
+    const option = document.querySelector('[role="option"][data-value="open-loop"]');
+    expect(option).not.toBeNull();
+    expect(option?.textContent).toContain('Open Loop');
+    const flywheel = document.querySelector('[role="option"][data-value="pan-flywheel"]');
+    if (flywheel) expect(option!.compareDocumentPosition(flywheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(option as Element);
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('loop'));
   });
 
   it('shows Context navigation and opens the Context page', async () => {

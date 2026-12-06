@@ -10,7 +10,7 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
 | --- | --- |
 | `src/cli/` | Commander-based CLI. `index.ts` declares all verbs/flags; `commands/` holds per-verb modules (doctor, install, memory, task…). |
 | `src/lib/` | Core domain logic shared by CLI and server. The big ones below. |
-| `src/lib/browser/` | Server-owned Chromium browser host (PAN-6037, epic PAN-6035): `ServerBrowser` Effect service (`server-browser.ts`) owning the engine, tabs (conversation / issue / floating owners), popups, crash recovery, Memory Saver and the `browser_tabs` restore list in `overdeck.db`; routes in `dashboard/server/routes/browser.ts`, CLI `pan browser`. Ports of t3code/Orca carry provenance headers (`scripts/upstream-ports.json`). See `docs/BROWSER-ARCHITECTURE.md`. |
+| `src/lib/browser/` | Server-owned Chromium browser host (PAN-6037, epic PAN-6035): `ServerBrowser` Effect service (`server-browser.ts`) owning the engine, tabs (conversation / issue / floating owners), popups, crash recovery, Memory Saver and the `browser_tabs` restore list in `overdeck.db`; routes in `dashboard/server/routes/browser.ts`, CLI `pan browser`. P2 (PAN-6038) streams a tab over `GET /ws/browser` (`routes/browser-stream.ts`; `viewer.ts`, `viewer-input.ts`, `session-control.ts`, page prompts) to the stream-viewer pane `frontend/.../Stage/panes/BrowserPane.tsx` + `panes/browser/*`. Ports of t3code/Orca carry provenance headers (`scripts/upstream-ports.json`). See `docs/BROWSER-ARCHITECTURE.md`. |
 | `src/dashboard/server/` | Effect.js HTTP server + raw WebSocket terminal streaming. Entry `main.ts`, routes in `routes/`, services in `services/`. Runs ONLY as built `dist/dashboard/server.js` under Node 22. |
 | `src/dashboard/server/sharing/` | Shared Sessions host WebRTC (PAN-4474): `peer-hub.ts` (one werift peer per host-admitted viewer, five channels, reads only `control`), `conversation-bridge.ts`, `terminal-bridge.ts` (PAN-4477: a watching viewer's read-only terminal from a Herdr observe stream or a tmux hub listener), `channel-writer.ts`; owned by `ShareManager` in `services/share-host.ts`. Viewer side: `services/share-join.ts` + frontend `components/chat/sharing/` (`SharedTerminalView.tsx` for the terminal). Terminal PTYs: `pty-hub.ts` (tmux, one PTY per session, many `/ws/terminal` clients plus read-only listeners) and `pty-hub-attach.ts` (hub PTY start, `subscribeToTmuxHub`) vs per-client Herdr bridges in `ws-terminal.ts`. See `docs/SHARED-SESSIONS.md`. |
 | `src/dashboard/frontend/` | React + Zustand + Vite SPA. Components under `src/components/`. |
@@ -115,6 +115,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   (`credentials.ts`), config writes (`config-write.ts`) and HTTP quota sources (`http-source.ts`);
   `src/dashboard/server/services/plan-usage-service.ts` polls them (collector, hub and HTTP units in
   `plan-usage-collectors.ts`), applies pool reset-first routing and emits `plan_usage.changed`.
+  PAN-6058 adds `codex-account-rpc.ts` (short-lived Codex app-server for rate limits and
+  reset-credit redeem) and `preferred-accounts.ts` (the pinned account in
+  `usage.preferred_accounts`), plus the services `plan-usage-reset-credits.ts` (Codex credits
+  overlay and redeem) and `plan-usage-affected.ts` (conversations left on an old account), and the
+  routes `plan-usage-accounts.ts`, `plan-usage-credits.ts` and `plan-usage-readouts.ts`.
   See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
 - `agents/permission-prompt.ts` + `overdeck/conversation-permission*.ts` (PAN-4278) —
   parse Claude Code's terminal permission prompt from a pane, the in-memory
@@ -156,7 +161,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   claude-code, `ohmypi-parser.ts`, `codex-parser.ts`, legacy `pi-parser.ts`),
   `cost.ts` (pricing table, `getPricing`), `overdeck/cost.ts` (the two-door
   CostWriter: `record()` dedupes by requestId/sourceFile → append-only archive →
-  `cost_events` SQLite; `reconcile({source})` sweeps per-agent session dirs),
+  `cost_events` SQLite; `recordAll()` is the batched, paced form: archive written
+  once per 1,000-event chunk, no bus emit; `reconcile({source})` sweeps per-agent
+  session dirs through `recordAll()`), `overdeck/cost-batch.ts` (the
+  `BEGIN IMMEDIATE` transaction primitive, the lock-hold pacer and
+  `toCostEventRow`, PAN-6109),
   `overdeck/cost-issue-rollup.ts` (trigger-maintained `cost_issue_rollup` table read by
   `getCostsByIssue`, PAN-4724).
   Live triggers: claude via WAL/transcript sync, ohmypi via

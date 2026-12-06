@@ -139,6 +139,10 @@ labeled fixture (`evals/jev-turn-end.eval.ts`, model `jev-1.13-free`) put `asks_
 at 0.7778, recall 0.875, below the 0.9 bar this feature would need to be called ready. See
 `evals/README.md` for the full per-class table.
 
+A planner whose plan is finalized raises no **Answer the agent** row, so that route sends nothing
+to Jev for it; a planner that later sits on a parked `idle-running` row can still be assessed there
+(PAN-6144).
+
 ## Privacy
 
 On the direct route, requests go straight to TypeSafe AI. On the Zen route, they go to OpenCode

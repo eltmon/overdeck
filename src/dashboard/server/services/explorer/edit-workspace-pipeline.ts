@@ -31,7 +31,7 @@ export const PIPELINE_ISSUE_FOOTER = 'Created from the Overdeck file explorer.';
 
 export type EnsurePr = (
   issueId: string,
-  options: { cwd: string; branchName: string; targetBranch: string },
+  options: { cwd: string; branchName: string; targetBranch: string; issueTitle?: string },
 ) => Promise<{ created: boolean; prUrl?: string; error?: string }>;
 
 export interface EditWorkspacePipelineDeps extends EditWorkspacePrDeps {
@@ -106,7 +106,7 @@ async function sendThroughPipelineLocked(
     throw new EditWorkspaceError('PUSH_FAILED', 502, `Created ${issueId} (${issue.url}), but ${lowerFirst(messageOf(error))}`);
   }
 
-  const pr = await deps.ensurePr(issueId, { cwd: root.absPath, branchName: featureBranch, targetBranch: root.defaultBranch });
+  const pr = await deps.ensurePr(issueId, { cwd: root.absPath, branchName: featureBranch, targetBranch: root.defaultBranch, issueTitle: input.title });
   const prNumberMatch = pr.prUrl ? /\/pull\/(\d+)/.exec(pr.prUrl) : null;
   if (pr.error || !pr.prUrl || !prNumberMatch) {
     throw new EditWorkspaceError('PR_CREATE_FAILED', 502, `Created ${issueId}, but opening its PR failed: ${pr.error ?? 'no PR URL'}`);

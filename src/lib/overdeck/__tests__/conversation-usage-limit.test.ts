@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 
 import { fileURLToPath } from 'node:url';
 
+import type { UsageLimitHoldEntry, UsageLimitHoldSnapshot } from '@overdeck/contracts';
+
 import {
+  accountLimitFromHold,
   conversationSupportsScheduledMessages,
   deliveryOutcomeFromTranscriptTail,
   harnessHasUsageLimitReader,
@@ -182,5 +185,55 @@ describe('deliveryOutcomeFromTranscriptTail', () => {
   it('readDeliveryOutcome reads through the injected tail', async () => {
     const text = jsonl([userRecord('2026-09-02T13:01:01.000Z'), reply('2026-09-02T13:01:05.000Z')]);
     expect(await readDeliveryOutcome(conv(), sentAtMs, deps(text, sentAtMs))).toEqual({ kind: 'confirmed' });
+  });
+});
+
+// PAN-6034 FR-19: a new conversation's limit falls back to the usage-limit hold.
+describe('accountLimitFromHold', () => {
+  const NOW = Date.parse('2026-12-05T12:00:00Z');
+  const hold = (entries: Array<Partial<UsageLimitHoldEntry>>): UsageLimitHoldSnapshot => ({
+    entries: entries.map((entry, i) => ({
+      id: `conv-${i}`,
+      kind: 'conversation',
+      session: `conv-${i}`,
+      label: `conv ${i}`,
+      issueId: null,
+      role: null,
+      resumeMode: 'auto',
+      window: 'session',
+      headline: 'limit',
+      resetsAt: null,
+      resetsAtText: null,
+      resetSource: null,
+      since: '2026-12-05T11:00:00Z',
+      state: 'waiting',
+      ...entry,
+    }) as UsageLimitHoldEntry),
+    run: null,
+    autoResumeEnabled: true,
+  });
+
+  it('returns null for an empty hold', () => {
+    expect(accountLimitFromHold(hold([]), NOW)).toBeNull();
+  });
+
+  it('takes the latest future reset', () => {
+    const limit = accountLimitFromHold(hold([
+      { resetsAt: '2026-12-05T14:00:00Z', window: 'session', resetSource: 'quota-limits', since: '2026-12-05T11:00:00Z' },
+      { resetsAt: '2026-12-06T09:00:00Z', window: 'weekly', resetSource: 'pane-text', since: '2026-12-05T11:30:00Z' },
+    ]), NOW);
+    expect(limit).toEqual({ limited: true, resetsAt: '2026-12-06T09:00:00Z', window: 'weekly', source: 'message-text', errorAt: '2026-12-05T11:30:00Z' });
+  });
+
+  it('ignores past resets, and reports an unknown reset as limited', () => {
+    expect(accountLimitFromHold(hold([{ resetsAt: '2026-12-05T11:00:00Z' }]), NOW)).toBeNull();
+    expect(accountLimitFromHold(hold([
+      { resetsAt: '2026-12-05T11:00:00Z' },
+      { resetsAt: null, since: '2026-12-05T11:45:00Z' },
+    ]), NOW)).toEqual({ limited: true, resetsAt: null, window: null, source: null, errorAt: '2026-12-05T11:45:00Z' });
+  });
+
+  it("ignores another provider's held session", () => {
+    expect(accountLimitFromHold(hold([{ resetsAt: '2026-12-06T09:00:00Z', provider: 'codex', detection: 'transcript' }]), NOW)).toBeNull();
   });
 });

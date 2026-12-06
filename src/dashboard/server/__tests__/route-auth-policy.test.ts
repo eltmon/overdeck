@@ -36,7 +36,7 @@ import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { CHANNEL_ONLY_SURFACES, CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
 import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
-import { scopeSatisfies } from '../../../lib/access-tokens.js';
+import { scopeSatisfies, type AccessTokenScope } from '../../../lib/access-tokens.js';
 import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js';
 import { concrete, variants } from './gate-target-variants.js';
 
@@ -181,7 +181,9 @@ describe('route auth policy (PAN-5687)', () => {
     expect(await serve('GET', '/api/pan-5687-unregistered', { host: 'localhost:3011' })).toMatchObject({ status: 404, json: { error: 'Not Found' } });
   });
 
-  it('never lets the gate judge a target by a weaker scope than the registered route the router runs (PAN-5747)', () => {
+  // Walks every hostile variant of every gated route (more than 10k targets), so it
+  // outgrows the 5 s default on a loaded CI runner as routes are added (PAN-6160).
+  it('never lets the gate judge a target by a weaker scope than the registered route the router runs (PAN-5747)', { timeout: 30_000 }, () => {
     // Loaded as HttpRouter loads routes: in registration order, and a `/*` route also without its `/*`.
     const router = makeFindMyWay<number>();
     const register = (method: string, path: string, index: number) => {
@@ -197,10 +199,24 @@ describe('route auth policy (PAN-5687)', () => {
       if (route.path.endsWith('/*')) register(route.method, route.path.slice(0, -2), index);
     });
     /** The scope the gate demands for `METHOD path`; null when it lets the request through uncredentialed. */
-    const gateScope = (method: string, path: string) =>
-      !isGatedPath(path) || REMOTE_GATE_ALLOWLIST.has(`${method} ${path}`) ? null : requiredScopeFor(method, path);
+    const gateScopes = new Map<string, AccessTokenScope | null>();
+    const gateScope = (method: string, path: string) => {
+      // Pure over constant tables, and only ~1.7k of ~18k judged paths are distinct (PAN-6160).
+      const key = `${method} ${path}`;
+      const cached = gateScopes.get(key);
+      if (cached !== undefined) return cached; // a stored null (open) is a hit, never a miss
+      const scope = !isGatedPath(path) || REMOTE_GATE_ALLOWLIST.has(key) ? null : requiredScopeFor(method, path);
+      gateScopes.set(key, scope);
+      return scope;
+    };
     /** `/api/x/:issueId/y` and `/api/x/:id/y` name the same route. */
     const shape = (path: string) => path.toLowerCase().replace(/:[a-z0-9_]+/g, ':');
+    /** Each ROUTE_SCOPES row by `METHOD shape`; the first row for a key wins, as `find` did. */
+    const ownRowScopes = new Map<string, AccessTokenScope>();
+    for (const row of ROUTE_SCOPES) {
+      const key = `${row.method} ${shape(row.path)}`;
+      if (!ownRowScopes.has(key)) ownRowScopes.set(key, row.scope);
+    }
     /**
      * The scope a route itself was given: its own ROUTE_SCOPES row, else admin; null when the
      * policy declares it open. Never another row's pattern, so an unlisted route that a weaker
@@ -208,7 +224,7 @@ describe('route auth policy (PAN-5687)', () => {
      */
     const routeScope = (method: string, path: string) => {
       if (REMOTE_GATE_ALLOWLIST.has(`${method} ${path.toLowerCase()}`)) return null;
-      return ROUTE_SCOPES.find((row) => row.method === method && shape(row.path) === shape(path))?.scope ?? 'admin';
+      return ownRowScopes.get(`${method} ${shape(path)}`) ?? 'admin';
     };
 
     let checked = 0;

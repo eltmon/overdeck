@@ -3,8 +3,11 @@
  *
  * These tests mock the filesystem and parsers so no real disk I/O is needed.
  */
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
 import { Effect, Layer } from 'effect';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>();
@@ -46,17 +49,45 @@ import { parseOhmypiSessionCostEventsSync, parseOhmypiSessionCostResultSync, par
 import { parseCodexSessionCostEvents } from '../../../../src/lib/cost-parsers/codex-parser.js';
 import { Db, EventBus, CostArchive } from '../../../../src/lib/overdeck/infra.js';
 import { CostWriter, CostWriterLive } from '../../../../src/lib/overdeck/cost.js';
+import { createCostWritePacer } from '../../../../src/lib/overdeck/cost-batch.js';
+import { openDatabase, type SqliteDatabase } from '../../../../src/lib/database/driver.js';
+import { createOverdeckDatabase } from '../../../../scripts/create-overdeck-db.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeDirent = (name: string, isDir: boolean) =>
   ({ name, isDirectory: () => isDir, isFile: () => !isDir } as ReturnType<typeof readdirSync>[number]);
 
+const tempDbDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tempDbDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * A real, schema-applied overdeck.db for recordAll's paced writes (PAN-6109),
+ * which go through Db.raw rather than the drizzle proxy.
+ */
+function makeCostDb(): SqliteDatabase {
+  const dir = mkdtempSync(join(tmpdir(), 'cost-reconcile-'));
+  tempDbDirs.push(dir);
+  const dbPath = join(dir, 'overdeck.db');
+  // existsSync is mocked for the reconcile walk; createOverdeckDatabase's only
+  // existsSync call is its refuse-to-overwrite check on the new path.
+  vi.mocked(existsSync).mockReturnValueOnce(false);
+  createOverdeckDatabase({ dbPath });
+  // Forget that setup call so tests can still assert the walk never ran.
+  vi.mocked(existsSync).mockClear();
+  return openDatabase(dbPath);
+}
+
 function makeTestLayer() {
   type Row = { id: number; sourceFile: string | null; [k: string]: unknown };
   const rows: Row[] = [];
   let nextId = 1;
   const insertedValues: unknown[] = [];
+  const raw = makeCostDb();
+  /** Rows the batched writer committed, in insert order. */
+  const costRows = () => raw.prepare('SELECT * FROM cost_events ORDER BY id').all<Record<string, unknown>>();
 
   const filterRows = (cond: unknown): Row[] => {
     const chunks = (cond as { queryChunks?: Array<{ name?: string; value?: unknown }> })?.queryChunks;
@@ -112,7 +143,7 @@ function makeTestLayer() {
     },
   });
 
-  const dbLayer = Layer.succeed(Db, Db.of({ q: q as never, path: ':memory:' }));
+  const dbLayer = Layer.succeed(Db, Db.of({ q: q as never, path: ':memory:', raw }));
   const busLayer = Layer.succeed(
     EventBus,
     EventBus.of({
@@ -125,10 +156,13 @@ function makeTestLayer() {
   const appendedEvents: unknown[] = [];
   const archiveLayer = Layer.succeed(
     CostArchive,
-    CostArchive.of({ append: (event) => Effect.sync(() => { appendedEvents.push(event); }) }),
+    CostArchive.of({
+      append: (event) => Effect.sync(() => { appendedEvents.push(event); }),
+      appendMany: (events) => Effect.sync(() => { appendedEvents.push(...events); }),
+    }),
   );
 
-  return { dbLayer, busLayer, archiveLayer, insertedValues, appendedEvents, rows };
+  return { dbLayer, busLayer, archiveLayer, insertedValues, appendedEvents, rows, costRows };
 }
 
 function makePiCostEvents(sessionFile: string) {
@@ -250,7 +284,7 @@ describe('CostWriter.reconcile — ohmypi source', () => {
       usageEvents: makePiCostEvents(sessionFile),
     });
 
-    const { dbLayer, busLayer, archiveLayer, insertedValues } = makeTestLayer();
+    const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(
       Layer.provide(dbLayer), Layer.provide(busLayer), Layer.provide(archiveLayer),
     );
@@ -269,17 +303,18 @@ describe('CostWriter.reconcile — ohmypi source', () => {
       earliestEventTs: '2026-06-17T10:00:01.000Z',
       latestEventTs: '2026-06-17T10:00:02.000Z',
     });
-    expect(insertedValues).toHaveLength(2);
-    const row = insertedValues[0] as Record<string, unknown>;
-    expect(row.agentId).toBe('agent-pan-1');
-    expect(row.issueId).toBe('PAN-1');
-    expect(row.sessionType).toBe('ohmypi');
+    const rows = costRows();
+    expect(rows).toHaveLength(2);
+    const row = rows[0]!;
+    expect(row.agent_id).toBe('agent-pan-1');
+    expect(row.issue_id).toBe('PAN-1');
+    expect(row.session_type).toBe('ohmypi');
     expect(row.provider).toBe('custom');
     expect(row.model).toBe('kimi-k2.7-code');
-    expect(row.requestId).toBe('ohmypi:sess-abc:e1');
-    expect(row.sourceFile).toBe(sessionFile);
+    expect(row.request_id).toBe('ohmypi:sess-abc:e1');
+    expect(row.source_file).toBe(sessionFile);
     expect(row.cost).toBe(0.03);
-    expect((insertedValues[1] as Record<string, unknown>).requestId).toBe('ohmypi:sess-abc:e2');
+    expect(rows[1]!.request_id).toBe('ohmypi:sess-abc:e2');
   });
 
   it('surfaces and preserves ohmypi unpriced-token warning metadata during reconcile', async () => {
@@ -339,6 +374,36 @@ describe('CostWriter.reconcile — ohmypi source', () => {
     });
   });
 
+  it('writes a 1,500-event ohmypi session file in at least 2 paced transactions (PAN-6109)', async () => {
+    const agentDir = '/fake/pan/agents';
+    const sessionFile = '/fake/pan/agents/agent-pan-1/sessions/sess.jsonl';
+    vi.mocked(readdirSync).mockImplementation((dir, _opts) => {
+      if (String(dir) === agentDir) return [makeDirent('agent-pan-1', true)];
+      if (String(dir) === '/fake/pan/agents/agent-pan-1/sessions') return [makeDirent('sess.jsonl', false)];
+      return [];
+    });
+    const [template] = makePiCostEvents(sessionFile);
+    vi.mocked(parseOhmypiSessionCostResultSync).mockReturnValue({
+      ok: true,
+      usageEvents: Array.from({ length: 1500 }, (_, i) => ({ ...template!, requestId: `ohmypi:sess-abc:bulk-${i}` })),
+    });
+
+    const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
+    const layer = CostWriterLive.pipe(
+      Layer.provide(dbLayer), Layer.provide(busLayer), Layer.provide(archiveLayer),
+    );
+    const pacer = createCostWritePacer({ sleep: async () => {} });
+    const afterCommit = vi.spyOn(pacer, 'afterCommit');
+
+    const result = await Effect.runPromise(
+      CostWriter.use((w) => w.reconcile({ source: 'ohmypi', pacer })).pipe(Effect.provide(layer)),
+    );
+
+    expect(result).toMatchObject({ imported: 1500, eventsImported: 1500, duplicatesSkipped: 0 });
+    expect(afterCommit.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(costRows()).toHaveLength(1500);
+  });
+
 });
 
 describe('CostWriter.reconcile — codex source', () => {
@@ -369,7 +434,7 @@ describe('CostWriter.reconcile — codex source', () => {
 
     vi.mocked(parseCodexSessionCostEvents).mockReturnValue(makeCodexCostEvents(rolloutFile));
 
-    const { dbLayer, busLayer, archiveLayer, insertedValues } = makeTestLayer();
+    const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(
       Layer.provide(dbLayer), Layer.provide(busLayer), Layer.provide(archiveLayer),
     );
@@ -388,15 +453,16 @@ describe('CostWriter.reconcile — codex source', () => {
       earliestEventTs: '2026-06-17T10:00:01.000Z',
       latestEventTs: '2026-06-17T10:00:02.000Z',
     });
-    expect(insertedValues).toHaveLength(2);
-    const row = insertedValues[0] as Record<string, unknown>;
-    expect(row.agentId).toBe('agent-2');
-    expect(row.sessionType).toBe('codex');
+    const rows = costRows();
+    expect(rows).toHaveLength(2);
+    const row = rows[0]!;
+    expect(row.agent_id).toBe('agent-2');
+    expect(row.session_type).toBe('codex');
     expect(row.provider).toBe('openai');
     expect(row.model).toBe('gpt-5.5');
-    expect(row.requestId).toBe('codex:sess-abc:0');
-    expect(row.sourceFile).toBe(rolloutFile);
-    expect((insertedValues[1] as Record<string, unknown>).requestId).toBe('codex:sess-abc:1');
+    expect(row.request_id).toBe('codex:sess-abc:0');
+    expect(row.source_file).toBe(rolloutFile);
+    expect(rows[1]!.request_id).toBe('codex:sess-abc:1');
   });
 
   it('imports only new codex turns when a rollout file grows', async () => {
@@ -418,7 +484,7 @@ describe('CostWriter.reconcile — codex source', () => {
       .mockReturnValueOnce(events.slice(0, 1))
       .mockReturnValueOnce(events);
 
-    const { dbLayer, busLayer, archiveLayer, insertedValues } = makeTestLayer();
+    const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(
       Layer.provide(dbLayer), Layer.provide(busLayer), Layer.provide(archiveLayer),
     );
@@ -432,8 +498,7 @@ describe('CostWriter.reconcile — codex source', () => {
 
     expect(first).toMatchObject({ imported: 1, skipped: [] });
     expect(second).toMatchObject({ imported: 1, skipped: [] });
-    expect(insertedValues).toHaveLength(2);
-    expect(insertedValues.map((row) => (row as Record<string, unknown>).requestId)).toEqual([
+    expect(costRows().map((row) => row.request_id)).toEqual([
       'codex:sess-abc:0',
       'codex:sess-abc:1',
     ]);
@@ -456,7 +521,7 @@ describe('CostWriter.reconcile — codex source', () => {
     });
     vi.mocked(parseCodexSessionCostEvents).mockReturnValue([{ ...event!, model: 'unknown', cost: 0 }]);
 
-    const { dbLayer, busLayer, archiveLayer, insertedValues } = makeTestLayer();
+    const { dbLayer, busLayer, archiveLayer, costRows } = makeTestLayer();
     const layer = CostWriterLive.pipe(
       Layer.provide(dbLayer), Layer.provide(busLayer), Layer.provide(archiveLayer),
     );
@@ -466,8 +531,9 @@ describe('CostWriter.reconcile — codex source', () => {
     );
 
     expect(result).toMatchObject({ imported: 1, skipped: [{ file: rolloutFile, reason: 'unknown-model' }] });
-    expect(insertedValues).toHaveLength(1);
-    expect((insertedValues[0] as Record<string, unknown>).model).toBe('unknown');
+    const rows = costRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.model).toBe('unknown');
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(`[cost-reconcile] skipped ${rolloutFile}: unknown-model`);
   });

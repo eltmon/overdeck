@@ -96,3 +96,25 @@ export function createDecidedStopCheck(input: {
     },
   };
 }
+
+/**
+ * The CI test job's part in the run's verdict (PAN-3965): `red` fails the
+ * `test` gate, `clear` leaves the verdict to the local gates. PAN-6178: the
+ * newest CI test result for the verified head decides, not the one the sticky
+ * ci-red stop saw. A failed job re-run green since the stop is `clear` when
+ * every local gate ran, and `rerun` when the stop skipped gates: nothing
+ * proved them, so the run restarts on the same head. Without a stop, red CI
+ * only replaces a clean local run.
+ */
+export function ciTestGateVerdict(input: {
+  stoppedCiRed: boolean;
+  newestCiTestFailed: boolean;
+  notRunCount: number;
+  localFailed: boolean;
+}): 'red' | 'clear' | 'rerun' {
+  if (input.stoppedCiRed) {
+    if (input.newestCiTestFailed) return 'red';
+    return input.notRunCount > 0 ? 'rerun' : 'clear';
+  }
+  return input.newestCiTestFailed && !input.localFailed ? 'red' : 'clear';
+}

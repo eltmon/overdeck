@@ -227,6 +227,10 @@ blank means the row came from the docs grep, which doesn't carry a line count.
 | Config | `agents.tldr.enabled` (Settings → Experimental toggle and its Reload daemons button) |  | Turned the Read hook, the prompt guidance and the daemon on or off | dropped (PAN-4429) — the read hook cost more turns than it saved; see the changelog; a legacy key is ignored on load and dropped on the next Settings save |
 | Doc | `features/tldr.mdx` |  | User guide for TLDR code-aware reads | dropped (PAN-4429) — the read hook cost more turns than it saved; see the changelog |
 | Skill | `pan-tldr`, `pan-admin-tldr` |  | Taught agents to use the TLDR CLI and operators to manage its daemon | dropped (PAN-4429) — the read hook cost more turns than it saved; see the changelog; `pan sync` removes both from existing installs |
+| View | Costs page (`/costs`, `CostsPage.tsx`) |  | Experimental "Cost Tracking" page: issue cost cards, a 30-day trend and costs by issue | new home (PAN-6056): the Usage page `/usage?metric=cost`; `/costs` redirects there (`LEGACY_REDIRECTS` in `App/routes.ts`), and the page is not experimental |
+| View | CostsPage Issues tab |  | Costs by issue with a detail panel of by-model and by-stage breakdowns | new home (PAN-6056): the Usage page breakdown, Issue tab; each issue's own breakdown stays in the issue drawer and CostBreakdownModal, which link into it |
+| View | CostsPage Machines tab |  | Each linked machine's today/week/month spend with duplicates removed | new home (PAN-6056): the Usage page's Machines section, the same `FleetUsagePanel` |
+| View | CostsPage Experiments tab |  | Caveman output-compression A/B comparison | dropped (PAN-6056): its source records nothing since PAN-611 (`cavemanVariant` is not archived) and `GET /api/costs/experiments` is already a DELETE no-loss row |
 
 ## Notes on surviving features (not deletions, but behavior worth knowing)
 

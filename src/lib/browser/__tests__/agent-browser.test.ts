@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewportSize } from '@overdeck/contracts';
+import { fixedViewportSize, type BrowserAppearance, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewportSetting } from '@overdeck/contracts';
 
 import { AgentBrowser, type AgentBrowserHost } from '../agent-browser.js';
 import type { BrowserCaller } from '../agent-caller.js';
@@ -103,7 +103,10 @@ function fakeHost() {
       live.delete(tabId);
     }),
     withLiveTab: async (tabId, work) => work(live.get(tabId)!.tab),
-    setViewport: vi.fn(async (tabId: string, size: BrowserViewportSize) => {
+    // P3's `adjust` stand-in: a fixed setting sizes the page and every viewer hears the size.
+    adjust: vi.fn(async (tabId: string, adjustment: { viewport?: BrowserViewportSetting; appearance?: BrowserAppearance }) => {
+      const size = adjustment.viewport ? fixedViewportSize(adjustment.viewport) : null;
+      if (!size) return;
       for (const viewer of live.get(tabId)!.tab.viewerSet) viewer.push({ type: 'viewport', ...size });
     }),
     observeTabEvents: () => () => undefined,
@@ -199,19 +202,18 @@ describe('navigate, resize and appearance', () => {
     const fake = fakeHost();
     const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
     const result = await fake.browser.resize(agentA, { mode: 'freeform', width: 375, height: 812 });
-    expect(result).toMatchObject({ tabId, setting: { _tag: 'freeform', width: 375, height: 812 } });
+    expect(result).toMatchObject({ tabId, setting: { _tag: 'Freeform', width: 375, height: 812 } });
+    expect(fake.host.adjust).toHaveBeenCalledWith(tabId, { viewport: { _tag: 'Freeform', width: 375, height: 812 } });
     expect(fake.live.get(tabId)!.viewerOutputs).toContainEqual({ type: 'viewport', width: 375, height: 812 });
   });
 
-  it('emulates a color scheme and clears it for system', async () => {
+  it("sets the appearance through P3's display setting", async () => {
     const fake = fakeHost();
     const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
-    await fake.browser.appearance(agentA, { colorScheme: 'dark' });
+    await expect(fake.browser.appearance(agentA, { colorScheme: 'dark' })).resolves.toEqual({ tabId, colorScheme: 'dark' });
     await fake.browser.appearance(agentA, { colorScheme: 'system' });
-    expect(fake.live.get(tabId)!.tab.cdp.send).toHaveBeenNthCalledWith(1, 'Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: 'dark' }],
-    });
-    expect(fake.live.get(tabId)!.tab.cdp.send).toHaveBeenNthCalledWith(2, 'Emulation.setEmulatedMedia', { features: [] });
+    expect(fake.host.adjust).toHaveBeenNthCalledWith(1, tabId, { appearance: 'dark' });
+    expect(fake.host.adjust).toHaveBeenNthCalledWith(2, tabId, { appearance: 'system' });
   });
 });
 

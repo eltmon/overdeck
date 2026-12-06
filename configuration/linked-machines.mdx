@@ -760,14 +760,29 @@ machine is switched off.
 
 ## Fleet usage
 
-The Costs page's **Machines** tab (Costs is an experimental view: turn on
-**Settings → Experimental → Experimental features** to see it) shows today, week and month
+The **Machines** section of the [Usage page](/features/usage#the-usage-page) shows today, week and month
 spend for each machine and an **All machines** total. An offline machine shows its last known
 numbers with "cached &lt;time&gt;".
 A provider request recorded on two machines (for example a conversation pulled from one to the
 other) is counted once in All machines.
 
 See [Costs and spend](/features/costs) for how each machine's spend is counted.
+
+## Plan usage on other machines
+
+With at least one linked machine, the Usage popover (the sidebar's plan-usage widget) has a
+machine selector. Choose a linked machine to see its Claude and Codex plan usage: every window,
+reset credits and accounts.
+
+- The view is read-only. Switch accounts and use reset credits from that machine's own dashboard.
+- Overdeck reads the other machine only when you open the popover on it or pick it, never on a
+  timer, and keeps no copy. The read is passive (`GET /api/plan-usage?passive=1`), so it does not
+  keep that machine's usage polling awake.
+- A machine that is offline shows "Offline". A machine whose Overdeck has no plan usage shows
+  "This machine runs an Overdeck without plan usage", and one on an older plan-usage version asks
+  you to update it.
+
+The sidebar widget always shows this machine. See [Plan usage](/features/usage#other-machines).
 
 ## Compare settings
 

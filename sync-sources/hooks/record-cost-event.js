@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1 } from "node:fs";
 import { dirname as dirname$1, isAbsolute, join as join$1, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
@@ -13323,6 +13323,31 @@ const makeFilter = makeFilter$1;
 */
 const isPattern = isPattern$1;
 /**
+* Validates at runtime that a string starts with the specified literal prefix.
+*
+* **Details**
+*
+* Notes:
+* The JSON Schema and arbitrary metadata are built from `^${startsWith}` without
+* escaping regexp metacharacters. If the prefix contains regexp syntax, generated
+* patterns may not be equivalent to the runtime `startsWith` check.
+*
+* @category String checks
+* @since 4.0.0
+*/
+function isStartsWith(startsWith, annotations) {
+	return makeFilter((s) => s.startsWith(startsWith), {
+		expected: `a string starting with ${JSON.stringify(startsWith)}`,
+		meta: {
+			_tag: "isStartsWith",
+			startsWith,
+			regExp: new globalThis.RegExp(`^${startsWith}`)
+		},
+		toArbitraryConstraint: { string: { patterns: [`^${startsWith}`] } },
+		...annotations
+	});
+}
+/**
 * Validates that a number is finite (not `Infinity`, `-Infinity`, or `NaN`).
 *
 * **Details**
@@ -14335,6 +14360,25 @@ const PlanUsageSource = Literals([
 	"hub",
 	"http"
 ]);
+/** One kind of banked reset (PAN-6058): "Full reset", "5-hour reset", … */
+const PlanUsageResetCreditOption = Struct({
+	/** 'full' | 'session' | 'weekly' | 'scoped' | 'other'. */
+	kind: String$1,
+	label: String$1,
+	availableCount: Number$1,
+	/** ISO; the earliest expiry among this option's credits. */
+	expiresAt: NullOr(String$1)
+});
+/** Banked grants that clear rate-limit windows at once (PAN-6058). */
+const PlanUsageResetCredits = Struct({
+	availableCount: Number$1,
+	nextExpiresAt: NullOr(String$1),
+	/** True only for codex:native: Overdeck redeems Codex credits and never Claude's (D-1). */
+	redeemable: Boolean$1,
+	/** ISO time of the reading. */
+	checkedAt: String$1,
+	options: ArraySchema(PlanUsageResetCreditOption)
+});
 /** One signed-in identity at a provider. */
 const PlanUsageAccount = Struct({
 	/** 'claude:native' | 'codex:native' | 'claude:pool:<file>' | 'codex:pool:<file>'. */
@@ -14361,6 +14405,10 @@ const PlanUsageAccount = Struct({
 	breakdown: ArraySchema(PlanUsageBreakdownRow),
 	/** 1 = highest CLIProxy priority within the provider; null for native accounts. */
 	routingRank: NullOr(Number$1),
+	/** Banked reset credits (PAN-6058); null when the provider reports none or was not asked. */
+	resetCredits: NullOr(PlanUsageResetCredits),
+	/** The last read failed with 401/403, or the native login is missing. */
+	needsSignIn: Boolean$1,
 	/** Prepaid balances, when the provider reports them. */
 	balances: optional(ArraySchema(PlanUsageBalance))
 });
@@ -14377,6 +14425,8 @@ const PlanUsageSnapshot = Struct({
 		planLong: NullOr(String$1),
 		manageUsageUrl: NullOr(String$1),
 		activeAccountKey: NullOr(String$1),
+		/** The pinned account (PAN-6058), masked like activeAccountKey; null = automatic order. */
+		preferredAccountKey: NullOr(String$1),
 		accounts: ArraySchema(PlanUsageAccount)
 	}))
 });
@@ -19351,6 +19401,7 @@ const ACP_CAPABILITIES = {
 	skillMention: null,
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
+	planAccountRoute: null,
 	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
@@ -19381,6 +19432,7 @@ const OPENCODE_CAPABILITIES = {
 	skillMention: null,
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
+	planAccountRoute: null,
 	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });
@@ -20116,14 +20168,180 @@ Struct({
 });
 "•".repeat(8);
 //#endregion
+//#region ../../packages/contracts/src/browser-profile.ts
+const NonEmptyString$3 = String$1.check(isMinLength(1));
+const trim = (value) => {
+	const trimmed = value.trim();
+	return trimmed.length === value.length ? value : trimmed;
+};
+const TrimmedString = String$1.pipe(decodeTo(String$1, transform({
+	decode: trim,
+	encode: trim
+})));
+const isNonBlank = makeFilter((value) => value.trim().length > 0, { expected: "a non-blank string" });
+const TrimmedNonEmptyString = TrimmedString.check(isNonBlank);
+/** Control characters could collide with client cache-key delimiters and select another partition. */
+const BrowserProfileId = TrimmedNonEmptyString.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
+TrimmedNonEmptyString.check(isMaxLength(48));
+const BrowserProfileKind = Literals([
+	"persistent",
+	"ephemeral",
+	"imported",
+	"managed"
+]);
+/** Config `browser.profile_scope`: UI "Shared Default", "One per project", "One per workspace". */
+const BrowserProfileScope = Literals([
+	"shared",
+	"project",
+	"workspace"
+]);
+/** Config `browser.identity`: UI "Standard" and "Chrome-compatible". */
+const BrowserIdentityMode = Literals(["standard", "chrome"]);
+/** A scope whose new tabs use a bound profile. */
+const BrowserProfileBindingScope = Union([
+	Struct({
+		kind: Literal("project"),
+		projectKey: NonEmptyString$3
+	}),
+	Struct({
+		kind: Literal("issue"),
+		issueId: NonEmptyString$3
+	}),
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString$3
+	})
+]);
+Struct({
+	profiles: ArraySchema(Struct({
+		id: BrowserProfileId,
+		name: String$1,
+		kind: BrowserProfileKind,
+		builtIn: Boolean$1,
+		/** Imported profiles only. */
+		source: NullOr(Struct({
+			browserFamily: String$1,
+			profileName: String$1,
+			importedAt: String$1
+		})),
+		/** Managed profiles only: whose profile it is. */
+		owner: NullOr(BrowserProfileBindingScope),
+		/** Scopes whose new tabs use this profile. */
+		bindings: ArraySchema(BrowserProfileBindingScope),
+		/** Null when the cookie count cannot be read. */
+		cookies: NullOr(Int),
+		openTabs: Int,
+		/** Null for built-ins. */
+		createdAt: NullOr(String$1)
+	})),
+	defaultProfileId: BrowserProfileId,
+	scope: BrowserProfileScope,
+	identity: BrowserIdentityMode,
+	limits: Struct({
+		maxProfiles: Int,
+		nameMaxLength: Int
+	})
+});
+const BrowserSitePermission = Literals([
+	"camera",
+	"microphone",
+	"geolocation",
+	"notifications",
+	"clipboard-read"
+]);
+/** No stored decision means "Ask". */
+const BrowserSitePermissionDecision = Literals(["allow", "block"]);
+const BrowserAppearance = Literals([
+	"system",
+	"light",
+	"dark"
+]);
+const BROWSER_ZOOM_PERCENTS = [
+	25,
+	33,
+	50,
+	67,
+	75,
+	80,
+	90,
+	100,
+	110,
+	125,
+	150,
+	175,
+	200,
+	250,
+	300,
+	400,
+	500
+];
+const BrowserSitePermissionRow = Struct({
+	origin: String$1,
+	permission: BrowserSitePermission,
+	decision: BrowserSitePermissionDecision,
+	updatedAt: String$1
+});
+const BrowserSiteDisplayRow = Struct({
+	site: String$1,
+	zoomPercent: NullOr(Int),
+	appearance: NullOr(BrowserAppearance),
+	updatedAt: String$1
+});
+const BrowserTrustedCertificate = Struct({
+	id: String$1,
+	origin: String$1,
+	error: String$1,
+	fingerprint256: String$1,
+	/** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
+	spki256: String$1,
+	issuer: String$1,
+	subject: String$1,
+	validTo: NullOr(String$1),
+	createdAt: String$1
+});
+Struct({
+	profileId: BrowserProfileId,
+	permissions: ArraySchema(BrowserSitePermissionRow),
+	display: ArraySchema(BrowserSiteDisplayRow),
+	certificates: ArraySchema(BrowserTrustedCertificate)
+});
+/** A main-frame load that failed with a certificate error (P8b renders `pane.cert-error`). */
+const BrowserCertificateError = Struct({
+	url: String$1,
+	origin: String$1,
+	/** e.g. "ERR_CERT_AUTHORITY_INVALID". */
+	error: String$1,
+	/** -202, -200, -201, or Chromium's code for other certificate errors. */
+	code: Int,
+	trustable: Boolean$1,
+	/** Why `trustable` is false. */
+	reason: NullOr(String$1),
+	issuer: NullOr(String$1),
+	subject: NullOr(String$1),
+	validFrom: NullOr(String$1),
+	validTo: NullOr(String$1),
+	/** Lowercase hex, no colons. */
+	fingerprint256: NullOr(String$1),
+	/** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
+	spki256: NullOr(String$1)
+});
+/** One pending permission ask (P8b renders `pane.permission`). */
+const BrowserPermissionRequest = Struct({
+	requestId: String$1,
+	origin: String$1,
+	permission: BrowserSitePermission,
+	requestedAt: String$1,
+	platformNote: NullOr(String$1)
+});
+//#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$1 = String$1.check(isMinLength(1));
-const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$1.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$2.check(isMaxLength(128));
 const BrowserViewportDimension = Int.check(isBetween({
 	minimum: 240,
 	maximum: 3840
@@ -20134,18 +20352,65 @@ const BrowserViewportSize = Struct({
 	width: BrowserViewportDimension,
 	height: BrowserViewportDimension
 }).check(viewportAreaFilter);
+/** t3code's 17 device presets (Chromium DevTools order) plus Orca's three desktop widths. */
+const BROWSER_VIEWPORT_PRESET_IDS = [
+	"iphone-se",
+	"iphone-xr",
+	"iphone-12-pro",
+	"iphone-14-pro-max",
+	"pixel-7",
+	"samsung-galaxy-s8-plus",
+	"samsung-galaxy-s20-ultra",
+	"ipad-mini",
+	"ipad-air",
+	"ipad-pro",
+	"surface-pro-7",
+	"surface-duo",
+	"galaxy-z-fold-5",
+	"asus-zenbook-fold",
+	"samsung-galaxy-a51-71",
+	"nest-hub",
+	"nest-hub-max",
+	"laptop",
+	"laptop-small",
+	"desktop"
+];
+const BrowserViewportPresetId = Literals(BROWSER_VIEWPORT_PRESET_IDS);
+const BrowserViewportOrientation = Literals(["portrait", "landscape"]);
+/**
+* How a tab sizes its page: `Fill` follows the controller's pane (P2), `Preset` a device in
+* the given orientation, `Freeform` a fixed size. `fixedViewportSize` (browser-chrome.ts)
+* turns a setting into a size.
+*/
+const BrowserViewportSetting = Union([
+	TaggedStruct("Fill", {}),
+	TaggedStruct("Preset", {
+		presetId: BrowserViewportPresetId,
+		orientation: BrowserViewportOrientation
+	}),
+	TaggedStruct("Freeform", {
+		width: BrowserViewportDimension,
+		height: BrowserViewportDimension
+	}).check(viewportAreaFilter)
+]);
+const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:image/png;base64,"));
+/** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
+const BrowserTabPdf = Struct({
+	url: Url$1,
+	fileName: NonEmptyString$2.check(isMaxLength(255))
+});
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
 	TaggedStruct("Loading", {
-		url: Url,
+		url: Url$1,
 		title: Title
 	}),
 	TaggedStruct("Success", {
-		url: Url,
+		url: Url$1,
 		title: Title
 	}),
 	TaggedStruct("LoadFailed", {
-		url: Url,
+		url: Url$1,
 		title: Title,
 		code: Int,
 		description: String$1
@@ -20175,20 +20440,23 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$1
+		name: NonEmptyString$2
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$1
+		issueId: NonEmptyString$2
 	}),
-	Struct({ kind: Literal("floating") })
+	Struct({
+		kind: Literal("floating"),
+		group: optional(NonEmptyString$2.check(isMaxLength(128)))
+	})
 ]);
 const BrowserTabLifecycle = Union([
 	TaggedStruct("Live", {}),
 	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
 	TaggedStruct("Crashed", {
-		url: Url,
-		crashCount: PositiveInt$1
+		url: Url$1,
+		crashCount: PositiveInt$3
 	}),
 	TaggedStruct("Unavailable", {
 		reason: BrowserEngineFailureReason,
@@ -20200,7 +20468,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$1,
+	profileId: NonEmptyString$2,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -20210,21 +20478,42 @@ const BrowserTabSnapshot = Struct({
 	hidden: Boolean$1,
 	/** Set when the tab was adopted from a popup the opener tab opened. */
 	openerTabId: optional(BrowserTabId),
+	/** PAN-6044: the main frame failed to load with a certificate error. */
+	certificateError: optional(BrowserCertificateError),
+	/** PAN-6044: a page asked for a site permission and waits for an answer. */
+	permissionRequest: optional(BrowserPermissionRequest),
+	/** Absent: Fill. */
+	viewportSetting: optional(BrowserViewportSetting),
+	/** The page zoom of the tab's site, in percent. Absent: 100. */
+	zoomPercent: optional(Int.check(isBetween({
+		minimum: 25,
+		maximum: 500
+	}))),
+	/** Absent: system. */
+	appearance: optional(BrowserAppearance),
+	/** The tab's media is muted (persisted). Absent: false. */
+	muted: optional(Boolean$1),
+	/** The page is playing unmuted media. Absent: false. */
+	audible: optional(Boolean$1),
+	/** The page's icon as a PNG data URL. Absent or null: none. */
+	favicon: optional(NullOr(FaviconDataUrl)),
+	/** The PDF the tab shows. Absent or null: not a PDF. */
+	pdf: optional(NullOr(BrowserTabPdf)),
 	createdAt: String$1,
 	updatedAt: String$1
 });
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$1,
-	revision: NonNegativeInt$1
+	serverEpoch: NonEmptyString$2,
+	revision: NonNegativeInt$3
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$1,
+	serverEpoch: NonEmptyString$2,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt$1
+	revision: PositiveInt$3
 });
 Union([
 	Struct({
@@ -20240,7 +20529,7 @@ Union([
 	Struct({
 		...BrowserTabEventBaseSchema.fields,
 		type: Literal("failed"),
-		url: Url,
+		url: Url$1,
 		title: Title,
 		code: Int,
 		description: String$1
@@ -20259,10 +20548,20 @@ Union([
 		type: Literal("popupBlocked"),
 		reason: Literals(["tab_limit_reached", "denied_scheme"]),
 		url: optional(String$1)
+	}),
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("siteState"),
+		certificateError: NullOr(BrowserCertificateError),
+		permissionRequest: NullOr(BrowserPermissionRequest)
+	}),
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("chrome")
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$1,
+	serverEpoch: NonEmptyString$2,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -20279,14 +20578,587 @@ Struct({
 	})]),
 	warnings: ArraySchema(Literals(["no_fonts"])),
 	tabs: Struct({
-		total: NonNegativeInt$1,
-		live: NonNegativeInt$1,
-		maxTabs: PositiveInt$1
+		total: NonNegativeInt$3,
+		live: NonNegativeInt$3,
+		maxTabs: PositiveInt$3
 	}),
 	memorySaver: Struct({
 		enabled: Boolean$1,
-		idleHours: PositiveInt$1
+		idleHours: PositiveInt$3
 	})
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-chrome.ts
+const NonEmptyString$1 = String$1.check(isMinLength(1));
+const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
+const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const BROWSER_FIND_MAX_MATCHES = 1e3;
+/** Longest find query. */
+const BROWSER_FIND_MAX_TEXT = 1e3;
+/** Most selected characters a `contextMenu` output carries. */
+const BROWSER_CONTEXT_MENU_SELECTION_MAX = 2e3;
+const BROWSER_CLIPBOARD_MAX_TEXT = 1e6;
+const BROWSER_CLIPBOARD_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const BROWSER_VIEWPORT_PRESET_DEFINITIONS = {
+	"iphone-se": {
+		label: "iPhone SE",
+		category: "Phone",
+		detail: "375 × 667",
+		width: 375,
+		height: 667
+	},
+	"iphone-xr": {
+		label: "iPhone XR",
+		category: "Phone",
+		detail: "414 × 896",
+		width: 414,
+		height: 896
+	},
+	"iphone-12-pro": {
+		label: "iPhone 12 Pro",
+		category: "Phone",
+		detail: "390 × 844",
+		width: 390,
+		height: 844
+	},
+	"iphone-14-pro-max": {
+		label: "iPhone 14 Pro Max",
+		category: "Phone",
+		detail: "430 × 932",
+		width: 430,
+		height: 932
+	},
+	"pixel-7": {
+		label: "Pixel 7",
+		category: "Phone",
+		detail: "412 × 915",
+		width: 412,
+		height: 915
+	},
+	"samsung-galaxy-s8-plus": {
+		label: "Samsung Galaxy S8+",
+		category: "Phone",
+		detail: "360 × 740",
+		width: 360,
+		height: 740
+	},
+	"samsung-galaxy-s20-ultra": {
+		label: "Samsung Galaxy S20 Ultra",
+		category: "Phone",
+		detail: "412 × 915",
+		width: 412,
+		height: 915
+	},
+	"ipad-mini": {
+		label: "iPad Mini",
+		category: "Tablet",
+		detail: "768 × 1024",
+		width: 768,
+		height: 1024
+	},
+	"ipad-air": {
+		label: "iPad Air",
+		category: "Tablet",
+		detail: "820 × 1180",
+		width: 820,
+		height: 1180
+	},
+	"ipad-pro": {
+		label: "iPad Pro",
+		category: "Tablet",
+		detail: "1024 × 1366",
+		width: 1024,
+		height: 1366
+	},
+	"surface-pro-7": {
+		label: "Surface Pro 7",
+		category: "Tablet",
+		detail: "912 × 1368",
+		width: 912,
+		height: 1368
+	},
+	"surface-duo": {
+		label: "Surface Duo",
+		category: "Phone",
+		detail: "540 × 720",
+		width: 540,
+		height: 720
+	},
+	"galaxy-z-fold-5": {
+		label: "Galaxy Z Fold 5",
+		category: "Phone",
+		detail: "344 × 882",
+		width: 344,
+		height: 882
+	},
+	"asus-zenbook-fold": {
+		label: "Asus Zenbook Fold",
+		category: "Tablet",
+		detail: "853 × 1280",
+		width: 853,
+		height: 1280
+	},
+	"samsung-galaxy-a51-71": {
+		label: "Samsung Galaxy A51/71",
+		category: "Phone",
+		detail: "412 × 914",
+		width: 412,
+		height: 914
+	},
+	"nest-hub": {
+		label: "Nest Hub",
+		category: "Tablet",
+		detail: "1024 × 600",
+		width: 1024,
+		height: 600
+	},
+	"nest-hub-max": {
+		label: "Nest Hub Max",
+		category: "Tablet",
+		detail: "1280 × 800",
+		width: 1280,
+		height: 800
+	},
+	laptop: {
+		label: "Laptop",
+		category: "Desktop",
+		detail: "1440 × 900",
+		width: 1440,
+		height: 900
+	},
+	"laptop-small": {
+		label: "Small laptop",
+		category: "Desktop",
+		detail: "1024 × 768",
+		width: 1024,
+		height: 768
+	},
+	desktop: {
+		label: "Desktop",
+		category: "Desktop",
+		detail: "1920 × 1080",
+		width: 1920,
+		height: 1080
+	}
+};
+Object.keys(BROWSER_VIEWPORT_PRESET_DEFINITIONS).map((id) => ({
+	id,
+	...BROWSER_VIEWPORT_PRESET_DEFINITIONS[id]
+}));
+const BrowserSearchEngine = Literals([
+	"duckduckgo",
+	"google",
+	"bing",
+	"brave",
+	"kagi",
+	"ecosia",
+	"custom"
+]);
+function fillSearchUrlTemplate(template, query) {
+	return template.replaceAll("%s", encodeURIComponent(query));
+}
+/**
+* Whether a custom search URL is an http(s) URL with `%s` where the query goes.
+* `%s` in the host or credentials is rejected: the query would never reach a
+* search page, and a query with spaces would make the host unreachable.
+*/
+function isValidSearchUrlTemplate(template) {
+	if (!template.includes("%s")) return false;
+	try {
+		const authority = (url) => `${url.username}:${url.password}@${url.host}`;
+		const url = new URL(fillSearchUrlTemplate(template, "a"));
+		const other = new URL(fillSearchUrlTemplate(template, "b"));
+		return (url.protocol === "http:" || url.protocol === "https:") && authority(url) === authority(other);
+	} catch {
+		return false;
+	}
+}
+Struct({
+	entries: ArraySchema(Struct({
+		entryId: NonEmptyString$1,
+		url: Url,
+		title: String$1,
+		/** null: a floating tab's visit, or a visit no project claimed. */
+		projectKey: NullOr(String$1),
+		profileId: NonEmptyString$1,
+		visitCount: PositiveInt$2,
+		/** ISO timestamp. */
+		lastVisitedAt: String$1,
+		favicon: NullOr(String$1)
+	})),
+	nextCursor: NullOr(String$1)
+});
+const BrowserDownloadItem = Struct({
+	id: NonEmptyString$1,
+	fileName: NonEmptyString$1,
+	url: Url,
+	state: Literals([
+		"inProgress",
+		"completed",
+		"cancelled",
+		"failed"
+	]),
+	/** Known once the file is saved. */
+	sizeBytes: NullOr(NonNegativeInt$2),
+	/** ISO timestamps. */
+	startedAt: String$1,
+	completedAt: NullOr(String$1),
+	error: NullOr(String$1)
+});
+/** The payload of the `findResult` output. */
+const BrowserFindResult = Struct({
+	text: String$1.check(isMaxLength(BROWSER_FIND_MAX_TEXT)),
+	/** 0-based; -1 when nothing matches. */
+	activeIndex: Int.check(isGreaterThanOrEqualTo(-1)),
+	total: Int.check(isBetween({
+		minimum: 0,
+		maximum: BROWSER_FIND_MAX_MATCHES
+	})),
+	/** More matches exist than `total` counts. */
+	capped: Boolean$1
+});
+const BrowserOpenLinksIn = Literals(["overdeck", "system"]);
+const BrowserZoomPercent = Literals(BROWSER_ZOOM_PERCENTS);
+Struct({
+	searchEngine: BrowserSearchEngine,
+	/** Empty, or a template `isValidSearchUrlTemplate` accepts. */
+	customSearchUrl: String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)),
+	openLinksIn: BrowserOpenLinksIn,
+	/** null: the new-tab page. */
+	homePage: NullOr(Url),
+	defaultZoom: BrowserZoomPercent,
+	defaultAppearance: BrowserAppearance,
+	defaultViewport: BrowserViewportSetting,
+	/** Absolute path on the server. */
+	downloadsDir: NonEmptyString$1
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-design.ts
+const BROWSER_DESIGN_LIMITS = {
+	commentMaxLength: 2e3,
+	notesMaxPerPage: 20,
+	maxSelectedElements: 32,
+	maxRegionElements: 20,
+	maxRegions: 20,
+	maxStyleChanges: 64,
+	maxNoteImages: 8,
+	noteImageMaxBytes: 10 * 1024 * 1024,
+	screenshotMaxBytes: 2 * 1024 * 1024,
+	markupMaxBytes: 8 * 1024 * 1024,
+	labelMaxLength: 80,
+	grabTextMaxLength: 64 * 1024,
+	maxAnchors: 200
+};
+/** Most characters of one style value (`designStyle.value`, change records). */
+const STYLE_VALUE_MAX_LENGTH = 200;
+/** Most characters of an overlay element or region id (`<prefix>_<nonce>_<seq>`). */
+const DESIGN_ID_MAX_LENGTH = 128;
+const NEARBY_TEXT_MAX = 10;
+const ANCESTOR_PATH_MAX = 10;
+const STACK_MAX = 20;
+const maxString = (n) => String$1.check(isMaxLength(n));
+const DesignId = String$1.check(isMinLength(1), isMaxLength(DESIGN_ID_MAX_LENGTH));
+const Label = maxString(BROWSER_DESIGN_LIMITS.labelMaxLength);
+const StyleValue = maxString(STYLE_VALUE_MAX_LENGTH);
+const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
+const maxItems = (item, n) => ArraySchema(item).check(isMaxLength(n));
+const BrowserDesignTool = Literals([
+	"select",
+	"grab",
+	"region",
+	"erase",
+	"draw"
+]);
+const BrowserDesignNavDirection = Literals([
+	"parent",
+	"child",
+	"previous",
+	"next"
+]);
+/** The CSS properties the Style panel can change (t3code style tweaks). */
+const BrowserDesignStyleProperty = Literals([
+	"font-family",
+	"font-size",
+	"font-weight",
+	"line-height",
+	"color",
+	"background-color",
+	"opacity",
+	"border-radius",
+	"border-color",
+	"border-width",
+	"width",
+	"height",
+	"padding",
+	"margin",
+	"gap"
+]);
+const BrowserDesignRect = Struct({
+	x: Finite,
+	y: Finite,
+	width: Finite,
+	height: Finite
+});
+/** The dashboard theme values the overlay paints with (`--ring`, `--primary-foreground`, `--font-mono`). */
+const BrowserDesignTheme = Struct({
+	ring: maxString(64),
+	ringForeground: maxString(64),
+	labelFont: maxString(200)
+});
+/** One element the overlay outlines: its id, `tag#id.class` label and viewport rect. */
+const BrowserDesignTarget = Struct({
+	id: DesignId,
+	label: Label,
+	rect: BrowserDesignRect
+});
+const BrowserDesignUnsupportedReason = Literals([
+	"no-control",
+	"not-live",
+	"blank",
+	"pdf",
+	"error-page",
+	"injection-failed"
+]);
+const BrowserDesignEndReason = Literals([
+	"stopped",
+	"released",
+	"control-lost-viewer",
+	"control-lost-agent",
+	"disconnected",
+	"page-replaced"
+]);
+/** The Design Mode members of `BrowserStreamInput`. */
+const BROWSER_DESIGN_STREAM_INPUTS = [
+	Struct({
+		type: Literal("designStart"),
+		tool: BrowserDesignTool,
+		theme: BrowserDesignTheme
+	}),
+	Struct({ type: Literal("designStop") }),
+	Struct({
+		type: Literal("designTool"),
+		tool: BrowserDesignTool
+	}),
+	Struct({
+		type: Literal("designTheme"),
+		theme: BrowserDesignTheme
+	}),
+	Struct({
+		type: Literal("designNav"),
+		direction: BrowserDesignNavDirection
+	}),
+	Struct({ type: Literal("designClear") }),
+	Struct({
+		type: Literal("designDeselect"),
+		id: DesignId
+	}),
+	Struct({
+		type: Literal("designStyle"),
+		property: BrowserDesignStyleProperty,
+		value: NullOr(StyleValue)
+	}),
+	Struct({ type: Literal("designStyleReset") }),
+	Struct({
+		type: Literal("designGrab"),
+		ids: ArraySchema(DesignId).check(isMinLength(1), isMaxLength(BROWSER_DESIGN_LIMITS.maxSelectedElements))
+	})
+];
+const BrowserDesignRegion = Struct({
+	id: DesignId,
+	rect: BrowserDesignRect
+});
+/** A note's pin position; `rect` is null when its element is gone. */
+const BrowserDesignAnchor = Struct({
+	noteId: String$1,
+	rect: NullOr(BrowserDesignRect)
+});
+const BrowserDesignStyleChange = Struct({
+	property: BrowserDesignStyleProperty,
+	previousValue: StyleValue,
+	value: StyleValue
+});
+/** The first selected element's computed value of every Style panel property. */
+const BrowserDesignStyleSeed = Record(BrowserDesignStyleProperty, StyleValue);
+const BrowserDesignUnsupported = Struct({
+	reason: BrowserDesignUnsupportedReason,
+	message: String$1
+});
+const BrowserDesignEnded = Struct({
+	reason: BrowserDesignEndReason,
+	message: String$1
+});
+/** The Design Mode members of `BrowserViewerOutput`. */
+const BROWSER_DESIGN_VIEWER_OUTPUTS = [
+	Struct({
+		type: Literal("designState"),
+		active: Boolean$1,
+		tool: BrowserDesignTool,
+		documentId: String$1,
+		hover: NullOr(BrowserDesignTarget),
+		selection: maxItems(BrowserDesignTarget, BROWSER_DESIGN_LIMITS.maxSelectedElements),
+		/** The marquee being dragged. */
+		region: NullOr(BrowserDesignRect),
+		regions: maxItems(BrowserDesignRegion, BROWSER_DESIGN_LIMITS.maxRegions),
+		held: NullOr(BrowserDesignTarget),
+		anchors: maxItems(BrowserDesignAnchor, BROWSER_DESIGN_LIMITS.maxAnchors),
+		styleChanges: maxItems(BrowserDesignStyleChange, BROWSER_DESIGN_LIMITS.maxStyleChanges),
+		styleSeed: NullOr(BrowserDesignStyleSeed),
+		unsupported: NullOr(BrowserDesignUnsupported),
+		ended: NullOr(BrowserDesignEnded)
+	}),
+	Struct({
+		type: Literal("designGrab"),
+		ids: ArraySchema(DesignId).check(isMinLength(1), isMaxLength(BROWSER_DESIGN_LIMITS.maxSelectedElements)),
+		label: Label,
+		text: maxString(BROWSER_DESIGN_LIMITS.grabTextMaxLength)
+	}),
+	Struct({
+		type: Literal("designMenu"),
+		id: DesignId,
+		label: Label,
+		x: Finite,
+		y: Finite
+	}),
+	Struct({
+		type: Literal("designPicked"),
+		id: DesignId,
+		label: Label
+	})
+];
+/** Page metadata captured with a note or grab (Orca `BrowserGrabPageContext`). */
+const BrowserGrabPage = Struct({
+	sanitizedUrl: String$1,
+	title: String$1,
+	viewportWidth: Finite,
+	viewportHeight: Finite,
+	scrollX: Finite,
+	scrollY: Finite,
+	devicePixelRatio: Finite,
+	capturedAt: String$1
+});
+/** One React stack frame (t3code `PickedElementPayload`). */
+const BrowserStackFrame = Struct({
+	functionName: NullOr(String$1),
+	fileName: NullOr(String$1),
+	lineNumber: NullOr(Finite),
+	columnNumber: NullOr(Finite)
+});
+const BrowserGrabAccessibility = Struct({
+	role: NullOr(String$1),
+	accessibleName: NullOr(String$1),
+	ariaLabel: NullOr(String$1),
+	ariaLabelledBy: NullOr(String$1)
+});
+const BrowserGrabComputedStyles = Struct({
+	display: String$1,
+	position: String$1,
+	width: String$1,
+	height: String$1,
+	margin: String$1,
+	padding: String$1,
+	color: String$1,
+	backgroundColor: String$1,
+	border: String$1,
+	borderRadius: String$1,
+	fontFamily: String$1,
+	fontSize: String$1,
+	fontWeight: String$1,
+	lineHeight: String$1,
+	textAlign: String$1,
+	zIndex: String$1
+});
+/** `BrowserGrabTarget` plus nearby text, ancestors and the page-world React data. */
+const BrowserElementContext = Struct({
+	...Struct({
+		tagName: String$1,
+		selector: String$1,
+		elementPath: optional(String$1),
+		fullPath: optional(String$1),
+		cssClasses: optional(String$1),
+		nearbyElements: optional(ArraySchema(String$1)),
+		selectedText: optional(NullOr(String$1)),
+		isFixed: optional(Boolean$1),
+		reactComponents: optional(NullOr(String$1)),
+		sourceFile: optional(NullOr(String$1)),
+		textSnippet: String$1,
+		htmlSnippet: String$1,
+		attributes: Record(String$1, String$1),
+		accessibility: BrowserGrabAccessibility,
+		rectViewport: BrowserDesignRect,
+		rectPage: BrowserDesignRect,
+		computedStyles: BrowserGrabComputedStyles
+	}).fields,
+	nearbyText: maxItems(String$1, NEARBY_TEXT_MAX),
+	ancestorPath: maxItems(String$1, ANCESTOR_PATH_MAX),
+	componentName: NullOr(String$1),
+	source: NullOr(BrowserStackFrame),
+	stack: maxItems(BrowserStackFrame, STACK_MAX)
+});
+const BrowserNoteIntent = Literals([
+	"fix",
+	"change",
+	"question",
+	"approve"
+]);
+const BrowserNotePriority = Literals([
+	"blocking",
+	"important",
+	"suggestion"
+]);
+const BrowserNoteKind = Literals([
+	"elements",
+	"region",
+	"markup"
+]);
+const BrowserNoteElement = Struct({
+	label: Label,
+	context: BrowserElementContext
+});
+/** A requested style change; `selector` is the element's selector when known. */
+const BrowserNoteStyleChange = Struct({
+	selector: NullOr(String$1),
+	property: BrowserDesignStyleProperty,
+	previousValue: StyleValue,
+	value: StyleValue
+});
+const BrowserNoteScreenshot = Struct({
+	path: String$1,
+	width: PositiveInt$1,
+	height: PositiveInt$1,
+	bytes: NonNegativeInt$1
+});
+const BrowserNoteImage = Struct({
+	id: String$1,
+	path: String$1,
+	name: String$1,
+	mimeType: String$1
+});
+const Comment = maxString(BROWSER_DESIGN_LIMITS.commentMaxLength);
+Struct({
+	id: String$1,
+	tabId: BrowserTabId,
+	kind: BrowserNoteKind,
+	page: BrowserGrabPage,
+	comment: Comment,
+	intent: BrowserNoteIntent,
+	priority: BrowserNotePriority,
+	elements: maxItems(BrowserNoteElement, BROWSER_DESIGN_LIMITS.maxSelectedElements),
+	regions: maxItems(BrowserDesignRect, BROWSER_DESIGN_LIMITS.maxRegions),
+	styleChanges: maxItems(BrowserNoteStyleChange, BROWSER_DESIGN_LIMITS.maxStyleChanges),
+	screenshot: NullOr(BrowserNoteScreenshot),
+	screenshotFailed: Boolean$1,
+	images: maxItems(BrowserNoteImage, BROWSER_DESIGN_LIMITS.maxNoteImages),
+	createdAt: String$1
+});
+Struct({
+	comment: Comment,
+	intent: BrowserNoteIntent,
+	priority: BrowserNotePriority,
+	selection: maxItems(DesignId, BROWSER_DESIGN_LIMITS.maxSelectedElements),
+	regionIds: maxItems(DesignId, BROWSER_DESIGN_LIMITS.maxRegions),
+	imageIds: maxItems(String$1, BROWSER_DESIGN_LIMITS.maxNoteImages)
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-stream.ts
@@ -20399,7 +21271,57 @@ Union([
 		type: Literal("externalApp"),
 		id: String$1,
 		open: Boolean$1
-	})
+	}),
+	Struct({
+		type: Literal("adjust"),
+		viewport: optional(BrowserViewportSetting),
+		zoom: optional(Literals([
+			"in",
+			"out",
+			"reset"
+		])),
+		appearance: optional(BrowserAppearance),
+		muted: optional(Boolean$1)
+	}),
+	Struct({
+		type: Literal("dropStart"),
+		x: Finite,
+		y: Finite,
+		count: Int.check(isBetween({
+			minimum: 1,
+			maximum: 20
+		}))
+	}),
+	Struct({
+		type: Literal("find"),
+		text: String$1.check(isMinLength(1), isMaxLength(BROWSER_FIND_MAX_TEXT)),
+		forward: Boolean$1,
+		/** Move to the next match of the same text instead of starting a new search. */
+		findNext: Boolean$1
+	}),
+	Struct({ type: Literal("findStop") }),
+	Struct({
+		type: Literal("editCommand"),
+		command: Literals([
+			"undo",
+			"redo",
+			"cut",
+			"copy",
+			"paste",
+			"selectAll"
+		])
+	}),
+	Struct({
+		type: Literal("contextAction"),
+		menuId: String$1,
+		action: Literals(["copyImage", "saveImage"])
+	}),
+	Struct({
+		type: Literal("paste"),
+		text: String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
+		html: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
+	}),
+	...BROWSER_DESIGN_STREAM_INPUTS
 ]);
 /** The one pending modal page prompt of a tab. */
 const BrowserStreamDialog = Struct({
@@ -20503,7 +21425,56 @@ Union([
 		message: String$1,
 		fixCommand: NullOr(String$1),
 		libraries: optional(ArraySchema(String$1))
-	})
+	}),
+	Struct({
+		type: Literal("tabs"),
+		tabs: ArraySchema(BrowserTabSnapshot)
+	}),
+	Struct({
+		type: Literal("linkHover"),
+		url: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)))
+	}),
+	Struct({
+		type: Literal("shortcut"),
+		action: Literals([
+			"find",
+			"zoomIn",
+			"zoomOut",
+			"zoomReset"
+		])
+	}),
+	Struct({
+		type: Literal("contextMenu"),
+		id: String$1,
+		x: Finite,
+		y: Finite,
+		linkUrl: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))),
+		imageUrl: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))),
+		selectionText: String$1.check(isMaxLength(BROWSER_CONTEXT_MENU_SELECTION_MAX)),
+		editable: Boolean$1
+	}),
+	Struct({
+		type: Literal("clipboard"),
+		text: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT))),
+		image: optional(Struct({
+			mime: String$1,
+			base64: String$1.check(isMaxLength(Math.ceil(BROWSER_CLIPBOARD_MAX_IMAGE_BYTES / 3) * 4))
+		}))
+	}),
+	Struct({
+		type: Literal("findResult"),
+		...BrowserFindResult.fields
+	}),
+	Struct({
+		type: Literal("downloads"),
+		items: ArraySchema(BrowserDownloadItem).check(isMaxLength(20))
+	}),
+	Struct({
+		type: Literal("dropTicket"),
+		id: String$1,
+		expiresAt: String$1
+	}),
+	...BROWSER_DESIGN_VIEWER_OUTPUTS
 ]);
 //#endregion
 //#region ../../node_modules/.bun/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs
@@ -32908,8 +33879,10 @@ const SEMGREP_SEVERITIES = [
 	"WARNING",
 	"ERROR"
 ];
+const SEMGREP_TIERS = ["local", "platform"];
 const DEFAULT_NORMALIZED_SECURITY = { semgrep: {
 	enabled: false,
+	tier: "local",
 	mcp: false,
 	edit_hook: false,
 	gate: "advisory",
@@ -32947,6 +33920,7 @@ function normalizeSecurityConfig(raw, current) {
 		if (typeof value !== "boolean") throw new Error(`config.yaml: security.semgrep.${key} must be true or false (got: ${String(value)})`);
 		merged[key] = value;
 	}
+	if (semgrep.tier !== void 0) merged.tier = readEnum("tier", semgrep.tier, SEMGREP_TIERS);
 	if (semgrep.gate !== void 0) merged.gate = readEnum("gate", semgrep.gate, SEMGREP_GATE_MODES);
 	if (semgrep.severity !== void 0) merged.severity = readEnum("severity", semgrep.severity, SEMGREP_SEVERITIES);
 	if (semgrep.configs !== void 0) {
@@ -33360,6 +34334,61 @@ const BROWSER_ENGINE_SETTINGS = [
 	"bundled",
 	"external"
 ];
+const BROWSER_PROFILE_SCOPES = [
+	"shared",
+	"project",
+	"workspace"
+];
+const BROWSER_IDENTITY_MODES = ["standard", "chrome"];
+const BROWSER_SEARCH_ENGINES = [
+	"duckduckgo",
+	"google",
+	"bing",
+	"brave",
+	"kagi",
+	"ecosia",
+	"custom"
+];
+const BROWSER_OPEN_LINKS_IN = ["overdeck", "system"];
+const BROWSER_APPEARANCES = [
+	"system",
+	"light",
+	"dark"
+];
+/** Parses a `default_viewport` value; null when it is not one. */
+function parseBrowserViewportSetting(text) {
+	const value = text.trim().toLowerCase();
+	if (value === "fill") return { _tag: "Fill" };
+	const preset = /^preset:([a-z0-9-]+)(?::(portrait|landscape))?$/.exec(value);
+	if (preset) {
+		const presetId = preset[1];
+		if (!BROWSER_VIEWPORT_PRESET_IDS.includes(presetId)) return null;
+		return {
+			_tag: "Preset",
+			presetId,
+			orientation: preset[2] === "landscape" ? "landscape" : "portrait"
+		};
+	}
+	const freeform = /^freeform:(\d+)x(\d+)$/.exec(value);
+	if (freeform) {
+		const width = Number(freeform[1]);
+		const height = Number(freeform[2]);
+		const inRange = (side) => side >= 240 && side <= 3840;
+		if (!inRange(width) || !inRange(height) || width * height > 8294400) return null;
+		return {
+			_tag: "Freeform",
+			width,
+			height
+		};
+	}
+	return null;
+}
+/** An absolute http(s) URL of at most 2048 characters. */
+function isBrowserHomePage(value) {
+	if (typeof value !== "string" || value.length > 2048) return false;
+	const url = URL.parse(value);
+	return url !== null && (url.protocol === "http:" || url.protocol === "https:");
+}
 const DEFAULT_NORMALIZED_BROWSER = {
 	engine: "auto",
 	executable: null,
@@ -33368,13 +34397,30 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	memorySaver: {
 		enabled: true,
 		idleHours: 4
-	}
+	},
+	defaultProfile: "default",
+	profileScope: "shared",
+	identity: "standard",
+	searchEngine: "duckduckgo",
+	customSearchUrl: "",
+	openLinksIn: "overdeck",
+	homePage: null,
+	defaultZoom: 100,
+	defaultAppearance: "system",
+	defaultViewport: { _tag: "Fill" },
+	downloadsDir: join$1(homedir$1(), "Downloads")
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isEngineSetting(value) {
 	return BROWSER_ENGINE_SETTINGS.includes(value);
+}
+function isProfileScope(value) {
+	return BROWSER_PROFILE_SCOPES.includes(value);
+}
+function isIdentityMode(value) {
+	return BROWSER_IDENTITY_MODES.includes(value);
 }
 /**
 * Fold one layer's `browser:` block. Invalid values throw at load, like `computer_use:`;
@@ -33420,6 +34466,54 @@ function normalizeBrowserConfig(raw, current) {
 			if (typeof hours !== "number" || !Number.isFinite(hours)) throw new Error(`config.yaml: browser.memory_saver.idle_hours must be a number of hours (got: ${String(hours)})`);
 			next.memorySaver.idleHours = Math.min(168, Math.max(1, Math.round(hours)));
 		}
+	}
+	const defaultProfile = block.default_profile;
+	if (defaultProfile !== void 0) {
+		if (typeof defaultProfile !== "string" || defaultProfile.trim() === "") throw new Error(`config.yaml: browser.default_profile must be a profile id (got: ${String(defaultProfile)})`);
+		next.defaultProfile = defaultProfile.trim();
+	}
+	const scope = block.profile_scope;
+	if (scope !== void 0) {
+		if (!isProfileScope(scope)) throw new Error(`config.yaml: browser.profile_scope must be one of shared, project, workspace (got: ${String(scope)})`);
+		next.profileScope = scope;
+	}
+	const identity = block.identity;
+	if (identity !== void 0) {
+		if (!isIdentityMode(identity)) throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
+		next.identity = identity;
+	}
+	return normalizeGeneralSettings(block, next);
+}
+/** PAN-6039 §6.5: the General keys. Invalid values throw at load, like the keys above. */
+function normalizeGeneralSettings(block, next) {
+	const oneOf = (key, value, allowed) => {
+		if (!allowed.includes(value)) throw new Error(`config.yaml: browser.${key} must be one of ${allowed.join(", ")} (got: ${String(value)})`);
+		return value;
+	};
+	if (block.search_engine !== void 0) next.searchEngine = oneOf("search_engine", block.search_engine, BROWSER_SEARCH_ENGINES);
+	const custom = block.custom_search_url;
+	if (custom !== void 0 && custom !== null) {
+		if (typeof custom !== "string" || custom.trim() !== "" && !isValidSearchUrlTemplate(custom.trim())) throw new Error(`config.yaml: browser.custom_search_url must be an http(s) URL with %s where the query goes (got: ${String(custom)})`);
+		next.customSearchUrl = custom.trim();
+	}
+	if (block.open_links_in !== void 0) next.openLinksIn = oneOf("open_links_in", block.open_links_in, BROWSER_OPEN_LINKS_IN);
+	const homePage = block.home_page;
+	if (homePage !== void 0) {
+		if (homePage !== null && !isBrowserHomePage(homePage)) throw new Error(`config.yaml: browser.home_page must be an http(s) URL of at most ${BROWSER_URL_MAX_LENGTH} characters (got: ${String(homePage)})`);
+		next.homePage = homePage;
+	}
+	if (block.default_zoom !== void 0) next.defaultZoom = oneOf("default_zoom", block.default_zoom, BROWSER_ZOOM_PERCENTS);
+	if (block.default_appearance !== void 0) next.defaultAppearance = oneOf("default_appearance", block.default_appearance, BROWSER_APPEARANCES);
+	const viewport = block.default_viewport;
+	if (viewport !== void 0) {
+		const setting = typeof viewport === "string" ? parseBrowserViewportSetting(viewport) : null;
+		if (setting === null) throw new Error(`config.yaml: browser.default_viewport must be fill, preset:<id>[:landscape] or freeform:<width>x<height> (got: ${String(viewport)})`);
+		next.defaultViewport = setting;
+	}
+	const downloads = block.downloads_dir;
+	if (downloads !== void 0) {
+		if (typeof downloads !== "string" || !isAbsolute(downloads)) throw new Error(`config.yaml: browser.downloads_dir must be an absolute path (got: ${String(downloads)})`);
+		next.downloadsDir = downloads;
 	}
 	return next;
 }
@@ -41142,7 +42236,8 @@ const PROVIDER_ENV_KEYS = new Set([
 	"OPENROUTER_API_KEY",
 	"NOUS_API_KEY",
 	"DASHSCOPE_API_KEY",
-	"QUANTUMLLAMA_API_KEY"
+	"QUANTUMLLAMA_API_KEY",
+	"SEMGREP_APP_TOKEN"
 ]);
 /** All keys that should be stripped by default. */
 const STRIPPED_KEYS = new Set([...LEAKED_ENV_KEYS, ...PROVIDER_ENV_KEYS]);
@@ -41610,6 +42705,35 @@ const CONVERSATION_STARTED_BY_BACKFILL_SQL = `UPDATE conversations SET started_b
     ELSE 'unknown' END
   WHERE started_by IS NULL`;
 //#endregion
+//#region ../../src/lib/overdeck/cost-archive-event.ts
+/**
+* Normalizes a cost event into the `events.jsonl` archive record shape.
+*
+* Moved out of `infra.ts` (PAN-6056) so that file stays under its size limit.
+*/
+function toCostArchiveEvent(event) {
+	return {
+		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
+		type: "cost",
+		agentId: typeof event.agentId === "string" ? event.agentId : "unknown",
+		issueId: typeof event.issueId === "string" ? event.issueId : "UNKNOWN",
+		sessionType: typeof event.sessionType === "string" ? event.sessionType : "unknown",
+		provider: typeof event.provider === "string" ? event.provider : "unknown",
+		model: typeof event.model === "string" ? event.model : "unknown",
+		input: typeof event.input === "number" ? event.input : 0,
+		output: typeof event.output === "number" ? event.output : 0,
+		cacheRead: typeof event.cacheRead === "number" ? event.cacheRead : 0,
+		cacheWrite: typeof event.cacheWrite === "number" ? event.cacheWrite : 0,
+		cost: typeof event.cost === "number" ? event.cost : 0,
+		...typeof event.requestId === "string" ? { requestId: event.requestId } : {},
+		...typeof event.sessionId === "string" ? { sessionId: event.sessionId } : {},
+		...typeof event.sourceFile === "string" ? { source: event.sourceFile } : {},
+		...Array.isArray(event.warnings) ? { warnings: event.warnings } : {},
+		...typeof event.effort === "string" ? { effort: event.effort } : {},
+		...typeof event.accountKey === "string" ? { accountKey: event.accountKey } : {}
+	};
+}
+//#endregion
 //#region ../../src/lib/overdeck/cost-issue-rollup.ts
 const COST_ISSUE_ROLLUP_TABLE = "cost_issue_rollup";
 /** Every object the v1 install creates; the install is complete only when all exist. */
@@ -41914,6 +43038,7 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `skill_overrides` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text");
 	runSchemaTopUp(db, "ALTER TABLE `cost_events` ADD COLUMN `effort` text");
+	runSchemaTopUp(db, "ALTER TABLE `cost_events` ADD COLUMN `account_key` text");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_pull_requests_key` ON `conversation_pull_requests` (`host`, `repository`, `number`)");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `conversation_bookmarks` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `label` text NOT NULL, `message_created_at` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)");
@@ -42174,7 +43299,8 @@ function makeDbLive(dbPath = getOverdeckDatabasePath()) {
 		return raw;
 	}), (raw) => sync(() => raw.close())).pipe(map$1((raw) => Db.of({
 		q: createDrizzleNodeSqliteDatabase(raw),
-		path: dbPath
+		path: dbPath,
+		raw
 	}))));
 }
 makeDbLive();
@@ -42263,27 +43389,6 @@ var CostArchive = class extends Service()("overdeck/CostArchive") {};
 function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
-function toCostArchiveEvent(event) {
-	return {
-		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
-		type: "cost",
-		agentId: typeof event.agentId === "string" ? event.agentId : "unknown",
-		issueId: typeof event.issueId === "string" ? event.issueId : "UNKNOWN",
-		sessionType: typeof event.sessionType === "string" ? event.sessionType : "unknown",
-		provider: typeof event.provider === "string" ? event.provider : "unknown",
-		model: typeof event.model === "string" ? event.model : "unknown",
-		input: typeof event.input === "number" ? event.input : 0,
-		output: typeof event.output === "number" ? event.output : 0,
-		cacheRead: typeof event.cacheRead === "number" ? event.cacheRead : 0,
-		cacheWrite: typeof event.cacheWrite === "number" ? event.cacheWrite : 0,
-		cost: typeof event.cost === "number" ? event.cost : 0,
-		...typeof event.requestId === "string" ? { requestId: event.requestId } : {},
-		...typeof event.sessionId === "string" ? { sessionId: event.sessionId } : {},
-		...typeof event.sourceFile === "string" ? { source: event.sourceFile } : {},
-		...Array.isArray(event.warnings) ? { warnings: event.warnings } : {},
-		...typeof event.effort === "string" ? { effort: event.effort } : {}
-	};
-}
 succeed$1(CostArchive, CostArchive.of((() => {
 	let seen = null;
 	const loadSeen = () => {
@@ -42292,17 +43397,31 @@ succeed$1(CostArchive, CostArchive.of((() => {
 		seen = loaded;
 		return loaded;
 	};
-	return { append: (event) => sync(() => {
-		const normalized = toCostArchiveEvent(event);
-		const key = archiveKey(normalized);
+	const appendMany = (events) => sync(() => {
 		const archiveSeen = loadSeen();
-		if (key && archiveSeen.has(key)) return;
+		const lines = [];
+		const keys = [];
+		const batchKeys = /* @__PURE__ */ new Set();
+		for (const event of events) {
+			const normalized = toCostArchiveEvent(event);
+			const key = archiveKey(normalized);
+			if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
+			if (key) {
+				batchKeys.add(key);
+				keys.push(key);
+			}
+			lines.push(JSON.stringify(normalized));
+		}
+		if (lines.length === 0) return;
 		const path = costArchivePath();
 		mkdirSync$1(dirname$1(path), { recursive: true });
-		if (!existsSync$1(path)) writeFileSync$1(path, "", "utf8");
-		appendFileSync$1(path, `${JSON.stringify(normalized)}\n`, "utf8");
-		if (key) archiveSeen.add(key);
-	}) };
+		appendFileSync$1(path, `${lines.join("\n")}\n`, "utf8");
+		for (const key of keys) archiveSeen.add(key);
+	});
+	return {
+		append: (event) => appendMany([event]),
+		appendMany
+	};
 })()));
 Service()("overdeck/MemorySearch");
 Service()("overdeck/MemoryFiles");
@@ -42319,8 +43438,8 @@ function insertCostEvent(event, db = getOverdeckDatabase()) {
 	const tsMillis = new Date(event.ts).getTime();
 	return db.prepare(`INSERT OR IGNORE INTO cost_events
         (ts, issue_id, agent_id, session_id, session_type, provider, model,
-         input, output, cache_read, cache_write, cost, request_id, source_file, effort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(tsMillis, event.issueId ?? null, event.agentId ?? null, event.sessionId ?? null, event.sessionType ?? null, event.provider ?? null, event.model ?? null, event.input, event.output, event.cacheRead, event.cacheWrite, event.cost, event.requestId ?? null, event.source ?? null, event.effort ?? null).changes > 0;
+         input, output, cache_read, cache_write, cost, request_id, source_file, effort, account_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(tsMillis, event.issueId ?? null, event.agentId ?? null, event.sessionId ?? null, event.sessionType ?? null, event.provider ?? null, event.model ?? null, event.input, event.output, event.cacheRead, event.cacheWrite, event.cost, event.requestId ?? null, event.source ?? null, event.effort ?? null, event.accountKey ?? null).changes > 0;
 }
 Promise.resolve();
 //#endregion
@@ -42562,6 +43681,63 @@ function appendCostEvent(event, options = {}) {
 	}
 }
 //#endregion
+//#region ../../src/lib/cliproxy-endpoint.ts
+/**
+* The local CLIProxy sidecar's address, as a leaf module with no imports.
+*
+* `cliproxy.ts` re-exports these. Light modules (for example
+* `costs/account-key.ts`) import them from here so they do not load the whole
+* sidecar lifecycle module (PAN-6056).
+*/
+const CLIPROXY_HOST = "127.0.0.1";
+const CLIPROXY_PORT = 8317;
+`${CLIPROXY_HOST}${CLIPROXY_PORT}`;
+//#endregion
+//#region ../../src/lib/costs/account-key.ts
+/**
+* Account key: which subscription account (or API key) served a cost event
+* (PAN-6056).
+*
+* `claude:*` and `codex:*` keys are plan accounts, whose usage a subscription
+* covers; `api` is pay-as-you-go; `unknown` means the recorder could not tell.
+* `native` is the harness's own login; `pool` is the local CLIProxy sidecar's
+* account pool. This module stays a leaf: it imports only the CLIProxy
+* endpoint constants.
+*/
+const CLIPROXY_HOST_PORTS = new Set([`127.0.0.1:${CLIPROXY_PORT}`, `localhost:${CLIPROXY_PORT}`]);
+function isCliproxyUrl(value) {
+	try {
+		const url = new URL(value);
+		return CLIPROXY_HOST_PORTS.has(`${url.hostname}:${url.port}`);
+	} catch {
+		return false;
+	}
+}
+/**
+* Claude Code / background-AI path: decide the account from the process env
+* at record time. `provider` is the event's provider. First match wins:
+* 1. ANTHROPIC_BASE_URL points at the CLIProxy sidecar: anthropic ⇒
+*    claude:pool, openai ⇒ codex:pool, anything else ⇒ api.
+* 2. ANTHROPIC_BASE_URL points anywhere else ⇒ unknown.
+* 3. ANTHROPIC_API_KEY is non-empty ⇒ api.
+* 4. provider anthropic ⇒ claude:native.
+* 5. Otherwise ⇒ unknown.
+*/
+function accountKeyFromEnv(env, provider) {
+	const baseUrl = env["ANTHROPIC_BASE_URL"];
+	if (baseUrl) {
+		if (isCliproxyUrl(baseUrl)) {
+			if (provider === "anthropic") return "claude:pool";
+			if (provider === "openai") return "codex:pool";
+			return "api";
+		}
+		return "unknown";
+	}
+	if (env["ANTHROPIC_API_KEY"]) return "api";
+	if (provider === "anthropic") return "claude:native";
+	return "unknown";
+}
+//#endregion
 //#region ../../src/lib/overdeck/insert-only-db.ts
 /**
 * PAN-5879: an insert-only connection to overdeck.db for the Claude Code cost
@@ -42691,14 +43867,13 @@ for (const line of lines) {
 		else if (model.includes("gemini")) provider = "google";
 		else if (model.includes("kimi") || model.toLowerCase().startsWith("minimax")) provider = "custom";
 		const pricing = getPricing(provider, model);
-		if (!pricing) continue;
-		const cost = calculateCost({
+		const cost = pricing ? calculateCost({
 			inputTokens,
 			outputTokens,
 			cacheReadTokens,
 			cacheWriteTokens,
 			cacheTTL: "5m"
-		}, pricing);
+		}, pricing) : 0;
 		appendCostEvent({
 			ts: (/* @__PURE__ */ new Date()).toISOString(),
 			type: "cost",
@@ -42714,7 +43889,8 @@ for (const line of lines) {
 			cost,
 			...requestId ? { requestId } : {},
 			sessionId,
-			...cavemanVariant ? { cavemanVariant } : {}
+			...cavemanVariant ? { cavemanVariant } : {},
+			accountKey: accountKeyFromEnv(process.env, provider)
 		}, { db: costDatabase() });
 	} catch {}
 }

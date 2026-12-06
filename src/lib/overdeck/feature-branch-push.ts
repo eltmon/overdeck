@@ -1,10 +1,10 @@
 /**
  * Push a workspace's feature branch to origin with an explicit refspec (PAN-4683).
  *
- * A workspace's `feature/<id>` branch tracks `origin/main`, so a bare
- * `git push` fails ("upstream branch does not match"), and `-u` would retarget
- * `@{u}`, which git-state, continue-state and lanes read. This never sets the
- * upstream, never forces, never skips hooks, and reports instead of throwing.
+ * Standard workspaces track their same-named branch on origin. Planning still
+ * uses an explicit refspec so the destination is deterministic for legacy or
+ * custom checkouts too. This never changes `@{u}`, never forces, never skips
+ * hooks, and reports instead of throwing.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

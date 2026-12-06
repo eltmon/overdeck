@@ -42,6 +42,7 @@ import * as Socket from 'effect/unstable/socket/Socket';
 import type { BrowserUploadFile } from '../../../lib/browser/file-chooser.js';
 import { makePreviewFrameWindow } from '../../../lib/browser/frame-window.js';
 import type { ViewerOutput } from '../../../lib/browser/host-types.js';
+import { ownerTabsOutput } from '../../../lib/browser/owner-tabs.js';
 import {
   BrowserTabNotFoundError,
   BrowserTabNotLiveError,
@@ -170,9 +171,12 @@ const stream = (
           Stream.filter((event) => event.tabId === tabId && (event.type === 'lifecycle' || event.type === 'closed')),
           Stream.runHead,
         );
+        // PAN-6039 D-3: the strip still lists the owner's tabs beside a crashed one.
+        const tabs = yield* ownerTabsOutput(attached.error.snapshot, browser.listTabs);
         yield* serve(
           () => undefined,
           write(JSON.stringify({ type: 'tab', snapshot: attached.error.snapshot })).pipe(
+            Effect.andThen(write(JSON.stringify(tabs))),
             Effect.andThen(next),
             Effect.flatMap((event) =>
               Option.isSome(event) && event.value.type === 'closed'
@@ -301,7 +305,8 @@ const streamRoute = HttpRouter.add(
 /** Where an upload waits while it is read into the page: under Overdeck's own tmp, never `/tmp`. */
 export const browserUploadsDir = () => join(getOverdeckHome(), 'tmp', 'browser-uploads');
 
-const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
+/** Multipart failures that mean "too many or too large" (413); PAN-6039's drop route shares them. */
+export const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
 
 const MULTIPART_ENVELOPE_BYTES = 1024 * 1024;
 const MULTIPART_PART_HEADER_BYTES = 64 * 1024;
@@ -313,11 +318,23 @@ export const browserUploadLimits = {
   maxTotalBytes: BROWSER_UPLOAD_MAX_FILE_BYTES,
 };
 
-/** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
-const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
+export interface ReceivedFile {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly path: string;
+}
+
+/**
+ * Streams every file part of a multipart request to `dir/<n>` (bounded memory), enforcing the
+ * limits while parts arrive. Shared by the file chooser upload and the PAN-6039 drop route.
+ */
+export const streamFilesToDir = (
+  request: HttpServerRequest.HttpServerRequest,
+  dir: string,
+  limits: { readonly maxFiles: number; readonly maxFileBytes: number; readonly maxTotalBytes: number },
+) =>
   Effect.gen(function* () {
-    const written: Array<{ readonly name: string; readonly mimeType: string; readonly path: string }> = [];
-    const limits = { ...browserUploadLimits };
+    const written: ReceivedFile[] = [];
     let totalBytes = 0;
     yield* request.multipartStream.pipe(
       Stream.runForEach((part) => {
@@ -349,6 +366,13 @@ const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string)
         }),
       ),
     );
+    return written;
+  });
+
+/** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
+const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
+  Effect.gen(function* () {
+    const written = yield* streamFilesToDir(request, dir, { ...browserUploadLimits });
     return yield* Effect.promise(() =>
       Promise.all(
         written.map(async (file): Promise<BrowserUploadFile> => ({ name: file.name, mimeType: file.mimeType, buffer: await readFile(file.path) })),

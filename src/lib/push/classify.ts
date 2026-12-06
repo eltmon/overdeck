@@ -10,7 +10,7 @@
  * default body never carries question text. URLs follow D-7 and are always
  * same-origin paths; issue edges open the phone issue sheet (PAN-5219).
  */
-import { phoneIssueSheetPath, type PhoneIssueEvent } from '@overdeck/contracts';
+import { issueRefWithTitle, phoneIssueSheetPath, type PhoneIssueEvent } from '@overdeck/contracts';
 import type { NeedsYouNotification } from './types.js';
 
 export interface PendingItem {
@@ -107,11 +107,32 @@ function planPreview(plan: PlanLike): string | null {
   return line ?? null;
 }
 
-export function pendingItemsFromEnrichment(payload: EnrichmentPayloadLike): { subject: string; items: PendingItem[] } {
+/** A throw from a resolver yields no title, never a broken notification (NFR-3). */
+function safeTitle(resolve: ((id: string) => string | null | undefined) | undefined, issueId: string): string | undefined {
+  try {
+    return resolve?.(issueId) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function pendingItemsFromEnrichment(
+  payload: EnrichmentPayloadLike,
+  opts: { issueTitle?: (issueId: string) => string | null | undefined } = {},
+): { subject: string; items: PendingItem[] } {
   const subject = `agent:${payload.agentId}`;
   const issueId = nonEmpty(payload.issueId);
   const role = nonEmpty(payload.role);
-  const label = issueId ? (role ? `${issueId} ${role}` : issueId) : payload.agentId;
+  // Resolve the title only when this payload yields at least one pending
+  // item (NFR-7): most agent.enrichment_changed events carry no pending
+  // input and must not pay for the issue-cache scan.
+  const hasPending = Boolean(
+    (payload.pendingAskUserQuestion && nonEmpty(payload.pendingAskUserQuestion.toolUseId))
+    || (payload.pendingProposedPlan && nonEmpty(payload.pendingProposedPlan.toolUseId))
+    || payload.pendingInputKinds?.includes('permissionRequest'),
+  );
+  const ref = issueId ? issueRefWithTitle(issueId, hasPending ? safeTitle(opts.issueTitle, issueId) : undefined) : null;
+  const label = ref ? (role ? `${ref} ${role}` : ref) : payload.agentId;
   const base = { subject, issueId, label, url: subjectUrl(payload.agentId) };
   const items: PendingItem[] = [];
 
@@ -191,6 +212,8 @@ export interface EdgeNotificationOptions {
    * its pane going away is an ordinary end, not a failure.
    */
   stopAlreadyRecorded?: (agentId: string) => boolean;
+  /** PAN-6118: cached issue title for the private `title`; never used for `publicTitle`. */
+  issueTitle?: (issueId: string) => string | null | undefined;
 }
 
 export function edgeNotificationFromEvent(
@@ -209,7 +232,7 @@ export function edgeNotificationFromEvent(
       kind: 'failed',
       category: 'stopped',
       tag: `dead:${agentId}:${event.timestamp}`,
-      title: `${KIND_WORD.failed} · ${issueId ?? agentId}`,
+      title: `${KIND_WORD.failed} · ${issueId ? issueRefWithTitle(issueId, safeTitle(opts.issueTitle, issueId)) : agentId}`,
       publicTitle: publicTitle('failed', issueId),
       body: 'The agent stopped responding.',
       url: issueId ? phoneIssueSheetPath(issueId, { kind: 'stopped', at: event.timestamp }) : PHONE_SHELL_URL,
@@ -229,7 +252,7 @@ export function edgeNotificationFromEvent(
       kind: edge.kind,
       category: edge.kind,
       tag: `journal:${issueId}:${entryType}:${stamp}`,
-      title: `${KIND_WORD[edge.kind]} · ${issueId}`,
+      title: `${KIND_WORD[edge.kind]} · ${issueRefWithTitle(issueId, safeTitle(opts.issueTitle, issueId))}`,
       publicTitle: publicTitle(edge.kind, issueId),
       body: edge.body,
       url: phoneIssueSheetPath(issueId, { kind: entryType as PhoneIssueEvent, at: nonEmpty(entry['at']) ?? event.timestamp }),

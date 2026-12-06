@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T14:45:19.011Z",
+  "generatedAt": "2026-12-05T17:00:19.196Z",
   "refreshMinutes": 5,
   "claudePolling": true,
   "providers": [
@@ -10,6 +10,7 @@
       "planLong": null,
       "manageUsageUrl": "https://claude.ai/settings/usage",
       "activeAccountKey": "claude:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "claude:native",
@@ -27,7 +28,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": true
         }
       ]
     },
@@ -38,6 +41,7 @@
       "planLong": null,
       "manageUsageUrl": "https://chatgpt.com/#settings/Usage",
       "activeAccountKey": "codex:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "codex:native",
@@ -55,7 +59,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": true
         }
       ]
     },
@@ -66,6 +72,7 @@
       "planLong": null,
       "manageUsageUrl": null,
       "activeAccountKey": "kimi:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "kimi:native",
@@ -83,7 +90,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -94,6 +103,7 @@
       "planLong": null,
       "manageUsageUrl": null,
       "activeAccountKey": "grok:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "grok:native",
@@ -111,7 +121,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -122,6 +134,7 @@
       "planLong": null,
       "manageUsageUrl": "https://z.ai/manage-apikey/subscription",
       "activeAccountKey": "zai:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "zai:native",
@@ -139,7 +152,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -150,6 +165,7 @@
       "planLong": null,
       "manageUsageUrl": null,
       "activeAccountKey": "opencode-go:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "opencode-go:native",
@@ -167,7 +183,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -178,6 +196,7 @@
       "planLong": null,
       "manageUsageUrl": "https://cursor.com/dashboard?tab=usage",
       "activeAccountKey": "cursor:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "cursor:native",
@@ -195,7 +214,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -206,6 +227,7 @@
       "planLong": null,
       "manageUsageUrl": "https://github.com/settings/copilot",
       "activeAccountKey": "copilot:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "copilot:native",
@@ -223,7 +245,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -234,6 +258,7 @@
       "planLong": null,
       "manageUsageUrl": "https://platform.minimax.io/user-center/payment/coding-plan",
       "activeAccountKey": "minimax:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "minimax:native",
@@ -251,7 +276,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -262,6 +289,7 @@
       "planLong": null,
       "manageUsageUrl": "https://platform.deepseek.com/usage",
       "activeAccountKey": "deepseek:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "deepseek:native",
@@ -279,7 +307,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -290,6 +320,7 @@
       "planLong": null,
       "manageUsageUrl": null,
       "activeAccountKey": "antigravity:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "antigravity:native",
@@ -307,7 +338,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     },
@@ -318,6 +351,7 @@
       "planLong": null,
       "manageUsageUrl": null,
       "activeAccountKey": "muse:native",
+      "preferredAccountKey": null,
       "accounts": [
         {
           "key": "muse:native",
@@ -335,7 +369,9 @@
           "windows": [],
           "credits": null,
           "breakdown": [],
-          "routingRank": null
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
         }
       ]
     }

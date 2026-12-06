@@ -34,7 +34,7 @@ export interface ConversationChangesListProps {
 
 /** The shared-file note on an uncommitted row (PAN-5284 D-5). */
 export function sharedFileNote(file: UncommittedFile): string | null {
-  if (file.attribution === 'file') return 'Edited by this conversation. Line attribution needs edit records, which only Claude Code writes.'
+  if (file.attribution === 'file') return 'Edited by this conversation. Its +/− counts are for the whole file: this edit has no turn snapshot to tell its lines apart.'
   if (!file.otherLines || file.otherLines <= 0) return null
   const names = (file.otherConversations ?? []).map((c) => c.title || c.name).filter(Boolean)
   const who = names.length > 0 ? names.join(' and ') : 'other sessions'

@@ -10,6 +10,12 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 // pulls in every harness parser; these conversations have no transcript anyway.
 vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ resolveSessionFile: async () => null }));
 
+// PAN-6034 FR-19: the usage-limit hold the POST route falls back to; empty unless a case sets it.
+const holdEntries = vi.hoisted(() => ({ value: [] as Array<Record<string, unknown>> }));
+vi.mock('../../services/usage-limit-hold.js', () => ({
+  getUsageLimitHoldSnapshot: () => ({ entries: holdEntries.value, run: null, autoResumeEnabled: true }),
+}));
+
 let testHome: string;
 let originalHome: string | undefined;
 
@@ -82,6 +88,22 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
 
     const listed = await request('GET', '/api/conversations/conv-b/scheduled-messages');
     expect(decode(listed)).toMatchObject({ supported: true, messages: [{ text: 'continue please', status: 'pending' }] });
+  });
+
+  it('POST waits for the held account limit when the conversation has no limit record (PAN-6034)', async () => {
+    await seedConversation('conv-new');
+    const resetsAt = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
+    holdEntries.value = [{ id: 'other', kind: 'conversation', resetsAt, window: 'session', resetSource: 'quota-limits', since: new Date().toISOString() }];
+    try {
+      const created = await request('POST', '/api/conversations/conv-new/scheduled-messages', { message: 'later please' });
+      expect(created.status).toBe(201);
+      const { RESET_GRACE_MS } = await import('../../../../lib/overdeck/conversation-scheduled-messages.js');
+      const body = decode(created) as { message: { notBefore: string }; limit: { resetsAt: string } };
+      expect(Date.parse(body.message.notBefore)).toBe(Date.parse(resetsAt) + RESET_GRACE_MS);
+      expect(body.limit.resetsAt).toBe(resetsAt);
+    } finally {
+      holdEntries.value = [];
+    }
   });
 
   it('POST returns 422 with a code for a codex conversation', async () => {

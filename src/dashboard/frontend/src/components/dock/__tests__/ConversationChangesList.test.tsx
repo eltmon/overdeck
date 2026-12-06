@@ -147,7 +147,7 @@ describe('ConversationChangesList', () => {
   it('says only the file is known when there are no edit records', async () => {
     fetchMock.mockImplementation(async () => Response.json(body({ uncommitted: [{ ...file('src/a.ts'), attribution: 'file', turnIds: [] }] })))
     renderList()
-    expect(await screen.findByText('Edited by this conversation. Line attribution needs edit records, which only Claude Code writes.')).toBeInTheDocument()
+    expect(await screen.findByText('Edited by this conversation. Its +/− counts are for the whole file: this edit has no turn snapshot to tell its lines apart.')).toBeInTheDocument()
   })
 
   it('runs Open diff, Open beside and Reveal on the root path, and names the tmux session in the footnote', async () => {

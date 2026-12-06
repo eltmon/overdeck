@@ -20,6 +20,8 @@ import { TAB_PATHS } from '../../../src/dashboard/frontend/src/App/routes.js';
 // keeps its exact path. PAN-1990 only adds `workspace`.
 // PAN-3917 W7 deleted `/flywheel`; PAN-3964 restored it as a derived view, so it
 // is back on the pre-PAN-1990 list with its original path.
+// PAN-6056 relocated `costs` (`/costs`) to the `usage` tab; `/costs` redirects
+// there (see the cost view row below).
 const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   home: '/',
   flywheel: '/flywheel',
@@ -34,7 +36,6 @@ const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   autopreso: '/autopreso',
   activity: '/activity',
   metrics: '/metrics',
-  costs: '/costs',
   skills: '/skills',
   context: '/context',
   health: '/health',
@@ -53,7 +54,10 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   });
 
   it('PAN-1990 and PAN-3411 add workspace routes without removing any tab', () => {
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 3);
+    // +3 workspace routes, +1 for `usage`, which replaced `costs` (PAN-6056),
+    // +1 for `loop` (PAN-6143).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 5);
+    expect(TAB_PATHS.loop).toBe('/loop');
     expect(TAB_PATHS.workspace).toBe('/workspace');
     expect(TAB_PATHS['workspace-new']).toBe('/workspaces/new');
     expect(TAB_PATHS['project-new']).toBe('/projects/new'); // PAN-3836
@@ -106,9 +110,14 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     expect(typeof panel.ConversationPanel).toBe('function');
   });
 
-  it('cost view affordance resolves', async () => {
-    const mod = await import('../../../src/dashboard/frontend/src/components/CostsPage.js');
-    expect(typeof mod.CostsPage).toBe('function');
+  it('cost view affordance relocated: Costs page -> Usage page (PAN-6056)', async () => {
+    // PAN-6056 deleted components/CostsPage.tsx; the Usage page's Cost view is its
+    // successor and the old path redirects there (docs/THE-CUT.md rows).
+    const mod = await import('../../../src/dashboard/frontend/src/components/usage/UsagePage.js');
+    expect(typeof mod.UsagePage).toBe('function');
+    const routes = await import('../../../src/dashboard/frontend/src/App/routes.js');
+    expect(routes.TAB_PATHS.usage).toBe('/usage');
+    expect(routes.LEGACY_REDIRECTS['/costs']).toBe('/usage?metric=cost');
   });
 
   it('terminal access path affordance resolves', async () => {

@@ -1,35 +1,61 @@
 /**
- * BrowserPane — paneType='browser' (PAN-1549; rewritten for PAN-6038, FR-11, PRD §6.6). A stream
- * viewer of a tab in Overdeck's server browser: the pane binds to a tab (useBrowserTab, D-11),
- * streams it over `/ws/browser` (BrowserStreamView) and sends the person's input to it while they
- * control the tab. Engine, load and connection messages, the toolbar, the control strip, page
- * prompts and `<select>` menus are drawn around and over the stream. The pane no longer embeds an
- * iframe: most sites refuse to be framed, and a frame cannot show page prompts.
+ * BrowserPane — paneType='browser' (PAN-1549; rewritten for PAN-6038, FR-11; chrome shell for
+ * PAN-6039, PRD §6.6). A stream viewer of a tab in Overdeck's server browser: the pane binds to a
+ * tab (useBrowserTab, D-11), streams it over `/ws/browser` (BrowserStreamView) and sends the
+ * person's input to it while they control the tab. Engine, load and connection messages, the
+ * control strip, page prompts and `<select>` menus are drawn around and over the stream.
  *
- * Popups (D-9): when the shown tab opens a popup, the pane streams the popup and offers "Return
- * to <opener title>"; when the popup closes itself (its stream closes 4404) the pane returns.
+ * P3 builds the browser chrome around it from one context (useBrowserChrome): top to bottom the
+ * head, the owner's tab strip (hidden for a pinned pane), the toolbar, the find bar or device
+ * toolbar, the body (the new-tab page for a tab with no page, the PDF view for a PDF, else the
+ * stream, with the chrome overlays), the history dialog, the downloads shelf and the control
+ * strip. The pane shows `pane.browserTabId` once the binding resolved; activating a tab in the
+ * strip changes it. A popup the shown tab opens becomes the shown tab (it is in the strip, beside
+ * its opener); a shown tab that goes away hands over to its opener or another of the owner's tabs.
+ *
+ * Design Mode (PAN-6040, §5.6) is held by useDesignMode. The pane root catches its keys before
+ * the stream, and DesignLayer draws over the page. Switching tabs stops the current session.
  */
-import type { BrowserStreamInput, BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
+import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { BrowserStreamControl } from '../../../lib/browserStream'
 import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
-import styles from './browser/BrowserPane.module.css'
+import { BrowserChromeContext } from './browser/browserChromeContext'
+import { BrowserContextMenu } from './browser/BrowserContextMenu'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
+import { BrowserDeviceToolbar } from './browser/BrowserDeviceToolbar'
+import { BrowserDictation } from './browser/BrowserDictation'
+import { BrowserDownloadsShelf } from './browser/BrowserDownloadsShelf'
+import { BrowserDropOverlay } from './browser/BrowserDropOverlay'
+import { BrowserFindBar } from './browser/BrowserFindBar'
+import { BrowserHistoryDialog } from './browser/BrowserHistoryDialog'
+import { BrowserNavStatus } from './browser/BrowserNavStatus'
+import { BrowserNewTabPage } from './browser/BrowserNewTabPage'
 import { BrowserPagePrompt, type BrowserExternalAppOffer, type BrowserFileChooserOffer } from './browser/BrowserPagePrompt'
+import styles from './browser/BrowserPane.module.css'
 import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/BrowserPaneMessage'
+import { BrowserPdfView } from './browser/BrowserPdfView'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
+import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
+import { DesignLayer } from './browser/design/DesignLayer'
+import { useDesignMode } from './browser/design/useDesignMode'
+import { BrowserViewportResizeHandles } from './browser/BrowserViewportResizeHandles'
+import { BrowserZoomIndicator } from './browser/BrowserZoomIndicator'
+import { useBrowserChrome } from './browser/useBrowserChrome'
+import { useBrowserClipboard } from './browser/useBrowserClipboard'
+import { useBrowserDrop } from './browser/useBrowserDrop'
+import { useBrowserShortcuts } from './browser/useBrowserShortcuts'
 import { browserPaneOwner, useBrowserTab, type BrowserTabBindingError } from './browser/useBrowserTab'
+import { useBrowserZoomInput } from './browser/useBrowserZoomInput'
 
 /** The owner in a few words, for the pane head. */
 export const browserOwnerScope = (owner: BrowserTabOwner): string =>
   owner.kind === 'conversation' ? owner.name : owner.kind === 'issue' ? owner.issueId : 'Not tied to a conversation'
-
-const titleOf = (snapshot: BrowserTabSnapshot | null) => (snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.title : '')
 
 const bindingMessage = (error: BrowserTabBindingError): BrowserPaneMessageState =>
   error.kind === 'tab_limit'
@@ -58,27 +84,31 @@ const pageMessage = (snapshot: BrowserTabSnapshot | null): BrowserPaneMessageSta
 export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const binding = useBrowserTab(pane, ctx.workspaceId)
   const streamRef = useRef<BrowserStreamHandle | null>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const beforeTabChangeRef = useRef<() => void>(() => undefined)
   const owner = browserPaneOwner(pane)
+  // The pane's stored tab once the binding resolved: the strip activates another tab through it.
+  const storedTabId = usePanesStore(
+    (state) => state.panesByWorkspace[ctx.workspaceId]?.find((entry) => entry.paneId === pane.paneId)?.browserTabId,
+  )
+  const shownTabId = binding.tabId === null ? null : (storedTabId ?? binding.tabId)
   const [snapshot, setSnapshot] = useState<BrowserTabSnapshot | null>(null)
-  // The latest snapshot for event handlers: a popup can arrive before the snapshot renders.
-  const latestSnapshotRef = useRef<BrowserTabSnapshot | null>(null)
   const [control, setControl] = useState<BrowserStreamControl | null>(null)
   const [latencyMs, setLatencyMs] = useState<number | null>(null)
   const [fileChooser, setFileChooser] = useState<BrowserFileChooserOffer | null>(null)
   const [externalApp, setExternalApp] = useState<BrowserExternalAppOffer | null>(null)
   const [promptError, setPromptError] = useState<string | null>(null)
   const [selectMenu, setSelectMenu] = useState<{ readonly menu: BrowserSelectMenuOffer; readonly anchor: StreamBox | null } | null>(null)
-  const [popup, setPopup] = useState<{ readonly tabId: string; readonly openerTitle: string } | null>(null)
   const [closed, setClosed] = useState(false)
   // A stream that stopped for good (engine unavailable, session ended) and a reconnect in progress.
   const [streamFailure, setStreamFailure] = useState<BrowserPaneMessageState | null>(null)
   const [reconnecting, setReconnecting] = useState(false)
   const [streamGeneration, setStreamGeneration] = useState(0)
-  const shownTabId = popup?.tabId ?? binding.tabId
-  const send = (input: BrowserStreamInput) => streamRef.current?.send(input) ?? false
 
-  const showTab = (next: { readonly tabId: string; readonly openerTitle: string } | null) => {
-    latestSnapshotRef.current = null
+  // Another tab shown: what belonged to the previous tab's stream starts over.
+  const [streamedTabId, setStreamedTabId] = useState(shownTabId)
+  if (streamedTabId !== shownTabId) {
+    setStreamedTabId(shownTabId)
     setSnapshot(null)
     setControl(null)
     setLatencyMs(null)
@@ -86,8 +116,31 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     setExternalApp(null)
     setSelectMenu(null)
     setReconnecting(false)
-    setPopup(next)
+    setClosed(false)
   }
+
+  const chrome = useBrowserChrome({
+    deckKey: ctx.workspaceId,
+    pane,
+    owner,
+    tabId: shownTabId,
+    snapshot,
+    control,
+    streamRef,
+    onError: setPromptError,
+    onBeforeTabChange: () => beforeTabChangeRef.current(),
+  })
+  const zoomInput = useBrowserZoomInput(chrome.value)
+  const clipboard = useBrowserClipboard(chrome.value)
+  const drop = useBrowserDrop(chrome.value)
+  useBrowserShortcuts(chrome.value)
+  const { actions, ui } = chrome.value
+  const send = chrome.value.send
+  const design = useDesignMode({ tabId: shownTabId, send, canOperate: chrome.value.canOperate, rootRef })
+  useEffect(() => {
+    beforeTabChangeRef.current = design.stop
+  }, [design.stop])
+  const pinned = pane.browserPinnedTab === true
 
   const closeThisPane = () => usePanesStore.getState().closePane(ctx.workspaceId, pane.paneId)
 
@@ -109,12 +162,21 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     setStreamGeneration((value) => value + 1)
   }
 
+  /** The shown tab went away: its opener, else another of the owner's tabs, else the closed message. */
+  const onShownTabGone = () => {
+    const others = chrome.value.ownerTabs.filter((tab) => tab.tabId !== shownTabId)
+    const next = others.find((tab) => tab.tabId === snapshot?.openerTabId) ?? others[0]
+    if (next && !pinned) actions.activateTab(next.tabId)
+    else setClosed(true)
+  }
+
   const onOutput = (output: BrowserViewerOutput) => {
-    if (output.type === 'tab') {
-      latestSnapshotRef.current = output.snapshot
-      setSnapshot(output.snapshot)
-    } else if (output.type === 'popup') showTab({ tabId: output.tabId, openerTitle: titleOf(latestSnapshotRef.current) })
-    else if (output.type === 'stats') setLatencyMs(output.latencyMs)
+    chrome.handleOutput(output)
+    design.onOutput(output)
+    if (output.type === 'tab') setSnapshot(output.snapshot)
+    else if (output.type === 'popup') {
+      if (!pinned) actions.activateTab(output.tabId)
+    } else if (output.type === 'stats') setLatencyMs(output.latencyMs)
     else if (output.type === 'fileChooser') setFileChooser({ id: output.id, multiple: output.multiple, accept: output.accept })
     else if (output.type === 'fileChooserClosed') setFileChooser((open) => (open?.id === output.id ? null : open))
     else if (output.type === 'externalApp') setExternalApp({ id: output.id, url: output.url, scheme: output.scheme, origin: output.origin })
@@ -132,130 +194,161 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
       setSelectMenu({ menu, anchor: streamRef.current?.pageBoxToLocal(menu) ?? null })
     } else if (output.type === 'selectMenuClosed') setSelectMenu((open) => (open?.menu.id === output.id ? null : open))
     else if (output.type === 'control' && output.controller !== 'you') setSelectMenu(null)
+    else if (output.type === 'clipboard') clipboard.onClipboard(output)
+    else if (output.type === 'dropTicket') drop.onDropTicket(output)
   }
 
+  const cover = snapshot?.pdf ? 'pdf' : snapshot?.navStatus._tag === 'Idle' ? 'newtab' : null
+
   return (
-    <div className={styles.pane}>
-      <header className={styles.head}>
-        <Globe size={14} aria-hidden="true" />
-        <span className={styles.headTitle}>Browser</span>
-        <span className={styles.headScope}>{browserOwnerScope(owner)}</span>
-        <span className={styles.headSpacer} />
-        <button
-          type="button"
-          className={styles.iconButton}
-          aria-label="Close browser pane"
-          title="Close browser pane"
-          onClick={closeThisPane}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      </header>
-      <BrowserToolbar
-        snapshot={snapshot}
-        canOperate={control?.controller === 'you'}
-        onHistory={(delta) => send({ type: 'history', delta })}
-        onReload={() => send({ type: 'reload' })}
-        onStop={() => send({ type: 'stopLoading' })}
-        onNavigate={(url) => send({ type: 'navigate', url })}
-        returnTo={popup ? { title: popup.openerTitle, onReturn: () => showTab(null) } : null}
-      />
-      <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
-      <div className={styles.body}>
-        {fullMessage ? (
-          <BrowserPaneMessage
-            state={fullMessage}
-            tabId={shownTabId}
-            onRetry={retryFull}
-            onReloadPage={() => send({ type: 'reload' })}
-            onTabClosed={closeThisPane}
-          />
-        ) : shownTabId ? (
-          <BrowserStreamView
-            key={`${shownTabId}:${streamGeneration}`}
-            ref={streamRef}
-            tabId={shownTabId}
-            onOutput={onOutput}
-            onControl={setControl}
-            onConnectedChange={(connected) => {
-              setReconnecting(!connected)
-              // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
-              if (connected) return
-              setFileChooser(null)
-              setExternalApp(null)
-              setSelectMenu(null)
-            }}
-            onUnavailable={(unavailable) =>
-              setStreamFailure({
-                kind: 'unavailable',
-                reason: unavailable.reason,
-                message: unavailable.message,
-                fixCommand: unavailable.fixCommand,
-                ...(unavailable.libraries ? { libraries: unavailable.libraries } : {}),
-              })
-            }
-            onUnauthorized={() => setStreamFailure({ kind: 'unauthorized' })}
-            overlay={
-              <>
-                {overlayMessage ? (
-                  <BrowserPaneMessage
-                    state={overlayMessage}
-                    tabId={shownTabId}
-                    onRetry={() => setStreamGeneration((value) => value + 1)}
-                    onReloadPage={() => send({ type: 'reload' })}
-                    onTabClosed={closeThisPane}
-                  />
-                ) : null}
-                {selectMenu ? (
-                  <BrowserSelectMenu
-                    key={selectMenu.menu.id}
-                    menu={selectMenu.menu}
-                    anchor={selectMenu.anchor}
-                    onChoose={(index) => {
-                      send({ type: 'selectMenu', id: selectMenu.menu.id, index })
-                      setSelectMenu(null)
-                    }}
-                    onClose={() => setSelectMenu(null)}
-                  />
-                ) : null}
-                <BrowserPagePrompt
-                  tabId={shownTabId}
-                  control={control}
-                  fileChooser={fileChooser}
-                  externalApp={externalApp}
-                  send={send}
-                  onFileChooserDone={() => setFileChooser(null)}
-                  onExternalAppDone={() => setExternalApp(null)}
-                  onError={setPromptError}
-                />
-              </>
-            }
-            onGone={() => {
-              // A popup that closes itself returns the pane to its opener.
-              if (popup) showTab(null)
-              else setClosed(true)
-            }}
-          />
-        ) : (
-          <div className={styles.placeholder} role="status">
-            Opening the browser…
-          </div>
-        )}
-      </div>
-      {promptError ? (
-        <div className={styles.promptError} role="alert">
-          {promptError}
-          <button type="button" className={styles.textButton} onClick={() => setPromptError(null)}>
-            Dismiss
+    <BrowserChromeContext.Provider value={chrome.value}>
+      <div
+        ref={rootRef}
+        className={styles.pane}
+        data-browser-pane={pane.paneId}
+        tabIndex={-1}
+        onKeyDownCapture={design.handleKeyDown}
+        onKeyUpCapture={design.handleKeyUp}
+      >
+        <header className={styles.head}>
+          <Globe size={14} aria-hidden="true" />
+          <span className={styles.headTitle}>Browser</span>
+          <span className={styles.headScope}>{browserOwnerScope(owner)}</span>
+          <span className={styles.headSpacer} />
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label="Close browser pane"
+            title="Close browser pane"
+            onClick={closeThisPane}
+          >
+            <X size={14} aria-hidden="true" />
           </button>
+        </header>
+        {pinned ? null : <BrowserTabStrip />}
+        <BrowserToolbar designMode={{ on: design.on, canOperate: chrome.value.canOperate, onStart: design.start, onStop: design.stop }} />
+        <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
+        {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
+        <div className={styles.body}>
+          {fullMessage ? (
+            <BrowserPaneMessage
+              state={fullMessage}
+              tabId={shownTabId}
+              onRetry={retryFull}
+              onReloadPage={() => send({ type: 'reload' })}
+              onTabClosed={closeThisPane}
+            />
+          ) : shownTabId ? (
+            <>
+              {cover ? (
+                <div className={styles.bodyCover} data-browser-slot={cover}>
+                  {cover === 'pdf' ? <BrowserPdfView /> : <BrowserNewTabPage />}
+                </div>
+              ) : null}
+              <BrowserStreamView
+                key={`${shownTabId}:${streamGeneration}`}
+                ref={streamRef}
+                tabId={shownTabId}
+                onOutput={onOutput}
+                onControl={(nextControl) => {
+                  setControl(nextControl)
+                  design.onControl(nextControl)
+                }}
+                onConnectedChange={(connected) => {
+                  setReconnecting(!connected)
+                  // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
+                  if (connected) return
+                  setFileChooser(null)
+                  setExternalApp(null)
+                  setSelectMenu(null)
+                }}
+                onUnavailable={(unavailable) =>
+                  setStreamFailure({
+                    kind: 'unavailable',
+                    reason: unavailable.reason,
+                    message: unavailable.message,
+                    fixCommand: unavailable.fixCommand,
+                    ...(unavailable.libraries ? { libraries: unavailable.libraries } : {}),
+                  })
+                }
+                onUnauthorized={() => setStreamFailure({ kind: 'unauthorized' })}
+                onCtrlWheel={zoomInput.onCtrlWheel}
+                onEditShortcut={clipboard.onEditShortcut}
+                onRichPaste={clipboard.onRichPaste}
+                onDropFiles={drop.onDropFiles}
+                onDragState={drop.onDragState}
+                overlay={
+                  <>
+                    {overlayMessage ? (
+                      <BrowserPaneMessage
+                        state={overlayMessage}
+                        tabId={shownTabId}
+                        onRetry={() => setStreamGeneration((value) => value + 1)}
+                        onReloadPage={() => send({ type: 'reload' })}
+                        onTabClosed={closeThisPane}
+                      />
+                    ) : null}
+                    {selectMenu ? (
+                      <BrowserSelectMenu
+                        key={selectMenu.menu.id}
+                        menu={selectMenu.menu}
+                        anchor={selectMenu.anchor}
+                        onChoose={(index) => {
+                          send({ type: 'selectMenu', id: selectMenu.menu.id, index })
+                          setSelectMenu(null)
+                        }}
+                        onClose={() => setSelectMenu(null)}
+                      />
+                    ) : null}
+                    <DesignLayer
+                      design={design}
+                      toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
+                      viewport={snapshot?.viewport ?? null}
+                    />
+                    <BrowserPagePrompt
+                      tabId={shownTabId}
+                      control={control}
+                      fileChooser={fileChooser}
+                      externalApp={externalApp}
+                      send={send}
+                      onFileChooserDone={() => setFileChooser(null)}
+                      onExternalAppDone={() => setExternalApp(null)}
+                      onError={setPromptError}
+                    />
+                    <BrowserNavStatus />
+                    <BrowserZoomIndicator />
+                    <BrowserDropOverlay />
+                    <BrowserContextMenu />
+                    <BrowserDictation />
+                    {ui.panel === 'device' ? <BrowserViewportResizeHandles /> : null}
+                  </>
+                }
+                onGone={onShownTabGone}
+              />
+            </>
+          ) : (
+            <div className={styles.placeholder} role="status">
+              Opening the browser…
+            </div>
+          )}
         </div>
-      ) : null}
-      <BrowserControlStrip
-        control={control}
-        latencyMs={latencyMs}
-        onTake={() => send({ type: 'takeControl' })}
-        onRelease={() => send({ type: 'releaseControl' })}
-      />
-    </div>
+        {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
+        {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}
+        {promptError ? (
+          <div className={styles.promptError} role="alert">
+            {promptError}
+            <button type="button" className={styles.textButton} onClick={() => setPromptError(null)}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+        <BrowserControlStrip
+          control={control}
+          latencyMs={latencyMs}
+          onTake={() => send({ type: 'takeControl' })}
+          onRelease={() => send({ type: 'releaseControl' })}
+        />
+      </div>
+    </BrowserChromeContext.Provider>
   )
 }

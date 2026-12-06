@@ -1,0 +1,94 @@
+/* New-tab page (PAN-6039 WI-20, SPEC pane.newtab). Quiet rows; no colour signal. */
+
+.page {
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  padding: 36px 24px;
+  background: var(--background);
+}
+
+.column {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--accent);
+}
+
+.rowTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  flex: 0 0 auto;
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.favicon {
+  width: 14px;
+  height: 14px;
+}
+
+.icon {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+
+.empty {
+  margin: 0;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.engine {
+  margin: 0;
+  padding: 0 10px;
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 12px;
+  color: var(--muted-foreground);
+}

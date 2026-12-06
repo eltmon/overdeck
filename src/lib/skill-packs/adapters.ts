@@ -94,6 +94,14 @@ export interface KnownPack {
   optIn?: readonly string[];
   /** One-line statement of what leaves the machine, shown on the pack row. */
   disclosure?: string;
+  /** Human name shown on the pack row when it differs from the id (PAN-6152). */
+  displayName?: string;
+  /** Who wrote the upstream skills, as people search for them (PAN-6152). */
+  author?: string;
+  /** Other names people search for; also accepted as the pack id by add_skills (PAN-6152). */
+  aliases?: readonly string[];
+  /** One line of what the pack holds, shown on the pack row (PAN-6152). */
+  summary?: string;
   /** Plugin-root-relative dirs the skill scan skips (archived copies). */
   skillsExclude?: readonly string[];
   /**
@@ -115,13 +123,29 @@ export interface RootSkill {
 export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   mattpocock: {
     id: 'mattpocock',
+    displayName: "Matt Pocock's skills",
+    author: 'Matt Pocock',
+    aliases: ['matt pocock', 'pocock'],
+    summary: "Matt Pocock's engineering skills.",
     url: 'https://github.com/eltmon/skills',
     adapter: 'claude-plugin',
     optIn: ['setup-matt-pocock-skills'],
   },
-  deft: { id: 'deft', url: 'https://github.com/eltmon/directive', adapter: 'deft-readonly' },
+  deft: {
+    id: 'deft',
+    displayName: 'Deft Directive',
+    author: 'deftai',
+    aliases: ['directive', 'deftai'],
+    summary: 'Deft Directive skills, mounted read-only.',
+    url: 'https://github.com/eltmon/directive',
+    adapter: 'deft-readonly',
+  },
   sageox: {
     id: 'sageox',
+    displayName: 'SageOx',
+    author: 'SageOx',
+    aliases: ['ox'],
+    summary: 'SageOx session recording skills; adding it builds ox.',
     url: 'https://github.com/eltmon/ox',
     adapter: 'plain',
     skillsRoot: 'extensions/skills',
@@ -142,6 +166,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   },
   gstack: {
     id: 'gstack',
+    displayName: 'gstack',
+    author: 'Garry Tan',
+    aliases: ['garrytan', 'garry tan'],
+    summary: 'gstack skills and runtime; adding it runs its setup.',
     url: 'https://github.com/eltmon/gstack',
     adapter: 'gstack-runtime',
     optIn: GSTACK_OPT_IN_SKILLS,
@@ -150,6 +178,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   // Cursor's generated Claude Code build of poteto's pstack, from the eltmon/plugins fork (PAN-4728).
   pstack: {
     id: 'pstack',
+    displayName: 'pstack',
+    author: 'poteto',
+    aliases: ['poteto', 'pstack'],
+    summary: "poteto's pstack workflow skills (Cursor's Claude Code build).",
     url: 'https://github.com/eltmon/plugins',
     ref: 'ae5650febf4320793844c12c4adaa937f417f8da',
     adapter: 'claude-plugin',
@@ -168,6 +200,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   // Atlassian's official Rovo MCP plugin, upstream and commit-pinned (PAN-5165); skills/v1 holds archived v1 skills.
   atlassian: {
     id: ATLASSIAN_PACK_ID,
+    displayName: 'Atlassian Rovo',
+    author: 'Atlassian',
+    aliases: ['jira', 'confluence', 'rovo'],
+    summary: 'Atlassian Rovo MCP plugin skills for Jira and Confluence.',
     url: ATLASSIAN_PACK_URL,
     adapter: 'claude-plugin',
     ref: ATLASSIAN_PACK_COMMIT,
@@ -179,6 +215,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   // eltmon/remotion-skills main head 2026-11-17 (PAN-5464)
   remotion: {
     id: 'remotion',
+    displayName: 'Remotion',
+    author: 'Remotion',
+    aliases: ['remotion-dev'],
+    summary: 'Remotion video skills.',
     url: 'https://github.com/eltmon/remotion-skills',
     ref: '3e20ac75161bc34468845df714701cc9bf6075f4',
     adapter: 'plain',
@@ -188,6 +228,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   // eltmon/hyperframes main head 2026-11-17 (PAN-5464)
   hyperframes: {
     id: 'hyperframes',
+    displayName: 'HyperFrames',
+    author: 'HeyGen',
+    aliases: ['heygen'],
+    summary: 'HyperFrames (HTML-to-video) skills, including media-use and figma.',
     url: 'https://github.com/eltmon/hyperframes',
     ref: '34f98e6a04e572296e314485d8e2f330edb0ca69',
     adapter: 'claude-plugin',
@@ -197,6 +241,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   // eltmon/OpenMontage main head 2026-11-17 (PAN-5464)
   openmontage: {
     id: 'openmontage',
+    displayName: 'OpenMontage',
+    author: 'OpenMontage',
+    aliases: ['open montage', 'openmontageinc'],
+    summary: 'OpenMontage video production and provider skills.',
     url: 'https://github.com/eltmon/OpenMontage',
     ref: '2e003e65fa99a0f329478a2c1cdcf26bc481933a',
     adapter: 'plain',
@@ -208,6 +256,10 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
   // eltmon/video-use main head 2026-11-17 (PAN-5464)
   'video-use': {
     id: 'video-use',
+    displayName: 'video-use',
+    author: 'Browser Use',
+    aliases: ['browser-use', 'browser use'],
+    summary: 'video-use editing skill; transcribes with ElevenLabs Scribe.',
     url: 'https://github.com/eltmon/video-use',
     ref: '43cfc566833548093455c9d4a46bd69913b7e552',
     adapter: 'plain',

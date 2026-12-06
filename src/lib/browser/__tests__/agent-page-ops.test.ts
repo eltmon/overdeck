@@ -111,7 +111,7 @@ function setup() {
     openTab: vi.fn(),
     closeTab: vi.fn(async () => undefined),
     withLiveTab: async (tabId, work) => work(live.get(tabId)!.tab),
-    setViewport: vi.fn(async () => undefined),
+    adjust: vi.fn(async () => undefined),
     observeTabEvents: () => () => undefined,
   };
   const sessions = new AgentSessions({

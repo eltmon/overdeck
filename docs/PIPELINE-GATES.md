@@ -57,8 +57,10 @@ runs these steps in order. Each step that fails returns early with the named
    `failedCheck`. When every gate so far passed and Semgrep is on, the built-in
    `sast` gate runs last — `failedCheck: sast` only in `blocking` mode. See
    [Semgrep sast gate](#semgrep-sast-gate-pan-4590).
-8. In `ci` tests mode, if the CI test job already failed on this head, record
-   a failed `test` result — `failedCheck: test`.
+8. In `ci` tests mode, if the newest CI test result for this head is red,
+   record a failed `test` result — `failedCheck: test` — and stamp the head
+   on the artifact as `ciTestHead` (PAN-6178, see
+   [A CI test job re-run green](#a-ci-test-job-re-run-green-pan-6178)).
 9. A gate that could not run at all (a missing container, Docker down) defers
    the run without counting an attempt against it, rather than failing it.
    A container gate's readiness door (PAN-5809) has already started a
@@ -414,13 +416,16 @@ the **CI test job on the PR head is the test gate**:
   resurrection ladder, which lifts any `needs-you:` pause (PAN-2461), this
   one included. A green CI test job (a `check_run` success for the test job,
   or a `status` success for a test status, confirmed against the PR checks)
-  records a passed CI artifact — the reset.
+  records a passed CI artifact — the reset. A green run after a red one on
+  the same head is the newest result for that head, so it re-opens the
+  verdict the red run failed (PAN-6178, next section).
   What is not counted (review of #3993): a red test job on a `strike/` or
   `bypass/` PR (it is not the work agent's branch; the relay falls back to the
   plain CI FAILED message, which reaches only a live work agent); a test job
   whose failing checks all ended `CANCELLED`, `TIMED_OUT`, `STARTUP_FAILURE`,
   `STALE` or `ACTION_REQUIRED` (only `FAILURE`/`ERROR` are verdicts on the
-  code); a test job whose failing checks are all failing on the default
+  code); an aggregate test check that failed only because the test jobs it
+  needs were cancelled (PAN-6178); a test job whose failing checks are all failing on the default
   branch too (inherited from a red `main`); and a failure while the default
   branch's test verdict is unknown. The default branch's verdict is its newest
   commit (of the last 10) whose test checks all finished decisively: main's CI
@@ -874,6 +879,46 @@ attempt, and once after the last gate, including a gate that failed:
 
 With CI passed or unknown, every gate runs as before.
 
+The stop is sticky, but the verdict is not: at the end of the run the newest
+CI test result for the verified head decides (`ciTestGateVerdict`). If the
+failed job was re-run green after the stop and every local gate still ran
+(`notRun` is empty), the run drops the CI failure and goes on to its other
+checks. If gates were skipped, nothing proved them, so the run ends as
+`superseded` on the same head and the supervisor starts a fresh run, which
+reads the green result and runs every gate.
+
+### A CI test job re-run green (PAN-6178)
+
+GitHub keeps the newest check run per check name, so a failed job re-run
+green on the same head turns the PR green. Verification follows the same
+rule: the newest completed CI test result per head wins.
+
+- **The record.** A green test check on the head writes a passed per-run CI
+  artifact, which is now the newest result for that head
+  (`readLatestCiTestResult`). It also drops the relay's in-process memo of the
+  red head, so a later red run on the same head is recorded and counted again.
+- **The verdict.** When the latest verification verdict failed at `test`
+  with `ciTestHead` equal to that head, and the PR is still open,
+  `recordCiTestGatePass` re-requests verification through the guarded review
+  door (`cloister/ci-test-reverify.ts`, source `webhook`). The new run reads
+  the green result, runs its gates and journals its own
+  `verification.passed` or `verification.failed`. The door refuses a run
+  already in flight; the next green test-check webhook for the head asks
+  again.
+- **Close-out.** DoD row 3 reads the PR's newest test checks for a verdict
+  failed this way; see "Close-out's DoD row 3" in
+  [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md). A row that passes this way never
+  ran the acceptance-criteria or checklist checks, which follow the gates;
+  the review and the merge are the evidence for those.
+
+A cancelled workflow run is not a red test job. Its jobs end `CANCELLED`,
+but the aggregate `test` job, which needs the test shards, runs anyway and
+concludes `FAILURE`. The relay does not count that failure when every
+same-prefix test check that failed with it (`test-…`, `test (…)`,
+`test / …`) ended without a verdict (PAN-6178). This is what failed PAN-6151:
+its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
+re-run went green.
+
 ### Verification survives a dashboard restart (PAN-4532)
 
 The worker outlives a dashboard restart, but the request-review continuation
@@ -1153,6 +1198,21 @@ the process side is `src/lib/cloister/sast-run.ts`.
 invalid value is ignored with a warning, never read as `blocking`. A repo's
 `.pan.yaml` cannot set either key.
 
+**Policy tier (PAN-4593).** `security.semgrep.tier` is `local` by default. The
+two tiers keep the same diff scope, severity filter, gate mode and skipped
+failure behavior, but run different scanner commands:
+
+| Tier | Command and cwd | Credential environment |
+| --- | --- | --- |
+| Local | `semgrep scan --config <config> ... --json --metrics off --error -- <changed-path> ...` in the live repo root | `SEMGREP_APP_TOKEN` and `SEMGREP_RULES` removed |
+| Platform | `semgrep ci --oss-only --json --no-suppress-errors --baseline-commit <base> --include=/<changed-path> ...` in a disposable independent clone | resolved token/app URL plus explicit repository, branch, head commit and open PR/MR metadata; inherited `SEMGREP_*` and CI-detector variables removed |
+
+Platform policy comes from the authenticated Semgrep deployment, so it does
+not add `security.semgrep.configs` to argv. Every `--include` is root-anchored
+and escapes `\`, `[`, `]`, `*`, and `?`, which preserves the exact changed-file
+boundary instead of treating a path as a Semgrep glob. `--oss-only` prevents
+Secrets and proprietary-engine downloads.
+
 | Situation | Gate row | Run outcome |
 | --- | --- | --- |
 | Off, or Semgrep disabled | none | unchanged |
@@ -1180,13 +1240,25 @@ that the change caused (a deleted sanitizer) is missed; the security review
 lane covers that. Untracked files are not scanned. A root with no changed files
 runs no scan.
 
-**Never baseline mode.** `semgrep --baseline-commit` runs `git worktree add` in
-the shared `.git`, and a killed scan leaves that worktree registered. Explicit
-targets touch no git state.
+**Baseline mode only in the disposable clone.** Local's explicit targets touch
+no git state. Platform first makes a `git clone --no-local --no-checkout` under
+`~/.overdeck/tmp/semgrep-platform/`, checks out the captured head detached,
+restores the source repo's origin URL, and copies the current changed-file
+contents into the clone. It passes the merge base as `--baseline-commit`, so
+Semgrep records a diff scan instead of treating omitted paths as fixed by a
+full scan. `semgrep ci` may reset its cwd or create baseline worktrees, so the
+disposable clone protects both the live issue workspace and its shared git
+metadata. Cleanup runs after every outcome.
 
-**Exit codes.** `semgrep scan --json --metrics off --error` exits `0` when
-clean and `1` with findings. Any other code (an offline registry fetch gives
-`2`) skips the gate with the stderr tail as the reason.
+**Exit codes and JSON errors.** Local's `semgrep scan --json --metrics off
+--error` and Platform's command both classify exit `0` as clean and `1` as
+findings. Any other code skips the repo with a redacted stdout/stderr tail as
+the reason. Platform exit 13 is named specifically as an invalid token, with
+the recovery to replace `api_keys.semgrep` or `SEMGREP_APP_TOKEN`. A Platform
+JSON report whose top-level `errors` array is non-empty also skips that repo;
+findings from an incomplete report are never counted as a successful scan.
+Scanner, registry and authentication failures remain skipped, non-required
+gate results in advisory and blocking mode.
 
 **Process.** Each scan takes a slot in the quality-gate admission queue
 (`gateName: sast`, no memory footprint key) and releases it in `finally`. The
@@ -1195,9 +1267,15 @@ verification worker's run deadline is not spent waiting in the queue. It runs in
 group and the whole group is killed at `security.semgrep.timeout_seconds`
 (default 300). The child env sets `SEMGREP_ENABLE_VERSION_CHECK=0`,
 `SEMGREP_SEND_METRICS=off` and `OVERDECK_GATE_ADMITTED=1`, keeps Semgrep state
-in `~/.overdeck/tools/semgrep/`, and removes `SEMGREP_APP_TOKEN` and
-`SEMGREP_RULES`. Nothing in the gate throws into the runner: any failure is a
-skipped result.
+in `~/.overdeck/tools/semgrep/`, and removes `SEMGREP_RULES`. The sanitized
+Local environment removes `SEMGREP_APP_TOKEN`; Platform adds the resolved
+token and app URL only to its scanner child. It also sets `SEMGREP_REPO_NAME`,
+`SEMGREP_REPO_URL`, `SEMGREP_BRANCH`, `SEMGREP_COMMIT`, and, when an open review
+artifact exists, `SEMGREP_PR_ID` and `SEMGREP_JOB_URL`. The repository name is
+derived from origin, with the repo-root basename as a fallback. All inherited
+`SEMGREP_*` metadata/behavior keys and Semgrep's CI-detector keys are removed
+before these values are added. No agent pane receives the token. Nothing in the
+gate throws into the runner: any failure is a skipped result.
 
 **Suppression surfacing (FR-10).** The gate reads the same `-U0` diff for added
 `nosemgrep` comments (except in prose files such as `.md`, `.mdx` and `.txt`,
@@ -1208,7 +1286,7 @@ output even when the scan is skipped. They never fail the gate; the security
 review lane judges each one.
 
 **Review context (FR-4).** The run writes `<workspace>/.overdeck/sast-latest.json`
-with each repo's head. `buildReviewContext` adds `semgrepFindings` to the
+with the selected `tier` and each repo's head. `buildReviewContext` adds `semgrepFindings` to the
 manifest: `fresh` with the findings and suppressions when every reviewed head
 matches, `stale` when any head moved, `absent` when there is no record. Review
 never runs Semgrep itself. `formatTier1Summary` lists up to 10 findings and 10
@@ -1248,11 +1326,32 @@ verdicts of that kind journaled so far (`review.verdict APPROVED`,
 `uat.verdict passed`). Two failures on one head with no pass between share a
 key and deliver once; fail, pass, fail on one head delivers twice, and the
 keyed tmux/PTY-supervisor stores see the new key too. With no pass
-journaled the key is the pre-#4035 key. A delivery that did not land is not
-journaled, so the next verdict run retries it. A repeated verdict is skipped
+journaled the key is the pre-#4035 key. A delivery that did not land is
+journaled as `feedback.undelivered { kind, dedupKey?, reason }` instead
+(PAN-6190), so the Flywheel board shows "review feedback not delivered"; the
+skip check reads only `feedback.delivered`, so the next verdict run retries
+it. The review relay records `feedback.undelivered` on every branch that
+leaves the agent untold: no live target, a failed or unconfirmed nudge, a
+non-converging review loop, a feedback file that could not be written, a
+forge that does not show the rejection yet, and a delivery that hit the
+`specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
 feedback file written for the verdict stays in the workspace as the durable
-record the agent reads on its next start. Both `pan admin specialists done`
+record the agent reads on its next start.
+
+**Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
+The relays send their nudge with a dedup key, and the keyed delivery cascade
+(`deliverKeyedAgentMessage`, `lib/agents/delivery.ts`) uses only tiers that
+enforce the key: the PTY supervisor and tmux markers. A Codex agent launched
+on the app-server host has neither, so the keyed cascade refuses it with "the
+Codex app-server tier cannot enforce a dedup key", the same refusal ACP and
+Channels targets get. Every keyed relay (review, UAT, CodeRabbit, conflict
+repair, blocker wake) retries that refusal once unkeyed, and the unkeyed
+cascade delivers through the app-server socket. The review relay's
+`feedback.delivered` journal entry still deduplicates across processes.
+Before this, the keyed cascade fell through to a tmux paste into a pane that
+does not exist ("no current target"), and every review verdict on a Codex
+work agent stayed unread until someone relayed it with `pan tell`. Both `pan admin specialists done`
 and the dashboard verdict route (`POST /api/specialists/done`) journal the
 verdicts they record. Each skip is journaled as `feedback.skipped`; the
 review relay's repeated-delivery detector counts those since the key's last
@@ -2134,6 +2233,15 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
+- **Health snapshot after a restart (PAN-6151):** the health sampler takes
+  three collections 1 s apart before the spawn gate reads `fresh`; until then
+  every agent start is refused as "System health is still measuring". A
+  collection never waits for issue-state, git or forge reads: specialist
+  lifecycles come from a background read, and specialist panes count as warm
+  until it completes. A collection still running after 5 s logs
+  `[system-health] collection still running after 5000ms: …` with each phase's
+  duration or `pending`, and one that finished slowly logs
+  `[system-health] slow collection …`.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
@@ -2438,6 +2546,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`, and `feedback.undelivered` on each Needs-you branch) (`data.kind`, `dedupKey`, `agentId`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay (`data.kind`, `dedupKey` when the relay had one, `reason`) |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
@@ -2448,6 +2557,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `handoff.deferred` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), when a spawn guardrail or a stack-unhealthy answer (`reason: 'guardrails'` \| `'stack-unhealthy'`) refused the auto-start |
 | `handoff.retried` / `.abandoned` | deacon-lite's `retryDeferredHandoffs`, on each retry and when it stops; also `completePlanningForIssue` (`.abandoned`, `outcome: 'failed'`) when the auto-start failed in a way no wait fixes |
 | `handoff.started` | `completePlanningForIssue`, when the auto-start is accepted; also deacon-lite's `retryDeferredHandoffs`, when a deferred retry is accepted |
+| `planning.finalized` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), right after the `planning.sync` completed event of a successful finalize (source `complete-planning`, `data.agentId`); read by `plannerHasHandedOff` so a finalized planner raises no turn-end Needs-you item; not a pipeline step, so `lastPipelineStep` / `lastPipelineEntry` skip it (PAN-6144) |
 | `operator.decision-requested` | `pan ask` (`src/cli/commands/ask.ts`), when a work agent needs an operator decision |
 | `operator.decision-answered` | the dashboard answer route, a delivered dashboard message, or a delivered `pan tell` to the asking agent |
 | `operator.decision-withdrawn` | `pan ask --withdraw` |

@@ -172,4 +172,59 @@ describe('push classifier (PAN-2354)', () => {
     expect(n.body.length).toBeLessThanOrEqual(140);
     expect(n.body.endsWith('…')).toBe(true);
   });
+
+  describe('issue titles in the private title only (PAN-6118)', () => {
+    it('stamps the title onto a pipeline.journal merge.failed title, leaving the public title and tag bare', () => {
+      const withTitle = edgeNotificationFromEvent(
+        { type: 'pipeline.journal', timestamp: NOW, payload: { issueId: 'PAN-6038', entry: { type: 'merge.failed', at: NOW } } },
+        { issueTitle: () => 'Browser stream protocol' },
+      );
+      expect(withTitle?.title).toBe('Failed · PAN-6038 (Browser stream protocol)');
+      expect(withTitle?.publicTitle).toBe('Failed · PAN-6038');
+
+      const withoutTitle = edgeNotificationFromEvent(
+        { type: 'pipeline.journal', timestamp: NOW, payload: { issueId: 'PAN-6038', entry: { type: 'merge.failed', at: NOW } } },
+      );
+      expect(withTitle?.tag).toBe(withoutTitle?.tag);
+    });
+
+    it('stamps the title onto an agent.heartbeat_dead title, leaving the public title bare', () => {
+      const withTitle = edgeNotificationFromEvent(
+        { type: 'agent.heartbeat_dead', timestamp: NOW, payload: { agentId: 'agent-pan-6038', issueId: 'PAN-6038' } },
+        { issueTitle: () => 'Browser stream protocol' },
+      );
+      expect(withTitle?.title).toBe('Failed · PAN-6038 (Browser stream protocol)');
+      expect(withTitle?.publicTitle).toBe('Failed · PAN-6038');
+    });
+
+    it('produces a Question title with the issue title and role; without issueTitle every existing case still holds', () => {
+      const { items } = pendingItemsFromEnrichment(
+        {
+          agentId: 'agent-pan-6038',
+          issueId: 'PAN-6038',
+          role: 'work',
+          pendingAskUserQuestion: { toolUseId: 'toolu_01', askedAt: NOW, questions: [{ question: QUESTION_TEXT }] },
+        },
+        { issueTitle: () => 'Browser stream protocol' },
+      );
+      const n = toNotification(items[0]!, { includePreview: false, now: NOW });
+      expect(n.title).toBe('Question · PAN-6038 (Browser stream protocol) work');
+      expect(n.publicTitle).toBe('Question · PAN-6038');
+    });
+
+    it('never calls issueTitle for an enrichment payload with no pending AUQ, plan or permission', () => {
+      const issueTitle = vi.fn(() => 'Browser stream protocol');
+      const { items } = pendingItemsFromEnrichment({ agentId: 'agent-pan-6038', issueId: 'PAN-6038' }, { issueTitle });
+      expect(items).toEqual([]);
+      expect(issueTitle).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the bare id when issueTitle throws', () => {
+      const n = edgeNotificationFromEvent(
+        { type: 'pipeline.journal', timestamp: NOW, payload: { issueId: 'PAN-6038', entry: { type: 'merge.failed', at: NOW } } },
+        { issueTitle: () => { throw new Error('boom'); } },
+      );
+      expect(n?.title).toBe('Failed · PAN-6038');
+    });
+  });
 });

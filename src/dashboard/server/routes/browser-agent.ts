@@ -129,7 +129,7 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
     openTab: (input) => runHost(service.openTab(input)),
     closeTab: (tabId) => runHost(service.closeTab(tabId)),
     withLiveTab: (tabId, work) => runHost(service.withLiveTab(tabId, work)),
-    setViewport: (tabId, size) => runHost(service.setViewport(tabId, size)),
+    adjust: (tabId, adjustment) => runHost(service.adjustTab(tabId, adjustment)),
     observeTabEvents: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

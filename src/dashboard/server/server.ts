@@ -34,6 +34,7 @@ import { WorkspaceServiceLive } from './services/workspace-service.js';
 import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
+import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -75,6 +76,7 @@ import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
 import { specialistsRouteLayer } from './routes/specialists.js'
 import { costsRouteLayer } from './routes/costs.js'
+import { usageRouteLayer } from './routes/usage.js'
 import { cloisterRouteLayer } from './routes/cloister.js'
 import { resourcesRouteLayer } from './routes/resources.js'
 import { commandDeckRouteLayer } from './routes/command-deck.js'
@@ -127,7 +129,13 @@ import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
+import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
+import { browserSitesRouteLayer } from './routes/browser-sites.js'
+import { browserHistoryRouteLayer } from './routes/browser-history.js'
+import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
+import { browserDropRouteLayer } from './routes/browser-drop.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
+import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -143,6 +151,7 @@ import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
+import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
 import { conversationCompactSendRouteLayer } from './routes/conversation-compact-send.js'; // PAN-6057
 import { conversationMessageCancelRouteLayer } from './routes/conversation-message-cancel.js';
 import { sendNowRouteLayer } from './routes/send-now.js';
@@ -167,6 +176,9 @@ import { prereqsRouteLayer } from './routes/prereqs.js';
 import { cliproxyRouteLayer } from './routes/cliproxy.js';
 import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { planUsageRouteLayer } from './routes/plan-usage.js';
+import { planUsageAccountsRouteLayer } from './routes/plan-usage-accounts.js';
+import { planUsageCreditsRouteLayer } from './routes/plan-usage-credits.js';
+import { planUsageReadoutsRouteLayer } from './routes/plan-usage-readouts.js';
 import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
@@ -463,6 +475,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   workspaceRegistryRouteLayer,
   specialistsRouteLayer,
   costsRouteLayer,
+  usageRouteLayer,
   cloisterRouteLayer,
   resourcesRouteLayer,
   commandDeckRouteLayer,
@@ -474,7 +487,13 @@ export const makeRoutesLayer = Layer.mergeAll(
   computerUseRouteLayer,
   browserRouteLayer,
   browserAgentRouteLayer,
+  browserProfilesRouteLayer, // PAN-6044
+  browserSitesRouteLayer, // PAN-6044
+  browserHistoryRouteLayer, // PAN-6039
+  browserDownloadsRouteLayer, // PAN-6039
+  browserDropRouteLayer, // PAN-6039
   browserStreamRouteLayer,
+  browserDesignRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,
@@ -490,6 +509,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationBookmarksRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
+  conversationDraftsRouteLayer,
   conversationCompactSendRouteLayer,
   conversationMessageCancelRouteLayer,
   sendNowRouteLayer,
@@ -514,6 +534,9 @@ export const makeRoutesLayer = Layer.mergeAll(
   cliproxyRouteLayer,
   githubQuotaRouteLayer,
   planUsageRouteLayer,
+  planUsageAccountsRouteLayer,
+  planUsageCreditsRouteLayer,
+  planUsageReadoutsRouteLayer,
   planUsageSetupRouteLayer,
   githubIdentitiesRouteLayer,
   diskAlertRouteLayer,
@@ -627,6 +650,9 @@ const IssueLifecycleServiceLive = IssueLifecycleLive.pipe(
   Layer.provide(TrackerClientsLive),
 );
 
+// PAN-6044: BrowserProfiles reads the same ServerBrowser instance (layers are memoized).
+const BrowserProfilesLive = BrowserProfilesBaseLive.pipe(Layer.provide(ServerBrowserLive));
+
 const DomainServicesLive = Layer.mergeAll(
   ReadModelWithOverdeckLive,
   AgentStateServiceLive,
@@ -640,6 +666,7 @@ const DomainServicesLive = Layer.mergeAll(
   PanOpenLive,
   OverdeckCostResolverLive,
   ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
+  BrowserProfilesLive, // PAN-6044: browser profiles over the host
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────

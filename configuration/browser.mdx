@@ -126,6 +126,17 @@ browser:
   memory_saver:
     enabled: true
     idle_hours: 4         # whole hours, 1-168
+  default_profile: default        # the profile new tabs use when no rule picks another
+  profile_scope: shared           # shared | project | workspace
+  identity: standard              # standard | chrome
+  search_engine: duckduckgo       # duckduckgo | google | bing | brave | kagi | ecosia | custom
+  custom_search_url: ""            # required for custom; include %s for the query
+  open_links_in: overdeck         # overdeck | system
+  home_page: null                 # null for the new-tab page, or an absolute http(s) URL
+  default_zoom: 100               # one of Chromium's zoom steps, 25-500
+  default_appearance: system      # system | light | dark
+  default_viewport: fill          # fill | preset:<id>[:landscape] | freeform:<width>x<height>
+  downloads_dir: /home/you/Downloads
 ```
 
 | Key | Default | Range | What it does |
@@ -136,9 +147,24 @@ browser:
 | `max_tabs` | `32` | 1 to 64 | The most tabs the server keeps, loaded or not. One more is refused with `tab_limit_reached`. |
 | `memory_saver.enabled` | `true` | `true`, `false` | Frees tabs nobody has looked at for a while. |
 | `memory_saver.idle_hours` | `4` | 1 to 168 | Awake hours a tab goes unviewed before Memory Saver frees it. Values are rounded and clamped to the range. |
+| `default_profile` | `default` | a profile id | The profile new tabs use when no binding and no scope rule picks another. A profile that no longer exists counts as `default`. See [Profiles](#profiles). |
+| `profile_scope` | `shared` | `shared`, `project`, `workspace` | "New tabs use": the default profile, one profile per project, or one per issue workspace. |
+| `identity` | `standard` | `standard`, `chrome` | What the browser tells sites it is. See [Browser identity](#browser-identity). |
+| `search_engine` | `duckduckgo` | `duckduckgo`, `google`, `bing`, `brave`, `kagi`, `ecosia`, `custom` | The address bar's search engine. |
+| `custom_search_url` | empty | an empty string or a valid URL containing `%s` | The search URL template used when `search_engine` is `custom`; `%s` receives the encoded query. |
+| `open_links_in` | `overdeck` | `overdeck`, `system` | Where conversation and terminal links open. Shift-click uses the other destination for one link. |
+| `home_page` | `null` | `null` or an absolute HTTP(S) URL up to 2048 characters | What a new tab opens. `null` shows Overdeck's new-tab page. |
+| `default_zoom` | `100` | a Chromium zoom step from 25 to 500 | The zoom for a site that has no saved per-site value. |
+| `default_appearance` | `system` | `system`, `light`, `dark` | The appearance for a site that has no saved per-site value. |
+| `default_viewport` | `fill` | `fill`, `preset:<id>[:landscape]`, `freeform:<width>x<height>` | The viewport for new tabs. Freeform sides are 240–3840 pixels and the area is at most 3840×2160. |
+| `downloads_dir` | `~/Downloads` | an absolute path | Where the dashboard host saves browser downloads. The default is the current user's Downloads directory. |
 
 An invalid value stops the config from loading with a message such as
 `config.yaml: browser.engine must be one of auto, bundled, external`.
+
+The same settings are available in **Settings → Browser**. **Engine** controls the browser binary,
+sandbox and Memory Saver. **General** controls search, link routing, the home page, default zoom,
+appearance, viewport and downloads folder. Settings writes preserve comments in `config.yaml`.
 
 ## When the engine cannot start
 
@@ -205,3 +231,97 @@ never pile up to `browser.max_tabs`.
   replaced.
 - **The dashboard restarts** (`pan reload`, `pan restart`): Chromium stops with it. Open tabs are
   saved in `overdeck.db` and come back as unloaded tabs that load on first use.
+
+## Profiles
+
+A profile is a separate cookie jar with its own storage, cache and site settings. Every tab has one profile, fixed when the tab opens. Manage profiles in
+**Settings → Browser → Profiles** or with `pan browser profile`.
+
+| Kind | What it is |
+| --- | --- |
+| Persistent | A profile you create. `Default` is the built-in persistent profile. |
+| Ephemeral | The built-in `Incognito` profile. Nothing is written to disk, its tabs never come back after a restart, and its cookies are cleared when its last tab closes. |
+| Imported | A profile filled from a desktop browser (the cookie import, coming in a later release). |
+| Managed | A profile Overdeck makes for a project or an issue workspace when "New tabs use" asks for one. Overdeck deletes it when its project or workspace goes away and it has no tabs left. |
+
+You can keep up to 24 persistent and imported profiles (built-in and managed profiles do not
+count). A name has at most 48 characters, and two profiles cannot share a name (case is ignored).
+Built-in profiles cannot be renamed or deleted; managed profiles cannot be renamed.
+
+**Which profile a new tab uses.** When you open a tab without naming a profile, the first match
+wins:
+
+1. A binding for the tab's owner: its issue workspace or its conversation.
+2. A binding for the owner's project.
+3. The "New tabs use" rule (`browser.profile_scope`): `One per project` uses the project's managed
+   profile; `One per workspace` uses the issue workspace's managed profile (a conversation in a
+   project uses the project's). `Shared Default` skips this step.
+4. The default profile (`browser.default_profile`), or `Default` when that profile is gone.
+
+A binding says "new tabs in this project, workspace or conversation use this profile". Write one
+when you create a profile ("New tabs in a project"), or with
+`pan browser profile use project:<key> <profile>`; `inherit` removes it. A popup keeps its
+opener's profile. To move a tab to another profile, reopen it there:
+`pan browser reopen <tabId> --profile <id>`.
+
+Tabs on a linked machine keep a separate cookie jar for that machine.
+
+## Site settings
+
+Each profile remembers, per site:
+
+- **Permissions.** A page can ask for the camera, the microphone, your location, notifications
+  and reading the clipboard. Each has a decision per origin: Ask (no decision saved), Allow or
+  Block. Overdeck shows the page's request in the tab and asks you; answer with "Remember for
+  this profile" to save the decision, or without it to keep it until the profile's browser
+  closes. A request nobody answers is dismissed after 60 seconds. Screen sharing is not
+  available yet; a page that asks for it is refused.
+- **Zoom and appearance.** A zoom percent (Chrome's steps, 25% to 500%) and an appearance
+  (System, Light or Dark) for a site. A site is a host and its port, so `localhost:6006` and
+  `localhost:5173` keep their own settings.
+
+Change them in **Settings → Browser → Site settings** or with `pan browser site`. Changes apply to
+open tabs at once. A page you open, navigate or reload from Overdeck sees its site's settings from
+its first script. A page reached by a link to another site gets them as it loads, so a script that
+reads the color scheme once, at startup, can still see the previous site's value.
+
+## Certificates
+
+A page whose certificate fails to verify (for example a staging server signed by a private
+authority) does not load. The tab shows the error and the certificate's details: issuer, subject,
+validity, SHA-256 fingerprint and public-key (SPKI) hash. `pan browser cert trust <tabId>` prints
+the same details.
+
+Trusting a certificate is not available yet. Overdeck would have to bind the trust to the exact
+certificate the browser received, for one site and one error, and the browser engine does not yet
+offer a way to do that safely. Until it does, every certificate error is refused. Follow
+[#6138](https://github.com/eltmon/overdeck/issues/6138).
+
+## Browser identity
+
+What Overdeck's browser tells sites it is, in **Settings → Browser → Browser identity** or with
+`pan browser identity`:
+
+- **Standard** (default) presents Chromium honestly: a `Chrome/<version>` user agent and the
+  `Chromium` brand.
+- **Chrome-compatible** also claims the `Google Chrome` brand, for sites that refuse anything else.
+
+A change takes effect for new tabs. A few sites get an exception: Google sign-in pages always get
+Standard (Google refuses sign-in from a browser that claims to be another one), and in Standard
+mode Chase (in any frame) and Coupang, Danawa and SSG (top-level pages) get Chrome-compatible.
+
+## Clear cookies
+
+Clearing a profile's cookies signs every tab that uses it out of every site, agents' tabs included.
+Saved passwords, history and site settings stay. It cannot be
+undone. Use **Settings → Browser** (the Profiles table's "Clear data", or "Session & cookies") or
+`pan browser profile clear <id>`. "Clear Google cookies" (`--google`) removes only `google.com`
+cookies, which ends Google and YouTube sign-ins on Google's own pages. Clearing `Incognito` closes
+its browser.
+
+## Notes storage
+
+Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one JSON row per note),
+and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
+dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
+notes tray deletes them too. Nothing else reads or sends them in this release.

@@ -63,6 +63,22 @@ describe('popup adoption (PAN-6037, T3-10)', () => {
     });
   });
 
+  it("adopts a floating tab's popup into the same group (PAN-6039 D-18)", async () => {
+    const harness = hostHarness();
+    await harness.run(
+      Effect.gen(function* () {
+        return yield* (yield* ServerBrowser).openTab({ owner: { kind: 'floating', group: 'g1' } });
+      }),
+    );
+    emitPopup(harness, harness.context.pagesOpened[0]!, 'https://example.com/');
+    await settle();
+    const tabs = await listAll(harness);
+    expect(tabs.map((tab) => tab.owner)).toEqual([
+      { kind: 'floating', group: 'g1' },
+      { kind: 'floating', group: 'g1' },
+    ]);
+  });
+
   it('closes a popup that opens a denied scheme and creates no tab', async () => {
     const harness = hostHarness();
     const { page } = await openerTab(harness);

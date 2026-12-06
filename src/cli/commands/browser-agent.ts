@@ -13,17 +13,10 @@ import path from 'node:path';
 
 import type { Command } from 'commander';
 
+import { browserRequest } from './browser-request.js';
+
 type Json = Record<string, unknown>;
 
-/** `browserRequest` of browser.ts (passed in, so the two files do not import each other). */
-export type BrowserRequest = (
-  path: string,
-  init: { readonly method: string; readonly body?: unknown },
-) => Promise<{ status: number; body: unknown } | null>;
-
-let browserRequest: BrowserRequest = async () => {
-  throw new Error('registerBrowserAgentCommands was not called');
-};
 
 interface PageFlags {
   readonly tab?: string;
@@ -134,8 +127,7 @@ function statusSummary(status: Json): string {
   return [`${String(status.tabId)}  ${String(status.url ?? '')}  (${who})`, ...(dialog ? [`Dialog (${dialog.type}): ${dialog.message}`] : [])].join('\n');
 }
 
-export function registerBrowserAgentCommands(browser: Command, request: BrowserRequest): void {
-  browserRequest = request;
+export function registerBrowserAgentCommands(browser: Command): void {
   addStepOptions(browser.command('goto <url>').description('Load a URL in your current tab'))
     .option('--readiness <load|domContentLoaded|none>', "Wait for 'load' (default), 'domContentLoaded' or nothing")
     .action((url: string, flags: StepFlags & { readiness?: string }) =>

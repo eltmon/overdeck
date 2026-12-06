@@ -40,6 +40,8 @@ const PROVIDER_ENV_KEYS = new Set([
   'NOUS_API_KEY',
   'DASHSCOPE_API_KEY',
   'QUANTUMLLAMA_API_KEY',
+  // PAN-4593: Platform credentials are re-added only to the isolated Semgrep scan.
+  'SEMGREP_APP_TOKEN',
 ]);
 
 /** All keys that should be stripped by default. */

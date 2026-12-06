@@ -3,6 +3,7 @@ import { findSecretMatches, redactSensitiveText } from '../../../src/lib/secret-
 
 const GITHUB_TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
 const AWS_KEY = 'AKIAIOSFODNN7EXAMPLE';
+const SEMGREP_TOKEN = '0123456789abcdef'.repeat(4);
 // Assembled at runtime: GitHub push protection rejects the literal even though it is fake.
 const SLACK_TOKEN = ['xoxb', '1234567890', 'abcdefghijklmnopqrstuv'].join('-');
 
@@ -67,6 +68,7 @@ describe('findSecretMatches', () => {
     expect(names('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF-ghi_JKL')).toEqual(['jwt']);
     expect(names('postgres://user:pass@host:5432/db')).toEqual(['database-url']);
     expect(names('https://alice:s3cret@example.com/')).toEqual(['basic-auth-url']);
+    expect(names(`SEMGREP_APP_TOKEN=${SEMGREP_TOKEN}`)).toEqual(['semgrep-token']);
     expect(names('-----BEGIN EC PRIVATE KEY-----\nabc\n-----END EC PRIVATE KEY-----')).toEqual(['private-key']);
     expect(names('-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----')).toEqual([]);
     expect(names('nothing secret here')).toEqual([]);
@@ -78,5 +80,41 @@ describe('findSecretMatches', () => {
     expect(matches.map((match) => match.pattern)).toEqual(['aws-access-key', 'private-key', 'token']);
     for (let i = 1; i < matches.length; i++) expect(matches[i]!.start).toBeGreaterThanOrEqual(matches[i - 1]!.end);
     expect(redactSensitiveText(text)).toBe('[REDACTED_AWS_KEY] then [REDACTED_PRIVATE_KEY] then [REDACTED_TOKEN]');
+  });
+});
+
+describe('Semgrep Platform token', () => {
+  it.each([
+    [`export SEMGREP_APP_TOKEN=${SEMGREP_TOKEN}`, 'export SEMGREP_APP_TOKEN=[REDACTED]'],
+    [`{"semgrep_token":"${SEMGREP_TOKEN}"}`, `{"semgrep_token":"[REDACTED_SEMGREP_TOKEN]"}`],
+    [`semgrep_api_key = '${SEMGREP_TOKEN}'`, "semgrep_api_key = '[REDACTED_SEMGREP_TOKEN]'"],
+    [`api_keys:\n  semgrep: ${SEMGREP_TOKEN}\nother: value`, 'api_keys:\n  semgrep: [REDACTED_SEMGREP_TOKEN]\nother: value'],
+  ])('blocks the exact credential value and preserves its label in %s', (text, redacted) => {
+    const start = text.indexOf(SEMGREP_TOKEN);
+    expect(findSecretMatches(text)).toEqual([{
+      pattern: 'semgrep-token',
+      start,
+      end: start + SEMGREP_TOKEN.length,
+    }]);
+    expect(redactSensitiveText(text)).toBe(redacted);
+  });
+
+  it('lets the wider environment-assignment range keep its pinned display replacement', () => {
+    const text = `SEMGREP_APP_TOKEN=${SEMGREP_TOKEN}`;
+    expect(findSecretMatches(text)).toEqual([{
+      pattern: 'semgrep-token',
+      start: 'SEMGREP_APP_TOKEN='.length,
+      end: text.length,
+    }]);
+    expect(redactSensitiveText(text)).toBe('SEMGREP_APP_TOKEN=[REDACTED]');
+  });
+
+  it.each([
+    ['bare SHA-256', SEMGREP_TOKEN],
+    ['upper-case', `semgrep_token=${'A'.repeat(64)}`],
+    ['short', `semgrep_token=${'a'.repeat(63)}`],
+    ['long', `semgrep_token=${'a'.repeat(65)}`],
+  ])('does not match %s text', (_name, text) => {
+    expect(findSecretMatches(text).filter((match) => match.pattern === 'semgrep-token')).toEqual([]);
   });
 });

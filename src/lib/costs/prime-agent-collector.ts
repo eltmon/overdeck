@@ -9,6 +9,7 @@ import { getOverdeckHome } from '../paths.js';
 import { listPrimeAgentSessionFiles } from '../runtimes/storage/prime-agent.js';
 import { readLaunchEfforts } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
+import type { AccountKey } from './account-key.js';
 import { join } from 'node:path';
 
 export interface PrimeAgentCollectedCostEvent {
@@ -27,6 +28,7 @@ export interface PrimeAgentCollectedCostEvent {
   requestId: string;
   sourceFile: string;
   effort: EffortLevel | null;
+  accountKey: AccountKey;
 }
 
 function issueIdFromAgentName(name: string): IssueId | null {
@@ -83,6 +85,7 @@ export async function collectPrimeAgentCostEvents(home = getOverdeckHome()): Pro
         requestId: event.requestId,
         sourceFile: file,
         effort: effortFor(event.sessionId) ?? null,
+        accountKey: 'unknown',
       });
     }
   }

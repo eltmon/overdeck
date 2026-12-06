@@ -26,12 +26,24 @@ export function skillPackRouteResult(response: DashboardApiResponse, project: (j
 
 const listSkillPacks: OverdeckTool = {
   name: 'list_skill_packs',
-  description: 'List the known skill packs and pack groups: which are added, which you can add (dashboardAddable), and the CLI command for the rest. Use it before preview_skill_pack.',
+  description: 'List the known skill packs and pack groups: which are added, which you can add (dashboardAddable), and the CLI command for the rest. Pass query to find packs by name, author or alias (for example poteto finds pstack) or by skill name; each returned pack then lists its matching skill ids. Use it before preview_skill_pack.',
   scope: 'read:state',
   audience: 'any',
-  inputSchema: { type: 'object', properties: {} },
-  async run(_args, ctx) {
-    return skillPackRouteResult(await ctx.api.request('GET', '/api/skills/packs/available'));
+  inputSchema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description: 'Find packs by id, name, author or alias (for example poteto), or by skill name; each returned pack lists its matching skill ids.',
+      },
+    },
+  },
+  async run(args, ctx) {
+    const query = optionalString(args, 'query');
+    if (!query.ok) return query.error;
+    const text = query.value?.trim();
+    const path = text ? `/api/skills/packs/available?q=${encodeURIComponent(text)}` : '/api/skills/packs/available';
+    return skillPackRouteResult(await ctx.api.request('GET', path));
   },
 };
 
