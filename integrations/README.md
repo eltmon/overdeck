@@ -11,9 +11,11 @@ own README, version, changelog and tests. All of them are MIT licensed
 | `openclaw/` | OpenClaw | npm package with `openclaw.plugin.json` |
 | `grok-build/` | Grok Build, xAI's local coding agent | `.grok-plugin/plugin.json` and `.mcp.json` |
 | `grok-bot/` | Grok Bot and the xAI API | `.cursor-plugin/plugin.json` and an `mcp.json` that runs the connector over stdio |
-| `shared/` | all of them | the shared skill and its sync script |
+| `claude-code/` | Claude Code | `.claude-plugin/plugin.json` and `.mcp.json`; listed by the root `.claude-plugin/marketplace.json` |
+| `codex/` | Codex | Agent Plugins `plugin.json` and `mcp.json`; listed by the root `.agents/plugins/marketplace.json` |
+| `shared/` | all of them | the shared skill, the logo and the sync scripts |
 
-## The shared skill
+## The shared skill and logo
 
 Every plugin bundles the same `overdeck` skill: what Overdeck is, the tool
 groups, how to connect, and the safety rules a bot must follow. The source is
@@ -24,10 +26,13 @@ from the repository root:
 node integrations/shared/sync-skill.mjs
 ```
 
-It writes the copy at `<platform>/skills/overdeck/SKILL.md` for each
-platform. Never edit a copy by hand. `node integrations/shared/sync-skill.mjs --check`
-writes nothing and exits 1 when a copy differs from the source or is
-missing; the `integrations` CI job runs that check on every pull request,
+It writes the copy at `<platform>/skills/overdeck/SKILL.md` for six
+packages: `hermes`, `openclaw`, `grok-build`, `grok-bot`, `claude-code` and
+`codex`. It also copies the Overdeck logo, [`shared/logo.svg`](shared/logo.svg),
+to `<package>/assets/logo.svg` for `claude-code`, `codex`, `grok-build` and
+`grok-bot`. Never edit a copy by hand. `node integrations/shared/sync-skill.mjs --check`
+covers the skill and the logo: it writes nothing and exits 1 when a copy
+differs from its source or is missing; the `integrations` CI job runs that check on every pull request,
 and `tests/unit/integrations/sync-skill.test.ts` tests the script against
 fixtures and checks the committed copies.
 
@@ -51,6 +56,15 @@ fixtures and checks the committed pins. Placeholders such as
 by a digit under `integrations/` counts as a pin, so write a historical
 version without that prefix.
 
+The script also sets the `version` of `claude-code/.claude-plugin/plugin.json`
+and `codex/plugin.json` to the root version, because Claude Code and Codex
+cache an installed plugin by its version: a release that moves the pin
+reaches installed users only when the version changes too. Each such version
+counts as one pin. The two root marketplace files,
+`.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`,
+hold no version and no pin, so the release never has to stamp a file outside
+`integrations/`.
+
 ## Continuous integration
 
 The `integrations` job in `.github/workflows/ci.yml` runs on every pull
@@ -59,8 +73,8 @@ request. It runs the shared skill check
 (`node integrations/shared/sync-core-pins.mjs --check`), installs `hermes/`
 on Python 3.11 with its `test` extra and runs `python -m pytest integrations/hermes`,
 and runs `npm ci`, `npm run build` and `npm test` in `openclaw/`. The
-`test` check requires it, so a red package blocks merge. `grok-build/` and
-`grok-bot/` have no build; their tests are in `tests/unit/integrations/`
+`test` check requires it, so a red package blocks merge. `grok-build/`,
+`grok-bot/`, `claude-code/` and `codex/` have no build; their tests are in `tests/unit/integrations/`
 and run in the root test shards.
 
 Run the same checks locally from the repository root:
