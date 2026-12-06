@@ -4,17 +4,17 @@
     "created": "2026-12-06T21:29:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6224: Resuming a Claude conversation started under another account exits the harness: the resume notice confirms \"Exit Claude Code\" in the account dialog",
-    "updated": "2026-12-06T21:38:26.021Z"
+    "updated": "2026-12-06T21:39:46.583Z"
   },
   "plan": {
     "id": "pan-6224",
     "title": "Resuming a Claude conversation started under another account exits the harness: the resume notice confirms \"Exit Claude Code\" in the account dialog",
-    "status": "proposed",
+    "status": "running",
     "uid": "ccfe0ff7-84e5-4999-b850-663fda964ce3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T21:29:44Z",
-    "updated": "2026-12-06T21:38:26.021Z",
+    "updated": "2026-12-06T21:39:46.583Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6224",
@@ -938,5 +938,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
