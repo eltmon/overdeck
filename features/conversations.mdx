@@ -102,8 +102,9 @@ editor while the menu is closed.
 ### The turn card
 
 When a turn changes files, a card under the turn's last reply shows what
-changed. A turn is everything from one message you send to the next one. The
-card shows how many files changed, the lines added and removed (`+86 −1`), and
+changed. A turn is everything from one message you send to the next one. Files
+the turn changed through shell commands count too. The card shows how many
+files changed, the lines added and removed (`+86 −1`), and
 then, only when there are any: **N commits pushed**, **N commits not
 pushed**, and **N not committed**. **N not committed** is the only amber tag,
 because those edits are not saved in git yet. Below the header each file has
@@ -964,13 +965,16 @@ trailer that Overdeck adds to every commit a conversation makes. Older commits,
 made before the trailer existed, are found from the `git commit` output in the
 conversation's own shell.
 
-Uncommitted edits are best effort. Claude Code conversations get per-line
-attribution: when other sessions also changed a file, its row says how many of
-its uncommitted lines came from elsewhere and names the conversations that wrote
-them when those conversations were opened recently. Conversations on other
-harnesses list the file only, with a note that line attribution needs edit
-records, which only Claude Code writes. Edits made only through shell commands
-are not shown.
+Uncommitted edits come from git. Overdeck snapshots the conversation's folder
+when each turn starts and when it ends, so a turn's changes include edits made
+through shell commands (heredocs, `sed`, scripts) as well as edits made with
+edit tools. When several conversations share a checkout, a conversation's own
+edit records and the shell commands that name a file decide whose change it is;
+a change that another conversation could have made in the same moment is
+credited to neither. On a shared file the `+/−` counts only this conversation's
+lines, and the row says how many other uncommitted lines came from elsewhere.
+Turns from before this change, and turns whose snapshots failed, fall back to
+edit records, which only Claude Code writes.
 
 A project's spend on its Home page now includes its conversations, and
 "today" follows the clock of the machine the dashboard runs on.
@@ -1208,13 +1212,13 @@ too: no remote and no pull request are needed.
 the uncommitted files its edits touched, the same list as the Changes tab's
 **This conversation**) and nothing other agents changed in the same
 checkout; **vs main** and **Compare…** show the wider comparisons. A file
-changed only through a shell command without a commit made by this
-conversation is not listed under All turns. Opening a file under All turns
-shows only this conversation's own changes to it, and its +/− counts are the
-sum of those changes. When another agent changed the same file between this
-conversation's commits, the file appears once per commit, headed by the
-commit's short SHA and subject, and once more under **Uncommitted** for edits
-not yet committed.
+changed through a shell command is listed under All turns when its turn has
+snapshots. The per-turn chips still list only files changed with edit tools.
+Opening a file under All turns shows only this conversation's own changes to
+it, and its +/− counts are the sum of those changes. When another agent changed
+the same file between this conversation's commits, the file appears once per
+commit, headed by the commit's short SHA and subject, and once more under
+**Uncommitted** for edits not yet committed.
 
 1. Click **Compare…**.
 2. Pick a **base** and a **head**. Each box suggests branches, tags and recent
