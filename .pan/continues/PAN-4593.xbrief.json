@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4593",
   "created": "2026-12-06T10:36:38.670Z",
-  "updated": "2026-12-06T11:24:21.534Z",
+  "updated": "2026-12-06T11:24:27.356Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "platform-doctor.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "semgrep-token-redaction": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:24:27.356Z"
     }
   }
 }
