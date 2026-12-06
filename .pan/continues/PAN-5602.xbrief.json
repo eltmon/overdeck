@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-06T20:16:02.790Z",
+  "updated": "2026-12-06T20:16:04.024Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,9 @@
       "doneAt": "2026-12-06T20:15:39.579Z"
     },
     "cp1-record": {
+      "status": "blocked"
+    },
+    "cp4-relay-record": {
       "status": "blocked"
     }
   }
