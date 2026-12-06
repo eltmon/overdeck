@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T03:55:10.364Z",
+  "updated": "2026-12-06T04:01:04.561Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -431,6 +431,9 @@
     "clipboard-host.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T03:55:10.364Z"
+    },
+    "pdf.ac2": {
+      "status": "cancelled"
     }
   }
 }
