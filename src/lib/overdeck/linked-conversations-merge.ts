@@ -92,6 +92,7 @@ function linkedListRow(
     model: row.model,
     harness: row.harness,
     projectKey: row.projectKey,
+    projectName: row.projectName ?? null,
     archivedAt: null,
     totalCost: 0, totalTokens: 0, sessionAlive: row.sessionAlive, isWorking: row.isWorking, currentTool: null,
     isFavorited: false, compacting: false, contextUsage: null, branch: null, isWorktree: false,
@@ -165,6 +166,7 @@ export function mergeConversationRows(input: MergeConversationRowsInput): Array<
     return {
       ...row,
       projectKey: lane.projectKey,
+      projectName: null,
       parentConversationId: localIds.get(lane.parentName) ?? null,
       parentConversationName: lane.parentName,
       gauntletRun: lane.run,

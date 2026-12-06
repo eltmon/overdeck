@@ -17,6 +17,7 @@ import { listLinkedConversations } from '../../../lib/overdeck/linked-conversati
 import { laneFieldsByRun, type LaneListFields } from '../../../lib/lanes/lane-list-fields.js';
 import { listRemoteLanes, type RemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { type LinkPresence, mergeConversationRows, remoteLaneKey, type RemoteLaneEntry } from '../../../lib/overdeck/linked-conversations-merge.js';
+import { projectNameMap } from '../../../lib/projects/display-name.js';
 
 const conversationChangesDependencies: ConversationChangesDependencies = {
   resolveSessionFile,
@@ -47,9 +48,14 @@ function presenceOf(link: MachineLink): LinkPresence {
 /** The conversation list for `limit`/`offset`; `params.linked === '0'` leaves linked rows out. */
 export async function getMergedConversationList(limit: number, offset: number, params?: URLSearchParams): Promise<readonly unknown[]> {
   // PAN-5288 A-D16: changeTotals come from the totals map only; never awaited here.
-  const rows = stampChangeTotals(
-    (await getConversationListWithVaultCopies(limit, offset)) as readonly ListRow[],
-    conversationChangesDependencies,
+  const [listed, names] = await Promise.all([
+    getConversationListWithVaultCopies(limit, offset),
+    // PAN-6230 FR-3: a registry that cannot be read leaves projectName null, never fails the list.
+    projectNameMap().catch((): ReadonlyMap<string, string> => new Map()),
+  ]);
+  const rows = stampProjectNames(
+    stampChangeTotals(listed as readonly ListRow[], conversationChangesDependencies),
+    names,
   );
   if (offset !== 0 || params?.get('linked') === '0') return rows;
   const linked = listLinkedConversations();
@@ -63,6 +69,18 @@ export async function getMergedConversationList(limit: number, offset: number, p
     selfEnvironmentId,
     presence: presenceOf,
     remoteLanes,
+  });
+}
+
+/**
+ * PAN-6230 FR-3: local and vault rows carry their project's display name beside
+ * the registration key (`projectKey`), so a reader never mistakes the key for
+ * the name. Linked rows carry the owner's name instead (`linked-conversations-merge.ts`).
+ */
+function stampProjectNames(rows: readonly ListRow[], names: ReadonlyMap<string, string>): ListRow[] {
+  return rows.map((row) => {
+    const key = typeof row['projectKey'] === 'string' ? row['projectKey'] : null;
+    return { ...row, projectName: (key && names.get(key)) || null };
   });
 }
 

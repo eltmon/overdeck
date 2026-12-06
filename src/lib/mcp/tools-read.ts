@@ -24,6 +24,7 @@ const CONVERSATION_KEYS = [
   'name',
   'title',
   'projectKey',
+  'projectName',
   'harness',
   'model',
   'status',

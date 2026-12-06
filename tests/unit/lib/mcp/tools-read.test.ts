@@ -51,6 +51,17 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     expect(resultJson(result)).toEqual([{ name: 'conv-a', title: 'Alpha', harness: 'claude-code', status: 'active', sessionAlive: true, pendingInputCount: 1 }]);
   });
 
+  it('PAN-6230 FR-3: list_conversations returns the project display name beside the registration key', async () => {
+    const api = fakeApi({
+      'GET /api/conversations?limit=50': {
+        status: 200,
+        json: [{ name: 'conv-a', projectKey: 'od-registry', projectName: 'overdeck', cwd: '/home/x' }],
+      },
+    });
+    const client = await connectClient(api, SCOPES);
+    expect(resultJson(await callTool(client, 'list_conversations'))).toEqual([{ name: 'conv-a', projectKey: 'od-registry', projectName: 'overdeck' }]);
+  });
+
   it('list_conversations rejects an out-of-range limit before any request', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, SCOPES);

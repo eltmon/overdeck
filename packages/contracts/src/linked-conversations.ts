@@ -20,6 +20,12 @@ export interface SharedConversationRow {
   isWorking: boolean
   lastActivityAt: string | null
   projectKey: string | null
+  /**
+   * The owner's display name for `projectKey` (PAN-6230 FR-3). The viewer
+   * never resolves an owner's key against its own registry. Absent from
+   * owners older than PAN-6230.
+   */
+  projectName?: string | null
   gitOrigin: string | null
   cwd: string | null
   issueId: string | null

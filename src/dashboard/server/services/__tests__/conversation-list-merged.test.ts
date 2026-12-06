@@ -26,6 +26,7 @@ vi.mock('../../../../lib/overdeck/conversation-changes.js', () => ({ stampChange
 vi.mock('../../../../lib/overdeck/conversation-list.js', () => ({ getConversationListWithVaultCopies: async () => [{ name: 'local', origin: 'local' }] }));
 vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ getCachedMessages: vi.fn(), peekCachedMessages: vi.fn(), resolveSessionFile: vi.fn() }));
 vi.mock('../../../../lib/overdeck/conversations.js', () => ({ listConversations: () => [] }));
+vi.mock('../../../../lib/projects/display-name.js', () => ({ projectNameMap: async () => new Map() }));
 
 import { getMergedConversationList, invalidateConversationMergeContext } from '../conversation-list-merged.js';
 
@@ -149,7 +150,7 @@ describe('linked merge context (PAN-5805)', () => {
   it('reads no lane context when no linked conversation is cached', async () => {
     listLinkedConversations.mockReturnValue([]);
     const rows = await getMergedConversationList(500, 0);
-    expect(rows).toEqual([{ name: 'local', origin: 'local' }]);
+    expect(rows).toEqual([{ name: 'local', origin: 'local', projectName: null }]);
     expect(listRemoteLanes).not.toHaveBeenCalled();
   });
 });
