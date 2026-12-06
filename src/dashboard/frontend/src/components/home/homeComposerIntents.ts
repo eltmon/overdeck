@@ -4,7 +4,9 @@
  * `seedDiscussPrompt` moved here verbatim from `components/simple/TalkItThrough.tsx`,
  * which now just re-exports it (PAN-4280 D8).
  */
+import { getHarnessBehavior, type HarnessSkillMention } from '@overdeck/contracts';
 import type { Harness } from '../chat/ModelPicker';
+import { composerPromptHint, skillMentionInsert } from '../chat/composerTriggers';
 import { currentPlatform, type Platform } from '../../lib/shortcuts/keys';
 
 // ─── PAN-6032: send routes and composer copy, the same in both modes (D-8) ───
@@ -39,28 +41,51 @@ export function homeWhere(projectLabel: string | undefined): string {
   return projectLabel ? `in ${projectLabel}` : 'in your home folder';
 }
 
-/** The editor placeholder; `@ files` is offered only inside a project. */
-export function homeEditorHint(hasProject: boolean): string {
-  return hasProject
-    ? 'Ask anything, or describe what to build. @ files'
-    : 'Ask anything, or describe what to build.';
+/**
+ * The editor placeholder (PAN-6034 FR-15): Home's lead, then the triggers that
+ * work, in the conversation composer's order and wording. `@ files` needs a
+ * project; `$ skills` needs a harness with a skill mention form.
+ */
+export function homeEditorHint(hasProject: boolean, harness: Harness = 'claude-code'): string {
+  return composerPromptHint(
+    { files: hasProject, skills: getHarnessBehavior(harness).capabilities.skillMention !== null, commands: true },
+    'Ask anything, or describe what to build',
+  );
 }
 
 /** The "When you send" routes in menu order: conversation, talk, terminal, then codex when offered. */
+export const TERMINAL_ATTACHMENTS_SUB = "A terminal can't read attachments, so they are left out";
+export const TERMINAL_SKILLS_SUB = 'Skills only run in a conversation';
+
+/** PAN-6034 FR-9: "Sends /bug-fix as $bug-fix" when the selected harness writes skills as /name. */
+function codexSub(pickedSkills: readonly string[], skillForm: HarnessSkillMention | null): string {
+  if (skillForm !== 'slash' || pickedSkills.length === 0) return 'Starts a Codex conversation instead';
+  const as = (form: HarnessSkillMention) => pickedSkills.map((name) => skillMentionInsert(name, form).trimEnd()).join(' ');
+  return `Sends ${as('slash')} as ${as('dollar')}`;
+}
+
 export function homeSendRoutes(opts: {
   where: string;
   codexAvailable: boolean;
   harness?: Harness;
   platform?: Platform;
+  /** PAN-6034 FR-4: attachments in the draft; the terminal route leaves them out. */
+  attachments?: number;
+  /** PAN-6034 FR-9, FR-10: picked skills still in the text, and the selected harness's mention form. */
+  pickedSkills?: readonly string[];
+  skillForm?: HarnessSkillMention | null;
 }): HomeRoute[] {
-  const { where, codexAvailable, harness, platform = currentPlatform() } = opts;
+  const { where, codexAvailable, harness, platform = currentPlatform(), attachments = 0, pickedSkills = [], skillForm = null } = opts;
+  const terminalSub = attachments > 0
+    ? TERMINAL_ATTACHMENTS_SUB
+    : pickedSkills.length > 0 ? TERMINAL_SKILLS_SUB : `Runs the text as a command ${where}`;
   const routes: HomeRoute[] = [
     { id: 'conversation', label: 'Start a conversation', sub: `Answers ${where}` },
     { id: 'talk', label: 'Talk it through first', sub: 'Discuss the idea. It files an issue only when you say so.' },
-    { id: 'terminal', label: 'Run in a terminal', sub: `Runs the text as a command ${where}` },
+    { id: 'terminal', label: 'Run in a terminal', sub: terminalSub },
   ];
   if (codexAvailable && harness !== 'codex') {
-    routes.push({ id: 'codex', label: 'Ask Codex', sub: 'Starts a Codex conversation instead' });
+    routes.push({ id: 'codex', label: 'Ask Codex', sub: codexSub(pickedSkills, skillForm) });
   }
   return routes.map((route) => {
     const keycap = homeRouteKeycap(route.id, platform);

@@ -223,10 +223,13 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 mounted on both Simple and Advanced Home. It is the conversation composer's
 card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with
 draft key `home-composer` (so the draft survives a reload) and
-`slashCommandsEnabled={false}`, over a toolbar with the project chip, the
-model and Thinking pickers, a mic and `HomeSendButton`. The `@` file menu
-works only with a project (`fileRootId` is `project:<key>`); no `skillContext`
-is passed, so the `$` menu is off. Four routes, all no-ops on blank text:
+`excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
+`/usage-limits`, `/pan handoff …` and `/pan fork …`), over a toolbar with
+`+`, the project chip, the model and Thinking pickers, Send mode, a mic and
+`HomeSendButton`. The `@` file menu works only with a project (`fileRootId` is
+`project:<key>`); `skillContext` is `{ projectKey }` or `{ global: true }`, so
+the `$` and `/` skill lists follow the chip (`GET /api/skills/overrides?project=`).
+Four routes:
 Enter starts a conversation (`POST /api/conversations`, no `projectKey` when
 no project is chosen, then `/conv/:name`); Ctrl/Cmd+Enter runs the text in a
 terminal; Ctrl/Cmd+Shift+Enter asks Codex (`harness: 'codex'`) when Codex is
@@ -239,8 +242,34 @@ chip's menu has a search field and a Recent group ordered by working agents
 from one `useAgentsWorking()` call. The mic opens `VoiceWidget` in the card
 with no conversation. A successful send empties the editor and removes the
 draft before leaving Home; a launch error shows in a `role="alert"` line and
-the text stays. File attachments, skills and the full `/` menu are not on Home
-yet: [PAN-6034](https://github.com/eltmon/overdeck/issues/6034) adds them.
+the text stays. Every send goes through `planHomeSend`
+(`components/home/homeSendPlan.ts`), one pure function for the message kind ×
+route × send mode table (PAN-6034).
+
+*Composer parity (PAN-6034).* Attachments use the conversation composer's
+`useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
+`attachmentEndpoint` sends to `POST /api/conversation-drafts/:draftId/upload-image`
+and `/delete-image` (`routes/conversation-drafts.ts`; files land in
+`conversation-attachments/draft-<draftId>/`). `POST /api/conversations` takes
+`draftId`, `attachments` and `deliverFirstMessage` (default true):
+`prepareFirstMessage` (`lib/overdeck/conversation-first-message.ts`) validates
+them before any row exists, renames the draft folder into the conversation's
+folder, and composes `@<moved path>` lines plus the text through the message
+route's attachment stage; `startConversationRuntime` still delivers the first
+message raw. The orphan sweep keeps a `draft-<id>` folder until its newest file
+is 24 hours old and re-checks the database before removing any other folder.
+A `/pan` command is not run at create: Home creates without a message, saves
+the command as the conversation's composer draft and writes a pending composer
+command (`lib/pendingComposerCommand.ts`, sessionStorage, 120 s), and
+`ComposerFooter`'s `usePendingComposerCommand` submits it once the session is
+alive. The editor props Home uses are `excludeConversationOnlyCommands`,
+`skillRecents` and `onSkillInserted` (recents in `overdeck:home-recent-skills`)
+and `menuChrome` (`homeSkillMenuChrome`); only picked skills are rewritten to the
+target harness's mention form. Send mode (`SendModeMenu newConversation`) shows
+when `harnessSupportsScheduledMessages` (contracts); "when the limit resets"
+creates with `deliverFirstMessage: false` and posts the composed text to
+`/scheduled-messages`, whose POST falls back to the usage-limit hold
+(`accountLimitFromHold`) when the new conversation has no limit record yet.
 The terminal route writes a hand-off through
 `components/home/pendingTerminal.ts` — a sessionStorage record plus a
 same-tab `CustomEvent` — then navigates to the deck; `Stage` peeks it
@@ -2029,6 +2058,15 @@ Git, Files and Comments tabs are gone because no source ever wrote rows for
 them; a stored hidden tab falls back to All. The Command Deck has no feed
 column, and the top bar has no feed toggle.
 
+**Issue titles in notifications (PAN-6118).** The event store stamps the
+issue title into `activity.entry` `message` and `activity.tts` `utterance` at
+append time (`withActivityIssueTitle`,
+`src/dashboard/server/services/cached-issue-title.ts`), from the issue cache
+only, in all four append paths (`append`, `appendAsync`, `emitOnly`,
+`appendOnce`). The formatter is `@overdeck/contracts` `issue-title.ts`.
+Entries stored before PAN-6118 keep their bare ids; the stamp only applies
+going forward.
+
 Sources, merged in `useMergedFeed.ts`:
 
 - `GET /api/conversations`, polled every 30 s (`useConversationFeed.ts`).
@@ -2860,7 +2898,12 @@ User docs: `features/usage.mdx`.
   service publishes that snapshot file (decoded with the contracts schema,
   source `fixture`) and makes no upstream call, also in a peer dashboard
   (`OVERDECK_DISABLE_DEACON=1`). UAT screenshots use
-  `tests/fixtures/plan-usage/*.json`, written by `generate.mjs` there.
+  `tests/fixtures/plan-usage/*.json`, written by `generate.mjs` there. Every
+  PAN-6058 action answers from the fixture and touches nothing real: a switch
+  or redeem is published with `publishPlanUsageOverride` (which the mount
+  refresh keeps), restart answers empty lists, and sign-in and native swap
+  answer 409. `.pan/uat/pan-6058/uat.mjs` drives such a dashboard.
+
 - **S2 providers (PAN-6055).** Every snapshot lists the twelve providers in
   `src/lib/plan-usage/providers.ts` (Claude, Codex, Kimi Code, Grok, z.ai,
   OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), routed
@@ -2892,6 +2935,109 @@ User docs: `features/usage.mdx`.
   default); every mutation needs the internal token or a trusted Origin and
   refuses bodies over 8 KiB. After a change the route calls
   `markPlanUsageDue` and waits (at most 20 s) for that unit's read.
+
+### Accounts, switching and reset credits (PAN-6058)
+
+The snapshot gains `resetCredits` and `needsSignIn` per account and
+`preferredAccountKey` per provider (masked like `activeAccountKey`).
+`tightestLimit()` in `packages/contracts/src/plan-usage-tightest.ts` is the one
+"closest to running out" rule for `/m`, `/tightest` and the desktop tray.
+
+- **Pinning.** `usage.preferred_accounts` (`src/lib/plan-usage/preferred-accounts.ts`
+  writes it through the settings write queue) is read by `applyPoolRouting`
+  (`pinnedPoolNames` → `planPriorities`). Codex's `activeAccountKey` follows the
+  pin; Claude's never does, because Overdeck starts Anthropic models with the
+  native login, never through CLIProxy. `refreshPoolNow()` re-reads the pool at
+  once after a switch (it first waits for a pool read already running).
+- **Affected conversations.** `services/plan-usage-affected.ts` maps each live
+  conversation to the route its traffic takes (codex harness → codex-native;
+  claude-code with an OpenAI model → codex-cliproxy; claude-code with no or an
+  Anthropic model → claude-native) and lists those a switch or swap leaves on
+  the old account; busy = not at a turn boundary. Only idle conversations are
+  restarted (`restartConversationSession`, extracted from restart-all).
+- **Codex reset credits.** `src/lib/plan-usage/codex-account-rpc.ts` starts a
+  short-lived `codex app-server` (initialize plus one account request, 20 s,
+  always stopped; no thread or turn) against the native `CODEX_HOME`. Its
+  default manager refuses to spawn under Vitest. `services/plan-usage-reset-credits.ts`
+  keeps the credits overlay (leaf state in `plan-usage-reset-credits-state.ts`),
+  bound to the login identity it was read for, read at most every 5 minutes
+  when `POST /api/plan-usage/refresh` runs and again after a redeem (never on
+  the background timer); the rate limits from the same read become live drop
+  `codex-reset-credit.json`. `redeemCodexResetCredit` runs one redeem at a time,
+  at most one `consume` per idempotency key, refuses a changed login before
+  consuming, stores nothing after a transport failure (so the retry reuses the
+  key), and re-reads at +1/+3/+7 s after `reset` or `alreadyRedeemed`.
+- **Claude reset credits.** `CLAUDE_OAUTH_USAGE_URL` carries `?cedar_ember=1`;
+  `parseClaudeResetCredits` reads the grants, always `redeemable: false`.
+- **Routes.** Every mutation is admin-only: deliberately absent from
+  `ROUTE_SCOPES`, so agent (`operate`), conversation (`approve`), phone and
+  connector tokens are refused. Each also needs a trusted Origin (or the
+  internal token) and answers 409 on a peer dashboard (service not running
+  here and no fixture).
+
+  | Route | Scope | What |
+  | --- | --- | --- |
+  | `POST /api/plan-usage/accounts/switch` | admin | Pin an account (`accountKey: null` clears it), re-read the pool, list `stillOnOld`. |
+  | `POST /api/plan-usage/accounts/restart-sessions` | admin | Restart the named idle conversations; report busy, gone, failed. |
+  | `POST /api/plan-usage/accounts/sign-in` | admin | Open a `reauth-` terminal running a fixed login command (`startAuthTerminal` in `codex-auth.ts`); sets the one-time terminal cookie. |
+  | `POST /api/plan-usage/accounts/native-swap` | admin | `begin` remembers the CLI login identity in memory; `finish` answers `changed` and `stillOnOld`. |
+  | `POST /api/plan-usage/reset-credits/redeem` | admin | Redeem one Codex credit for `codex:native` with an idempotency key; 409 changed login, 504 `retryable`. |
+  | `GET /api/plan-usage/machines` | admin | This machine's snapshot and each linked machine's, read on demand with `GET /api/plan-usage?passive=1` (2.5 s); no timer, no cache. |
+  | `GET /api/plan-usage/tightest` | `read:state` | `{ generatedAt, tightest }`; records no client interest (the desktop tray polls it once a minute). |
+
+  `GET /api/plan-usage?passive=1` answers the snapshot without recording client
+  interest, so another machine's read never keeps this poller awake.
+
+## Usage page (PAN-6056)
+
+`/usage` (`components/usage/UsagePage.tsx`) shows plan Limits, Cost and Tokens.
+User docs: `features/usage.mdx` ("The Usage page") and `features/costs.mdx`.
+`/costs` is a legacy path: `LEGACY_REDIRECTS` in `App/routes.ts` rewrites it to
+`/usage?metric=cost`, and `main.tsx` runs `normalizeCurrentRoute()` before the
+root renders so App's first tab is already `usage`.
+
+- **Limits** reads the read-model `PlanUsageSnapshot` (no fetch of its own) and
+  asks for a refresh at most every 5 minutes on open. Pooled bars weight each
+  account by `capacityWeight` (`packages/contracts/src/plan-capacity.ts`,
+  re-exported by `src/lib/plan-usage/plan-capacity.ts`); the math is
+  `components/usage/limits/poolMath.ts`.
+- **The usage ledger** (`src/dashboard/server/services/usage-ledger.ts`,
+  `getUsageLedger()`) is the only source of Cost and Tokens. It reads
+  `~/.overdeck/costs/events.jsonl` once, then only the bytes appended since the
+  last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
+  than the offset drops every row and rescans. Rows are per UTC hour ×
+  provider × model × issue × agent × session × `accountKey` × `storedPriced`
+  (stored cost above 0), kept 91 days; a line without a parseable `ts` lands in
+  hour -1, which every period counts. Like `GET /api/costs/summary` it does not
+  de-duplicate request ids. Building `usageRouteLayer` starts the first scan.
+- **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
+  ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
+  `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
+  (answer built in `services/usage-spend.ts`); the 7d and 30d totals equal the
+  summary route's week and month. `machines` naming linked machines merges
+  their answers (`services/usage-fleet.ts`, 5 s per peer, `coverage` per
+  machine; a 404 is `unsupported`). `GET /api/usage/window-issues
+  ?accountKeys=&since=&limit=` ranks the issues plan accounts served since a
+  window began (Limits cards' "Used by").
+- **Read-time pricing** (`src/lib/costs/read-pricing.ts`, `effectiveCost`):
+  a `usage.model_prices.<id>.map_to` mapping, then an `input`/`output`
+  override, then a stored cost above 0, then a price-table row (stored cost
+  kept), then LiteLLM (`src/lib/costs/litellm-prices.ts`, 24 h cache in
+  `~/.overdeck/cache/litellm-prices.json`, fetched only after an unpriced read),
+  else unpriced. The model id has `oai@|cx@|go@` stripped. Computed cost is
+  linear and unrounded so an aggregate row prices like its events. The summary
+  route and `readLocalUsage` use the same function. Overrides are saved through
+  `PUT /api/settings` (`usage.model_prices`, validated in
+  `src/lib/settings-api-usage.ts`).
+- **Account attribution.** Every cost event carries `accountKey`
+  (`src/lib/costs/account-key.ts`): `claude:native`, `claude:pool`,
+  `codex:native`, `codex:pool`, `api` or `unknown`; legacy events have none.
+  The Claude Code hook and background-AI calls decide it from the env
+  (`accountKeyFromEnv`); collectors use fixed rules (Claude reconciler
+  `unknown`, Codex `codex:native`, Pi `openai-codex` `codex:native`). It is
+  stored as `cost_events.account_key` and kept by every copy
+  (`toCostArchiveEvent`, both `toOverdeckCostEvent`, `insertCostEvent`,
+  `CostWriter.record`). The four plan keys drive the PLAN badge.
 
 ## Left column (PAN-5293)
 

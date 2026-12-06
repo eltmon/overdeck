@@ -8,14 +8,23 @@
 // `stubWorkerBadges` reports whether it found Playwright's in-process session, so a test can
 // pin it to the installed playwright-core. The `launcher` option stays in the type but
 // Overdeck leaves it unset: Chromium runs in the dashboard's process tree.
+//
+// PAN-6044 adaptations: profile directories come from `partitionDirectory` (partitions.ts,
+// ORCA-16) and the persistent cache is keyed by `partitionKey` for the local host; isolated
+// shared contexts keep a separate key shape. `closeContext` closes one partition without
+// deleting files, and `onContextOpen` runs once for each context this pool creates.
+// `presentAsChrome`/`chromeIdentity` became `presentIdentity`/`identityFor` (site-identity.ts):
+// the identity mode chooses whether the Google Chrome brand is added; the launch
+// `--user-agent` flag is unchanged.
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
+import { LOCAL_EXECUTION_HOST, partitionDirectory, partitionKey } from "./partitions.js";
 import { sandboxDisabled } from "./preview-browser-host.js";
+import { chromeToken, identityFor, type IdentityKind } from "./site-identity.js";
 
 /** t3code contracts browserProfile.ts: the profile that never persists storage. */
 export const INCOGNITO_BROWSER_PROFILE_ID = "incognito";
@@ -82,13 +91,19 @@ interface Options {
   /** Closes the shared browser once it has held no context for this long. */
   readonly idleBrowserMs?: number;
   readonly onContextClose?: (context: BrowserContext) => void;
+  /**
+   * Runs once for each context this pool creates, before `contextFor` resolves (PAN-6044:
+   * re-applies remembered site permissions). A failure is ignored: the context stays usable.
+   */
+  readonly onContextOpen?: (context: BrowserContext, profileId: string) => void | Promise<void>;
+
 }
 
-const UA_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: "macOS",
-  linux: "Linux",
-  win32: "Windows",
-};
+/** Cache key of a context: the local partition, or an isolated shared context. */
+const contextKey = (profileId: string, isolationKey: string | undefined) =>
+  isolationKey === undefined
+    ? partitionKey(profileId, LOCAL_EXECUTION_HOST)
+    : JSON.stringify([profileId, null, isolationKey]);
 
 // Chrome froze its user agent apart from the major version.
 const UA_SYSTEMS: Partial<Record<NodeJS.Platform, string>> = {
@@ -96,8 +111,6 @@ const UA_SYSTEMS: Partial<Record<NodeJS.Platform, string>> = {
   linux: "X11; Linux x86_64",
   win32: "Windows NT 10.0; Win64; x64",
 };
-
-const chromeToken = (major: string) => `Chrome/${major}.0.0.0`;
 
 export const chromeUserAgent = (chrome: Options["chrome"]) => {
   const major = /^\d+/.exec(chrome.version)?.[0];
@@ -107,44 +120,24 @@ export const chromeUserAgent = (chrome: Options["chrome"]) => {
     : null;
 };
 
-/** Change user agent and Sec-CH-UA together; sites block mismatches. */
-const chromeIdentity = (
-  browser: { readonly product: string; readonly userAgent: string },
-  host: { readonly platform: NodeJS.Platform; readonly arch: string; readonly release: string },
-) => {
-  // A launch that already named Chrome in the user agent still reports the headless product.
-  const version = /^(?:Headless)?Chrome\/((\d+)[\d.]*)/.exec(browser.product);
-  const fullVersion = version?.[1];
-  const major = version?.[2];
-  if (!version || !fullVersion || !major) return null;
-  const brands = (names: (version: string) => string) => [
-    { brand: "Chromium", version: names(major) },
-    { brand: "Google Chrome", version: names(major) },
-    { brand: "Not A(Brand", version: names("99") },
-  ];
-  return {
-    userAgent: browser.userAgent.replace(/HeadlessChrome\/[\d.]+/, chromeToken(major)),
-    userAgentMetadata: {
-      brands: brands((value) => value),
-      fullVersionList: brands((value) => (value === major ? fullVersion : `${value}.0.0.0`)),
-      platform: UA_PLATFORMS[host.platform] ?? "Unknown",
-      platformVersion: host.platform === "linux" ? host.release : "",
-      architecture: host.arch.startsWith("arm") ? "arm" : "x86",
-      bitness: host.arch.endsWith("64") ? "64" : "32",
-      model: "",
-      mobile: false,
-      wow64: false,
-    },
-  };
-};
-
-export const presentAsChrome = async (
+/** Applies the identity `mode` names (site-identity.ts) to a page's CDP session. */
+export const presentIdentity = async (
   cdp: CDPSession,
   host: { readonly platform: NodeJS.Platform; readonly arch: string },
+  mode: IdentityKind,
 ) => {
   const browser = await cdp.send("Browser.getVersion");
-  const identity = chromeIdentity(browser, { ...host, release: NodeOS.release() });
-  if (identity) await cdp.send("Emulation.setUserAgentOverride", identity);
+  const identity = identityFor(mode, browser, { ...host, release: NodeOS.release() });
+  if (identity) {
+    await cdp.send("Emulation.setUserAgentOverride", {
+      userAgent: identity.userAgent,
+      userAgentMetadata: {
+        ...identity.userAgentMetadata,
+        brands: [...identity.userAgentMetadata.brands],
+        fullVersionList: [...identity.userAgentMetadata.fullVersionList],
+      },
+    });
+  }
 };
 
 export class ServerBrowserContexts {
@@ -250,7 +243,7 @@ export class ServerBrowserContexts {
 
   contextFor(profileId: string, isolationKey?: string): Promise<BrowserContext> {
     if (this.closing) return Promise.reject(new Error("The preview browser is closed."));
-    const key = JSON.stringify([profileId, isolationKey ?? null]);
+    const key = contextKey(profileId, isolationKey);
     const cached = this.contexts.get(key);
     if (cached) return cached;
     const cleared = this.clearing.get(key)?.catch(constVoid) ?? Promise.resolve();
@@ -266,6 +259,9 @@ export class ServerBrowserContexts {
           await context.close().catch(constVoid);
           throw new Error("The preview browser is closed.");
         }
+        await Promise.resolve()
+          .then(() => this.options.onContextOpen?.(context, profileId))
+          .catch(constVoid);
         return context;
       });
     this.contexts.set(key, pending);
@@ -280,7 +276,7 @@ export class ServerBrowserContexts {
     if (isolationKey !== undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) {
       return this.sharedContext(contextOptions);
     }
-    const directory = this.profileDirectory(profileId);
+    const directory = partitionDirectory(this.options.profilesDir, profileId, LOCAL_EXECUTION_HOST);
     // Overdeck (security review): profiles hold cookies and logins, so only the owner reads them.
     await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
     await NodeFSP.chmod(directory, 0o700);
@@ -297,14 +293,6 @@ export class ServerBrowserContexts {
     return context;
   }
 
-  private profileDirectory(profileId: string) {
-    const encoded = encodeURIComponent(profileId);
-    return NodePath.join(
-      this.options.profilesDir,
-      profileId === "." || profileId === ".." ? encoded.replaceAll(".", "%2E") : encoded,
-    );
-  }
-
   async scratchPage() {
     if (this.closing) throw new Error("The preview browser is closed.");
     const context = await this.sharedContext();
@@ -318,9 +306,34 @@ export class ServerBrowserContexts {
     }
   }
 
+  /**
+   * Closes the local partition of `profileId` and forgets it, so the next `contextFor` creates
+   * a new context. Deletes no files. Resolves true when a context was open.
+   */
+  async closeContext(profileId: string): Promise<boolean> {
+    const key = contextKey(profileId, undefined);
+    const pending = this.contexts.get(key);
+    if (!pending) return false;
+    this.contexts.delete(key);
+    const closing = (async () => {
+      const context = await pending.catch(() => undefined);
+      if (!context) return false;
+      await context.close().catch(constVoid);
+      return true;
+    })();
+    // A contextFor during the close waits for it, so two Chromiums never share a profile directory.
+    const settled = closing.then(constVoid);
+    this.clearing.set(key, settled);
+    try {
+      return await closing;
+    } finally {
+      if (this.clearing.get(key) === settled) this.clearing.delete(key);
+    }
+  }
+
   async clearProfile(profileId: string) {
     if (profileId === INCOGNITO_BROWSER_PROFILE_ID) return;
-    const key = JSON.stringify([profileId, null]);
+    const key = contextKey(profileId, undefined);
     const existing = this.clearing.get(key);
     if (existing) return existing;
     const clearing = (async () => {
@@ -330,7 +343,10 @@ export class ServerBrowserContexts {
         const context = await pending.catch(() => undefined);
         await context?.close();
       }
-      await NodeFSP.rm(this.profileDirectory(profileId), { recursive: true, force: true });
+      await NodeFSP.rm(partitionDirectory(this.options.profilesDir, profileId, LOCAL_EXECUTION_HOST), {
+        recursive: true,
+        force: true,
+      });
     })();
     this.clearing.set(key, clearing);
     try {

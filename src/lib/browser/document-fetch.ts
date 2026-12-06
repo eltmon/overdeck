@@ -70,11 +70,22 @@ export const settleOnAuth = (tab: ServerTab, start: () => Promise<unknown>): Pro
  * Intercepts the tab's document requests so HTTP auth challenges reach Overdeck. Every paused
  * request is continued at once; one left paused would hang the page. Runs on the tab's own CDP
  * session before its first navigation.
+ *
+ * PAN-6044: when the tab's navigation gate (navigation-gate.ts) is installed it already continues
+ * every paused document request, with its identity headers, so the host passes
+ * `continuePaused: false` and this module only handles the auth challenges. Two continues for one
+ * request would race, and the second would fail.
  */
-export const installDocumentFetch = async (tab: ServerTab, cdp: CDPSession = tab.cdp): Promise<void> => {
-  cdp.on('Fetch.requestPaused', (event) => {
-    void cdp.send('Fetch.continueRequest', { requestId: event.requestId }).catch(noop);
-  });
+export const installDocumentFetch = async (
+  tab: ServerTab,
+  cdp: CDPSession = tab.cdp,
+  options: { readonly continuePaused?: boolean } = {},
+): Promise<void> => {
+  if (options.continuePaused !== false) {
+    cdp.on('Fetch.requestPaused', (event) => {
+      void cdp.send('Fetch.continueRequest', { requestId: event.requestId }).catch(noop);
+    });
+  }
   cdp.on('Fetch.authRequired', (event) => requestAuth(tab, event.requestId, event.authChallenge));
   // A new main-frame navigation abandons a pending sign-in; release its paused request.
   tab.page.on('request', (request) => {

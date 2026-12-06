@@ -30,7 +30,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function readConfigText(path: string): Promise<string> {
+/** config.yaml's text, `{}` when it is missing or empty. */
+export async function readConfigText(path: string): Promise<string> {
   try {
     const content = await readFile(path, 'utf8');
     return content.trim().length > 0 ? content : '{}\n';
@@ -57,15 +58,25 @@ export async function updatePlanUsageServerConfig(mutate: (usage: PlanUsageServe
     else doc.deleteIn(['usage', 'access']);
     if (current.sources.length > 0) doc.setIn(['usage', 'sources'], current.sources);
     else doc.deleteIn(['usage', 'sources']);
-    const target = await realpath(path).catch(() => path);
-    const partial = `${target}.${randomUUID()}.partial`;
-    try {
-      await writeFile(partial, doc.toString({ lineWidth: 120 }), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-      await rename(partial, target);
-    } catch (error) {
-      await unlink(partial).catch(() => undefined);
-      throw error;
-    }
+    await writeConfigTextAtomic(path, doc.toString({ lineWidth: 120 }));
     invalidatePlanUsageConfig();
   });
+}
+
+/**
+ * Write config.yaml atomically: a 0600 temp file beside it, renamed over it (a
+ * symlinked config.yaml is resolved first so the link survives). It may hold API
+ * keys, and a crash mid-write must not leave half a file. Shared with
+ * `preferred-accounts.ts` (PAN-6058).
+ */
+export async function writeConfigTextAtomic(path: string, text: string): Promise<void> {
+  const target = await realpath(path).catch(() => path);
+  const partial = `${target}.${randomUUID()}.partial`;
+  try {
+    await writeFile(partial, text, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    await rename(partial, target);
+  } catch (error) {
+    await unlink(partial).catch(() => undefined);
+    throw error;
+  }
 }

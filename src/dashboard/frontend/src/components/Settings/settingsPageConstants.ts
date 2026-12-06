@@ -82,6 +82,7 @@ export const SETTINGS_NAV_ITEMS: NavItem[] = [
   { id: 'memory', label: 'Memory', icon: Brain },
   { id: 'background-ai', label: 'Background AI', icon: Gauge },
   { id: 'terminal', label: 'Terminal', icon: Terminal },
+  { id: 'browser', label: 'Browser', icon: Globe },
   { id: 'tts', label: 'TTS', icon: Volume2 },
   { id: 'tracker-keys', label: 'Tracker Keys', icon: GitBranch },
   { id: 'github-identities', label: 'GitHub Identities', icon: GitBranch },

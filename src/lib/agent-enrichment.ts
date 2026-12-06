@@ -13,6 +13,7 @@ import { execFile } from 'child_process'
 import { Effect } from 'effect'
 import { getAgentState } from './agents/agent-state.js'
 import { deftEscalationQuestions, deftMenuQuestion } from './deft/pending.js'
+import { plannerHasHandedOff } from './planning/planner-handoff.js'
 import { getAgentRuntimeState } from './agents/runtime-state.js'
 import { detectStartupStall } from './agents/startup-stall.js'
 import {
@@ -752,7 +753,8 @@ export async function computeAgentEnrichment(
   const isPlanning = agentId.startsWith('planning-')
 
   // Read persisted role for enrichment projection.
-  const stateRole = getAgentState(agentId)?.role
+  const agentState = getAgentState(agentId)
+  const stateRole = agentState?.role
 
   const role: AgentEnrichment['role'] =
     (stateRole === 'plan' || stateRole === 'work' || stateRole === 'review' ||
@@ -857,7 +859,14 @@ export async function computeAgentEnrichment(
   // can mean between-items or complete; flagging those would flood the surface
   // and destroy the signal this exists to carry.
   const isInteractiveRole = isInteractiveRoleAgent(agentId, role)
-  const turnEndedWaiting = isInteractiveRole && runtimeState?.state === 'idle'
+  // PAN-6144 — a planner rests at a live prompt after finalize (skipKill, PAN-3338).
+  // That rest is not a question, so a planner that handed off raises no turn end.
+  // Real questions (AskUserQuestion, pane modal, waiting-on-human, pan ask) are
+  // detected above and are unaffected.
+  const turnEndedWaiting = isInteractiveRole
+    && runtimeState?.state === 'idle'
+    && !(role === 'plan' && agentState != null
+      && await plannerHasHandedOff(agentState, { getAgentState }))
   const turnEndedDetection: AwaitingInputDetection | null = turnEndedWaiting
     ? {
         reason: 'other',

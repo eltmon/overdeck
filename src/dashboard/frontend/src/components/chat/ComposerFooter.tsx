@@ -12,7 +12,6 @@
 
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
 import { AlertCircle } from 'lucide-react';
-import type { ClipboardEvent, ChangeEvent, DragEvent } from 'react';
 import { toast } from 'sonner';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { isServerWriteBlocked } from '../../lib/connectionState';
@@ -22,8 +21,6 @@ import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 import { ComposerPromptEditor, loadDraft } from './ComposerPromptEditor';
 import { skillContextForConversation } from './skillSlashCommands';
 import { useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
-import { hasDragPaths, readDragPaths } from '../../lib/explorer-drag-paths';
-import { insertPathsIntoComposer } from './composerPathDrop';
 import { clearDraft } from '../../lib/composerDraft';
 import { enqueueConversationSend } from '../../lib/composerSendQueue';
 import { deliverQueuedPrompt } from './queuedPromptSend';
@@ -31,7 +28,6 @@ import { VoiceWidget } from './VoiceWidget';
 import { saveStoredHarness, saveStoredModel } from './ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import { getDefaultConversationModel } from './defaultConversationModel';
-import { modelSupportsImages, findModelDef } from '../Settings/modelCatalog';
 import type { DeliverAs } from './SendModeMenu';
 import { LimitResetNotice } from './LimitResetNotice';
 import { USAGE_LIMITS_COMMAND, useUsageLimitsBanner } from './UsageLimitsBanner';
@@ -49,6 +45,9 @@ import { useComposerRestoreTarget } from './useComposerRestoreTarget';
 import { sendNowQueued } from '../../lib/composerSendNow';
 import { openImageLightbox, useImageLightboxStore } from './ImageLightbox';
 import { ComposerAttachmentStrip } from './ComposerAttachmentStrip';
+import { useComposerAttachments } from './useComposerAttachments';
+import { usePendingComposerCommand } from './usePendingComposerCommand';
+import { isPortableComposerCommand } from '../../lib/composerCommandText';
 import { CitationChips } from './citations/CitationChips';
 import { consumeCitations, getConversationCitations, useConversationCitations } from '../../lib/composerCitations';
 import { composePromptWithCitations } from '../../lib/citationFormat';
@@ -59,14 +58,12 @@ import type { SubagentRoutingNotice } from '../../lib/subagentRouting';
 import {
   useComposerStore,
   useConversationSending,
-  useConversationAttachments,
   getConversationAttachments,
   sendConversationMessage,
   sendFailureDetails,
   getAttachmentAccept,
   type SendFailureDetails,
 } from '../../lib/composerStore';
-import { classifyAttachmentKind, isDotfileAttachment, isExtensionlessAttachment } from '../../lib/attachmentTypes';
 import { useConversationRewindStore } from '../../lib/conversationRewind';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
@@ -157,11 +154,8 @@ function ComposerFooterInput({
   // Sourcing them from the store makes the "Sending…" indicator and pending
   // attachments follow their conversation and survive a switch away and back.
   const sending = useConversationSending(conversation.name);
-  const pendingAttachments = useConversationAttachments(conversation.name);
   const citationCount = useConversationCitations(conversation.name).length;
   const setSendingFor = useComposerStore((s) => s.setSending);
-  const enqueueAttachmentsForConversation = useComposerStore((s) => s.enqueueAttachments);
-  const removeAttachmentForConversation = useComposerStore((s) => s.removeAttachment);
   const consumeAttachmentsForConversation = useComposerStore((s) => s.consumeAttachments);
   const addCommandResult = useComposerStore((s) => s.addCommandResult);
   const holdSend = useComposerStore((s) => s.holdSend);
@@ -172,7 +166,6 @@ function ComposerFooterInput({
   const [voiceAutoStartToken, setVoiceAutoStartToken] = useState(0);
   const [voiceState, setVoiceState] = useState<{ isListening: boolean; error: string | null }>({ isListening: false, error: null });
   const editorRef = useRef<LexicalEditor | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previousConversationNameRef = useRef(conversation.name);
   // PAN-4493 D10: tracks which pending attachment (if any) owns the currently
   // open lightbox, so removing that attachment closes it — without closing a
@@ -202,69 +195,23 @@ function ComposerFooterInput({
 
   // Attachments are pasted/dropped into the active composer, so conversation.name is
   // the owning conversation. The store stamps it onto each attachment for async
-  // upload attribution.
-  //
-  // Vision gating: non-vision models can't read images, but text/PDF/code files
-  // are still useful. Filter image files out client-side for those models so the
-  // user gets a clear toast instead of a server-side silent drop.
-  const enqueueAttachments = useCallback((files: File[]) => {
-    const imageFiles: File[] = [];
-    const nonImageFiles: File[] = [];
-    for (const file of files) {
-      if (classifyAttachmentKind(file) === 'image') {
-        imageFiles.push(file);
-      } else {
-        nonImageFiles.push(file);
-      }
-    }
-
-    if (imageFiles.length > 0 && !modelSupportsImages(model)) {
-      const def = findModelDef(model);
-      toast.warning(
-        `${def?.name ?? model} can't read images — image${imageFiles.length === 1 ? '' : 's'} not attached. ` +
-        `Switch to a vision-capable model to send images.`,
-      );
-    }
-
-    const filesToEnqueue = modelSupportsImages(model) ? files : nonImageFiles;
-    const { rejected } = enqueueAttachmentsForConversation(conversation.name, filesToEnqueue);
-    if (rejected.length > 0) {
-      const dotfiles = rejected.filter((file) => isDotfileAttachment(file.name));
-      const extensionless = rejected.filter((file) => isExtensionlessAttachment(file.name));
-      const other = rejected.filter(
-        (file) => !isDotfileAttachment(file.name) && !isExtensionlessAttachment(file.name),
-      );
-
-      const joinedNames = (files: File[]) => files.map((file) => file.name).join(', ');
-
-      if (dotfiles.length > 0) {
-        toast.warning(`${joinedNames(dotfiles)} not supported (dotfile).`);
-      }
-      if (extensionless.length > 0) {
-        toast.warning(`${joinedNames(extensionless)} not supported (extensionless file).`);
-      }
-      if (other.length > 0) {
-        toast.warning(`${joinedNames(other)} not supported.`);
-      }
-    }
-  }, [enqueueAttachmentsForConversation, conversation.name, model]);
-
-  const handleAttachClick = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
-
-  const handleFileInputChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files ? Array.from(event.target.files) : [];
-    if (files.length > 0) {
-      enqueueAttachments(files);
-    }
-    // Reset the input so the same file can be selected again.
-    event.target.value = '';
-  }, [enqueueAttachments]);
-
-  const removePendingAttachment = useCallback((id: string) => {
-    removeAttachmentForConversation(conversation.name, id);
-  }, [removeAttachmentForConversation, conversation.name]);
+  // upload attribution (PAN-6034: the handlers live in useComposerAttachments).
+  const {
+    pendingAttachments,
+    fileInputRef,
+    handleAttachClick,
+    handleFileInputChange,
+    removePendingAttachment,
+    handlePaste,
+    handleDrop,
+    handleDragOver,
+  } = useComposerAttachments({
+    storeKey: conversation.name,
+    model,
+    pasteBlocked: sending,
+    dropBlocked: sending || !conversation.sessionAlive,
+    editorRef,
+  });
 
   // Existing sessions are model-locked. This handler is only reachable while
   // composing before a session exists, so it updates local draft defaults only.
@@ -309,118 +256,6 @@ function ComposerFooterInput({
       setCompactPending(false);
     });
   }, [agentId, compactPending, conversation.name, piConversation]);
-
-  const handlePaste = useCallback((event: ClipboardEvent<HTMLDivElement>) => {
-    if (sending) {
-      event.preventDefault();
-      return;
-    }
-    const clipboardData = event.clipboardData;
-    if (!clipboardData) return;
-
-    // Harvest files from the canonical surface first:
-    //  - clipboardData.files: the FileList of files in this paste
-    //  - clipboardData.items (kind:'file'): per-item access; only consulted when
-    //    .files is empty (some Wayland Chromium screenshot-tool pastes).
-    const collected: File[] = [];
-    const filesFromFiles = clipboardData.files ? Array.from(clipboardData.files) : [];
-    if (filesFromFiles.length > 0) {
-      collected.push(...filesFromFiles);
-    } else if (clipboardData.items) {
-      for (const item of Array.from(clipboardData.items)) {
-        if (item.kind === 'file') {
-          const file = item.getAsFile();
-          if (file) collected.push(file);
-        }
-      }
-    }
-
-    if (collected.length > 0) {
-      event.preventDefault();
-      enqueueAttachments(collected);
-      return;
-    }
-
-    // Nothing in the synchronous DataTransfer surfaces. Decide whether to
-    // intervene further or let the paste fall through to Lexical.
-    const types = Array.from(clipboardData.types ?? []);
-    const hasImageType = types.some((t) => t.startsWith('image/'));
-    const hasFilesType = types.includes('Files'); // Chrome legacy marker for file pastes
-    const hasUriList = types.includes('text/uri-list');
-
-    // Case A: clipboard claims to carry image bytes but DataTransfer was empty.
-    // This is the Wayland Chromium screenshot-paste bug (PAN-539 regression on
-    // 2026-05-25). Recovery requires the async Clipboard API, which will
-    // trigger a permission prompt on first use — acceptable here because the
-    // alternative is silent failure.
-    if (hasImageType || hasFilesType) {
-      event.preventDefault();
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.read) {
-        void (async () => {
-          try {
-            const items = await navigator.clipboard.read();
-            const recovered: File[] = [];
-            for (const item of items) {
-              for (const type of item.types) {
-                if (!type.startsWith('image/')) continue;
-                const blob = await item.getType(type);
-                const ext = type.split('/')[1]?.split('+')[0] || 'png';
-                recovered.push(new File([blob], `paste-${Date.now()}.${ext}`, { type }));
-              }
-            }
-            if (recovered.length > 0) {
-              enqueueAttachments(recovered);
-            } else {
-              toast.error('Couldn\'t read the pasted image. Try saving it to a file and dragging it onto the composer.');
-            }
-          } catch {
-            toast.error('Clipboard read denied. Grant clipboard permission, or drag the image onto the composer instead.');
-          }
-        })();
-      } else {
-        toast.error('Couldn\'t read the pasted image. Try dragging the file onto the composer instead.');
-      }
-      return;
-    }
-
-    // Case B: file pasted from a file manager (text/uri-list). Browsers can't
-    // read file:// URIs from web origins, so async-clipboard won't help here.
-    // Tell the user to drag instead.
-    if (hasUriList) {
-      event.preventDefault();
-      toast.error('Paste-from-file-manager isn\'t supported. Drag the file onto the composer instead.');
-    }
-
-    // Otherwise this is a regular text paste — pass through unchanged.
-  }, [enqueueAttachments, sending]);
-
-  const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (sending || !conversation.sessionAlive) return;
-    // Explorer rows dropped here insert their paths at the caret (PAN-5190).
-    const paths = readDragPaths(event.dataTransfer);
-    if (paths) {
-      if (editorRef.current) insertPathsIntoComposer(editorRef.current, paths);
-      return;
-    }
-    const files = Array.from(event.dataTransfer.files);
-    if (files.length === 0) return;
-    enqueueAttachments(files);
-  }, [enqueueAttachments, sending, conversation.sessionAlive]);
-
-  const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (hasDragPaths(Array.from(event.dataTransfer.types))) {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
-      return;
-    }
-    const items = Array.from(event.dataTransfer.items);
-    // Accept any file-kind drag (files don't expose their MIME type during dragover —
-    // type is empty until drop on most browsers).
-    if (items.some((item) => item.kind === 'file')) {
-      event.preventDefault();
-    }
-  }, []);
 
   const { schedule: scheduleMessage, supported: scheduleSupported, limit: usageLimit } = useScheduledMessages(conversation.name, !agentId);
   const handleSubmit = useCallback(async (directMessageText?: string, deliverAsOverride?: 'steer', schedule?: boolean) => {
@@ -537,7 +372,7 @@ function ComposerFooterInput({
       .map((attachment) => `@${attachment.serverPath}`)
       .join('\n');
     const composedMessage = [attachmentPrefix, composePromptWithCitations(messageText, citations)].filter(Boolean).join('\n');
-    const isPortableCommand = /^\/pan(?:\s|$)/i.test(messageText);
+    const isPortableCommand = isPortableComposerCommand(messageText);
     // Attachments belong to the prompt lane. Portable commands stay in the
     // control-plane lane and leave any uploaded attachments pending.
     const submissionMessage = isPortableCommand ? messageText : composedMessage;
@@ -678,6 +513,8 @@ function ComposerFooterInput({
       editor.focus();
     }
   }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel, pendingAttachments.length]);
+  // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
+  usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 
   useEffect(() => {
     const previousConversationName = previousConversationNameRef.current;

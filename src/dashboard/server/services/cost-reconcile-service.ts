@@ -3,14 +3,15 @@
  * long DB worker lane. The main thread records returned events through the cost
  * write door and persists exact path/mtime/size skip verdicts for later sweeps.
  */
-import { Effect } from 'effect';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
-  recordCostEventsThroughOverdeck,
+  recordCollectedCostEvents,
+  recordOverdeckCostEvents,
   type PiCollectBatch,
   type PiCollectResult,
 } from '../../../lib/costs/reconciler.js';
-import { CostDoorLive, CostWriter, type CostEvent, type SkipVerdictEntry } from '../../../lib/overdeck/cost.js';
+import type { CostEvent, SkipVerdictEntry } from '../../../lib/overdeck/cost.js';
+import { createCostWritePacer } from '../../../lib/overdeck/cost-batch.js';
 import { recordSkipVerdict } from '../../../lib/costs/skip-cache.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 
@@ -23,6 +24,8 @@ let inFlight: Promise<void> | null = null;
 async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<void> {
   if (inFlight) return inFlight;
   inFlight = (async () => {
+    // One pacer per sweep: each batch is one paced write, never one commit per event (PAN-6109).
+    const pacer = createCostWritePacer();
     const result = {
       eventsImported: 0,
       duplicatesSkipped: 0,
@@ -33,11 +36,9 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
       source: 'pi', maxEvents: RECONCILE_BATCH_EVENTS,
     }, async (progress) => {
       const batch = progress as PiCollectBatch;
-      for (const { event, sourceFile } of batch.events) {
-        const recorded = await recordCostEventsThroughOverdeck([event], sourceFile);
-        result.eventsImported += recorded.inserted;
-        result.duplicatesSkipped += recorded.duplicates;
-      }
+      const recorded = await recordCollectedCostEvents(batch.events, { pacer });
+      result.eventsImported += recorded.inserted;
+      result.duplicatesSkipped += recorded.duplicates;
       for (const verdict of batch.verdicts) {
         recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
       }
@@ -72,11 +73,11 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
         source: 'codex', maxEvents: RECONCILE_BATCH_EVENTS,
       }, async (progress) => {
         const batch = progress as CodexBatch;
-        for (const event of batch.events) {
-          const normalized = { ...event, ts: new Date(event.ts) };
-          if (await Effect.runPromise(CostWriter.use(writer => writer.record(normalized)).pipe(
-            Effect.provide(CostDoorLive)))) imported++;
-        }
+        const recorded = await recordOverdeckCostEvents(
+          batch.events.map((event) => ({ ...event, ts: new Date(event.ts) })),
+          { pacer },
+        );
+        imported += recorded.inserted;
         for (const verdict of batch.verdicts) {
           recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
         }

@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-6160",
+  "created": "2026-12-06T00:14:37.330Z",
+  "updated": "2026-12-06T00:18:31.726Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "test-lookups-and-timeout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6160",
+      "claimedAt": "2026-12-06T00:14:37.330Z",
+      "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "test-lookups-and-timeout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "test-lookups-and-timeout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "test-lookups-and-timeout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "test-lookups-and-timeout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "test-lookups-and-timeout.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "docs-testing-differential-corpora": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6160",
+      "claimedAt": "2026-12-06T00:17:21.632Z",
+      "doneAt": "2026-12-06T00:18:31.726Z"
+    },
+    "docs-testing-differential-corpora.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:31.726Z"
+    },
+    "docs-testing-differential-corpora.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:31.726Z"
+    }
+  }
+}

@@ -32,6 +32,10 @@ The default notification says what kind of item it is and where it is, for
 example `Question · Refactor the billing module` with the body `Tap to answer.`
 It never contains the question text unless you turn on `includePreview`.
 
+A notification about an issue names it by id and title, for example
+`Failed · PAN-6038 (Browser stream protocol)`. Titles longer than 60
+characters are cut to 60 and end in `…`.
+
 At most 6 notifications go out per minute. If more items arrive, Overdeck
 counts them and sends one summary, such as `3 more items need you`, when the
 minute ends.
@@ -241,7 +245,8 @@ Overdeck can publish to an ntfy topic as well as, or instead of, Web Push.
 An ntfy server sees what you publish in plain text, so Overdeck sends it
 **titles only**: the kind plus the issue id, or the words `a conversation`. A
 low-disk alert sends its own title, such as `Disk low · 3.2 GiB free`.
-Conversation titles, question text and previews never reach ntfy.
+Conversation titles, question text, previews and issue titles never reach
+ntfy.
 
 - **Treat the topic name as a secret.** Anyone who knows it can subscribe to
   it. Use an unguessable topic, such as `deck-` followed by 16 or more random
@@ -256,8 +261,8 @@ Conversation titles, question text and previews never reach ntfy.
 ## Privacy
 
 - **Lock screen.** A notification shows on the phone's lock screen. By default
-  it shows only the kind and the conversation title or issue id, never the
-  question text.
+  it shows only the kind and the conversation title, or the issue id and
+  title, never the question text.
 - **`includePreview`.** Turning it on puts the first 140 characters of the
   question (or the plan's first line) on the lock screen. It still travels
   encrypted; only the phone can read it.

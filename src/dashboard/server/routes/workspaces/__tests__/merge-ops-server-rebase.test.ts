@@ -135,6 +135,15 @@ vi.mock('../../../../../lib/forge.js', async (importOriginal) => ({
   getForgeAdapter: vi.fn(() => ({ commentOnArtifact: vi.fn(), mergeReviewArtifact: mocks.mergeReviewArtifact })),
   parseArtifactRef: (await importOriginal<typeof import('../../../../../lib/forge.js')>()).parseArtifactRef,
 }));
+// PAN-6130: ensure-pr.js now reads the plan title through a real Effect/fs
+// path (findPlan → readFile). This fixture's workspace path doesn't exist on
+// disk, and that real I/O under this file's fake timers (line ~177) hangs
+// the rebase-escalation tests to their 5000ms timeout — stub it out, since
+// PR titling is not what this file tests.
+vi.mock('../../../../../lib/review-artifact-title.js', () => ({
+  formatReviewArtifactTitle: (issueId: string) => issueId,
+  readPlanIssueTitle: async () => null,
+}));
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: mocks.completePendingOperation,
   getPendingOperation: (issueId: string) => mocks.getPendingOperation(issueId),

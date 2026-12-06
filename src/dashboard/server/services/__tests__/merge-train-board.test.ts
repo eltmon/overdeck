@@ -65,6 +65,7 @@ interface Fixture {
   verdicts?: string[];
   env?: NodeJS.ProcessEnv;
   forgeOf?: () => 'github' | 'gitlab';
+  titles?: Record<string, string>;
 }
 
 function deps(f: Fixture): BoardDeps {
@@ -87,7 +88,7 @@ function deps(f: Fixture): BoardDeps {
     notScheduled: () => f.skips ?? [],
     mergeRuns: () => f.runs ?? [],
     issueLabels: (issueId) => f.labels?.[issueId] ?? [],
-    issueTitle: () => null,
+    issueTitle: (issueId) => f.titles?.[issueId] ?? null,
     projectKeyOfIssue: () => 'overdeck',
     journal: (issueId) => ((f.verdicts ?? []).includes(issueId)
       ? [{ at: '2026-11-14T11:00:00.000Z', type: 'review.verdict', issueId, data: { verdict: 'APPROVED' } }]
@@ -318,6 +319,60 @@ describe('getMergeTrainBoard strikes', () => {
     const byId = Object.fromEntries(board.projects[0]!.strikes.map((s) => [s.issueId, s]));
     expect(byId['PAN-10']!.state).not.toBe('checks-pending');
     expect(byId['PAN-11']!.state).toBe('checks-pending');
+  });
+});
+
+describe('car titles (PAN-6130)', () => {
+  it('falls back to the issue title when the PR is titled with the bare issue id', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'PAN-1' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+      titles: { 'PAN-1': 'Fix the board' },
+    });
+    expect(car.title).toBe('Fix the board');
+  });
+
+  it('falls back to the issue title when the PR title is null', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: null })],
+      facts: { 'PAN-1': facts('PAN-1') },
+      titles: { 'PAN-1': 'Fix the board' },
+    });
+    expect(car.title).toBe('Fix the board');
+  });
+
+  it('keeps a real PR title as-is', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'Real PR title' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+      titles: { 'PAN-1': 'Fix the board' },
+    });
+    expect(car.title).toBe('Real PR title');
+  });
+
+  it('strips the issue-id prefix off a PR title that carries one', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'PAN-1: Fix the board' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+    });
+    expect(car.title).toBe('Fix the board');
+  });
+
+  it('falls back to the bare issue id when neither the PR title nor the issue title is known', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'PAN-1' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+    });
+    expect(car.title).toBe('PAN-1');
+  });
+
+  it('a strike entry also resolves its title through the issue title', async () => {
+    const board = await getMergeTrainBoard({}, deps({
+      open: [open('PAN-9', { kind: 'strike', branch: 'strike/pan-9', title: 'PAN-9' })],
+      facts: { 'PAN-9': facts('PAN-9') },
+      titles: { 'PAN-9': 'Fix the board' },
+    }));
+    expect(board.projects[0]!.strikes[0]!.title).toBe('Fix the board');
   });
 });
 

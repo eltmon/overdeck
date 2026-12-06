@@ -19,10 +19,20 @@
  *         kind: hub          # hub | http
  *         url: https://hub.example.ts.net:8318
  *         label: Home hub    # optional
+ *     model_prices:          # PAN-6056: read-time price overrides, USD per 1M tokens
+ *       my-model: { input: 2, output: 8 }     # blank cache rates use the input price
+ *       my-alias: { map_to: claude-opus-4-8 } # price this model as another model
  *
  * `access` and `sources` are written only by `config-write.ts` (the plan-usage
  * admin routes); the settings API never returns them, so a Settings save
  * cannot overwrite them.
+ *
+ *     preferred_accounts:    # PAN-6058: the pinned account per provider (unmasked key)
+ *       codex: codex:pool:work.json
+ *
+ * `preferred_accounts` is written only by `savePreferredAccount`
+ * (`./preferred-accounts.ts`, the usage drill-in's switch) and never exposed by
+ * `GET /api/settings`, because it carries CLIProxy auth file names.
  *
  * Copies `../currency/display-config.ts`: a sync read, cached until a
  * Settings save calls `invalidatePlanUsageConfig()`. It is sync because its
@@ -51,11 +61,19 @@ export interface YamlPlanUsageSource {
   label?: string;
 }
 
+export interface YamlModelPriceOverride {
+  map_to?: string;        // price this model as another model id
+  input?: number;         // USD per 1M tokens
+  output?: number;
+  cache_read?: number;    // blank ⇒ input price
+  cache_write?: number;
+}
 export type PlanUsageIdleCompaction = 'on_return' | 'before_cache_expiry' | 'never';
 
 export interface YamlPlanUsageConfig {
   claude_polling?: boolean;
   refresh_minutes?: number;
+  preferred_accounts?: { claude?: string | null; codex?: string | null };
   warn_percent?: number;
   notify?: boolean;
   auto_continue?: boolean;
@@ -65,6 +83,7 @@ export interface YamlPlanUsageConfig {
   zai_site?: PlanUsageZaiSite;
   access?: Record<string, PlanUsageAccessValue>;
   sources?: YamlPlanUsageSource[];
+  model_prices?: Record<string, YamlModelPriceOverride>;
 }
 
 export interface PlanUsageSourceConfig {
@@ -74,11 +93,22 @@ export interface PlanUsageSourceConfig {
   label: string | null;
 }
 
+/** One validated `usage.model_prices` row (PAN-6056). Rates are USD per 1M tokens. */
+export interface ModelPriceOverride {
+  mapTo?: string;
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+}
+
 export type PlanUsageRefreshMinutes = 5 | 15;
 
 export interface PlanUsageConfig {
   claudePolling: boolean;
   refreshMinutes: PlanUsageRefreshMinutes;
+  /** PAN-6058: the pinned account key per provider; null = automatic (reset-first) order. */
+  preferredAccounts: { claude: string | null; codex: string | null };
   warnPercent: number;
   notify: boolean;
   autoContinue: boolean;
@@ -89,6 +119,7 @@ export interface PlanUsageConfig {
   zaiSite: PlanUsageZaiSite;
   access: Readonly<Record<string, PlanUsageAccessValue>>;
   sources: readonly PlanUsageSourceConfig[];
+  modelPrices: Readonly<Record<string, ModelPriceOverride>>;
 }
 
 export const PLAN_USAGE_REFRESH_MINUTES: readonly PlanUsageRefreshMinutes[] = [5, 15];
@@ -112,7 +143,18 @@ const DEFAULTS: PlanUsageConfig = {
   zaiSite: 'z.ai',
   access: {},
   sources: [],
+  preferredAccounts: { claude: null, codex: null },
+  modelPrices: {},
 };
+
+const ACCOUNT_KEY = /^(claude|codex):(native|pool:[^\s]+)$/;
+
+/** A pinned key is kept only when it is well formed and names an account of its own provider. */
+function preferredKey(value: unknown, provider: 'claude' | 'codex'): string | null {
+  if (typeof value !== 'string') return null;
+  const match = ACCOUNT_KEY.exec(value);
+  return match !== null && match[1] === provider ? value : null;
+}
 
 let cached: PlanUsageConfig | undefined;
 
@@ -177,6 +219,44 @@ function readSources(value: unknown): PlanUsageSourceConfig[] {
   return sources;
 }
 
+const PRICE_FIELDS = [
+  ['input', 'input'],
+  ['output', 'output'],
+  ['cache_read', 'cacheRead'],
+  ['cache_write', 'cacheWrite'],
+] as const;
+
+/**
+ * Parse one `model_prices` row. Returns null for an invalid row (a rate that
+ * is not a finite number ≥ 0, an empty `map_to`) or a row that sets nothing.
+ */
+function parseModelPriceRow(raw: unknown): ModelPriceOverride | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  const out: ModelPriceOverride = {};
+  if (row['map_to'] !== undefined) {
+    if (typeof row['map_to'] !== 'string' || row['map_to'].trim() === '') return null;
+    out.mapTo = row['map_to'].trim();
+  }
+  for (const [yamlKey, key] of PRICE_FIELDS) {
+    const value = row[yamlKey];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+    out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function parseModelPrices(raw: unknown): Record<string, ModelPriceOverride> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, ModelPriceOverride> = {};
+  for (const [model, row] of Object.entries(raw as Record<string, unknown>)) {
+    const parsed = model.trim() ? parseModelPriceRow(row) : null;
+    if (parsed) out[model.trim()] = parsed;
+  }
+  return out;
+}
+
 export function readPlanUsageConfig(): PlanUsageConfig {
   if (cached) return cached;
   let config = DEFAULTS;
@@ -189,6 +269,10 @@ export function readPlanUsageConfig(): PlanUsageConfig {
     config = {
       claudePolling: typeof usage?.claude_polling === 'boolean' ? usage.claude_polling : DEFAULTS.claudePolling,
       refreshMinutes: isPlanUsageRefreshMinutes(usage?.refresh_minutes) ? usage.refresh_minutes : DEFAULTS.refreshMinutes,
+      preferredAccounts: {
+        claude: preferredKey(usage?.preferred_accounts?.claude, 'claude'),
+        codex: preferredKey(usage?.preferred_accounts?.codex, 'codex'),
+      },
       warnPercent: isPlanUsageWarnPercent(usage?.warn_percent) ? usage.warn_percent : DEFAULTS.warnPercent,
       notify: boolOr(usage?.notify, DEFAULTS.notify),
       autoContinue: boolOr(usage?.auto_continue, DEFAULTS.autoContinue),
@@ -198,6 +282,7 @@ export function readPlanUsageConfig(): PlanUsageConfig {
       zaiSite: isPlanUsageZaiSite(usage?.zai_site) ? usage.zai_site : DEFAULTS.zaiSite,
       access: readAccess(usage?.access),
       sources: readSources(usage?.sources),
+      modelPrices: parseModelPrices(usage?.model_prices),
     };
   } catch {
     // Missing or unreadable config.yaml keeps the defaults.

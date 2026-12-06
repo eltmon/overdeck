@@ -103,12 +103,36 @@ describe('Home composer copy (PAN-6032)', () => {
     expect(homeWhere(undefined)).toBe('in your home folder');
   });
 
-  it('homeEditorHint offers @ files only inside a project', () => {
-    expect(homeEditorHint(true)).toBe('Ask anything, or describe what to build. @ files');
-    expect(homeEditorHint(false)).toBe('Ask anything, or describe what to build.');
+  it('homeEditorHint names the triggers that work: @ files only inside a project (PAN-6034 FR-15)', () => {
+    expect(homeEditorHint(true)).toBe('Ask anything, or describe what to build. @ files, $ skills, / commands');
+    expect(homeEditorHint(false)).toBe('Ask anything, or describe what to build. $ skills, / commands');
+    expect(homeEditorHint(false, 'pi')).toBe('Ask anything, or describe what to build. / commands');
   });
 
   it('HOME_TALK_LINK is the hint-line link text', () => {
     expect(HOME_TALK_LINK).toBe('Not sure yet? Talk it through first');
+  });
+});
+
+// PAN-6034 FR-4: a terminal can't read attachments.
+describe('homeSendRoutes with attachments', () => {
+  it('sets the terminal subtitle while attachments are attached', () => {
+    const terminal = (attachments: number) => homeSendRoutes({ where: 'in overdeck', codexAvailable: false, attachments }).find((r) => r.id === 'terminal');
+    expect(terminal(1)?.sub).toBe("A terminal can't read attachments, so they are left out");
+    expect(terminal(0)?.sub).toBe('Runs the text as a command in overdeck');
+  });
+});
+
+// PAN-6034 FR-9, FR-10: picked skills in the route subtitles.
+describe('homeSendRoutes with picked skills', () => {
+  const routes = (attachments = 0) => homeSendRoutes({ where: 'in overdeck', codexAvailable: true, harness: 'claude-code', attachments, pickedSkills: ['bug-fix', 'docx'], skillForm: 'slash' });
+
+  it('says how Codex receives the picked skills', () => {
+    expect(routes().find((r) => r.id === 'codex')?.sub).toBe('Sends /bug-fix /docx as $bug-fix $docx');
+  });
+
+  it('says skills only run in a conversation, unless attachments take the terminal subtitle', () => {
+    expect(routes().find((r) => r.id === 'terminal')?.sub).toBe('Skills only run in a conversation');
+    expect(routes(1).find((r) => r.id === 'terminal')?.sub).toBe("A terminal can't read attachments, so they are left out");
   });
 });

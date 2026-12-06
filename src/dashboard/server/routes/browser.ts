@@ -8,7 +8,7 @@
  *
  *   GET    /api/browser/status                  BrowserHostStatus
  *   GET    /api/browser/tabs                    ?conversation=<name> | ?issue=<id> | ?floating=1, &hidden=1
- *   POST   /api/browser/tabs                    { owner, url?, hidden?, force? } → 201 snapshot
+ *   POST   /api/browser/tabs                    { owner, url?, hidden?, force?, profileId? } → 201 snapshot
  *   GET    /api/browser/tabs/:tabId             snapshot (counts as a view)
  *   DELETE /api/browser/tabs/:tabId             204
  *   POST   /api/browser/tabs/:tabId/navigate    { url, force? }
@@ -24,9 +24,12 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import {
+  BrowserCertificateTrustUnavailableError,
   BrowserInvalidUrlError,
   BrowserNoHistoryError,
   BrowserOwnerNotFoundError,
+  BrowserProfileNotFoundError,
+  BrowserRequestNotPendingError,
   BrowserTabLimitError,
   BrowserTabNotFoundError,
   BrowserUnavailableError,
@@ -37,7 +40,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -50,9 +53,9 @@ const readJsonBody = Effect.gen(function* () {
   }
 });
 
-const tabIdParam = Effect.map(HttpRouter.params, (params) => params['tabId'] ?? '');
+export const tabIdParam = Effect.map(HttpRouter.params, (params) => params['tabId'] ?? '');
 
-const badRequest = (message: string) => jsonResponse({ error: 'bad_request', message }, { status: 400 });
+export const badRequest = (message: string) => jsonResponse({ error: 'bad_request', message }, { status: 400 });
 
 /** Maps a host error to its HTTP answer. */
 export function browserErrorResponse(error: ServerBrowserError) {
@@ -69,6 +72,16 @@ export function browserErrorResponse(error: ServerBrowserError) {
     return jsonResponse({ error: 'tab_limit_reached', maxTabs: error.maxTabs, message: error.message }, { status: 409 });
   }
   if (error instanceof BrowserNoHistoryError) return jsonResponse({ error: 'no_history', message: error.message }, { status: 409 });
+  // PAN-6044
+  if (error instanceof BrowserProfileNotFoundError) {
+    return jsonResponse({ error: 'profile_not_found', profileId: error.profileId, message: error.message }, { status: 404 });
+  }
+  if (error instanceof BrowserRequestNotPendingError) {
+    return jsonResponse({ error: 'request_not_pending', message: error.message }, { status: 409 });
+  }
+  if (error instanceof BrowserCertificateTrustUnavailableError) {
+    return jsonResponse({ error: 'certificate_trust_unavailable', message: error.message }, { status: 409 });
+  }
   if (error instanceof BrowserUnavailableError) {
     return jsonResponse(
       {
@@ -112,7 +125,7 @@ const optionalBoolean = (body: Body, key: string): boolean | undefined | null =>
 };
 
 /** Mutation guard first, then the body. */
-const guardedBody = Effect.gen(function* () {
+export const guardedBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const rejection = rejectUnsafeDashboardMutationRequest(request);
   if (rejection) return { rejection, body: {} as Body };
@@ -164,10 +177,14 @@ const openTabRoute = HttpRouter.add(
     const hidden = optionalBoolean(body, 'hidden');
     const force = optionalBoolean(body, 'force');
     if (hidden === null || force === null) return badRequest('hidden and force must be true or false.');
+    if (body.profileId !== undefined && (typeof body.profileId !== 'string' || body.profileId === '')) {
+      return badRequest('profileId must be a profile id.');
+    }
     const browser = yield* ServerBrowser;
     return yield* answer(
       browser.openTab({
         owner,
+        ...(typeof body.profileId === 'string' ? { profileId: body.profileId } : {}),
         ...(typeof body.url === 'string' ? { url: body.url } : {}),
         ...(hidden === undefined ? {} : { hidden }),
         ...(force === undefined ? {} : { force }),

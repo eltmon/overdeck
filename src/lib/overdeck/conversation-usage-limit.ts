@@ -14,8 +14,15 @@
  * (`USAGE_LIMIT_READER`); scheduled messages stay Claude-only, because
  * `deliveryOutcomeFromTranscriptTail` reads Claude records only (D-4).
  */
-import type { HarnessTranscriptKind } from '@overdeck/contracts';
-import { getHarnessBehavior } from '../runtimes/behavior.js';
+import {
+  harnessHasUsageLimitReader,
+  harnessSupportsScheduledMessages,
+  usageLimitDetectionFor,
+  type TranscriptUsageLimitDetection,
+  type UsageLimitDetection,
+  type UsageLimitHoldEntry,
+  type UsageLimitHoldSnapshot,
+} from '@overdeck/contracts';
 import { acpProviderErrorFromTail } from './acp-usage-limit.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
 import {
@@ -50,35 +57,10 @@ export type DeliveryOutcome =
 
 type JsonRecord = { [key: string]: unknown };
 
-/**
- * How a harness's usage limit is found (PAN-6057 WI-8, D-3): from its
- * transcript (`claude`, `codex`, `acp`) or, for Kimi Code, which writes no
- * error record, from its pane. Null: no detection (NonGoal for Pi, Muse,
- * prime-agent). A new transcript kind must decide here.
- */
-export type UsageLimitDetection = 'claude' | 'codex' | 'acp' | 'kimi-pane';
-export type TranscriptUsageLimitDetection = Exclude<UsageLimitDetection, 'kimi-pane'>;
-
-const USAGE_LIMIT_READER: Record<HarnessTranscriptKind, UsageLimitDetection | null> = {
-  'claude-jsonl': 'claude',
-  'codex-rollout-jsonl': 'codex',
-  'acp-jsonl': 'acp',
-  'kimi-wire-jsonl': 'kimi-pane',
-  'ohmypi-jsonl': null,
-  'muse-jsonl': null,
-  'prime-agent-jsonl': null,
-};
-
-type HarnessArg = Parameters<typeof getHarnessBehavior>[0];
-
-export function usageLimitDetectionFor(harness: HarnessArg): UsageLimitDetection | null {
-  return USAGE_LIMIT_READER[getHarnessBehavior(harness).transcriptKind];
-}
-
-/** Whether a harness has usage-limit detection; the usage-limit hold scans only these sessions. */
-export function harnessHasUsageLimitReader(harness: HarnessArg): boolean {
-  return usageLimitDetectionFor(harness) !== null;
-}
+// PAN-6034: the reader map moved to contracts (`harness-usage-limit.ts`) so
+// Home can ask before a conversation exists; re-exported for existing importers.
+export { harnessHasUsageLimitReader, usageLimitDetectionFor };
+export type { TranscriptUsageLimitDetection, UsageLimitDetection };
 
 /**
  * Whether `conv` can have scheduled messages (D-4): its usage limit is read by
@@ -87,7 +69,38 @@ export function harnessHasUsageLimitReader(harness: HarnessArg): boolean {
  */
 export function conversationSupportsScheduledMessages(conv: Conversation): boolean {
   if (isVaultBrowseConversation(conv)) return false;
-  return usageLimitDetectionFor(conv.harness) === 'claude';
+  return harnessSupportsScheduledMessages(conv.harness);
+}
+
+function holdSource(source: UsageLimitHoldEntry['resetSource']): ConversationUsageLimit['source'] {
+  if (source === 'quota-limits' || source === 'rollout-rate-limits') return source;
+  if (source === 'message-text' || source === 'pane-text') return 'message-text';
+  return null;
+}
+
+/**
+ * PAN-6034 FR-19: the account's Claude limit as the usage-limit hold sees it,
+ * for a conversation whose own transcript has no limit record yet (a brand-new
+ * one). Pure. Entries whose reset has passed are ignored, as in
+ * `readConversationUsageLimit`; so are other providers' entries (a held Codex
+ * session says nothing about the Claude plan). The latest future reset wins;
+ * with only unknown resets the state is limited with `resetsAt: null`; with no
+ * entry left, null.
+ */
+export function accountLimitFromHold(snapshot: UsageLimitHoldSnapshot, now: number): ConversationLimitState | null {
+  const held = snapshot.entries.filter((entry) => {
+    // A pane-menu entry (no detection field) is always Claude Code's menu.
+    const provider = entry.provider ?? (entry.detection === undefined ? 'claude' : null);
+    return provider === 'claude' && (entry.resetsAt === null || Date.parse(entry.resetsAt) > now);
+  });
+  if (held.length === 0) return null;
+  const timed = held.filter((entry) => entry.resetsAt !== null);
+  if (timed.length > 0) {
+    const latest = timed.reduce((a, b) => (Date.parse(b.resetsAt!) > Date.parse(a.resetsAt!) ? b : a));
+    return { limited: true, resetsAt: latest.resetsAt, window: latest.window, source: holdSource(latest.resetSource), errorAt: latest.since };
+  }
+  const newest = held.reduce((a, b) => (b.since > a.since ? b : a));
+  return { limited: true, resetsAt: null, window: null, source: null, errorAt: newest.since };
 }
 
 export type TranscriptUsageLimit = ConversationUsageLimit & {
