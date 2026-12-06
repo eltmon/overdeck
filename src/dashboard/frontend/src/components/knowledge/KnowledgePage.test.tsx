@@ -63,6 +63,7 @@ describe('KnowledgePage', () => {
     expect(projectNew).toBe('/projects/new');
     expect(legacyPaths).toEqual({
       home: '/',
+      loop: '/loop',
       pipeline: '/pipeline',
       kanban: '/board',
       'command-deck': '/command-deck',

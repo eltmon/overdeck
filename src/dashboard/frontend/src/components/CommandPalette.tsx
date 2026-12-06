@@ -37,6 +37,7 @@ import {
   MessageSquarePlus,
   Clock,
   Power,
+  Repeat,
 } from 'lucide-react';
 import { triggerEmergencyStop } from './EmergencyStopOverlay';
 import { triggerShutdownDialog } from './ShutdownDialog';
@@ -514,6 +515,12 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       group: 'Actions',
       keywords: ['new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
+    },
+    { // PAN-6143: the Loop page
+      id: 'open-loop', label: 'Open Loop', icon: Repeat, group: 'Actions',
+      description: 'Issues, the Needs-you queue and pull requests across all projects',
+      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you'],
+      onSelect: () => onNavigate('loop'),
     },
     { // PAN-3964: the Flywheel page
       id: 'pan-flywheel', label: 'Open Flywheel', icon: RefreshCw, group: 'Actions',

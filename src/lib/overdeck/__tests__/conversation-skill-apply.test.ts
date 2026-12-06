@@ -46,7 +46,7 @@ function conv(overrides: Partial<LegacyConversation> = {}): LegacyConversation {
 }
 
 function request(overrides: Partial<SkillApplyRequest> = {}): SkillApplyRequest {
-  return { skills: [], packs: [], off: [], restart: false, ...overrides };
+  return { skills: [], packs: [], off: [], restart: false, refresh: false, ...overrides };
 }
 
 const READY: HotApplyReady = { kind: 'ready', selection: { packs: [] }, mounted: new Map(), warnings: ['selection warning'] };
@@ -142,6 +142,55 @@ describe('applyConversationSkills outcomes', () => {
     const noPluginDir = harness([conv()], { hotApplyPrecheck: async () => ({ kind: 'not-hot', reason: 'no-plugin-dir' }) });
     expect((await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'], restart: true }), { self: false }, noPluginDir.deps)).body)
       .toEqual({ outcome: 'restarted', added: ['mattpocock/tdd'], warnings: [NO_PLUGIN_DIR_WARNING] });
+  });
+});
+
+describe('applyConversationSkills refresh (PAN-6152)', () => {
+  const EXISTING = { 'other/x': true };
+  const selection = (skills: string[]) => ({
+    packs: [{ id: 'pstack', skills: skills.map((name) => ({ name })) }],
+  }) as unknown as HotApplyReady['selection'];
+
+  it('answers unchanged without a reload or a write when the mount already matches', async () => {
+    const ready: HotApplyReady = { kind: 'ready', selection: selection(['poteto-mode']), mounted: new Map([['pstack', new Set(['poteto-mode'])]]), warnings: [] };
+    const { deps, writes } = harness([conv({ skillOverrides: EXISTING })], { hotApplyPrecheck: vi.fn(async () => ready) });
+    const result = await applyConversationSkills('conv-a', request({ refresh: true }), { self: false }, deps);
+    expect(result).toEqual({ status: 200, body: { outcome: 'unchanged', added: [], warnings: [] } });
+    expect(deps.hotApplyRun).not.toHaveBeenCalled();
+    expect(deps.setConversationSkillOverrides).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+    expect(deps.listCatalog).not.toHaveBeenCalled();
+  });
+
+  it('hot-applies with the row\'s existing map when the selection adds a skill, and writes nothing', async () => {
+    const ready: HotApplyReady = {
+      kind: 'ready',
+      selection: selection(['poteto-mode', 'unslop']),
+      mounted: new Map([['pstack', new Set(['poteto-mode'])]]),
+      warnings: [],
+    };
+    const { deps, writes } = harness([conv({ skillOverrides: EXISTING })], { hotApplyPrecheck: vi.fn(async () => ready) });
+    const result = await applyConversationSkills('conv-a', request({ refresh: true }), { self: false }, deps);
+    expect(result).toEqual({ status: 200, body: { outcome: 'hot', added: [], warnings: ['run warning'] } });
+    expect(deps.hotApplyPrecheck).toHaveBeenCalledWith(expect.objectContaining({ name: 'conv-a' }), {
+      link: expect.stringMatching(/\/launch\/conv-a\/skill-packs$/),
+      conversationLayer: EXISTING,
+    });
+    expect(deps.hotApplyRun).toHaveBeenCalledTimes(1);
+    expect(writes).toEqual([]);
+  });
+
+  it('answers next-launch for a stopped conversation and needs-restart for Codex, writing nothing', async () => {
+    const stopped = harness([conv({ skillOverrides: EXISTING })], { isAlive: async () => STOPPED });
+    expect((await applyConversationSkills('conv-a', request({ refresh: true }), { self: false }, stopped.deps)).body)
+      .toEqual({ outcome: 'next-launch', added: [], warnings: [] });
+    expect(stopped.writes).toEqual([]);
+
+    const codex = harness([conv({ harness: 'codex', skillOverrides: EXISTING })]);
+    expect((await applyConversationSkills('conv-a', request({ refresh: true }), { self: false }, codex.deps)).body)
+      .toEqual({ outcome: 'needs-restart', added: [], warnings: [] });
+    expect(codex.writes).toEqual([]);
+    expect(codex.deps.resumeApply).not.toHaveBeenCalled();
   });
 });
 
@@ -251,8 +300,16 @@ describe('applyConversationSkills self and concurrency', () => {
 describe('parseSkillApplyBody', () => {
   it('parses the lists and restart', () => {
     expect(parseSkillApplyBody({ packs: ['mattpocock'], skills: ['mattpocock/tdd'], off: ['mattpocock/setup'], restart: true }))
-      .toEqual({ packs: ['mattpocock'], skills: ['mattpocock/tdd'], off: ['mattpocock/setup'], restart: true });
-    expect(parseSkillApplyBody({})).toEqual({ packs: [], skills: [], off: [], restart: false });
+      .toEqual({ packs: ['mattpocock'], skills: ['mattpocock/tdd'], off: ['mattpocock/setup'], restart: true, refresh: false });
+    expect(parseSkillApplyBody({})).toEqual({ packs: [], skills: [], off: [], restart: false, refresh: false });
+    expect(parseSkillApplyBody({ refresh: true })).toEqual({ packs: [], skills: [], off: [], restart: false, refresh: true });
+  });
+
+  it('rejects a non-boolean refresh and refresh with skills, packs or off (PAN-6152)', () => {
+    expect(() => parseSkillApplyBody({ refresh: 'yes' })).toThrow(new ConversationSkillFlagError('Invalid refresh'));
+    expect(() => parseSkillApplyBody({ refresh: true, packs: ['x'] })).toThrow(new ConversationSkillFlagError('refresh takes no skills, packs or off'));
+    expect(() => parseSkillApplyBody({ refresh: true, skills: ['x/y'] })).toThrow('refresh takes no skills, packs or off');
+    expect(() => parseSkillApplyBody({ refresh: true, off: ['x/y'] })).toThrow('refresh takes no skills, packs or off');
   });
 
   it('rejects malformed fields and pack groups', () => {

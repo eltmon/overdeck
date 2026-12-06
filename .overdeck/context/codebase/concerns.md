@@ -1090,4 +1090,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   responder close before message 2 to `identity-refused`, and `accept.ts` closes without a refusal when
   IK message 1 does not decrypt. A closed or replaced WebRTC connection looks the same as a wrong key.
   A real mismatch shows on the machine as `channel refused (handshake-failed, link)`.
+- **Every dashboard spawn forks the ~2 GB server process** (found planning PAN-6151): on 2026-12-05
+  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit`
+  (`src/lib/overdeck/derived-issue-state.ts`, three `git` per issue) called through
+  `getDerivedIssueState` from timers (system-health `specialistLifecycles`, metrics stuck) and ~18
+  request routes. Never call the single-issue door in a loop; use the batch door
+  (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
+  "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
+  git or forge reads.
 <!-- last-verified: 2026-11-04 -->

@@ -1108,7 +1108,7 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 **God View:** `/god-view` centers the Confluence production canvas from [PAN-3447](https://github.com/eltmon/overdeck/issues/3447); its deliberate style-guide exemption and live-data contract are documented in `docs/GOD-VIEW.md`.
 
-**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), two `git for-each-ref` calls, and no per-issue spawn. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop.
+**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop.
 
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
@@ -2439,6 +2439,27 @@ maps a conversation to an explorer root id. The first matching rule wins:
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
+### Loop page (PAN-6143)
+
+The Loop page (`/loop`, `components/loop/`) shows issues, the Needs-you queue
+and pull requests across every project in three columns. It holds no stored
+state and adds no server route (NFR-1): `LoopPage` reads `useHomeDerivations()`,
+`derivedIssueStateByIssueId`, `useNeedsYouItems()` (through the Home
+derivations) and `useDecisions()`, and groups them with the pure functions in
+`lib/loop/groups.ts` (`groupLoopIssues`, `groupLoopPrs`). Start goes through
+`lib/loop/useLoopStart.ts`: a planned issue uses `useSimpleActions().startWork`,
+any other issue posts `start-planning` with `auto` and `autoStart`. The Queue
+answers questions with `components/needsYou/PendingQuestionForm.tsx`, the same
+form the phone's Needs-you list uses, plans with `lib/planAction.ts`
+(`postPlanAction`, shared with the plan approval dialog), and single permission
+requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
+in-memory flag that keeps the AskUserQuestion, plan approval and channel
+permission popups closed while the Loop page is in view: `LoopPage` sets it
+while mounted with no issue drawer open (`drawer.issueId` null), so an issue
+opened over the page releases it and closing the drawer re-arms it. A reopen
+request from a toast or notification while the hold is active first opens
+its subject (`usePendingInputDialogs`).
+
 ### Needs-you and agents-working selectors
 
 Every count surface must use these two selectors, so the numbers agree.
@@ -2511,7 +2532,8 @@ that is not `hidden` and is bound on the current platform.
 | `app.palette` | `⌘K` | `Ctrl+K` | global | `App/hooks/useAppShortcuts.ts` |
 | `app.palette-conversations` | `⌘J` | `Ctrl+J` | global | `App/hooks/useAppShortcuts.ts` |
 | `app.search` | `/` | `/` | not-editing | `App/hooks/useAppShortcuts.ts` |
-| `app.lens-*` | `G P`, `G B`, `G A`, `G C` | same | not-editing | `App/hooks/useAppShortcuts.ts` |
+| `app.lens-*` | `G L`, `G P`, `G B`, `G A`, `G C` | same | not-editing | `App/hooks/useAppShortcuts.ts` |
+| `loop.*` | arrows, `H J K L`, Enter, `S`, `A`, `R`, `1`–`9` | same | not-editing, Loop page only | `components/loop/loopShortcuts.ts` |
 | `app.shortcuts-sheet` | `?` | `?` | not-editing (not on God View) | `App/hooks/useAppShortcuts.ts` |
 | `stage.focus-tab-1`…`-9` | `⌘1`…`⌘9` | `Ctrl+Alt+1`…`9` | not-editing | `Stage/useStageShortcuts.ts` |
 | `stage.close-tab` | `⌘W` | `Ctrl+Alt+W` | not-editing | `Stage/useStageShortcuts.ts` |
@@ -3532,6 +3554,67 @@ the remaining load is outside this issue (PAN-5972 holds the other spawn
 sources): reopen PAN-5812 with the numbers and block it on PAN-5972. If a
 census row is above its expected count, that fix did not work: reopen with the
 new census. Only the operator may revise the target.
+
+## Main-thread load, part 2 (PAN-6151)
+
+On 2026-12-05 a 20 s profile put half of the dashboard's main-thread time in
+`child_process.spawn`, most of it three `git` processes per issue from the
+single-issue derived-state door, run by timers (health, metrics) and about 18
+routes. Event-loop p99 sat at 600-900 ms, and health collections that awaited
+those reads kept the spawn gate in `measuring` for many minutes after a
+restart. PRD: `.pan/drafts/PAN-6151.md`.
+
+- **Branch map.** `src/lib/overdeck/feature-branch-cache.ts` lists every local
+  `feature/*` branch with one `git for-each-ref` carrying
+  `%(ahead-behind:origin/main)`, so `aheadOfMain` is exact (git 2.41+; older
+  git, or a read whose exact listing fails, uses the two-call membership
+  listing for that read only). The map is cached per project for 5 s,
+  single-flight. Both the batch door and the server's single-issue door read
+  it, so no route spawns `git` per issue.
+- **Health specialist lifecycles in the background.** `specialistLifecycles`
+  (`services/system-health-service.ts`) answers synchronously from the last
+  completed read and starts at most one background refresh through the batch
+  door with git disabled, for live review/test/uat panes only. Specialist
+  panes count as warm until the first read completes. A collection still
+  running after 5 s logs `[system-health] collection still running after
+  5000ms: …` with each phase's duration or `pending`.
+- **Metrics stuck set is single-flight.** `getStuckIssueIdsCached`
+  (`routes/metrics.ts`) shares one in-flight computation across concurrent
+  requests and dates its 5 s cache from when the reads settle.
+- **Batched checkpoint reader.** Boot reconciliation
+  (`src/dashboard/server/checkpoint-reconciliation.ts`) rebuilds each live
+  agent's turn summaries with `readCheckpointSummaries`: one `for-each-ref`
+  and one `diff-tree --stdin` per agent, instead of six spawns per retained
+  checkpoint. Agents whose workspace directory no longer exists are skipped.
+- **Prerequisite catalog.** `GET /api/prerequisites` reuses the host-tool
+  catalog for 5 minutes, single-flight; `?refresh=1` (the setup banner's and
+  the Get set up card's Re-check) bypasses and replaces it.
+- **Spawn counts.** `services/child-spawn-counter.ts` counts every async
+  spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
+  diagnostics channel. Each 60 s event-loop sample carries the window's counts
+  as `childSpawns` (`/api/metrics/summary` `.eventLoop.childSpawns`), and the
+  p99 warning line appends them.
+
+### Live check
+
+The targets depend on host load, so they are measured after `pan reload` ships
+the change (verify `buildCommit` first), never in CI:
+
+1. **Fresh gate after restart.** Note the time, run `pan restart --dashboard`,
+   then poll `curl -s --max-time 30 localhost:3011/api/system/health | jq -r .state`
+   every 5 s. Target: not `measuring` within 60 s of the restart. If it misses,
+   read the `[system-health] collection still running …` / `slow collection …`
+   lines in `~/.overdeck/logs/dashboard.log`; they name the slow phase.
+2. **Loop delay and spawn counts.** After 5 minutes of uptime, run
+   `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop`
+   three times, 60 s apart. Target: `p99` under 200 ms. Record `childSpawns`;
+   expected `git` well under 100 per minute on an idle board.
+3. **Spawn share.** Take a 20 s CPU profile of the dashboard (inspector).
+   Target: `child_process.spawn` under 10% of main-thread samples.
+4. Post the numbers on PAN-6151. If p99 misses but `childSpawns.git` is low,
+   the remaining load is outside this issue (PAN-5972 rows for PR listings,
+   docker, `du`; PAN-4544 cost scan): say so on PAN-5972 rather than reopening
+   this issue.
 
 ## Work dock (PAN-5289)
 

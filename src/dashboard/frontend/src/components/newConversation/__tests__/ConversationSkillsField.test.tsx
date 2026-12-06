@@ -144,6 +144,28 @@ describe('ConversationSkillsField', () => {
     expect(screen.getByRole('radiogroup', { name: 'mattpocock/tdd' })).toBeTruthy();
   });
 
+  it('keeps every row of a pack group whose author matches the filter (PAN-6152)', async () => {
+    const pstack = {
+      id: 'pstack', displayName: 'pstack', author: 'poteto', aliases: ['poteto'], summary: null,
+      skills: [
+        { id: 'pstack/unslop', enabled: false, source: 'default', description: 'Remove filler.' },
+        { id: 'pstack/poteto-mode', enabled: false, source: 'default', description: 'Work in poteto mode.' },
+      ],
+    };
+    stubFetch(() => respond(true, { ...BODY, packs: [...BODY.packs, pstack] }));
+    renderField();
+    await screen.findByRole('button', { name: /^Project skills/ });
+    fireEvent.change(screen.getByLabelText('Filter skills'), { target: { value: 'Poteto' } });
+    expect(screen.getByRole('radiogroup', { name: 'pstack/unslop' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'pstack/poteto-mode' })).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'mattpocock/tdd' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'grilling' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter skills'), { target: { value: 'unslop' } });
+    expect(screen.getByRole('radiogroup', { name: 'pstack/unslop' })).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'pstack/poteto-mode' })).toBeNull();
+  });
+
   it('shows the description under the name with the full text in title', async () => {
     stubFetch(() => respond(true));
     renderField();

@@ -414,6 +414,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/skills/packs",
   "/api/skills/packs/available",
   "/api/skills/packs/preview",
+  "/api/skills/running-conversations",
   "/api/specialists/:name/auto-complete",
   "/api/telemetry/client-config",
   "/api/ui/open",

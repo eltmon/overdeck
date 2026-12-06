@@ -2,6 +2,7 @@
  * Known skill packs for the dashboard (PAN-5540).
  *
  *   GET  /api/skills/packs/available            → { packs, groups }
+ *   GET  /api/skills/packs/available?q=<text>   → { packs (each with skills), groups } (PAN-6152)
  *   POST /api/skills/packs/preview  { id }       → 200 { preview }
  *   POST /api/skills/packs          { id, commit } → 201 { added: true, preview }
  *
@@ -9,14 +10,18 @@
  * dashboard may add. Preview fetches and extracts a dashboard-addable known pack without registering
  * it; add registers it through `addPack` only when its ref still resolves to the previewed commit
  * (D-2). The bodies accept a known pack id (and the commit) only, never a url, ref or adapter (FR-6).
+ * With `q` (PAN-6152 D-5), GET filters the listing by pack id, name, author, alias or skill and adds
+ * each returned pack's matching `pack/skill` ids (`searchAvailablePacks`); `q` over 200 chars is 400.
  *
  * ROUTE_SCOPES (PAN-5683): GET needs read:state; preview and add need operate, so agent tokens reach them
  * through the MCP tools preview_skill_pack and add_skill_pack.
  * Errors answer `{ error, code }`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { listPackCatalog } from '../../../../lib/skill-overrides/catalog.js';
+import { searchAvailablePacks } from '../../../../lib/skill-overrides/pack-search.js';
 import { CORE_SKILLS } from '../../../../lib/skill-overrides/resolve.js';
 import {
   addKnownPack,
@@ -31,6 +36,7 @@ import { jsonResponse } from '../../http-helpers.js';
 import { readJsonBody } from './shared.js';
 
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+const MAX_QUERY_LENGTH = 200;
 const FORBIDDEN_KEYS = ['url', 'ref', 'adapter'] as const;
 
 const KNOWN_PACK_STATUS: Record<KnownPackErrorCode, number> = {
@@ -82,12 +88,19 @@ function parseAddBody(body: unknown): { id: string; commit: string } {
 const getAvailableRoute = HttpRouter.add(
   'GET',
   '/api/skills/packs/available',
-  Effect.promise(async () => {
-    try {
-      return jsonResponse(await listAvailablePacks());
-    } catch (error) {
-      return errorResponse(error);
-    }
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const query = new URL(request.url, 'http://localhost').searchParams.get('q')?.trim() ?? '';
+    return yield* Effect.promise(async () => {
+      try {
+        if (query.length > MAX_QUERY_LENGTH) throw badRequest('q is too long');
+        if (!query) return jsonResponse(await listAvailablePacks());
+        const [listing, catalog] = await Promise.all([listAvailablePacks(), listPackCatalog()]);
+        return jsonResponse(searchAvailablePacks(listing, catalog, query));
+      } catch (error) {
+        return errorResponse(error);
+      }
+    });
   }),
 );
 
