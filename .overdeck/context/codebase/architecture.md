@@ -168,7 +168,10 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `toCostEventRow`, PAN-6109),
   `overdeck/cost-issue-rollup.ts` (trigger-maintained `cost_issue_rollup` table read by
   `getCostsByIssue`, PAN-4724).
-  Live triggers: claude via WAL/transcript sync, ohmypi via
+  Live triggers: claude via the PostToolUse `heartbeat-hook` →
+  `sync-sources/hooks/record-cost-event.js` (byte-offset tail of the session's
+  main transcript plus `<session>/subagents/**` via
+  `costs/claude-subagent-tail.ts`, and `subagent-stop-hook` on SubagentStop), ohmypi via
   `cloister/pi-cost-reconciler.ts` (gated on a running ohmypi agent), plus
   `POST /api/costs/reconcile` (`dashboard/server/routes/costs.ts`).
 

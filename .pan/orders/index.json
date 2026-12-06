@@ -46,5 +46,11 @@
     "name": "Resources page overhaul (PAN-5848)",
     "status": "complete",
     "updatedAt": "2026-12-03T17:15:25.971Z"
+  },
+  {
+    "id": "2026-12-06-browser-parity-epic-remainder-pan-6035",
+    "name": "Browser parity epic remainder (PAN-6035)",
+    "status": "draft",
+    "updatedAt": "2026-12-06T21:48:43.585Z"
   }
 ]

@@ -458,9 +458,8 @@ export function gatePathname(url: string): string | null {
  * conversation or lane name here is the one the handler receives (PAN-5747).
  */
 export function gatePathnameCased(url: string): string | null {
-  if (!url.startsWith('/')) return null;
-  const end = url.slice(1).search(/[?;#]/);
-  const path = end === -1 ? url : url.slice(0, end + 1);
+  const path = routerRawPath(url);
+  if (path === null) return null;
   const raws = path.split('/').slice(1);
   const segments: string[] = [];
   for (const raw of raws) {
@@ -488,6 +487,21 @@ export function gatePathnameCased(url: string): string | null {
   }
   const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
   return `/${segments.join('/')}${trailing}`;
+}
+
+/**
+ * The request path exactly as the router reads it, still percent-encoded: an origin-form target
+ * up to the first `?`, `;` or `#`. `null` for any other target.
+ *
+ * Code that acts on a request path outside a route handler (a middleware, a peer-rule exception)
+ * must read the path through this function or `gatePathnameCased`, never through `new URL()`:
+ * a URL parser resolves `.` and `..` segments and does not end the path at `;`, so it can name a
+ * different path from the one the gate judged and the router runs.
+ */
+export function routerRawPath(url: string): string | null {
+  if (!url.startsWith('/')) return null;
+  const end = url.slice(1).search(/[?;#]/);
+  return end === -1 ? url : url.slice(0, end + 1);
 }
 
 /** A decoded segment the router and a handler could read as more than one segment, or as a step up. */
