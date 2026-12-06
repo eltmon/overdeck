@@ -78,6 +78,19 @@ export function loadBrowserTab(tabId: string): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>(`${tabPath(tabId)}/load`, { method: 'POST', body: '{}' })
 }
 
+/** PAN-6039: where a finished download is fetched (Save to this device). */
+export const browserDownloadPath = (tabId: string, downloadId: string) => `${tabPath(tabId)}/downloads/${encodeURIComponent(downloadId)}`
+
+/** Cancels a download in progress. */
+export function cancelBrowserDownload(tabId: string, downloadId: string): Promise<void> {
+  return call<void>(`${browserDownloadPath(tabId, downloadId)}/cancel`, { method: 'POST', body: '{}' })
+}
+
+/** Shows a finished download in its folder on the server's machine. */
+export function revealBrowserDownload(tabId: string, downloadId: string): Promise<void> {
+  return call<void>(`${browserDownloadPath(tabId, downloadId)}/reveal`, { method: 'POST', body: '{}' })
+}
+
 export function getBrowserHostStatus(): Promise<BrowserHostStatus> {
   return call<BrowserHostStatus>('/api/browser/status')
 }

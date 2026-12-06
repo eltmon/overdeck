@@ -61,6 +61,7 @@ export interface BrowserChrome {
 type UiAction =
   | { readonly type: 'panel'; readonly panel: BrowserChromePanel }
   | { readonly type: 'toggleDownloads' }
+  | { readonly type: 'openDownloads' }
   | { readonly type: 'contextMenu'; readonly menu: BrowserContextMenuOffer | null }
   | { readonly type: 'focusOmnibox' }
   | { readonly type: 'toggleDictation' }
@@ -79,6 +80,8 @@ function uiReducer(ui: BrowserChromeUi, action: UiAction): BrowserChromeUi {
       return { ...ui, panel: action.panel }
     case 'toggleDownloads':
       return { ...ui, downloadsOpen: !ui.downloadsOpen }
+    case 'openDownloads':
+      return ui.downloadsOpen ? ui : { ...ui, downloadsOpen: true }
     case 'contextMenu':
       return { ...ui, contextMenu: action.menu }
     case 'focusOmnibox':
@@ -228,6 +231,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
         setLinkHover(output.url)
         return
       case 'downloads':
+        // A download the pane has not seen opens the shelf.
+        if (output.items.some((item) => !downloads.some((known) => known.id === item.id))) dispatch({ type: 'openDownloads' })
         setDownloads(output.items)
         return
       case 'findResult':
