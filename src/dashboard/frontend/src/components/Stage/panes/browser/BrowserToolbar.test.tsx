@@ -16,6 +16,7 @@ const snapshot = (over: Partial<BrowserTabSnapshot> = {}): BrowserTabSnapshot =>
   canGoForward: false,
   viewport: { width: 1280, height: 800 },
   hidden: false,
+  agent: null,
   createdAt: 'x',
   updatedAt: 'x',
   ...over,
@@ -68,5 +69,15 @@ describe('BrowserToolbar', () => {
     renderToolbar({ returnTo: { title: 'Orders', onReturn } })
     fireEvent.click(screen.getByRole('button', { name: 'Return to Orders' }))
     expect(onReturn).toHaveBeenCalled()
+  })
+
+  it('shows the agent badge only when an agent drives the tab (PAN-6042)', () => {
+    renderToolbar({ snapshot: snapshot({ agent: null }) })
+    expect(document.querySelector('[data-browser-agent-badge]')).toBeNull()
+  })
+
+  it('shows the driving agent after the address', () => {
+    renderToolbar({ snapshot: snapshot({ agent: { id: 'agent-acme-42', label: 'ACME-42 · work' } }) })
+    expect(screen.getByText('ACME-42 · work').getAttribute('title')).toBe('ACME-42 · work is driving this tab')
   })
 })

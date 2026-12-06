@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
 
 import styles from './BrowserPane.module.css'
+import { BrowserAgentBadge } from './BrowserAgentBadge'
 
 export interface BrowserToolbarProps {
   readonly snapshot: BrowserTabSnapshot | null
@@ -84,6 +85,7 @@ export function BrowserToolbar({ snapshot, canOperate, onHistory, onReload, onSt
           event.currentTarget.blur()
         }}
       />
+      <BrowserAgentBadge agent={snapshot?.agent} />
       {returnTo ? (
         <button type="button" className={styles.returnLink} onClick={returnTo.onReturn}>
           Return to {returnTo.title || 'the opener'}
