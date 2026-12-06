@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6212",
+  "created": "2026-12-06T18:02:39.862Z",
+  "updated": "2026-12-06T18:02:39.862Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "extract-line-events": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:02:39.862Z"
+    }
+  }
+}
