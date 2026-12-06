@@ -35,7 +35,10 @@ export function formatReviewArtifactTitle(issueId: string, issueTitle: string | 
 
   const full = `${issueId}: ${rest}`;
   if (full.length <= MAX_TITLE_LENGTH) return full;
-  return `${full.slice(0, MAX_TITLE_LENGTH - 1)}…`;
+  let cut = MAX_TITLE_LENGTH - 1;
+  const precedingCode = full.charCodeAt(cut - 1);
+  if (precedingCode >= 0xd800 && precedingCode <= 0xdbff) cut -= 1; // don't split a surrogate pair
+  return `${full.slice(0, cut)}…`;
 }
 
 /** Reads `plan.title` for a workspace's xBRIEF plan. Never throws — returns null on any error. */

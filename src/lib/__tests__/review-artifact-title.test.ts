@@ -39,6 +39,15 @@ describe('formatReviewArtifactTitle', () => {
     expect(result).toHaveLength(200);
     expect(result.endsWith('…')).toBe(true);
   });
+
+  it('does not split a surrogate pair when truncating', () => {
+    const rest = `${'x'.repeat(191)}😀${'z'.repeat(10)}`;
+    const result = formatReviewArtifactTitle('PAN-1', rest);
+    expect(result.endsWith('…')).toBe(true);
+    const beforeEllipsis = result.slice(0, -1);
+    const lastCode = beforeEllipsis.charCodeAt(beforeEllipsis.length - 1);
+    expect(lastCode < 0xd800 || lastCode > 0xdbff).toBe(true);
+  });
 });
 
 describe('readPlanIssueTitle', () => {

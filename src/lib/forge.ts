@@ -473,7 +473,7 @@ const githubForgeAdapter: ForgeAdapter = {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : '';
       const { stdout } = await execAsync(
         `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "$PAN_PR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, PAN_PR_TITLE: input.title } }
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
       );
       const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
       // The PR exists now; a failed follow-up lookup must not lose it (PAN-4263).
