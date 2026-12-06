@@ -7,9 +7,17 @@ const pool = vi.hoisted(() => ({
   setAccountPriority: vi.fn<(name: string, priority: number) => Promise<void>>(),
 }));
 vi.mock('../../src/lib/cliproxy-pool.js', () => pool);
+// PAN-6058: applyPoolRouting reads the pinned accounts from config.yaml; no pin unless a test sets one.
+const usageConfig = vi.hoisted(() => ({
+  preferredAccounts: { claude: null as string | null, codex: null as string | null },
+}));
+vi.mock('../../src/lib/plan-usage/config.js', () => ({
+  readPlanUsageConfig: () => ({ claudePolling: true, refreshMinutes: 5, preferredAccounts: usageConfig.preferredAccounts }),
+}));
 
 const {
   planPriorities,
+  pinnedPoolNames,
   refreshPool,
   readPoolSnapshot,
   getPoolSnapshot,
@@ -113,6 +121,33 @@ describe('planPriorities', () => {
     expect(Object.fromEntries(plan)).toEqual({ 'two.json': 10 });
   });
 
+  it('ranks the pinned account first even when another resets sooner (PAN-6058)', () => {
+    const plan = planPriorities([
+      account('soon.json', { resetInDays: 1 }),
+      account('mid.json', { resetInDays: 2 }),
+      account('work.json', { resetInDays: 5 }),
+    ], new Map([['codex', 'work.json']]));
+    expect(plan.get('work.json')).toBe(30);
+    expect(plan.get('soon.json')).toBe(20);
+    expect(plan.get('mid.json')).toBe(10);
+  });
+
+  it('gives a pinned but exhausted account 0 and keeps reset-first order for the rest (PAN-6058)', () => {
+    const plan = planPriorities([
+      account('soon.json', { resetInDays: 1 }),
+      account('mid.json', { resetInDays: 2 }),
+      account('work.json', { resetInDays: 5, exhausted: true }),
+    ], new Map([['codex', 'work.json']]));
+    expect(plan.get('work.json')).toBe(0);
+    expect(plan.get('soon.json')).toBe(20);
+    expect(plan.get('mid.json')).toBe(10);
+  });
+
+  it('changes nothing for a pinned name that is not in the pool (PAN-6058)', () => {
+    const accounts = [account('late.json', { resetInDays: 4 }), account('soon.json', { resetInDays: 1 })];
+    expect(planPriorities(accounts, new Map([['codex', 'gone.json']]))).toEqual(planPriorities(accounts));
+  });
+
   it('ranks each provider separately and never ranks gemini', () => {
     const plan = planPriorities([
       account('codex-a.json', { resetInDays: 1 }),
@@ -181,6 +216,17 @@ describe('refreshPool and readPoolSnapshot', () => {
   });
 });
 
+describe('pinnedPoolNames (PAN-6058)', () => {
+  it('maps pinned keys to pool file names', () => {
+    expect([...pinnedPoolNames({ claude: 'claude:pool:alt.json', codex: 'codex:native' })]).toEqual([
+      ['codex', 'codex-primary.json'],
+      ['claude', 'alt.json'],
+    ]);
+    expect([...pinnedPoolNames({ claude: 'claude:native', codex: 'codex:pool:work.json' })]).toEqual([['codex', 'work.json']]);
+    expect(pinnedPoolNames({ claude: null, codex: null }).size).toBe(0);
+  });
+});
+
 describe('applyPoolRouting and setPoolSnapshot (PAN-6054)', () => {
   beforeEach(() => {
     pool.readPool.mockReset();
@@ -201,6 +247,19 @@ describe('applyPoolRouting and setPoolSnapshot (PAN-6054)', () => {
     expect(updated.accounts.map((entry) => [entry.name, entry.priority]))
       .toEqual([['late.json', 10], ['soon.json', 20]]);
     expect(getPoolSnapshot()).toBe(updated);
+  });
+
+  it('routes the pinned account from config.yaml first (PAN-6058)', async () => {
+    usageConfig.preferredAccounts = { claude: null, codex: 'codex:pool:late.json' };
+    try {
+      await applyPoolRouting(snapshotOf([
+        account('late.json', { resetInDays: 4, priority: 10 }),
+        account('soon.json', { resetInDays: 1, priority: 20 }),
+      ]));
+      expect(pool.setAccountPriority.mock.calls).toEqual([['late.json', 20], ['soon.json', 10]]);
+    } finally {
+      usageConfig.preferredAccounts = { claude: null, codex: null };
+    }
   });
 
   it('refreshPool reads once and routes that reading', async () => {

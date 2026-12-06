@@ -42,6 +42,7 @@ export interface CostEventRowSource {
   requestId: string | null;
   sourceFile: string | null;
   effort?: string | null;
+  accountKey?: string | null;
 }
 
 /** The single cost_events field list. record()'s drizzle insert uses it too. */
@@ -62,6 +63,7 @@ export function toCostEventRow(e: CostEventRowSource) {
     requestId: e.requestId,
     sourceFile: e.sourceFile,
     effort: e.effort ?? null,
+    accountKey: e.accountKey ?? null,
   };
 }
 
@@ -83,6 +85,7 @@ const COST_EVENT_COLUMNS = {
   requestId: 'request_id',
   sourceFile: 'source_file',
   effort: 'effort',
+  accountKey: 'account_key',
 } as const satisfies Record<keyof CostEventRow, string>;
 
 const COST_EVENT_FIELDS = Object.keys(COST_EVENT_COLUMNS) as Array<keyof CostEventRow>;

@@ -567,7 +567,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   today|week|month|report` print `$0`. Budgets in `costs/budgets.json` never get spend
   added, and `getCostsByIssue` always returns `budgetWarning: false`. Live cost reads go
   through `cost_events` (`overdeck/cost.ts` `CostResolver`, `overdeck/cost-sync.ts`) or the
-  `events.jsonl` archive (`GET /api/costs/summary`); those two stores can differ slightly.
+  `events.jsonl` archive (`GET /api/costs/summary`); while #5879 is open the table holds about a tenth of the
+  archive's recent events (2026-12-05: 3,269 vs 28,452 lines for one week), so treat the archive as complete.
   Every dollar figure is tokens times the API price table; nothing writes the
   `subscription-covered` marker its readers check.
 - Reasoning effort resolves only through `resolveEffort` (`src/lib/agents/resolve-effort.ts`),
@@ -1008,12 +1009,21 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   127.0.0.1:3011/api/dashboard/session` is enough. Claude Code's Bash sandbox does not close
   this: its proxy forwards to host loopback when `NO_PROXY` is cleared, `deniedDomains` ignores
   CIDR (`127.0.0.0/8` blocks nothing), and Traefik is reachable through a Docker bridge gateway
-  the dashboard trusts as a local client. Name entries (`127.0.0.1`, `localhost`, `*.localhost`)
+  the dashboard trusts as a local client. PAN-5754 (#5993) narrows this while
+  `agents.isolation.enabled` is on: the peer rule (`isolated-peer.ts`) marks a loopback
+  connection held by a live isolation root's process tree as not local, and Traefik trust is
+  withheld; a `none`-class harness can still reach it as a local caller by detaching from its
+  tree with `setsid` (R-2).
+  Name entries (`127.0.0.1`, `localhost`, `*.localhost`)
   are checked after DNS resolution. Other sandbox facts from the same probes: permission rules
   need `Read(//abs/path)` (a single `/` is relative to the settings file and silently matches
   nothing); `denyWrite` on a directory does not stop `connect()` to a Unix socket inside it, but
   `denyRead` masks it; `allowUnixSockets` path lists do nothing on Linux; hooks and stdio MCP
   servers run outside the sandbox; sandboxed commands get their own PID namespace.
+- **The peer rule scans /proc per connection** (PAN-6136) — cost grows with the live isolated
+  trees' fd count; it is coalesced and bounded (`isolated-peer.ts`, `roots.ts`), but each new
+  uncredentialed loopback connection still waits for one scan that starts after it while roots
+  are live.
 - **Gate admission misreads pids from a PID namespace** (found planning PAN-5754) —
   `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
   sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own

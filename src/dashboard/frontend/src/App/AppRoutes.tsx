@@ -5,7 +5,7 @@ import { SkillsList } from '../components/SkillsList';
 import { ActivityPanel } from '../components/ActivityPanel';
 import { MetricsSummaryRow } from '../components/MetricsSummaryRow';
 import { MetricsPage } from '../components/MetricsPage';
-import { CostsPage } from '../components/CostsPage';
+import { UsagePage } from '../components/usage/UsagePage';
 import { SettingsPage } from '../components/Settings/SettingsPage';
 import { CommandDeck } from '../components/CommandDeck';
 import { PipelineView } from '../components/Pipeline/PipelineView';
@@ -239,9 +239,9 @@ export function AppRoutes({
           <MetricsPage />
         </div>
       )}
-      {activeTab === 'costs' && (
+      {activeTab === 'usage' && (
         <div className="w-full overflow-auto">
-          <CostsPage />
+          <UsagePage />
         </div>
       )}
       {activeTab === 'autopreso' && (

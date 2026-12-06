@@ -118,4 +118,19 @@ describe('CostWriter.recordAll (PAN-6109)', () => {
     expect(costRows()).toBe(20);
     expect(eventRows()).toBe(before);
   });
+
+  it('writes account_key through the batched path (PAN-6056 column)', async () => {
+    await recordAll(
+      [makeEvent(1, { accountKey: 'codex:native' }), makeEvent(2)],
+      { pacer: createCostWritePacer({ sleep: async () => {} }) },
+    );
+
+    const rows = odb.raw()
+      .prepare('SELECT request_id, account_key FROM cost_events ORDER BY id')
+      .all<{ request_id: string; account_key: string | null }>();
+    expect(rows).toEqual([
+      { request_id: 'req-1', account_key: 'codex:native' },
+      { request_id: 'req-2', account_key: null },
+    ]);
+  });
 });

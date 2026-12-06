@@ -14335,6 +14335,25 @@ const PlanUsageSource = Literals([
 	"hub",
 	"http"
 ]);
+/** One kind of banked reset (PAN-6058): "Full reset", "5-hour reset", … */
+const PlanUsageResetCreditOption = Struct({
+	/** 'full' | 'session' | 'weekly' | 'scoped' | 'other'. */
+	kind: String$1,
+	label: String$1,
+	availableCount: Number$1,
+	/** ISO; the earliest expiry among this option's credits. */
+	expiresAt: NullOr(String$1)
+});
+/** Banked grants that clear rate-limit windows at once (PAN-6058). */
+const PlanUsageResetCredits = Struct({
+	availableCount: Number$1,
+	nextExpiresAt: NullOr(String$1),
+	/** True only for codex:native: Overdeck redeems Codex credits and never Claude's (D-1). */
+	redeemable: Boolean$1,
+	/** ISO time of the reading. */
+	checkedAt: String$1,
+	options: ArraySchema(PlanUsageResetCreditOption)
+});
 /** One signed-in identity at a provider. */
 const PlanUsageAccount = Struct({
 	/** 'claude:native' | 'codex:native' | 'claude:pool:<file>' | 'codex:pool:<file>'. */
@@ -14361,6 +14380,10 @@ const PlanUsageAccount = Struct({
 	breakdown: ArraySchema(PlanUsageBreakdownRow),
 	/** 1 = highest CLIProxy priority within the provider; null for native accounts. */
 	routingRank: NullOr(Number$1),
+	/** Banked reset credits (PAN-6058); null when the provider reports none or was not asked. */
+	resetCredits: NullOr(PlanUsageResetCredits),
+	/** The last read failed with 401/403, or the native login is missing. */
+	needsSignIn: Boolean$1,
 	/** Prepaid balances, when the provider reports them. */
 	balances: optional(ArraySchema(PlanUsageBalance))
 });
@@ -14377,6 +14400,8 @@ const PlanUsageSnapshot = Struct({
 		planLong: NullOr(String$1),
 		manageUsageUrl: NullOr(String$1),
 		activeAccountKey: NullOr(String$1),
+		/** The pinned account (PAN-6058), masked like activeAccountKey; null = automatic order. */
+		preferredAccountKey: NullOr(String$1),
 		accounts: ArraySchema(PlanUsageAccount)
 	}))
 });
@@ -19351,6 +19376,7 @@ const ACP_CAPABILITIES = {
 	skillMention: null,
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
+	planAccountRoute: null,
 	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
@@ -19381,6 +19407,7 @@ const OPENCODE_CAPABILITIES = {
 	skillMention: null,
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
+	planAccountRoute: null,
 	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });
@@ -20116,6 +20143,153 @@ Struct({
 });
 "•".repeat(8);
 //#endregion
+//#region ../../packages/contracts/src/browser-profile.ts
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const trim = (value) => {
+	const trimmed = value.trim();
+	return trimmed.length === value.length ? value : trimmed;
+};
+const TrimmedString = String$1.pipe(decodeTo(String$1, transform({
+	decode: trim,
+	encode: trim
+})));
+const isNonBlank = makeFilter((value) => value.trim().length > 0, { expected: "a non-blank string" });
+const TrimmedNonEmptyString = TrimmedString.check(isNonBlank);
+/** Control characters could collide with client cache-key delimiters and select another partition. */
+const BrowserProfileId = TrimmedNonEmptyString.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
+TrimmedNonEmptyString.check(isMaxLength(48));
+const BrowserProfileKind = Literals([
+	"persistent",
+	"ephemeral",
+	"imported",
+	"managed"
+]);
+/** Config `browser.profile_scope`: UI "Shared Default", "One per project", "One per workspace". */
+const BrowserProfileScope = Literals([
+	"shared",
+	"project",
+	"workspace"
+]);
+/** Config `browser.identity`: UI "Standard" and "Chrome-compatible". */
+const BrowserIdentityMode = Literals(["standard", "chrome"]);
+/** A scope whose new tabs use a bound profile. */
+const BrowserProfileBindingScope = Union([
+	Struct({
+		kind: Literal("project"),
+		projectKey: NonEmptyString$2
+	}),
+	Struct({
+		kind: Literal("issue"),
+		issueId: NonEmptyString$2
+	}),
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString$2
+	})
+]);
+Struct({
+	profiles: ArraySchema(Struct({
+		id: BrowserProfileId,
+		name: String$1,
+		kind: BrowserProfileKind,
+		builtIn: Boolean$1,
+		/** Imported profiles only. */
+		source: NullOr(Struct({
+			browserFamily: String$1,
+			profileName: String$1,
+			importedAt: String$1
+		})),
+		/** Managed profiles only: whose profile it is. */
+		owner: NullOr(BrowserProfileBindingScope),
+		/** Scopes whose new tabs use this profile. */
+		bindings: ArraySchema(BrowserProfileBindingScope),
+		/** Null when the cookie count cannot be read. */
+		cookies: NullOr(Int),
+		openTabs: Int,
+		/** Null for built-ins. */
+		createdAt: NullOr(String$1)
+	})),
+	defaultProfileId: BrowserProfileId,
+	scope: BrowserProfileScope,
+	identity: BrowserIdentityMode,
+	limits: Struct({
+		maxProfiles: Int,
+		nameMaxLength: Int
+	})
+});
+const BrowserSitePermission = Literals([
+	"camera",
+	"microphone",
+	"geolocation",
+	"notifications",
+	"clipboard-read"
+]);
+/** No stored decision means "Ask". */
+const BrowserSitePermissionDecision = Literals(["allow", "block"]);
+const BrowserAppearance = Literals([
+	"system",
+	"light",
+	"dark"
+]);
+const BrowserSitePermissionRow = Struct({
+	origin: String$1,
+	permission: BrowserSitePermission,
+	decision: BrowserSitePermissionDecision,
+	updatedAt: String$1
+});
+const BrowserSiteDisplayRow = Struct({
+	site: String$1,
+	zoomPercent: NullOr(Int),
+	appearance: NullOr(BrowserAppearance),
+	updatedAt: String$1
+});
+const BrowserTrustedCertificate = Struct({
+	id: String$1,
+	origin: String$1,
+	error: String$1,
+	fingerprint256: String$1,
+	/** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
+	spki256: String$1,
+	issuer: String$1,
+	subject: String$1,
+	validTo: NullOr(String$1),
+	createdAt: String$1
+});
+Struct({
+	profileId: BrowserProfileId,
+	permissions: ArraySchema(BrowserSitePermissionRow),
+	display: ArraySchema(BrowserSiteDisplayRow),
+	certificates: ArraySchema(BrowserTrustedCertificate)
+});
+/** A main-frame load that failed with a certificate error (P8b renders `pane.cert-error`). */
+const BrowserCertificateError = Struct({
+	url: String$1,
+	origin: String$1,
+	/** e.g. "ERR_CERT_AUTHORITY_INVALID". */
+	error: String$1,
+	/** -202, -200, -201, or Chromium's code for other certificate errors. */
+	code: Int,
+	trustable: Boolean$1,
+	/** Why `trustable` is false. */
+	reason: NullOr(String$1),
+	issuer: NullOr(String$1),
+	subject: NullOr(String$1),
+	validFrom: NullOr(String$1),
+	validTo: NullOr(String$1),
+	/** Lowercase hex, no colons. */
+	fingerprint256: NullOr(String$1),
+	/** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
+	spki256: NullOr(String$1)
+});
+/** One pending permission ask (P8b renders `pane.permission`). */
+const BrowserPermissionRequest = Struct({
+	requestId: String$1,
+	origin: String$1,
+	permission: BrowserSitePermission,
+	requestedAt: String$1,
+	platformNote: NullOr(String$1)
+});
+//#endregion
 //#region ../../packages/contracts/src/browser.ts
 const NonEmptyString$1 = String$1.check(isMinLength(1));
 const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
@@ -20210,6 +20384,10 @@ const BrowserTabSnapshot = Struct({
 	hidden: Boolean$1,
 	/** Set when the tab was adopted from a popup the opener tab opened. */
 	openerTabId: optional(BrowserTabId),
+	/** PAN-6044: the main frame failed to load with a certificate error. */
+	certificateError: optional(BrowserCertificateError),
+	/** PAN-6044: a page asked for a site permission and waits for an answer. */
+	permissionRequest: optional(BrowserPermissionRequest),
 	createdAt: String$1,
 	updatedAt: String$1
 });
@@ -20259,6 +20437,12 @@ Union([
 		type: Literal("popupBlocked"),
 		reason: Literals(["tab_limit_reached", "denied_scheme"]),
 		url: optional(String$1)
+	}),
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("siteState"),
+		certificateError: NullOr(BrowserCertificateError),
+		permissionRequest: NullOr(BrowserPermissionRequest)
 	})
 ]);
 Struct({
@@ -33360,6 +33544,12 @@ const BROWSER_ENGINE_SETTINGS = [
 	"bundled",
 	"external"
 ];
+const BROWSER_PROFILE_SCOPES = [
+	"shared",
+	"project",
+	"workspace"
+];
+const BROWSER_IDENTITY_MODES = ["standard", "chrome"];
 const DEFAULT_NORMALIZED_BROWSER = {
 	engine: "auto",
 	executable: null,
@@ -33368,13 +33558,22 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	memorySaver: {
 		enabled: true,
 		idleHours: 4
-	}
+	},
+	defaultProfile: "default",
+	profileScope: "shared",
+	identity: "standard"
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isEngineSetting(value) {
 	return BROWSER_ENGINE_SETTINGS.includes(value);
+}
+function isProfileScope(value) {
+	return BROWSER_PROFILE_SCOPES.includes(value);
+}
+function isIdentityMode(value) {
+	return BROWSER_IDENTITY_MODES.includes(value);
 }
 /**
 * Fold one layer's `browser:` block. Invalid values throw at load, like `computer_use:`;
@@ -33420,6 +33619,21 @@ function normalizeBrowserConfig(raw, current) {
 			if (typeof hours !== "number" || !Number.isFinite(hours)) throw new Error(`config.yaml: browser.memory_saver.idle_hours must be a number of hours (got: ${String(hours)})`);
 			next.memorySaver.idleHours = Math.min(168, Math.max(1, Math.round(hours)));
 		}
+	}
+	const defaultProfile = block.default_profile;
+	if (defaultProfile !== void 0) {
+		if (typeof defaultProfile !== "string" || defaultProfile.trim() === "") throw new Error(`config.yaml: browser.default_profile must be a profile id (got: ${String(defaultProfile)})`);
+		next.defaultProfile = defaultProfile.trim();
+	}
+	const scope = block.profile_scope;
+	if (scope !== void 0) {
+		if (!isProfileScope(scope)) throw new Error(`config.yaml: browser.profile_scope must be one of shared, project, workspace (got: ${String(scope)})`);
+		next.profileScope = scope;
+	}
+	const identity = block.identity;
+	if (identity !== void 0) {
+		if (!isIdentityMode(identity)) throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
+		next.identity = identity;
 	}
 	return next;
 }
@@ -41610,6 +41824,35 @@ const CONVERSATION_STARTED_BY_BACKFILL_SQL = `UPDATE conversations SET started_b
     ELSE 'unknown' END
   WHERE started_by IS NULL`;
 //#endregion
+//#region ../../src/lib/overdeck/cost-archive-event.ts
+/**
+* Normalizes a cost event into the `events.jsonl` archive record shape.
+*
+* Moved out of `infra.ts` (PAN-6056) so that file stays under its size limit.
+*/
+function toCostArchiveEvent(event) {
+	return {
+		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
+		type: "cost",
+		agentId: typeof event.agentId === "string" ? event.agentId : "unknown",
+		issueId: typeof event.issueId === "string" ? event.issueId : "UNKNOWN",
+		sessionType: typeof event.sessionType === "string" ? event.sessionType : "unknown",
+		provider: typeof event.provider === "string" ? event.provider : "unknown",
+		model: typeof event.model === "string" ? event.model : "unknown",
+		input: typeof event.input === "number" ? event.input : 0,
+		output: typeof event.output === "number" ? event.output : 0,
+		cacheRead: typeof event.cacheRead === "number" ? event.cacheRead : 0,
+		cacheWrite: typeof event.cacheWrite === "number" ? event.cacheWrite : 0,
+		cost: typeof event.cost === "number" ? event.cost : 0,
+		...typeof event.requestId === "string" ? { requestId: event.requestId } : {},
+		...typeof event.sessionId === "string" ? { sessionId: event.sessionId } : {},
+		...typeof event.sourceFile === "string" ? { source: event.sourceFile } : {},
+		...Array.isArray(event.warnings) ? { warnings: event.warnings } : {},
+		...typeof event.effort === "string" ? { effort: event.effort } : {},
+		...typeof event.accountKey === "string" ? { accountKey: event.accountKey } : {}
+	};
+}
+//#endregion
 //#region ../../src/lib/overdeck/cost-issue-rollup.ts
 const COST_ISSUE_ROLLUP_TABLE = "cost_issue_rollup";
 /** Every object the v1 install creates; the install is complete only when all exist. */
@@ -41914,6 +42157,7 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `skill_overrides` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text");
 	runSchemaTopUp(db, "ALTER TABLE `cost_events` ADD COLUMN `effort` text");
+	runSchemaTopUp(db, "ALTER TABLE `cost_events` ADD COLUMN `account_key` text");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_pull_requests_key` ON `conversation_pull_requests` (`host`, `repository`, `number`)");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `conversation_bookmarks` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `label` text NOT NULL, `message_created_at` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)");
@@ -42264,27 +42508,6 @@ var CostArchive = class extends Service()("overdeck/CostArchive") {};
 function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
-function toCostArchiveEvent(event) {
-	return {
-		ts: event.ts instanceof Date ? event.ts.toISOString() : typeof event.ts === "string" ? event.ts : (/* @__PURE__ */ new Date()).toISOString(),
-		type: "cost",
-		agentId: typeof event.agentId === "string" ? event.agentId : "unknown",
-		issueId: typeof event.issueId === "string" ? event.issueId : "UNKNOWN",
-		sessionType: typeof event.sessionType === "string" ? event.sessionType : "unknown",
-		provider: typeof event.provider === "string" ? event.provider : "unknown",
-		model: typeof event.model === "string" ? event.model : "unknown",
-		input: typeof event.input === "number" ? event.input : 0,
-		output: typeof event.output === "number" ? event.output : 0,
-		cacheRead: typeof event.cacheRead === "number" ? event.cacheRead : 0,
-		cacheWrite: typeof event.cacheWrite === "number" ? event.cacheWrite : 0,
-		cost: typeof event.cost === "number" ? event.cost : 0,
-		...typeof event.requestId === "string" ? { requestId: event.requestId } : {},
-		...typeof event.sessionId === "string" ? { sessionId: event.sessionId } : {},
-		...typeof event.sourceFile === "string" ? { source: event.sourceFile } : {},
-		...Array.isArray(event.warnings) ? { warnings: event.warnings } : {},
-		...typeof event.effort === "string" ? { effort: event.effort } : {}
-	};
-}
 succeed$1(CostArchive, CostArchive.of((() => {
 	let seen = null;
 	const loadSeen = () => {
@@ -42334,8 +42557,8 @@ function insertCostEvent(event, db = getOverdeckDatabase()) {
 	const tsMillis = new Date(event.ts).getTime();
 	return db.prepare(`INSERT OR IGNORE INTO cost_events
         (ts, issue_id, agent_id, session_id, session_type, provider, model,
-         input, output, cache_read, cache_write, cost, request_id, source_file, effort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(tsMillis, event.issueId ?? null, event.agentId ?? null, event.sessionId ?? null, event.sessionType ?? null, event.provider ?? null, event.model ?? null, event.input, event.output, event.cacheRead, event.cacheWrite, event.cost, event.requestId ?? null, event.source ?? null, event.effort ?? null).changes > 0;
+         input, output, cache_read, cache_write, cost, request_id, source_file, effort, account_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(tsMillis, event.issueId ?? null, event.agentId ?? null, event.sessionId ?? null, event.sessionType ?? null, event.provider ?? null, event.model ?? null, event.input, event.output, event.cacheRead, event.cacheWrite, event.cost, event.requestId ?? null, event.source ?? null, event.effort ?? null, event.accountKey ?? null).changes > 0;
 }
 Promise.resolve();
 //#endregion
@@ -42577,6 +42800,63 @@ function appendCostEvent(event, options = {}) {
 	}
 }
 //#endregion
+//#region ../../src/lib/cliproxy-endpoint.ts
+/**
+* The local CLIProxy sidecar's address, as a leaf module with no imports.
+*
+* `cliproxy.ts` re-exports these. Light modules (for example
+* `costs/account-key.ts`) import them from here so they do not load the whole
+* sidecar lifecycle module (PAN-6056).
+*/
+const CLIPROXY_HOST = "127.0.0.1";
+const CLIPROXY_PORT = 8317;
+`${CLIPROXY_HOST}${CLIPROXY_PORT}`;
+//#endregion
+//#region ../../src/lib/costs/account-key.ts
+/**
+* Account key: which subscription account (or API key) served a cost event
+* (PAN-6056).
+*
+* `claude:*` and `codex:*` keys are plan accounts, whose usage a subscription
+* covers; `api` is pay-as-you-go; `unknown` means the recorder could not tell.
+* `native` is the harness's own login; `pool` is the local CLIProxy sidecar's
+* account pool. This module stays a leaf: it imports only the CLIProxy
+* endpoint constants.
+*/
+const CLIPROXY_HOST_PORTS = new Set([`127.0.0.1:${CLIPROXY_PORT}`, `localhost:${CLIPROXY_PORT}`]);
+function isCliproxyUrl(value) {
+	try {
+		const url = new URL(value);
+		return CLIPROXY_HOST_PORTS.has(`${url.hostname}:${url.port}`);
+	} catch {
+		return false;
+	}
+}
+/**
+* Claude Code / background-AI path: decide the account from the process env
+* at record time. `provider` is the event's provider. First match wins:
+* 1. ANTHROPIC_BASE_URL points at the CLIProxy sidecar: anthropic ⇒
+*    claude:pool, openai ⇒ codex:pool, anything else ⇒ api.
+* 2. ANTHROPIC_BASE_URL points anywhere else ⇒ unknown.
+* 3. ANTHROPIC_API_KEY is non-empty ⇒ api.
+* 4. provider anthropic ⇒ claude:native.
+* 5. Otherwise ⇒ unknown.
+*/
+function accountKeyFromEnv(env, provider) {
+	const baseUrl = env["ANTHROPIC_BASE_URL"];
+	if (baseUrl) {
+		if (isCliproxyUrl(baseUrl)) {
+			if (provider === "anthropic") return "claude:pool";
+			if (provider === "openai") return "codex:pool";
+			return "api";
+		}
+		return "unknown";
+	}
+	if (env["ANTHROPIC_API_KEY"]) return "api";
+	if (provider === "anthropic") return "claude:native";
+	return "unknown";
+}
+//#endregion
 //#region ../../src/lib/overdeck/insert-only-db.ts
 /**
 * PAN-5879: an insert-only connection to overdeck.db for the Claude Code cost
@@ -42706,14 +42986,13 @@ for (const line of lines) {
 		else if (model.includes("gemini")) provider = "google";
 		else if (model.includes("kimi") || model.toLowerCase().startsWith("minimax")) provider = "custom";
 		const pricing = getPricing(provider, model);
-		if (!pricing) continue;
-		const cost = calculateCost({
+		const cost = pricing ? calculateCost({
 			inputTokens,
 			outputTokens,
 			cacheReadTokens,
 			cacheWriteTokens,
 			cacheTTL: "5m"
-		}, pricing);
+		}, pricing) : 0;
 		appendCostEvent({
 			ts: (/* @__PURE__ */ new Date()).toISOString(),
 			type: "cost",
@@ -42729,7 +43008,8 @@ for (const line of lines) {
 			cost,
 			...requestId ? { requestId } : {},
 			sessionId,
-			...cavemanVariant ? { cavemanVariant } : {}
+			...cavemanVariant ? { cavemanVariant } : {},
+			accountKey: accountKeyFromEnv(process.env, provider)
 		}, { db: costDatabase() });
 	} catch {}
 }

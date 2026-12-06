@@ -12,6 +12,8 @@
 // stream close codes and local-server discovery belong to later pillars.
 import { Schema } from "effect"
 
+import { BrowserCertificateError, BrowserPermissionRequest } from "./browser-profile"
+
 const NonEmptyString = Schema.String.check(Schema.isMinLength(1))
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
@@ -143,6 +145,10 @@ export const BrowserTabSnapshot = Schema.Struct({
   hidden: Schema.Boolean,
   /** Set when the tab was adopted from a popup the opener tab opened. */
   openerTabId: Schema.optional(BrowserTabId),
+  /** PAN-6044: the main frame failed to load with a certificate error. */
+  certificateError: Schema.optional(BrowserCertificateError),
+  /** PAN-6044: a page asked for a site permission and waits for an answer. */
+  permissionRequest: Schema.optional(BrowserPermissionRequest),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
@@ -204,6 +210,14 @@ const BrowserTabPopupBlockedEvent = Schema.Struct({
   url: Schema.optional(Schema.String),
 })
 
+/** PAN-6044: the tab's certificate failure or pending permission ask changed; null clears it. */
+const BrowserTabSiteStateEvent = Schema.Struct({
+  ...BrowserTabEventBaseSchema.fields,
+  type: Schema.Literal("siteState"),
+  certificateError: Schema.NullOr(BrowserCertificateError),
+  permissionRequest: Schema.NullOr(BrowserPermissionRequest),
+})
+
 export const BrowserTabEvent = Schema.Union([
   BrowserTabOpenedEvent,
   BrowserTabNavigatedEvent,
@@ -211,6 +225,7 @@ export const BrowserTabEvent = Schema.Union([
   BrowserTabClosedEvent,
   BrowserTabLifecycleEvent,
   BrowserTabPopupBlockedEvent,
+  BrowserTabSiteStateEvent,
 ])
 export type BrowserTabEvent = typeof BrowserTabEvent.Type
 

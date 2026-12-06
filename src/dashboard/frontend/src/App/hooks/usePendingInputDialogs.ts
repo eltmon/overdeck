@@ -19,34 +19,16 @@ import { permissionPromptView, terminalPermissionKey } from '../../lib/permissio
 import { usePermissionDismissals } from '../../lib/permissionDismissals';
 import { showDeliveredToast } from '../../lib/deliveredToast';
 import { buildPendingAnswerRequest, parseCodexOptionNumber, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
-import type { Issue } from '../../types';
+import { issueTitlesByIdentifier } from '../../lib/selectors/issueTitlesByIdentifier';
 import {
   fetchConfirmations,
   respondToChannelPermission,
   respondToConfirmation,
 } from '../api';
 
-/**
- * Issue id → title of the first issue with that id, cached per `issuesRaw`
- * identity. A `useShallow` selector over it keeps the dialog host from
- * re-rendering when an issue changes a field other than its title (PAN-4560).
- */
-const issueTitleCache = new WeakMap<object, Record<string, string | undefined>>();
-function issueTitlesById(issuesRaw: unknown[]): Record<string, string | undefined> {
-  let map = issueTitleCache.get(issuesRaw);
-  if (!map) {
-    map = {};
-    for (const issue of issuesRaw as Issue[]) {
-      if (!(issue.id in map)) map[issue.id] = issue.title;
-    }
-    issueTitleCache.set(issuesRaw, map);
-  }
-  return map;
-}
-
 export function usePendingInputDialogs() {
   const queryClient = useQueryClient();
-  const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesById(s.issuesRaw)));
+  const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesByIdentifier(s.issuesRaw)));
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
   const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
@@ -201,9 +183,9 @@ export function usePendingInputDialogs() {
       kind: 'agent' as const,
       id: a.id,
       issueId: a.issueId ?? null,
-      issueTitle: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      issueTitle: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Agent',
-      title: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      title: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       pendingProposedPlan: a.pendingProposedPlan,
       askedAt: a.pendingProposedPlan?.askedAt ?? '',
     })),
@@ -213,7 +195,7 @@ export function usePendingInputDialogs() {
         kind: 'conv' as const,
         id: c.name,
         issueId: c.issueId ?? null,
-        issueTitle: c.issueId ? (issueTitleById[c.issueId] ?? null) : null,
+        issueTitle: c.issueId ? (issueTitleById[c.issueId.toUpperCase()] ?? null) : null,
         kindLabel: 'Conversation',
         title: c.title ?? null,
         pendingProposedPlan: c.pendingProposedPlan,
@@ -241,9 +223,9 @@ export function usePendingInputDialogs() {
       kind: 'agent' as const,
       id: a.id,
       issueId: a.issueId ?? null,
-      issueTitle: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      issueTitle: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Agent',
-      title: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      title: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       pendingAskUserQuestion: a.pendingAskUserQuestion,
       askedAt: a.pendingAskUserQuestion?.askedAt ?? '',
     })),
@@ -251,7 +233,7 @@ export function usePendingInputDialogs() {
       kind: 'conv' as const,
       id: c.name,
       issueId: c.issueId ?? null,
-      issueTitle: c.issueId ? (issueTitleById[c.issueId] ?? null) : null,
+      issueTitle: c.issueId ? (issueTitleById[c.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Conversation',
       title: c.title ?? null,
       harness: c.harness ?? null,

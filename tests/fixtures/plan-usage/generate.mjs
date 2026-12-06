@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * PAN-6054: write the plan-usage fixture snapshots (mixed.json, exhausted.json)
+ * PAN-6054: write the plan-usage fixture snapshots (mixed.json, exhausted.json,
+ * and PAN-6056's pooled.json)
  * with reset times relative to now, so a fixture-mode dashboard
  * (OVERDECK_PLAN_USAGE_FIXTURE) shows live-looking countdowns.
  *
@@ -56,6 +57,8 @@ function acct(key, over) {
     credits: null,
     breakdown: [],
     routingRank: null,
+    resetCredits: null,
+    needsSignIn: false,
     ...over,
   };
 }
@@ -76,11 +79,11 @@ function snapshot(claude, codex) {
     providers: [
       {
         id: 'claude', name: 'Claude', plan: 'Max 20x', planLong: 'Claude Max 20x',
-        manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', accounts: claude,
+        manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', preferredAccountKey: null, accounts: claude,
       },
       {
         id: 'codex', name: 'Codex', plan: 'Pro 200', planLong: 'ChatGPT Pro 200',
-        manageUsageUrl: 'https://chatgpt.com/#settings/Usage', activeAccountKey: 'codex:native', accounts: codex,
+        manageUsageUrl: 'https://chatgpt.com/#settings/Usage', activeAccountKey: 'codex:native', preferredAccountKey: null, accounts: codex,
       },
     ],
   };
@@ -97,6 +100,11 @@ const mixed = snapshot(
       email: 'dana@example.com', plan: 'Pro 200', routingRank: 1,
       windows: [win('session', 85, 125), win('weekly', 34, 4 * 1440 + 60)],
       credits: { title: 'Credits', enabled: true, currency: null, used: null, limit: null, balance: 1200, unlimited: false, percent: null },
+      // PAN-6058: two banked Codex resets, so fixture-mode UAT can redeem one.
+      resetCredits: {
+        availableCount: 2, nextExpiresAt: at(2 * 1440 + 180), redeemable: true, checkedAt: new Date(now).toISOString(),
+        options: [{ kind: 'full', label: 'Full reset', availableCount: 2, expiresAt: at(2 * 1440 + 180) }],
+      },
     }),
     acct('codex:pool:work', {
       label: 'work', email: 'work@example.com', plan: 'Plus', source: 'pool', routingRank: 2,
@@ -150,7 +158,7 @@ function pool(id, label, shortLabel, usedPercent, resetInMin, extra = {}) {
 
 function s2Provider(id, name, manageUsageUrl, accounts) {
   const active = accounts.find((account) => account.status === 'ok') ?? accounts[0];
-  return { id, name, plan: active.plan, planLong: active.plan, manageUsageUrl, activeAccountKey: active.key, accounts };
+  return { id, name, plan: active.plan, planLong: active.plan, manageUsageUrl, activeAccountKey: active.key, preferredAccountKey: null, accounts };
 }
 
 const S2_ACCOUNTS = {
@@ -180,7 +188,7 @@ const S2_ACCOUNTS = {
 };
 
 const teamQuota = {
-  id: 'http:0a1b2c3d', name: 'Team quota', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'http:0a1b2c3d:team',
+  id: 'http:0a1b2c3d', name: 'Team quota', plan: null, planLong: null, manageUsageUrl: null, activeAccountKey: 'http:0a1b2c3d:team', preferredAccountKey: null,
   accounts: [s2Acct('http:0a1b2c3d:team', 'Team', {
     provider: 'http:0a1b2c3d', isNative: false, source: 'http',
     windows: [
@@ -205,14 +213,43 @@ const empty = {
   providers: [
     ...mixed.providers.map((entry) => ({
       ...entry, plan: null, planLong: null,
-      accounts: [{ ...entry.accounts[0], email: null, plan: null, status: 'not_configured', windows: [], credits: null, breakdown: [], source: null, checkedAt: null, lastGoodAt: null, routingRank: null }],
+      accounts: [{ ...entry.accounts[0], email: null, plan: null, status: 'not_configured', windows: [], credits: null, breakdown: [], source: null, checkedAt: null, lastGoodAt: null, routingRank: null, resetCredits: null, needsSignIn: true }],
     })),
     ...S2_ROWS.map(([id, name, url]) => s2Provider(id, name, url, [quiet(id, name, 'not_configured', null)])),
   ],
 };
 
+// PAN-6056: a two-account Claude pool (Max 20x sign-in + a Pro pool account) for
+// the Usage page's pooled bars, and a Codex pool account with a $0 credit cap.
+const pooled = snapshot(
+  [
+    acct('claude:native', {
+      email: 'dana@example.com', plan: 'Max 20x',
+      windows: [win('session', 22, 234), win('weekly', 18, 3 * 1440 + 200), win('scoped:fable', 3, 3 * 1440 + 200)],
+      credits: claudeCredits, breakdown: claudeBreakdown,
+    }),
+    acct('claude:pool:alt', {
+      label: 'alt', email: 'alt@example.com', plan: 'Pro', source: 'pool', routingRank: 1,
+      windows: [win('session', 88, 64), win('weekly', 52, 2 * 1440)],
+    }),
+  ],
+  [
+    acct('codex:native', {
+      email: 'dana@example.com', plan: 'Pro 200', routingRank: 1,
+      windows: [win('session', 85, 125), win('weekly', 34, 4 * 1440 + 60)],
+      credits: { title: 'Credits', enabled: true, currency: null, used: null, limit: null, balance: 1200, unlimited: false, percent: null },
+    }),
+    acct('codex:pool:work', {
+      label: 'work', email: 'work@example.com', plan: 'Plus', source: 'pool', routingRank: 2,
+      windows: [win('session', 12, 180), win('weekly', 40, 2 * 1440)],
+      credits: { title: 'Credits', enabled: true, currency: 'USD', used: 0, limit: 0, balance: null, unlimited: false, percent: 0 },
+    }),
+  ],
+);
+
 writeFileSync(join(outDir, 'mixed.json'), `${JSON.stringify(mixed, null, 2)}\n`);
 writeFileSync(join(outDir, 'exhausted.json'), `${JSON.stringify(exhausted, null, 2)}\n`);
 writeFileSync(join(outDir, 'all-providers.json'), `${JSON.stringify(allProviders, null, 2)}\n`);
 writeFileSync(join(outDir, 'empty.json'), `${JSON.stringify(empty, null, 2)}\n`);
-console.log(`wrote ${join(outDir, 'mixed.json')}, exhausted.json, all-providers.json and empty.json`);
+writeFileSync(join(outDir, 'pooled.json'), `${JSON.stringify(pooled, null, 2)}\n`);
+console.log(`wrote ${join(outDir, 'mixed.json')}, exhausted.json, all-providers.json, empty.json and pooled.json`);

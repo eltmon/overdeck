@@ -11,13 +11,13 @@ install). This page lists every view, where it lives in the navigation, and what
 
 ## Find a view
 
-The left column holds four always-visible entries: **Project home** (shown only when a project is
-selected), **Flywheel** (shows "running" while a run is active), **Order books**, and **More**, a
+The left column holds five always-visible entries: **Project home** (shown only when a project is
+selected), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage**, and **More**, a
 dropdown labeled "More views" with every other view in four groups:
 
 - **Operations**: Backlog, Board, Pipeline, Awaiting Merge, Agents, AutoPreso
 - **Infrastructure**: Resources
-- **Observability**: Activity, Sessions, Metrics, Costs, Health, Deacon
+- **Observability**: Activity, Sessions, Metrics, Health, Deacon
 - **System**: Knowledge, Skills, Context, Settings, God View
 
 The Overdeck brand in the top bar always opens Home. A few views also have a `G` keyboard shortcut
@@ -43,7 +43,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Activity | `/activity` | A live feed of agent and system activity. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
 | Metrics | `/metrics` | Experimental. The metrics dashboard. |
-| [Costs](/features/costs) | `/costs` | Experimental. Spend by issue, model and stage. |
+| [Usage](/features/usage) | `/usage` | Plan limits, cost and tokens. `/costs` redirects here. |
 | Health | `/health` | Experimental. Host health and agent health. |
 | Deacon | `/deacon` | The patrol process that watches and resumes agents. |
 | Knowledge | `/knowledge` | The project's OKF knowledge bundle, read-only. |
@@ -350,7 +350,7 @@ The **Experimental features** switch lives in Settings, in the last section, **E
 other toggles (RTK Bash compression, Claude Code Channels, and the Streamdown renderer), which this
 page does not document.
 
-Turning it on reveals eight views in the More menu:
+Turning it on reveals seven views in the More menu:
 
 | View | Path | Shows |
 | --- | --- | --- |
@@ -359,15 +359,14 @@ Turning it on reveals eight views in the More menu:
 | Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
 | Metrics | `/metrics` | "Metrics Dashboard". |
-| [Costs](/features/costs) | `/costs` | "Cost Tracking": costs by issue, model and stage. |
 | Health | `/health` | Host health and agent health. |
 | God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
 
 With the switch off, Activity keeps its Feed but loses the Activity Log, Detailed and TTS streams.
-With the switch off, a direct URL to one of the eight views above, a matching command palette entry,
+With the switch off, a direct URL to one of the seven views above, a matching command palette entry,
 or its `G` shortcut lands on Home instead of the view.
 
-Flywheel, Order books, Backlog, Board, Pipeline, Awaiting Merge, Activity (Feed), Deacon, Knowledge,
+Flywheel, Order books, Usage, Backlog, Board, Pipeline, Awaiting Merge, Activity (Feed), Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.

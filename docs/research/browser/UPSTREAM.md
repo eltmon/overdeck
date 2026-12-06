@@ -1,4 +1,4 @@
-# Browser host upstream ledger (PAN-6037, PAN-6038)
+# Browser host upstream ledger (PAN-6037, PAN-6038, PAN-6044)
 
 The browser host ports code from [t3code](https://github.com/pingdotgg/t3code) (MIT, Copyright (c) 2026 T3 Tools Inc., `licenses/t3code-LICENSE`) and [Orca](https://github.com/stablyai/orca) (MIT, Copyright (c) 2026 Lovecast Inc., `licenses/orca-LICENSE`). The operator approved porting from both on 2026-12-05 (epic PAN-6035, CP-8). This table lists every ported file, built from the files' own headers.
 
@@ -30,6 +30,7 @@ Divergence: **verbatim** (code unchanged apart from imports and style), **adapte
 
 | Overdeck path | Upstream | Upstream path(s) | SHA | Divergence |
 | --- | --- | --- | --- | --- |
+| `packages/contracts/src/browser-profile.ts` | t3code | `packages/contracts/src/browserProfile.ts` | `0ac6e29b503e` | adapted (PAN-6044): kinds add ephemeral, imported, managed; incognito is ephemeral; local TrimmedNonEmptyString with the synchronous transform; scope, identity, site settings, certificate failures and permission requests added; resolveBrowserProfiles and findBrowserProfile not ported |
 | `packages/contracts/src/browser.ts` | t3code | `packages/contracts/src/preview.ts` | `c60c07ab2a1` | adapted: nav status, fixed viewport, host setup, list result and event base only; Overdeck owner, lifecycle, snapshot, events, failure reasons and status added |
 | `src/lib/browser/__tests__/net-errors.test.ts` | t3code | `apps/server/src/preview/ServerBrowserPage.test.ts` | `c60c07ab2a1` | adapted (ported test) |
 | `src/lib/browser/__tests__/preview-browser-host.test.ts` | t3code | `apps/server/src/preview/PreviewBrowserHost.test.ts` | `c60c07ab2a1` | adapted (ported test) |
@@ -37,6 +38,7 @@ Divergence: **verbatim** (code unchanged apart from imports and style), **adapte
 | `src/lib/browser/__tests__/server-browser-contexts.slow.test.ts` | t3code | `apps/server/src/preview/ServerBrowserContexts.test.ts` | `c60c07ab2a1` | adapted (ported test) |
 | `src/lib/browser/__tests__/server-browser-contexts.test.ts` | t3code | `apps/server/src/preview/ServerBrowserContexts.test.ts` | `c60c07ab2a1` | adapted (ported test) |
 | `src/lib/browser/__tests__/tab-manager.test.ts` | t3code | `apps/server/src/preview/Manager.test.ts` | `c60c07ab2a1` | adapted (ported test) |
+| `src/lib/browser/cookie-clear.ts` | Orca | `src/main/browser/cookies/policy/cookie-import-exclusions.ts`<br>`src/main/browser/cookies/policy/cookie-domain-normalization.ts` | `7ea5734d99fd` | adapted (PAN-6044): NON_TRANSPLANTABLE_DOMAINS as GOOGLE_COOKIE_DOMAINS / isGoogleCookieDomain; normalizeCookieDomain verbatim; clearProfileCookies is Overdeck code; isGoogleSourceBoundCookie not ported |
 | `src/lib/browser/engine.ts` | t3code | `apps/server/src/preview/PreviewBrowser.ts`<br>`packages/shared/src/HostProcess.ts` | `c60c07ab2a1` | structure only: chromePlatform and the libc probe ported; engine resolution is Overdeck code |
 | `src/lib/browser/host-process.ts` | t3code | `packages/shared/src/HostProcess.ts` | `c60c07ab2a1` | adapted: Platform, Environment and UserId only |
 | `src/lib/browser/host-types.ts` | t3code | `apps/server/src/preview/ServerBrowser.ts` | `c60c07ab2a1` | adapted (split): ServerTab subset |
@@ -55,9 +57,11 @@ Divergence: **verbatim** (code unchanged apart from imports and style), **adapte
 | `src/lib/browser/preview-browser-host.ts` | t3code | `apps/server/src/preview/PreviewBrowserHost.ts` | `c60c07ab2a1` | adapted: AppArmor profile pinned to one escaped binary path instead of a glob; parseMissingLibraries split out so setup can probe as the invoking user; sandboxBlocked checks the pinned path; sandbox off only via browser.sandbox; Overdeck messages |
 | `src/lib/browser/preview-url.ts` | t3code | `packages/shared/src/preview.ts`<br>`packages/shared/src/hostClassification.ts` | `c60c07ab2a1` | adapted: normalizePreviewUrl, isLoopbackHost and their loopback helpers only |
 | `src/lib/browser/recovery.ts` | t3code | `apps/server/src/preview/ServerBrowser.ts` | `c60c07ab2a1` | adapted (split): reopenCrashedTab; engine loss and wake are Overdeck |
-| `src/lib/browser/server-browser-contexts.ts` | t3code | `apps/server/src/preview/ServerBrowserContexts.ts`<br>`packages/contracts/src/browserProfile.ts` | `c60c07ab2a1` | adapted: no connectDesktopPage; sandbox option; channel "chromium"; stubWorkerBadges returns whether it hooked |
+| `src/lib/browser/server-browser-contexts.ts` | t3code | `apps/server/src/preview/ServerBrowserContexts.ts`<br>`packages/contracts/src/browserProfile.ts` | `c60c07ab2a1` | adapted: no connectDesktopPage; sandbox option; channel "chromium"; stubWorkerBadges returns whether it hooked. PAN-6044: partitionDirectory and partitionKey; closeContext; onContextOpen; presentAsChrome/chromeIdentity became presentIdentity on site-identity.ts |
 | `src/lib/browser/server-browser.ts` | t3code | `apps/server/src/preview/ServerBrowser.ts` | `c60c07ab2a1` | adapted (split): tab-lifecycle core only |
 | `src/lib/browser/setup.ts` | t3code | `apps/server/src/cli/browser.ts` | `c60c07ab2a1` | adapted: Effect CLI command → async function; Playwright Chromium instead of chrome-headless-shell |
+| `src/lib/browser/site-display.ts` | Orca, t3code | Orca `src/shared/browser/site-settings/browser-page-zoom.ts`<br>Orca `src/shared/browser/site-settings/browser-site-display.ts`<br>t3code `apps/server/src/preview/ServerBrowser.ts` | Orca `7ea5734d99fd`, t3code `0ac6e29b503e` | structure only (PAN-6044): zoom presets and nearest-preset rule; site key keeps a non-default port (Orca ignores ports); applyZoom from t3code takes a percent; applyAppearance via setEmulatedMedia |
+| `src/lib/browser/site-identity.ts` | Orca | `src/shared/browser/identity/browser-site-hosts.ts`<br>`src/main/browser/identity/browser-site-user-agent.ts` | `7ea5734d99fd` | adapted (PAN-6044): Native/Cleaned become standard/chrome; Teams rule dropped (only removed an Electron token); identityFor absorbs P1's chromeIdentity; header rewrite for Fetch.continueRequest |
 | `src/lib/browser/tab-manager.ts` | t3code | `apps/server/src/preview/Manager.ts` | `c60c07ab2a1` | adapted: keyed by tabId with owner field; restored tabs; setLifecycle and popupBlocked; reveal/adjust dropped; resize ported in PAN-6038 without an event |
 | `src/lib/browser/tab-page.ts` | t3code | `apps/server/src/preview/ServerBrowser.ts` | `c60c07ab2a1` | adapted (split): setUpTab page wiring, report, reportLoaded |
 | `packages/contracts/src/browser-stream.ts` | t3code | `packages/client-runtime/src/preview/serverBrowserStream.ts`, `apps/server/src/preview/ServerBrowser.ts` | `c60c07ab2a1` | adapted (PAN-6038): `PreviewStreamInput` and `ServerBrowserViewerOutput` as Effect Schemas; Overdeck `tab`, `stats`, `unavailable`, `externalApp(Closed)`, agent identity and dialog origin; `viewport{setting}`, `probe`, `pointer`, `clipboard`, `download` deferred |

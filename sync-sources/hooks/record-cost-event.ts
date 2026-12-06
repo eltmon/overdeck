@@ -17,6 +17,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { calculateCost, getPricing, AIProvider } from '../../src/lib/cost.js';
 import { appendCostEvent } from '../../src/lib/costs/events.js';
+import { accountKeyFromEnv } from '../../src/lib/costs/account-key.js';
 import { openOverdeckDatabaseForInsert } from '../../src/lib/overdeck/insert-only-db.js';
 import type { SqliteDatabase } from '../../src/lib/database/driver.js';
 
@@ -208,16 +209,17 @@ for (const line of lines) {
 
     // Get pricing and calculate cost. The old Effect-returning facades were
     // lazy and silently broke recording (PAN-1570); they're gone now (PAN-4002).
+    // PAN-6056: an unpriced model is recorded at $0 so read-time pricing can price it.
     const pricing = getPricing(provider, model);
-    if (!pricing) continue;
-
-    const cost = calculateCost({
-      inputTokens,
-      outputTokens,
-      cacheReadTokens,
-      cacheWriteTokens,
-      cacheTTL: '5m',
-    }, pricing);
+    const cost = pricing
+      ? calculateCost({
+        inputTokens,
+        outputTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
+        cacheTTL: '5m',
+      }, pricing)
+      : 0;
 
     // Record the cost event. PAN-1570: the old Effect-returning facade was a
     // lazy Effect that did nothing unless run, which silently dropped every
@@ -239,6 +241,7 @@ for (const line of lines) {
       ...(requestId ? { requestId } : {}),
       sessionId,
       ...(cavemanVariant ? { cavemanVariant } : {}),
+      accountKey: accountKeyFromEnv(process.env, provider),
     }, { db: costDatabase() });
   } catch {
     // Skip malformed lines silently

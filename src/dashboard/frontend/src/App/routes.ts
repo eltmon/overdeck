@@ -17,7 +17,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   autopreso: '/autopreso',
   activity: '/activity',
   metrics: '/metrics',
-  costs: '/costs',
+  usage: '/usage',
   skills: '/skills',
   context: '/context',
   health: '/health',
@@ -48,7 +48,7 @@ export function getLastTab(): Tab | null {
   return null;
 }
 
-function getTabFromPath(): Tab {
+export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
   // PAN-1234: /issues/:id opens the drawer on the user's last surface,
@@ -201,9 +201,15 @@ export function normalizeLegacyAwaitingMergeRoute(_path = window.location.pathna
   return null;
 }
 
+/** Retired page paths and where they live now (PAN-6056: the Costs page folded into Usage). */
+export const LEGACY_REDIRECTS: Record<string, string> = {
+  '/costs': '/usage?metric=cost',
+};
+
+/** Rewrites a retired path in place (replaceState), so a bookmark lands on its new home. */
 export function normalizeCurrentRoute() {
-  // No legacy route normalization needed currently — Awaiting Merge is a
-  // first-class page at /awaiting-merge again.
+  const target = LEGACY_REDIRECTS[window.location.pathname];
+  if (target) window.history.replaceState(window.history.state, '', target);
 }
 
 /** Extract conversation route key from /conv/:key path, or null if not matching. */

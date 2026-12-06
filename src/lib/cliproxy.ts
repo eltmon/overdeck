@@ -45,6 +45,7 @@ import { Data } from 'effect';
 import { OVERDECK_HOME, BIN_DIR } from './paths.js';
 import { planCliproxyStart } from './cliproxy-config.js';
 import { readManagementKeyFile, writeCliproxyConfig } from './cliproxy-config-files.js';
+import { CLIPROXY_HOST, CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 
 const execAsync = promisify(exec);
 
@@ -55,10 +56,8 @@ export class CliproxyError extends Data.TaggedError('CliproxyError')<{
   readonly cause?: unknown;
 }> {}
 
-const CLIPROXY_HOST = '127.0.0.1';
-export const CLIPROXY_PORT = 8317;
+export { CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 export const CLIPROXY_AUTH_TOKEN = 'overdeck-local-cliproxy-key';
-export const CLIPROXY_BASE_URL = `http://${CLIPROXY_HOST}:${CLIPROXY_PORT}`;
 
 // v7.2.113 (PAN-1862 cache follow-up): derives the Codex prompt_cache_key
 // deterministically from the X-Claude-Code-Session-Id request header instead of
@@ -106,7 +105,7 @@ export function extractedBinaryName(platform: NodeJS.Platform = process.platform
   return platform === 'win32' ? 'cli-proxy-api.exe' : 'cli-proxy-api';
 }
 
-function getCliproxyConfigPath(): string {
+export function getCliproxyConfigPath(): string {
   return join(getCliproxyDir(), 'config.yaml');
 }
 

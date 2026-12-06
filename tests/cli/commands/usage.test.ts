@@ -14,7 +14,7 @@ const SNAPSHOT: PlanUsageSnapshot = {
   providers: [
     {
       id: 'claude', name: 'Claude', plan: 'Max 20x', planLong: 'Claude Max 20x',
-      manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native',
+      manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', preferredAccountKey: null,
       accounts: [{
         key: 'claude:native', provider: 'claude', label: 'Claude Code sign-in', email: null,
         isNative: true, plan: 'Max 20x', status: 'ok', error: null, stale: false, source: 'oauth',
@@ -23,16 +23,16 @@ const SNAPSHOT: PlanUsageSnapshot = {
           { id: 'session', kind: 'session', label: '5-hour', shortLabel: '5h', usedPercent: 42, resetsAt: '2026-12-05T15:54:00.000Z', windowMinutes: 300, modelScope: null, limitReached: false },
           { id: 'weekly', kind: 'weekly', label: 'Weekly', shortLabel: 'Wk', usedPercent: 20, resetsAt: '2026-12-08T18:59:59.000Z', windowMinutes: 10080, modelScope: null, limitReached: false },
         ],
-        credits: null, breakdown: [], routingRank: null,
+        credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false,
       }],
     },
     {
       id: 'codex', name: 'Codex', plan: null, planLong: null,
-      manageUsageUrl: 'https://chatgpt.com/#settings/Usage', activeAccountKey: null,
+      manageUsageUrl: 'https://chatgpt.com/#settings/Usage', activeAccountKey: null, preferredAccountKey: null,
       accounts: [{
         key: 'codex:native', provider: 'codex', label: 'Codex sign-in', email: null,
         isNative: true, plan: null, status: 'not_configured', error: null, stale: false, source: null,
-        checkedAt: null, lastGoodAt: null, windows: [], credits: null, breakdown: [], routingRank: null,
+        checkedAt: null, lastGoodAt: null, windows: [], credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false,
       }],
     },
   ],

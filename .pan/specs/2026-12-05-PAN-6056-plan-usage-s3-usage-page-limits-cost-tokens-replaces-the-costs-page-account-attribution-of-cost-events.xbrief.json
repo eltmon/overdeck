@@ -1,0 +1,2491 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T10:59:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6056: Plan usage S3: Usage page (Limits, Cost, Tokens) replaces the Costs page, account attribution of cost events",
+    "updated": "2026-12-05T11:02:39.480Z"
+  },
+  "plan": {
+    "id": "pan-6056",
+    "title": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces the Costs page, account attribution of cost events",
+    "status": "running",
+    "uid": "7693ddaa-85a6-438c-b307-e1fb08420292",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T10:59:06Z",
+    "updated": "2026-12-05T11:02:39.480Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6056",
+        "label": "PAN-6056",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6056.md",
+        "label": "PRD draft (.pan/drafts/pan-6056.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065.md",
+        "label": "Epic PRD PAN-2065",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065-mockup/index.html",
+        "label": "Approved mockup",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "plan-usage",
+      "costs",
+      "usage-page",
+      "dashboard",
+      "frontend",
+      "backend"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator pre-sliced epic PAN-2065 into S1-S5 sibling issues on 2026-12-05 and defined S3 as one shippable unit: its acceptance criteria tie the page's Cost totals to /api/costs/summary, the /costs redirect to the page that rehomes every CostsPage tab, and price overrides to totals on both, so the ledger, read-time pricing, routes and the page must land together. The 28 items are small vertical steps with real edges only; splitting into more issues would ship a page with no data source or a redirect to a page that drops the Costs tabs.",
+      "canonicalFilename": "2026-12-05-PAN-6056-plan-usage-s3-usage-page-limits-cost-tokens-replaces-the-costs-page-account-attribution-of-cost-events.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Plan headroom (S1 widget) and spend (the experimental Costs page) live in separate, partly hidden places. The Costs page needs the Experimental toggle, its numbers come from a SQLite table that misses most Claude Code events (#5879), cost events do not record which subscription account served them, there is no way to correct a model price, and every existing cost surface dead-ends instead of linking to one place.",
+      "Proposal": "Add a /usage page (Limits | Cost | Tokens) per the approved mockup. Limits reads the S1 read-model snapshot and adds capacity-weighted pooled bars, hatched refill, account popovers, $0 cap and the issues that used each window. Cost/Tokens read a new usage ledger that tails events.jsonl incrementally, folded by pure rollup modules and priced at read time (config overrides, model mappings, LiteLLM fallback) with the same function the summary route now uses, so totals match. Every new cost event carries accountKey from a closed vocabulary, which drives the PLAN badge and window attribution. /costs redirects to /usage?metric=cost, the Costs page is deleted with its tabs rehomed, existing cost surfaces deep-link in, and docs describe it all.",
+      "NonGoals": "- Fixing #5879 (cost_events missing Claude Code events) or moving GET /api/costs/summary onto the usage ledger.\n- PLAN badge on SQLite-backed surfaces (Kanban card, issue drawer, CostsTab, CostCard).\n- Attributing CLIProxy requests to a specific pool auth file.\n- Writing price overrides to linked machines.\n- Cost-by-speed share bar and a PRs-created stat.\n- Rewriting or deleting any recorded cost event (read-time pricing only).\n- Changing model routing, pool priority or spawning in any way.\n- S2 providers, S4 limit reactions, S5 account switching and credits redemption.\n- Telemetry of token totals (D-6).\n- Editing KanbanBoard.tsx, settings-api.ts or plan-usage-service.ts beyond re-export compatibility.\n- Frontend polling of cost data (no refetchInterval on usage queries).\n- Copying code from Orca or T3 Code."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One issue with sizeJustification instead of sibling issues",
+        "rationale": "The operator pre-sliced epic PAN-2065 into S1-S5 and defined S3 as one unit with joint acceptance criteria; S1 (PAN-6054) set the precedent."
+      },
+      {
+        "summary": "The Usage page, the summary route and the fleet self row read events.jsonl, not cost_events",
+        "rationale": "On 2026-12-05 cost_events held 3,269 of the last week's 28,452 archived events (#5879); the AC pins page totals to /api/costs/summary, which reads the archive."
+      },
+      {
+        "summary": "A tailing in-memory usage ledger (91 days, hour grain) serves the page",
+        "rationale": "GET /api/costs/summary took 11.1 s on the 504 MB archive; the ledger reads it once and then only appended bytes."
+      },
+      {
+        "summary": "Summary keeps its own scan in this issue and only gains read-time pricing",
+        "rationale": "Moving summary onto the ledger changes a route that peers and Project Home depend on; read-time pricing alone keeps the totals equal."
+      },
+      {
+        "summary": "accountKey is a closed route-class vocabulary (claude:native, claude:pool, codex:native, codex:pool, api, unknown)",
+        "rationale": "CLIProxy keeps no per-request record of the serving pool file and reconcilers run without the session env; unknown is honest where the account cannot be known."
+      },
+      {
+        "summary": "Price overrides live in config.yaml usage.model_prices, saved through the existing settings API",
+        "rationale": "S1 already owns the usage: block and its settings path; no new write route or admin-scope review is needed."
+      },
+      {
+        "summary": "Prices dialog Apply to shows This machine only",
+        "rationale": "Applying overrides to linked machines needs a peer write route; follow-up."
+      },
+      {
+        "summary": "LiteLLM table fetched from the raw GitHub URL, 24 h cache, only when an unpriced model is read",
+        "rationale": "D-7; the URL was verified live on 2026-12-05 (HTTP 200, 7,338 keys)."
+      },
+      {
+        "summary": "The hook and Claude/Pi reconcilers record unpriced events at $0 instead of skipping them",
+        "rationale": "Without recorded tokens D-7 pricing and the unpriced share have nothing to work on."
+      },
+      {
+        "summary": "Capacity table moves to packages/contracts/src/plan-capacity.ts; src/lib/plan-usage/plan-capacity.ts re-exports it",
+        "rationale": "The frontend imports only @overdeck/contracts; FR-14's path keeps working through the re-export."
+      },
+      {
+        "summary": "Unknown plans (all Claude pool rows, Codex Pro 500) weigh 1 and are labelled inferred",
+        "rationale": "Claude pool rows carry no plan label (cliproxy-pool.ts:268) and T3 Code lists no Pro 500 weight."
+      },
+      {
+        "summary": "No cost-by-speed share bar",
+        "rationale": "Cost events have no speed or service-tier field and the mockup omits the bar."
+      },
+      {
+        "summary": "Overdeck stats strip shows Issues with spend instead of PRs created",
+        "rationale": "No local store records PR creation times; every other stat derives from the ledger."
+      },
+      {
+        "summary": "The CostsPage Experiments tab is dropped, not turned into a filter",
+        "rationale": "Its data source records nothing (no-loss row DELETE; cavemanVariant is not archived); recorded in docs/THE-CUT.md."
+      },
+      {
+        "summary": "PLAN badge (#570) only on Usage-page cost lines",
+        "rationale": "Other surfaces read the SQLite rollup, which lacks Claude Code events (#5879) and per-account aggregates."
+      },
+      {
+        "summary": "Machine filter merges peers without cross-machine de-duplication in breakdowns",
+        "rationale": "Only fleet totals have request digests; the Machines section keeps de-duplicated totals and coverage marks partial data."
+      },
+      {
+        "summary": "Shortcuts: G U chord plus C/T/L on the Usage page; no modifier letters",
+        "rationale": "Chrome reserves Ctrl+N/T/W and Ctrl/Alt+1..9 on Linux; G U is unused in LENSES."
+      },
+      {
+        "summary": "The Kanban cost badge reaches Usage through CostBreakdownModal's new link",
+        "rationale": "The badge already opens that modal and KanbanBoard.tsx is 7 lines from the size ceiling."
+      },
+      {
+        "summary": "Share card is drawn with Canvas 2D in code",
+        "rationale": "No html-to-image dependency exists; D-4 needs only Copy image and an X intent link."
+      },
+      {
+        "summary": "Mockup gaps (share card, stats strip, recent sessions, $0 cap) are specified by the issue body and PRD",
+        "rationale": "The issue scope lists them; the mockup is the visual spec only where it has a section."
+      }
+    ],
+    "items": [
+      {
+        "id": "archive-extract",
+        "title": "Move toCostArchiveEvent out of infra.ts into cost-archive-event.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/cost-archive-event.ts",
+            "src/lib/overdeck/__tests__/cost-archive-event.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-7"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-event.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports cost-archive-event.test.ts passing",
+            "each extra verify command exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. infra.ts is at 999 of 1000 lines; move toCostArchiveEvent (infra.ts:902-928) verbatim into src/lib/overdeck/cost-archive-event.ts and import it at its one call site (infra.ts:956). No behaviour change."
+        },
+        "items": [
+          {
+            "id": "archive-extract.ac1",
+            "title": "Given the refactor, when `grep -n \"function toCostArchiveEvent\" src/lib/overdeck/infra.ts` runs, then it returns no match and cost-archive-event.ts exports the function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-extract.ac2",
+            "title": "Given an event with a Date ts, sourceFile and effort, when toCostArchiveEvent runs, then it returns an ISO ts, `source` equal to sourceFile and the effort field (cost-archive-event.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-extract.ac3",
+            "title": "Given the change, when `wc -l src/lib/overdeck/infra.ts` runs, then it reports fewer than 980 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-key",
+        "title": "Account-key vocabulary module and a leaf CLIProxy endpoint module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/account-key.ts",
+            "src/lib/cliproxy-endpoint.ts",
+            "src/lib/cliproxy.ts",
+            "src/lib/costs/__tests__/account-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/account-key.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports account-key.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/cliproxy-endpoint.ts (no imports) holding CLIPROXY_HOST/PORT/BASE_URL and re-export them from cliproxy.ts. Create src/lib/costs/account-key.ts (imports only cliproxy-endpoint.js) with ACCOUNT_KEYS (claude:native, claude:pool, codex:native, codex:pool, api, unknown), PLAN_ACCOUNT_KEYS, isPlanAccountKey and accountKeyFromEnv(env, provider) implementing the five-row decision table in PRD WI-2."
+        },
+        "items": [
+          {
+            "id": "account-key.ac1",
+            "title": "Given ANTHROPIC_BASE_URL=http://127.0.0.1:8317, when accountKeyFromEnv runs with provider anthropic / openai / google, then it returns claude:pool / codex:pool / api",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key.ac2",
+            "title": "Given ANTHROPIC_BASE_URL=https://api.example.com, when accountKeyFromEnv runs, then it returns unknown; given only ANTHROPIC_API_KEY set, it returns api",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key.ac3",
+            "title": "Given no ANTHROPIC_* env, when accountKeyFromEnv runs with provider anthropic, then it returns claude:native, and with provider custom it returns unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key.ac4",
+            "title": "Given every vocabulary value and null, when isPlanAccountKey runs, then it returns true exactly for the four claude:*/codex:* keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key.ac5",
+            "title": "Given the change, when `grep -n \"^import\" src/lib/costs/account-key.ts` runs, then the only import is ../cliproxy-endpoint.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-key-storage",
+        "title": "Carry accountKey through every cost-event hop (types, archive, SQLite column, copies)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/costs/events.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/overdeck/cost-sync.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/cost-archive-event.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/sync-wal.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "docs/overdeck-remodel/overdeck-schema.ts",
+            "src/lib/overdeck/__tests__/cost-archive-event.test.ts",
+            "src/lib/overdeck/__tests__/cost-account-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "account-key-hook",
+            "account-key-collectors",
+            "ledger"
+          ],
+          "parallelSafeReason": "Its files are touched only by items it blocks (hook, collectors, unpriced-record, ledger); its predecessors archive-extract and account-key finish first.",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-event.test.ts src/lib/overdeck/__tests__/cost-account-key.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports cost-archive-event.test.ts, cost-account-key.test.ts passing",
+            "each extra verify command exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add optional accountKey to both CostEvent types, the Drizzle mirror (account_key text), CostWriter.record insert and recent() mapper, init SQL, design schema, a runSchemaTopUp ALTER next to the effort ALTER in ensureRuntimeIndexesSync, insertCostEvent (16th column), toCostArchiveEvent, and both toOverdeckCostEvent copies (reconciler.ts, sync-wal.ts)."
+        },
+        "items": [
+          {
+            "id": "account-key-storage.ac1",
+            "title": "Given an event with accountKey claude:pool, when toCostArchiveEvent runs, then the archive object has accountKey claude:pool; without it, the key is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-storage.ac2",
+            "title": "Given a fresh database and one opened before this change, when ensureRuntimeIndexesSync runs, then `PRAGMA table_info(cost_events)` lists account_key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-storage.ac3",
+            "title": "Given an event with accountKey codex:native, when insertCostEvent and CostWriter.record write it, then the stored row reads back account_key codex:native (cost-account-key.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-storage.ac4",
+            "title": "Given a WAL row carrying accountKey, when sync-wal toOverdeckCostEvent maps it, then the mapped event keeps accountKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-key-hook",
+        "title": "Stamp env-derived accountKey in the Claude Code cost hook and background-AI cost path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.ts",
+            "src/lib/background-ai/cost.ts",
+            "src/lib/costs/__tests__/record-cost-event-hook.test.ts",
+            "src/lib/background-ai/__tests__/cost.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/record-cost-event-hook.test.ts src/lib/background-ai/__tests__/cost.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports record-cost-event-hook.test.ts, cost.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add accountKey: accountKeyFromEnv(process.env, provider) to the appendCostEvent call in record-cost-event.ts (~line 206) and in src/lib/background-ai/cost.ts:66-80. Create the spawn-based hook test described in PRD WI-4."
+        },
+        "items": [
+          {
+            "id": "account-key-hook.ac1",
+            "title": "Given ANTHROPIC_BASE_URL=http://127.0.0.1:8317 and a gpt model transcript, when the hook runs, then the appended archive line contains \"accountKey\":\"codex:pool\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-hook.ac2",
+            "title": "Given no ANTHROPIC_* env and a claude model transcript, when the hook runs, then the appended archive line contains \"accountKey\":\"claude:native\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-hook.ac3",
+            "title": "Given a background-AI call recorded with no ANTHROPIC_* env, when its event is appended, then it carries accountKey claude:native",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-key-collectors",
+        "title": "Fixed accountKey rules for reconciler, Pi, Codex, oh-my-pi, ACP, Prime and WAL collectors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/codex-collector.ts",
+            "src/lib/cost-parsers/codex-parser.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/costs/acp-turn-usage-collector.ts",
+            "src/lib/costs/prime-agent-collector.ts",
+            "src/lib/costs/__tests__/collector-account-key.test.ts",
+            "src/lib/overdeck/__tests__/cost-codex-reconcile.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/collector-account-key.test.ts src/lib/overdeck/__tests__/cost-codex-reconcile.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports collector-account-key.test.ts, cost-codex-reconcile.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Claude reconciler events: unknown. Pi events: openai-codex provider => codex:native, else unknown. Codex rollout events: codex:native. oh-my-pi, ACP, Prime: unknown. WAL sync keeps a carried accountKey. Create src/lib/costs/__tests__/collector-account-key.test.ts (Claude, Pi, ACP, Prime cases; fixtures as in reconciler-pi.test.ts and acp-turn-usage-collector.test.ts) and add the Codex assertion to src/lib/overdeck/__tests__/cost-codex-reconcile.test.ts."
+        },
+        "items": [
+          {
+            "id": "account-key-collectors.ac1",
+            "title": "Given a Claude transcript, when extractCostEvents runs, then every event has accountKey unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-collectors.ac2",
+            "title": "Given a Pi session whose message provider is openai-codex, when extractPiCostEvents runs, then the event has accountKey codex:native; any other provider gives unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-collectors.ac3",
+            "title": "Given a Codex rollout fixture, when the codex collector builds events, then each has accountKey codex:native",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-key-collectors.ac4",
+            "title": "Given an ACP turn and a Prime transcript, when their collectors record events, then each has accountKey unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unpriced-record",
+        "title": "Record unpriced-model events at $0 in the hook and the Claude/Pi reconcilers instead of skipping them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/skip-cache.ts",
+            "src/lib/costs/__tests__/reconciler-unpriced.test.ts",
+            "src/lib/costs/__tests__/record-cost-event-hook.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/reconciler-unpriced.test.ts src/lib/costs/__tests__/record-cost-event-hook.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports reconciler-unpriced.test.ts, record-cost-event-hook.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Replace `if (!pricing) continue;` at record-cost-event.ts:192, reconciler.ts:348 and :420 with cost = pricing ? calculateCost(...) : 0 and keep the event; Pi path adds warnings [{type:\"unpriced-model\", model}]. Stop writing the unpriced-model skip verdict for these paths so later sweeps record them."
+        },
+        "items": [
+          {
+            "id": "unpriced-record.ac1",
+            "title": "Given a Claude transcript entry with model claude-future-9, when extractCostEvents runs, then it returns one event with cost 0 and the entry token counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpriced-record.ac2",
+            "title": "Given a Pi entry with an unknown model, when extractPiCostEvents runs, then the event has cost 0 and warnings containing type unpriced-model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpriced-record.ac3",
+            "title": "Given a priced model entry, when either reconciler runs, then the event cost equals calculateCost for that model (unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpriced-record.ac4",
+            "title": "Given a hook transcript with an unknown model, when the hook runs, then the archive gains one line with \"cost\":0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "price-config",
+        "title": "usage.model_prices config block: reader, settings validation and frontend type",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/config.ts",
+            "src/lib/settings-api-usage.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/lib/plan-usage/__tests__/config.test.ts",
+            "src/lib/__tests__/settings-api-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/plan-usage/__tests__/config.test.ts src/lib/__tests__/settings-api-usage.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports config.test.ts, settings-api-usage.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Extend YamlPlanUsageConfig and PlanUsageConfig with model_prices / modelPrices (map_to, input, output, cache_read, cache_write; USD per 1M); drop invalid rows on read; validate in settings-api-usage.ts; usageSettingsFromConfig returns model_prices; add model_prices to the frontend Settings usage type. Do not edit settings-api.ts."
+        },
+        "items": [
+          {
+            "id": "price-config.ac1",
+            "title": "Given config.yaml usage.model_prices {\"m1\":{\"input\":2,\"output\":8},\"m2\":{\"input\":-1}}, when readPlanUsageConfig runs, then modelPrices contains m1 and omits m2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "price-config.ac2",
+            "title": "Given a settings save with usage.model_prices.m1.output \"x\", when validation runs, then errors include \"usage.model_prices.m1.output must be a number ≥ 0\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "price-config.ac3",
+            "title": "Given model_prices {a:{input:1}} was saved, when model_prices {} is saved, then config.yaml has no `a:` row under usage.model_prices",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "price-config.ac4",
+            "title": "Given model_prices exists, when a save sends only usage.claude_polling, then usage.model_prices is preserved in config.yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "litellm",
+        "title": "LiteLLM price cache with 24 h TTL, 60 s floor and model lookup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/litellm-prices.ts",
+            "src/lib/costs/__tests__/litellm-prices.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-6"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/litellm-prices.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports litellm-prices.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Create src/lib/costs/litellm-prices.ts: LITELLM_PRICES_URL (raw GitHub model_prices_and_context_window.json), loadLiteLlmPrices, ensureLiteLlmPrices(now) with 10 s AbortController+setTimeout timeout, atomic cache write to ~/.overdeck/cache/litellm-prices.json keeping only input/output/cacheRead/cacheWrite per 1M, lookupLiteLlmPrice(model) (exact, provider-prefix stripped, suffix match). Tests use vi.useFakeTimers and a mocked fetch."
+        },
+        "items": [
+          {
+            "id": "litellm.ac1",
+            "title": "Given a cache fetched 23 h ago, when ensureLiteLlmPrices runs, then fetch is not called; at 25 h, fetch is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "litellm.ac2",
+            "title": "Given a failed fetch, when ensureLiteLlmPrices runs again within 60 s, then fetch is not called and the previous table stays in use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "litellm.ac3",
+            "title": "Given a fetch that never resolves, when 10 s of fake time pass, then the request is aborted and the model stays unpriced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "litellm.ac4",
+            "title": "Given input_cost_per_token 0.000003, when the table is stored, then lookupLiteLlmPrice returns input 3 per 1M; given \"xai/grok-9\" in the table, lookup(\"grok-9\") returns its rates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-pricing",
+        "title": "effectiveCost: the one read-time pricing function (override, mapping, recorded, LiteLLM, unpriced)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/read-pricing.ts",
+            "src/lib/costs/__tests__/read-pricing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/read-pricing.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports read-pricing.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Create src/lib/costs/read-pricing.ts with PricingSource, ReadPricing, currentReadPricing() and effectiveCost(event, pricing) applying the six ordered rules in PRD WI-9 (strip oai@/cx@/go@; blank cache rates = input rate; round to 6 decimals; no long-context multipliers for computed prices)."
+        },
+        "items": [
+          {
+            "id": "read-pricing.ac1",
+            "title": "Given an override with map_to claude-sonnet-4-5 for model x, when effectiveCost runs, then cost uses the sonnet DEFAULT_PRICING rates and source is mapped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-pricing.ac2",
+            "title": "Given an override {input:1, output:2} and no cache rates, when effectiveCost runs on cacheRead tokens, then cache tokens are priced at 1 per 1M and source is override",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-pricing.ac3",
+            "title": "Given stored cost 0.5 and no override, when effectiveCost runs, then it returns 0.5 with source recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-pricing.ac4",
+            "title": "Given stored cost 0 for model jev-1.13-free (in DEFAULT_PRICING), when effectiveCost runs, then it returns 0 with source recorded; for an unknown model with a LiteLLM row it returns the computed cost with source inferred; without one, 0 with source unpriced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "summary-reprice",
+        "title": "GET /api/costs/summary and readLocalUsage sum effective cost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/costs.ts",
+            "src/lib/costs/request-digest.ts",
+            "src/dashboard/server/routes/__tests__/costs-summary-pricing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/routes/__tests__/costs-summary-pricing.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports costs-summary-pricing.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In the summary route summarize() and in readLocalUsage, replace e.cost with effectiveCost(e, currentReadPricing()).cost (one pricing per request); call ensureLiteLlmPrices(Date.now()) without awaiting when an unpriced result appears."
+        },
+        "items": [
+          {
+            "id": "summary-reprice.ac1",
+            "title": "Given a fixture archive and no overrides, when GET /api/costs/summary runs, then week and month totalCost equal the sums of stored cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-reprice.ac2",
+            "title": "Given an override doubling one model input price, when GET /api/costs/summary runs, then week totalCost rises by that model input cost and events.jsonl bytes are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-reprice.ac3",
+            "title": "Given the same override, when readLocalUsage runs, then its week totalCost equals the summary week totalCost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ledger",
+        "title": "Usage ledger service: incremental archive tail into 91-day hour-grain rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/usage-ledger.ts",
+            "src/dashboard/server/services/__tests__/usage-ledger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "rollup-totals",
+            "rollup-breakdowns",
+            "spend-route"
+          ],
+          "parallelSafeReason": "Creates two new files that no other item edits; it only reads the CostEvent type from account-key-storage.",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/services/__tests__/usage-ledger.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports usage-ledger.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Create usage-ledger.ts with LedgerRow, createUsageLedger(deps) and getUsageLedger(): async chunked reads from the last offset, rescan on inode change or truncation, partial-line carry, row key hour|provider|model|issueId|agentId|sessionId|accountKey, ts-less lines in hour -1, 91-day prune, one shared in-flight catchUp, oldestTs from the last full scan."
+        },
+        "items": [
+          {
+            "id": "ledger.ac1",
+            "title": "Given a scanned archive, when one line is appended and catchUp runs, then the file is read starting at the previous size only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger.ac2",
+            "title": "Given a scanned archive, when the file is truncated or replaced (new inode), then catchUp drops all rows and rescans from byte 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger.ac3",
+            "title": "Given a last line without a trailing newline, when catchUp runs twice with the rest appended between, then the event is counted once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger.ac4",
+            "title": "Given three concurrent catchUp calls, when they resolve, then the file was opened once; and a line older than 91 days produces no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger.ac5",
+            "title": "Given a line without ts, when catchUp runs, then it lands in a row with hour -1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rollup-totals",
+        "title": "Pure folds: period starts, totals, series, shares, 42-day heatmap, cache metrics",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/usage-rollup-totals.ts",
+            "src/lib/costs/__tests__/usage-rollup-totals.test.ts",
+            "tests/fixtures/usage/events.jsonl"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-9"
+          ],
+          "parallelSafeReason": "Creates new files only (plus the shared fixture archive, which uat-evidence extends after it).",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/usage-rollup-totals.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports usage-rollup-totals.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Create usage-rollup-totals.ts with periodStart (7d/30d = usageWindowStarts week/month), totals (effective cost, tokens by type, sessions, unpricedShare, cacheSavings, planShare), series (hour for 24h, UTC day otherwise, per provider; hour -1 rows only in totals), shares (tokens by type, cost by type + Other), heatmap (42 UTC days, 5 levels, best), cache (hit, zeroCacheReadTurns). Add the shared fixture archive tests/fixtures/usage/events.jsonl described in PRD WI-27."
+        },
+        "items": [
+          {
+            "id": "rollup-totals.ac1",
+            "title": "Given the fixture archive folded through a ledger, when totals run for 7d and 30d, then totals.cost equals the summary route week and month totalCost (with and without an override)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-totals.ac2",
+            "title": "Given rows with cacheRead 1,000,000 on a model with input 3 and cache-read 0.3 per 1M, when totals run, then cacheSavings is 2.7",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-totals.ac3",
+            "title": "Given rows across 50 days, when heatmap runs, then it returns 42 days ending today with levels 0..4 and best equal to the busiest date",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-totals.ac4",
+            "title": "Given period 24h, when series runs, then buckets are UTC hours and a row with hour -1 appears in totals but not in series",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rollup-breakdowns",
+        "title": "Pure folds: breakdowns by model/project/issue/bucket, recent sessions, Overdeck stats, model detail",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/usage-rollup-breakdowns.ts",
+            "src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-15"
+          ],
+          "parallelSafeReason": "Creates new files only; reads ledger and read-pricing types.",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports usage-rollup-breakdowns.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Create usage-rollup-breakdowns.ts with byModel (unpriced/inferred flags, planShare), byProject (issue prefix + conversation sessions mapped by a passed-in session->project map), byIssue (buckets via src/lib/costs/attribution.ts labels), byBucket (day or hour columns per provider), sessions (20 most recent), stats (agents, conversations, issues with spend, active time with 30 min gap cap, trackingSince), models (daily series, tokens by type, cache hit, cost per 1M, unpriced tokens)."
+        },
+        "items": [
+          {
+            "id": "rollup-breakdowns.ac1",
+            "title": "Given rows for PAN-1 and MIN-2 plus a conversation session mapped to project overdeck, when byProject runs, then the overdeck row includes the conversation cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-breakdowns.ac2",
+            "title": "Given rows where half of a model cost has accountKey claude:native and half api, when byModel runs, then that row planShare is 0.5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-breakdowns.ac3",
+            "title": "Given rows with issueId UNKNOWN on a conversation agent, when byIssue runs, then they appear under \"Conversations\", not as an issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-breakdowns.ac4",
+            "title": "Given two sessions active 10:00-10:20 and 10:00/11:00, when stats runs, then agent time counts 20 minutes for the first and 0 for the 60-minute gap of the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rollup-breakdowns.ac5",
+            "title": "Given 30 sessions in the period, when sessions runs, then it returns 20 ordered by lastTs descending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spend-route",
+        "title": "GET /api/usage/spend and GET /api/usage/window-issues with scopes and no-loss rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/usage.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/usage.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/routes/__tests__/usage.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports usage.test.ts, no-loss-matrix.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Create routes/usage.ts exporting usageRouteLayer (register in server.ts beside costsRouteLayer, server.ts:75): /api/usage/spend (period, providers; catchUp then fold; 400 on bad period) and /api/usage/window-issues (accountKeys, since, limit; 400 on missing/invalid). Warm the ledger once at router construction. Add read:costs scopes and two READ no-loss rows."
+        },
+        "items": [
+          {
+            "id": "spend-route.ac1",
+            "title": "Given GET /api/usage/spend?period=7d against the fixture archive, when it answers, then the body has totals, series, shares, heatmap, cache, breakdowns, sessions, stats, models and totals.cost equals GET /api/costs/summary week.totalCost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-route.ac2",
+            "title": "Given GET /api/usage/spend?period=2w, when it answers, then status is 400 with error \"period must be 24h, 7d, 30d or 90d\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-route.ac3",
+            "title": "Given GET /api/usage/window-issues?accountKeys=claude:native&since=<iso>, when it answers, then issues are ordered by cost and only rows with that account key after since count; without accountKeys it returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-route.ac4",
+            "title": "Given route-scopes.ts and no-loss-matrix.ts, when the no-loss and scope tests run, then both new routes are listed with scope read:costs and disposition READ",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fleet-spend",
+        "title": "Machine filter: merge linked machines' /api/usage/spend with per-machine coverage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/usage-fleet.ts",
+            "src/dashboard/server/routes/usage.ts",
+            "src/dashboard/server/services/__tests__/usage-fleet.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-6"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/services/__tests__/usage-fleet.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports usage-fleet.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Create usage-fleet.ts readFleetSpend(period, providers, machineIds) using linkFetch with a 5 s AbortController timeout; merge totals/series/shares/breakdowns by key; coverage status ok|offline|unsupported(404)|error. routes/usage.ts accepts machines=self,<environmentId>,... (default self) and adds coverage."
+        },
+        "items": [
+          {
+            "id": "fleet-spend.ac1",
+            "title": "Given one ok peer, one offline peer and one peer answering 404, when readFleetSpend runs, then merged totals equal self plus the ok peer and coverage lists ok, offline and unsupported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fleet-spend.ac2",
+            "title": "Given a peer that never answers, when 5 s of fake time pass, then its coverage is error and the response still resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fleet-spend.ac3",
+            "title": "Given machines=self only, when /api/usage/spend runs, then no linkFetch call is made and the body has no coverage field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-shell",
+        "title": "Usage page shell: usage tab and route, URL/localStorage state, navigateToUsage, header filters, spend query hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/usage/useUsageUrlState.ts",
+            "src/dashboard/frontend/src/components/usage/navigateToUsage.ts",
+            "src/dashboard/frontend/src/components/usage/useUsageSpend.ts",
+            "src/dashboard/frontend/src/components/usage/__tests__/useUsageUrlState.test.ts",
+            "src/dashboard/frontend/src/components/usage/__tests__/UsagePage.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ],
+          "foundationFor": [
+            "limits-view",
+            "spend-view",
+            "entry-points",
+            "deep-links",
+            "costs-retire"
+          ],
+          "parallelSafeReason": "Every later frontend item that edits its files (AppRoutes, routes.ts, UsagePage.tsx) is blocked on it.",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/__tests__/useUsageUrlState.test.ts src/dashboard/frontend/src/components/usage/__tests__/UsagePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports useUsageUrlState.test.ts, UsagePage.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Add the usage Tab and /usage path, render UsagePage in AppRoutes, create useUsageUrlState (URL first, localStorage overdeck.usage.prefs fallback; defaults limits/30d), navigateToUsage (pushState + popstate so the query survives), UsagePage header per mockup usage.js:9-36 (machine menu, provider menu, period segment hidden in Limits, metric segment, refresh), and useUsageSpend (React Query, no refetchInterval)."
+        },
+        "items": [
+          {
+            "id": "usage-shell.ac1",
+            "title": "Given URL /usage?metric=tokens&period=7d and stored prefs {metric:\"cost\"}, when the page mounts, then the Tokens metric and 7 days are selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-shell.ac2",
+            "title": "Given URL /usage with no params and stored prefs {metric:\"cost\",period:\"90d\"}, when the page mounts, then Cost and 90 days are selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-shell.ac3",
+            "title": "Given the Limits metric, when the page renders, then the period segment is absent; switching to Cost renders Past 24h, 7 days, 30 days and 90 days",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-shell.ac4",
+            "title": "Given navigateToUsage(\"metric=cost&period=7d\"), when it runs, then location.search is ?metric=cost&period=7d and the active tab is usage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-capacity",
+        "title": "Capacity weights table in packages/contracts (re-exported from src/lib/plan-usage) and pure pool math",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/plan-capacity.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/plan-usage/plan-capacity.ts",
+            "src/dashboard/frontend/src/components/usage/limits/poolMath.ts",
+            "packages/contracts/src/__tests__/plan-capacity.test.ts",
+            "src/dashboard/frontend/src/components/usage/limits/__tests__/poolMath.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-14"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run packages/contracts/src/__tests__/plan-capacity.test.ts src/dashboard/frontend/src/components/usage/limits/__tests__/poolMath.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports plan-capacity.test.ts, poolMath.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. Move PLAN_USAGE_PROVIDERS (plus sourceUrl) and add PLAN_CAPACITY + capacityWeight to packages/contracts/src/plan-capacity.ts; src/lib/plan-usage/plan-capacity.ts re-exports. Create limits/poolMath.ts poolWindow(): Codex pools by kind, Claude by window id; weighted used%, weekly-exhausted accounts show session at 100, soonest-reset refill share, segment width share."
+        },
+        "items": [
+          {
+            "id": "plan-capacity.ac1",
+            "title": "Given capacityWeight(\"claude\",\"Max 20x\",\"session\"), when it runs, then it returns 20; for plan null or \"Pro 500\" it returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-capacity.ac2",
+            "title": "Given every PLAN_CAPACITY entry, when the test iterates, then each has a non-empty sourceUrl and source published or inferred",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-capacity.ac3",
+            "title": "Given a Max 20x account at 10% and a Pro account at 90% on the session window, when poolWindow runs, then usedPercent is (20*10+1*90)/21 rounded to 1 decimal and segment shares are 20/21 and 1/21",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-capacity.ac4",
+            "title": "Given an account whose weekly window is 100% used, when poolWindow runs for session, then that segment usedPercent is 100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-capacity.ac5",
+            "title": "Given Claude windows scoped:fable and weekly, when poolWindow groups them, then they form two separate pools",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limits-view",
+        "title": "Limits view: provider sections, limit cards, pooled bars with hatch and pace, segment popover, $0 cap, Used by issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/limits/LimitsView.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/LimitCard.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/PooledBar.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/SegmentPopover.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/planUsageShared.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsagePopover.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/__tests__/LimitsView.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-4",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "Its own files are new; planUsageShared.tsx is also edited by entry-points, which it blocks.",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/limits/__tests__/LimitsView.test.tsx src/dashboard/frontend/src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports LimitsView.test.tsx, ProviderUsageDetail.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. Build the Limits view from the read-model snapshot per mockup usage.js:38-104: sections, notice row, LimitCard (big %, unit, pace icon moved to planUsageShared PACE_ICON, subline, Used by top 3 issues via /api/usage/window-issues), PooledBar (weights, hatch, ticks, meta row), shared SegmentPopover (220 ms hide, email reveal reuse), credits card with dashed $0 cap; refresh on mount throttled to once per 5 min."
+        },
+        "items": [
+          {
+            "id": "limits-view.ac1",
+            "title": "Given the S1 fixture snapshot with a Max 20x and a Pro Claude account, when LimitsView renders, then there is one card per window kind and segment widths are 20/21 and 1/21 of the bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-view.ac2",
+            "title": "Given two segments where only one resets soonest, when PooledBar renders, then only that segment has the hatch element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-view.ac3",
+            "title": "Given an account with credits {enabled:true, limit:0, unlimited:false}, when LimitsView renders, then a dashed segment labelled \"$0 cap\" renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-view.ac4",
+            "title": "Given /api/usage/window-issues returns PAN-1, when a card renders, then a \"Used by\" row links PAN-1 to the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-view.ac5",
+            "title": "Given LimitsView mounted twice within 5 minutes of fake time, when it mounts, then requestPlanUsageRefresh is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spend-view",
+        "title": "Cost/Tokens main view: top block, KPIs, provider list, totals strip, chart, share bars, heatmap, coverage notice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/UsageChart.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/ShareBars.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/Heatmap.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/SpendView.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ],
+          "parallelSafeReason": "Its files are new; SpendView.tsx is later edited only by items it blocks (breakdown, dialogs).",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/spend/__tests__/SpendView.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports SpendView.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19. Build SpendView per mockup usage.js:107-238: eyebrow, big total, sessions + unpriced tip, KPIs (7d, Today from /api/costs/summary, cache savings), provider list, totals strip, coverage notice, UsageChart (Chart.js layered areas, titles Daily/Hourly cost or processed tokens), ShareBars, Heatmap."
+        },
+        "items": [
+          {
+            "id": "spend-view.ac1",
+            "title": "Given a spend payload with unpricedShare 0.021, when SpendView renders, then the info tip text contains \"2.1% unpriced\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-view.ac2",
+            "title": "Given metric tokens and period 24h, when SpendView renders, then the chart title is \"Hourly processed tokens\"; metric cost and period 30d gives \"Daily cost\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-view.ac3",
+            "title": "Given heatmap levels from the payload, when Heatmap renders, then it shows 42 cells, the \"Best:\" badge and the Less/More legend",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-view.ac4",
+            "title": "Given coverage with an offline machine, when SpendView renders, then a notice names that machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "breakdown",
+        "title": "Breakdown tabs (Model/Project/Issue/Day|Hour) with focus, issue links, PLAN badge, and Machines section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/spend/Breakdown.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/PlanBadge.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/MachinesSection.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/Breakdown.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/MachinesSection.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-17"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/spend/__tests__/Breakdown.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/MachinesSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports Breakdown.test.tsx, MachinesSection.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20. Breakdown per mockup usage.js:161-187 honoring breakdown/focus URL params; issue ids open the issue; PlanBadge (planShare 1 => muted cost + PLAN; 0<x<1 => PLAN N%; 0 => plain); MachinesSection wraps the unchanged FleetUsagePanel."
+        },
+        "items": [
+          {
+            "id": "breakdown.ac1",
+            "title": "Given URL breakdown=issue&focus=PAN-123, when Breakdown renders, then the Issue tab is selected and the PAN-123 row has the highlighted state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown.ac2",
+            "title": "Given an Issue row PAN-123, when its id is clicked, then the open-issue action is called with PAN-123",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown.ac3",
+            "title": "Given rows with planShare 1, 0.4 and 0, when they render, then they show \"PLAN\", \"PLAN 40%\" and no badge respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown.ac4",
+            "title": "Given period 24h, when Breakdown renders, then the last tab is labelled Hour; and MachinesSection renders the FleetUsagePanel table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "model-prices-dialogs",
+        "title": "Model dialog and prices dialog (overrides, mappings, reset to automatic)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/spend/ModelDialog.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/PricesDialog.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/PricesDialog.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/ModelDialog.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-15"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/spend/__tests__/PricesDialog.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/ModelDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports PricesDialog.test.tsx, ModelDialog.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 (first half). ModelDialog per mockup usage.js:243-268 (Cost, Tokens, Per 1M tokens, Cache hit, Sparkline, tokens by type, unpriced warning with Set price). PricesDialog per usage.js:270-285 (Apply to = This machine; Model ID, Map to, Input, Output, Cache read, Cache write; override/mapped/inferred badges; Reset to automatic; save PUT /api/settings {usage:{model_prices:<whole map>}} then invalidate usage-spend and summary queries). Open from Breakdown model rows and from the header machine menu item \"Model prices\"."
+        },
+        "items": [
+          {
+            "id": "model-prices-dialogs.ac1",
+            "title": "Given a prices dialog with an override row removed via Reset to automatic, when Save is clicked, then PUT /api/settings is sent with usage.model_prices lacking that model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-prices-dialogs.ac2",
+            "title": "Given a new row for model m1 with input 2 and output 8, when Save is clicked, then the request body has usage.model_prices.m1 {input:2, output:8} and the usage-spend query is invalidated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-prices-dialogs.ac3",
+            "title": "Given a model with 1,000 unpriced tokens, when ModelDialog renders, then it shows \"1,000 tokens have no known price\" and Set price opens PricesDialog focused on that model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-prices-dialogs.ac4",
+            "title": "Given a model priced from LiteLLM, when PricesDialog lists it, then its row shows the inferred badge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sessions-stats-share",
+        "title": "Recent sessions table, Overdeck stats strip and share card (Copy image, Share on X)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/usage/spend/RecentSessions.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/OverdeckStats.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/ShareCard.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/RecentSessions.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/OverdeckStats.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/ShareCard.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/spend/__tests__/RecentSessions.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/OverdeckStats.test.tsx src/dashboard/frontend/src/components/usage/spend/__tests__/ShareCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports RecentSessions.test.tsx, OverdeckStats.test.tsx, ShareCard.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 (second half). RecentSessions (Last active, Project, Model, Events, Input, Output, Cache read, Cost with PlanBadge; link to issue, else to the store conversation whose tmuxSession equals agentId, else none). OverdeckStats strip (Agents run, Conversations, Issues with spend, Agent time, Tracking since). ShareCard (D-4): 1200x630 Canvas 2D PNG, Copy image via ClipboardItem with download fallback, Share on X opens https://x.com/intent/post?text=... on click only."
+        },
+        "items": [
+          {
+            "id": "sessions-stats-share.ac1",
+            "title": "Given a session row with issueId PAN-5, when RecentSessions renders, then it links to PAN-5; a conv- agentId matching a store conversation links to that conversation; otherwise the row has no link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sessions-stats-share.ac2",
+            "title": "Given stats {agents:3, conversations:2, issues:4, activeMinutes:95, trackingSince:2026-06-19}, when OverdeckStats renders, then it shows 3, 2, 4, \"1h 35m\" and Jun 19, 2026",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sessions-stats-share.ac3",
+            "title": "Given a 30d payload with total $12.34, when Share on X is clicked, then window.open receives an https://x.com/intent/post?text= URL whose decoded text contains \"12.34\", and nothing is opened before the click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sessions-stats-share.ac4",
+            "title": "Given ClipboardItem is undefined, when Copy image is clicked, then a PNG download is triggered instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "costs-retire",
+        "title": "Redirect /costs to /usage?metric=cost before first render and delete CostsPage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/components/CostsPage.tsx",
+            "src/dashboard/frontend/src/lib/experimentalFeatures.ts",
+            "src/dashboard/frontend/src/components/frame/navGroups.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports routes.legacy-redirect.test.ts passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. LEGACY_REDIRECTS {\"/costs\": \"/usage?metric=cost\"} in routes.ts; implement normalizeCurrentRoute with replaceState; call it in main.tsx before render (App.tsx:153 initializer must see /usage). Delete CostsPage.tsx and its render, the costs experimental entry, the costs More-menu item and the App.test.tsx mock. Keep IssueDigTabs costs tab."
+        },
+        "items": [
+          {
+            "id": "costs-retire.ac1",
+            "title": "Given location /costs, when normalizeCurrentRoute runs, then location becomes /usage?metric=cost and getTabFromPath returns usage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costs-retire.ac2",
+            "title": "Given the change, when `test -e src/dashboard/frontend/src/components/CostsPage.tsx` runs, then it exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costs-retire.ac3",
+            "title": "Given experimentalFeatures.ts, when isExperimentalTab is called with usage or costs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costs-retire.ac4",
+            "title": "Given main.tsx, when it is read, then normalizeCurrentRoute() is called before the React root render call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-points",
+        "title": "Usage entry points: primary nav button, palette actions, G U chord, C/T/L metric keys, popover footer link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/palette-usage-actions.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/planUsageShared.tsx",
+            "src/dashboard/frontend/src/components/__tests__/palette-usage-actions.test.ts",
+            "src/dashboard/frontend/src/components/usage/__tests__/usageShortcuts.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/__tests__/palette-usage-actions.test.ts src/dashboard/frontend/src/components/usage/__tests__/usageShortcuts.test.tsx",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports palette-usage-actions.test.ts, usageShortcuts.test.tsx passing",
+            "each extra verify command exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. Primary NavButton \"Usage\" (lucide Gauge) after Order books; palette-usage-actions.ts helper (Open Usage, Open Usage: cost) spread into CommandPalette (stay under its 1124 cap); LENSES gains G U; UsagePage registers C/T/L not-editing while mounted; PopoverFooter first link \"Usage details & history ›\" -> navigateToUsage(\"metric=limits\")."
+        },
+        "items": [
+          {
+            "id": "entry-points.ac1",
+            "title": "Given the left nav, when it renders, then a \"Usage\" button follows \"Order books\" and has aria-current=page while the usage tab is active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-points.ac2",
+            "title": "Given the palette, when \"usage\" is typed, then \"Open Usage\" is listed and selecting it activates the usage tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-points.ac3",
+            "title": "Given the Usage page is mounted, when C, T and L are pressed outside an input, then the metric becomes cost, tokens and limits; when G then C is pressed, the Command Deck opens and the metric is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-points.ac4",
+            "title": "Given the plan-usage popover, when \"Usage details & history\" is clicked, then location is /usage?metric=limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deep-links",
+        "title": "Deep links from Project Home spend, CostBreakdownModal (Kanban badge), CostsTab and CostCard into /usage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/CostBreakdownModal.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/CostCard.tsx",
+            "src/dashboard/frontend/src/components/usage/__tests__/deepLinks.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-17"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/frontend/src/components/usage/__tests__/deepLinks.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "vitest reports deepLinks.test.tsx passing"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. ProjectHome onSpend -> navigateToUsage(metric=cost&period=7d&breakdown=project&focus=<prefix>); CostBreakdownModal, CostsTab and CostCard get \"Open in Usage ›\" -> metric=cost&period=90d&breakdown=issue&focus=<ISSUE>. Do not edit KanbanBoard.tsx or KanbanCards.tsx."
+        },
+        "items": [
+          {
+            "id": "deep-links.ac1",
+            "title": "Given Project Home for prefix PAN, when Spend this week is clicked, then location is /usage?metric=cost&period=7d&breakdown=project&focus=PAN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deep-links.ac2",
+            "title": "Given CostBreakdownModal for PAN-9, when \"Open in Usage\" is clicked, then location is /usage?metric=cost&period=90d&breakdown=issue&focus=PAN-9",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deep-links.ac3",
+            "title": "Given CostsTab and CostCard for PAN-9, when they render, then each has an \"Open in Usage\" link with the same query",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deep-links.ac4",
+            "title": "Given the change, when `git diff --stat origin/main -- src/dashboard/frontend/src/components/KanbanBoard` runs, then it lists no KanbanBoard file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-usage",
+        "title": "Docs: Usage page in features/usage.mdx, pricing/attribution in features/costs.mdx, shortcuts, cost-limits comment fix",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "features/costs.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "src/lib/cloister/config.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-18"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each extra verify command exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25. features/usage.mdx gains \"## The Usage page\" (views, filters, keys, pooled bars and capacity sources, Used by, sections, share card, popover link). features/costs.mdx replaces \"The Costs page\" with \"The Usage page\", documents usage.model_prices YAML, LiteLLM inferred prices and offline behavior, the long-context caveat, unpriced events now recorded at $0, and a \"Which account served it\" section with the vocabulary and PLAN badge. keyboard-shortcuts.mdx lists G U and C/T/L. Fix the cloister/config.ts:282-283 comment to name ~/.overdeck/cloister.toml."
+        },
+        "items": [
+          {
+            "id": "docs-usage.ac1",
+            "title": "Given features/usage.mdx, when grepped, then it contains \"## The Usage page\" and the strings \"G U\" and \"Used by\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-usage.ac2",
+            "title": "Given features/costs.mdx, when grepped, then \"## The Costs page\" is absent and \"model_prices\", \"LiteLLM\" and \"claude:native\" are present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-usage.ac3",
+            "title": "Given src/lib/cloister/config.ts, when grepped near cost_limits, then the comment names cloister.toml and not config.yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-usage.ac4",
+            "title": "Given the docs, when `npm run lint:docs` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-sweep",
+        "title": "Docs sweep: Costs page mentions, DASHBOARD-ARCHITECTURE Usage section, THE-CUT rows, changelog, codebase concerns",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "concepts.mdx",
+            "reference/token-spend-report.mdx",
+            "configuration/linked-machines.mdx",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "cli/core-commands.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/THE-CUT.md",
+            "changelog.d/pan-6056.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "FR-18"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each extra verify command exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26. Replace Costs page / `/costs` mentions in the six .mdx files listed; add a \"Usage page\" subsection to docs/DASHBOARD-ARCHITECTURE.md (ledger, routes, pricing order, account-key vocabulary); add the four THE-CUT rows (page, Issues, Machines, Experiments dropped); write changelog.d/pan-6056.md (New + Improved)."
+        },
+        "items": [
+          {
+            "id": "docs-sweep.ac1",
+            "title": "Given the six .mdx files, when `grep -n \"Costs page\" concepts.mdx reference/token-spend-report.mdx configuration/linked-machines.mdx features/dashboard-views.mdx features/mission-control.mdx cli/core-commands.mdx` runs, then it returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-sweep.ac2",
+            "title": "Given docs/THE-CUT.md, when grepped for CostsPage, then four rows name the page, Issues, Machines and Experiments tabs with their new homes or drop reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-sweep.ac3",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when grepped, then it contains \"/api/usage/spend\", \"usage-ledger\" and \"accountKey\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-sweep.ac4",
+            "title": "Given changelog.d/pan-6056.md, when `npm run lint:docs` runs, then it exits 0 and the file has #### New and #### Improved headings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-evidence",
+        "title": "Isolated-dashboard Playwright spec and screenshots of every Usage mockup state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T10:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/plan-usage/generate.mjs",
+            "tests/fixtures/usage/events.jsonl",
+            "src/dashboard/frontend/tests/pan-6056-usage-page.spec.ts",
+            "src/dashboard/frontend/package.json",
+            ".pan/uat/pan-6056/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-13",
+            "FR-15",
+            "FR-16"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6056-usage-page.spec.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "each extra verify command exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-27. Extend the S1 plan-usage fixture generator (two-account Claude pool Max 20x + Pro, a $0 cap account); write the Playwright spec from tests/pan-6033-home-sheet.spec.ts using the isolated-dashboard fixture and its own browser profile; list it in test:playwright; save screenshots under PAN_6056_SCREENSHOTS and commit them to .pan/uat/pan-6056/ for each mockup state named in the PRD header."
+        },
+        "items": [
+          {
+            "id": "uat-evidence.ac1",
+            "title": "Given an isolated dashboard with the fixtures, when the spec opens /costs, then the URL becomes /usage?metric=cost and the Cost view is visible with Experimental features off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac2",
+            "title": "Given the Limits view, when the spec renders it, then a pooled Claude bar with two segments is visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac3",
+            "title": "Given the Cost view, when 24h is selected, then the chart title reads \"Hourly cost\"; and clicking an issue in the Issue breakdown opens that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac4",
+            "title": "Given PAN_6056_SCREENSHOTS is set, when the spec finishes, then .pan/uat/pan-6056/ holds one PNG per listed mockup state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "archive-extract",
+        "to": "account-key-storage",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key",
+        "to": "account-key-storage",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key",
+        "to": "account-key-hook",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key",
+        "to": "account-key-collectors",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-storage",
+        "to": "account-key-hook",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-storage",
+        "to": "account-key-collectors",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-storage",
+        "to": "ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-hook",
+        "to": "unpriced-record",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-storage",
+        "to": "unpriced-record",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-collectors",
+        "to": "unpriced-record",
+        "type": "blocks"
+      },
+      {
+        "from": "price-config",
+        "to": "read-pricing",
+        "type": "blocks"
+      },
+      {
+        "from": "litellm",
+        "to": "read-pricing",
+        "type": "blocks"
+      },
+      {
+        "from": "read-pricing",
+        "to": "summary-reprice",
+        "type": "blocks"
+      },
+      {
+        "from": "read-pricing",
+        "to": "rollup-totals",
+        "type": "blocks"
+      },
+      {
+        "from": "read-pricing",
+        "to": "rollup-breakdowns",
+        "type": "blocks"
+      },
+      {
+        "from": "ledger",
+        "to": "rollup-totals",
+        "type": "blocks"
+      },
+      {
+        "from": "ledger",
+        "to": "rollup-breakdowns",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key",
+        "to": "rollup-totals",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key",
+        "to": "rollup-breakdowns",
+        "type": "blocks"
+      },
+      {
+        "from": "rollup-totals",
+        "to": "spend-route",
+        "type": "blocks"
+      },
+      {
+        "from": "rollup-breakdowns",
+        "to": "spend-route",
+        "type": "blocks"
+      },
+      {
+        "from": "summary-reprice",
+        "to": "spend-route",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-route",
+        "to": "fleet-spend",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-shell",
+        "to": "limits-view",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-shell",
+        "to": "spend-view",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-shell",
+        "to": "entry-points",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-shell",
+        "to": "deep-links",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-shell",
+        "to": "costs-retire",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-capacity",
+        "to": "limits-view",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-route",
+        "to": "limits-view",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-route",
+        "to": "spend-view",
+        "type": "blocks"
+      },
+      {
+        "from": "fleet-spend",
+        "to": "spend-view",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-view",
+        "to": "breakdown",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-view",
+        "to": "model-prices-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "breakdown",
+        "to": "model-prices-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "model-prices-dialogs",
+        "to": "sessions-stats-share",
+        "type": "blocks"
+      },
+      {
+        "from": "breakdown",
+        "to": "sessions-stats-share",
+        "type": "blocks"
+      },
+      {
+        "from": "breakdown",
+        "to": "costs-retire",
+        "type": "blocks"
+      },
+      {
+        "from": "price-config",
+        "to": "model-prices-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-shell",
+        "to": "model-prices-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-points",
+        "to": "model-prices-dialogs",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-view",
+        "to": "entry-points",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-view",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "model-prices-dialogs",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "sessions-stats-share",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-points",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "costs-retire",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "read-pricing",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "account-key-collectors",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "unpriced-record",
+        "to": "docs-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "costs-retire",
+        "to": "docs-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-route",
+        "to": "docs-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-view",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "model-prices-dialogs",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "sessions-stats-share",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "costs-retire",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-points",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "deep-links",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "rollup-totals",
+        "to": "uat-evidence",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

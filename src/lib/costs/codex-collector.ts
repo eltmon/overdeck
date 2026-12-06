@@ -8,6 +8,7 @@ import { lookupSkipVerdict, type SkipVerdict } from './skip-cache.js';
 import { codexAgentSessionsDir } from '../runtimes/storage/codex.js';
 import { readLaunchEfforts } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
+import type { AccountKey } from './account-key.js';
 
 export type SkipVerdictEntry = { path: string; mtimeMs: number; size: number; verdict: SkipVerdict };
 
@@ -27,6 +28,7 @@ type CollectedCostEvent = {
   requestId: string | null;
   sourceFile: string | null;
   effort: EffortLevel | null;
+  accountKey: AccountKey;
 };
 
 type CostReconcileExtraRoot =
@@ -119,7 +121,9 @@ export async function collectCodexCostEvents(opts: {
         sessionId: usage.sessionId, sessionType: 'codex', provider: usage.provider, model: usage.model,
         input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite,
         cost: usage.cost, requestId: usage.requestId, sourceFile: file,
-        effort: effortFor(usage.sessionId) ?? null });
+        effort: effortFor(usage.sessionId) ?? null,
+        // Codex runs on its own ChatGPT sign-in; API-key routing is refused at launch (PAN-6056).
+        accountKey: 'codex:native' });
       if (events.length >= maxEvents) await flush();
     }
     verdicts.push({ path: file, mtimeMs: stat.mtimeMs, size: stat.size, verdict: unknown ? 'unknown-model' : 'imported' });

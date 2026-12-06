@@ -160,6 +160,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/costs/request-digest', scope: 'read:costs' },
   // PAN-6010: the resolved display currency, for the dashboard and phone.
   { method: 'GET', path: '/api/costs/display-currency', scope: 'read:costs' },
+  // PAN-6056: the Usage page's spend data and plan-window issues; a linked machine reads them for the machine filter.
+  { method: 'GET', path: '/api/usage/spend', scope: 'read:costs' },
+  { method: 'GET', path: '/api/usage/window-issues', scope: 'read:costs' },
   // PAN-4651 WI-25: resolved settings (secrets as set/not set) for a linked machine's Compare settings.
   { method: 'GET', path: '/api/settings/resolved', scope: 'read:settings' },
   // PAN-4651 WI-5: a linked machine follows (and stops) a worker it delegated here.
@@ -266,6 +269,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
+  // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
+  { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
   // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },
@@ -337,6 +342,22 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
+  // PAN-6044: browser profiles and site settings (P8). admin until P6.
+  { method: 'GET', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'PATCH', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles/:profileId/clear-cookies', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reopen', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/sites', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/permissions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/display', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/sites/certificates/:id', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
