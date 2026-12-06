@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6221",
   "created": "2026-12-06T20:54:50.625Z",
-  "updated": "2026-12-06T21:07:46.942Z",
+  "updated": "2026-12-06T21:41:18.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T21:41Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T21:41:18.700Z"
+    }
+  ],
   "items": {
     "wi-1-session-subagent-lister": {
       "status": "completed",
@@ -127,5 +133,14 @@
       "status": "completed",
       "doneAt": "2026-12-06T21:07:46.941Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T21:41:18Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6221\n\nPull request: https://github.com/eltmon/overdeck/pull/6228 (head `1cf77514`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146256572172/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47704739657/job/146256572172  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/hook-inventory.test.ts\u001b[2m > \u001b[22mhook inventory\u001b[2m > \u001b[22mkeeps the wired inventory in exact parity with registered hook types\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/hook-inventory.test.ts\u001b[2m > \u001b[22mhook inventory\u001b[2m > \u001b[22mkeeps the wired inventory in exact parity with registered hook types\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'Notification', …(9) ] to deeply equal [ 'Notification', …(10) ]\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -6,8 +6,7 @@\u001b[39m\n\u001b[2m    \"PostToolUseFailure\",\u001b[22m\n\u001b[2m    \"PreCompact\",\u001b[22m\n\u001b[2m    \"PreToolUse\",\u001b[22m\n\u001b[2m    \"SessionStart\",\u001b[22m\n\u001b[2m    \"Stop\",\u001b[22m\n\u001b[32m-   \"SubagentStop\",\u001b[39m\n\u001b[2m    \"UserPromptSubmit\",\u001b[22m\n\u001b[2m  ]\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m packages/contracts/src/__tests__/hook-inventory.test.ts:\u001b[2m39:42\u001b[22m\u001b[39m\n    \u001b[90m 37|\u001b[39m     )]\u001b[33m.\u001b[39m\u001b[34msort\u001b[39m()\n    \u001b[90m 38|\u001b[39m\n    \u001b[90m 39|\u001b[39m     \u001b[34mexpect\u001b[39m([\u001b[33m...\u001b[39m\u001b[33mWIRED_HOOK_NAMES\u001b[39m]\u001b[33m.\u001b[39m\u001b[34msort\u001b[39m())\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m(registeredHookTypes)\n    \u001b[90m   |\u001b[39m                                          \u001b[31m^\u001b[39m\n    \u001b[90m 40|\u001b[39m   })\n    \u001b[90m 41|\u001b[39m })\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m847 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (849)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
