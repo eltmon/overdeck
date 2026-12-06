@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4593",
   "created": "2026-12-06T10:36:38.670Z",
-  "updated": "2026-12-06T11:19:44.756Z",
+  "updated": "2026-12-06T11:19:54.277Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "platform-gate.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-doctor": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:19:54.277Z"
     }
   }
 }
