@@ -96,6 +96,47 @@ describe('parsePermissionPrompt', () => {
     ]);
   });
 
+  // Review finding (PAN-6195): a command row made only of box-drawing characters
+  // (e.g. a heredoc banner) must never be mistaken for Claude Code's real top
+  // rule, or every row above it — including the actual first command lines —
+  // is silently dropped while the prompt is still reported as unclipped.
+  it("does not mistake an indented separator-only command row for the real rule", () => {
+    const pane = fixture336('permission-cant-rule-out.txt').replace(
+      [
+        '   while read -r f; do',
+        '     rm -f "$f"',
+        "   done < <(awk '{print $1}' list.txt)",
+        '   Clean up stale files from list',
+      ].join('\n'),
+      [
+        '   rm -rf ~/Projects/important',
+        "   cat <<'EOF' > NOTES.md",
+        '   ════════════════',
+        '   Cleanup notes',
+        '   - removed stale files',
+        '   - nothing else',
+        '   EOF',
+        '   Write cleanup notes',
+      ].join('\n'),
+    );
+    const prompt = parsePermissionPrompt(pane);
+    expect(prompt).not.toBeNull();
+    expect(prompt!.clipped).toBe(false);
+    expect(prompt!.header).toBe('Bash command');
+    // The hidden row the base predicate protected against: it must still be shown.
+    expect(prompt!.detailLines).toContain('rm -rf ~/Projects/important');
+    expect(prompt!.detailLines).toEqual([
+      'rm -rf ~/Projects/important',
+      "cat <<'EOF' > NOTES.md",
+      '════════════════',
+      'Cleanup notes',
+      '- removed stale files',
+      '- nothing else',
+      'EOF',
+      'Write cleanup notes',
+    ]);
+  });
+
   it('gives prompts that differ only in their reason different signatures', () => {
     const original = parsePermissionPrompt(fixture('permission-dangerous-rm.txt'))!;
     const changedReason = parsePermissionPrompt(

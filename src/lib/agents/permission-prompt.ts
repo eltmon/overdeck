@@ -39,6 +39,15 @@
  * the scan window above the question. A clipped prompt has `header: null` and
  * `fromAgent: null` — the asking thread is unknown — and its whole visible
  * window becomes `detail`/`reason` lines.
+ *
+ * PAN-6195: the block-start search looks for the real top rule, which spans
+ * the pane from column 0 — never for a command or heredoc-body row that
+ * happens to be made only of box-drawing characters, which is always
+ * left-indented like every other row Claude Code draws inside the box.
+ * Treating that indented row as the rule would drop every row above it,
+ * including the first lines of the command, while still reporting the
+ * prompt as unclipped (`__fixtures__/claude-code-2.1.336/permission-cant-rule-out.txt`
+ * with an inserted separator-only command row, in the test file).
  */
 
 import { looksLikeHarnessFooterHint } from '../pane-choice-menu.js';
@@ -71,6 +80,13 @@ export type PermissionKey = Exclude<SelectorKey, 'Escape'>;
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const OPTION_LINE = /^\s*([❯›])?\s*(\d)[.)]\s+(\S.*)$/;
 const SEPARATOR_LINE = /^\s*[─━═]{6,}\s*$/;
+// PAN-6195 review fix: Claude Code's real top rule spans the pane from column 0; every row
+// Claude Code draws inside the box (the title, a command, a heredoc body) is left-indented. A
+// command or heredoc body line made only of box-drawing characters (6+ in a row) must not be
+// mistaken for that rule, or everything above it — the real title and the start of the command —
+// is silently dropped and the prompt is reported as unclipped. Unlike SEPARATOR_LINE, this pattern
+// never matches an indented row.
+const TOP_RULE_LINE = /^[─━═]{6,}\s*$/;
 const BARE_PROMPT_LINE = /^\s*[❯›]\s*$/;
 const REASON_BAR = /^│\s*/;
 // PAN-6014: Claude Code 2.1.336's unparsed-command safety check reads "Claude Code can't be sure it
@@ -168,7 +184,7 @@ export function parsePermissionPrompt(paneText: string): PermissionPrompt | null
   const windowStart = Math.max(0, q - MAX_BLOCK_LINES);
   let rule = -1;
   for (let j = q - 1; j >= windowStart; j -= 1) {
-    if (SEPARATOR_LINE.test(lines[j]!)) { rule = j; break; }
+    if (TOP_RULE_LINE.test(lines[j]!)) { rule = j; break; }
   }
   const clipped = rule < 0;
   if (clipped) {
