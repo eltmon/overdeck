@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:47:07.520Z",
+  "updated": "2026-12-06T02:47:13.297Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,6 +210,11 @@
     "owner-tabs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T02:47:07.519Z"
+    },
+    "viewport-setting": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T02:47:13.297Z"
     }
   }
 }
