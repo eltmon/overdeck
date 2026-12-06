@@ -65,6 +65,8 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   'selectMenuClosed',
   'externalApp',
   'externalAppClosed',
+  'dashboardHandoff',
+  'dashboardHandoffClosed',
   'popup',
   'unavailable',
   // PAN-6039 chrome outputs; a lost `linkHover` is replaced by the next one.

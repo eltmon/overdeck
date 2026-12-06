@@ -31,6 +31,7 @@ import { Effect } from 'effect';
 import { dispatchChromeInput, isChromeInput } from './chrome-input.js';
 import { handleDesignInput, isDesignInput, refuseDesignStart } from './design/design-session.js';
 import { settleOnAuth } from './document-fetch.js';
+import { answerDashboardHandoff } from './dashboard-handoff.js';
 import { answerExternalApp } from './external-app.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
 import { resolveDialog } from './page-dialogs.js';
@@ -268,6 +269,7 @@ export const handleViewerInput = async (
   if (message.type === 'releaseControl') return releaseControl(tab, viewer, () => releaseViewerInput(viewer));
   if (message.type === 'ack') return;
   if (message.type === 'externalApp') return answerExternalApp(tab, message.id);
+  if (message.type === 'dashboardHandoff') return answerDashboardHandoff(tab, viewer, message.id);
   // Answered at once, not queued: queued input may itself be waiting on this dialog.
   if (message.type === 'dialog') {
     return resolveDialog(tab, {
