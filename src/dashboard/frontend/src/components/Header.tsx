@@ -3,6 +3,7 @@
 
 export type Tab =
   | 'home'
+  | 'loop'
   | 'pipeline'
   | 'kanban'
   | 'command-deck'

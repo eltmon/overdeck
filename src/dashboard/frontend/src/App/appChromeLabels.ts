@@ -15,6 +15,7 @@ export const PALETTE_SEARCH_PLACEHOLDER = 'Search issues, conversations, command
 /** The crumb's page title for every route outside the Command Deck (PAN-5292 E-D16). */
 export const TAB_TITLES: Record<Tab, string> = {
   home: 'Home',
+  loop: 'Loop',
   pipeline: 'Pipeline',
   kanban: 'Board',
   'command-deck': 'Command Deck',
