@@ -120,19 +120,24 @@ describe('waitForClaudeResumeSurface', () => {
   });
 
   it('does not fail the resume on one bad probe before the dialog settles', async () => {
+    // Failed reads probe on every read (not just every 4th), so this exercises
+    // the streak reset itself: gone, alive, gone never reaches two in a row.
+    // Without the reset, the second 'harness-gone' would make it throw instead
+    // of reaching the dialog on the next read.
     const read = vi.fn()
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
+      .mockRejectedValueOnce(new Error('transient'))
+      .mockRejectedValueOnce(new Error('transient'))
+      .mockRejectedValueOnce(new Error('transient'))
       .mockResolvedValue(CLAUDE_ACCOUNT_DIALOG);
     const probe = vi.fn()
       .mockResolvedValueOnce('harness-gone')
-      .mockResolvedValueOnce('alive');
+      .mockResolvedValueOnce('alive')
+      .mockResolvedValueOnce('harness-gone');
 
     const result = await settle(waitForClaudeResumeSurface('conv-6224', { read, probe }));
 
     expect(result).toEqual({ kind: 'blocking-menu', title: 'This session belongs to another account' });
+    expect(probe).toHaveBeenCalledTimes(3);
   });
 });
 
