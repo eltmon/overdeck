@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T20:51:04.977Z",
+  "updated": "2026-12-06T20:51:13.073Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "decisions-freshness.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:51:04.977Z"
+    },
+    "needs-you-loading": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:51:13.072Z"
     }
   }
 }
