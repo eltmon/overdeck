@@ -4,17 +4,17 @@
     "created": "2026-12-05T22:52:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6144: False Needs-you: a planner that finalized its own plan shows 'waiting for your answer' forever",
-    "updated": "2026-12-05T23:07:40.849Z"
+    "updated": "2026-12-05T23:41:42.641Z"
   },
   "plan": {
     "id": "pan-6144",
     "title": "False Needs-you: a planner that finalized its own plan shows 'waiting for your answer' forever",
-    "status": "proposed",
+    "status": "running",
     "uid": "f8aff00e-9bc8-4182-8930-1a34c3a4b87c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 3,
+    "sequence": 6,
     "created": "2026-12-05T22:52:39Z",
-    "updated": "2026-12-05T23:07:40.849Z",
+    "updated": "2026-12-05T23:41:42.641Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6144",
@@ -466,5 +466,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
