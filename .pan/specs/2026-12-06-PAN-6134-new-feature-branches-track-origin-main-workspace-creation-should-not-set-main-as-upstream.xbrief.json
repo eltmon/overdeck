@@ -1,0 +1,386 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T09:44:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6134: New feature branches track origin/main: workspace creation should not set main as upstream",
+    "updated": "2026-12-06T10:14:08.623Z"
+  },
+  "plan": {
+    "id": "pan-6134",
+    "title": "New feature branches track origin/main: workspace creation should not set main as upstream",
+    "status": "proposed",
+    "uid": "c6cb37ce-7233-4c2f-8b00-564e268e6cdf",
+    "author": "agent:gpt-5.6-sol",
+    "sequence": 2,
+    "created": "2026-12-06T09:44:31Z",
+    "updated": "2026-12-06T10:14:08.623Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6134",
+        "label": "PAN-6134",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6134.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "workspace",
+      "git",
+      "upstream",
+      "polyrepo",
+      "agent-launch",
+      "regression"
+    ],
+    "metadata": {
+      "sizeJustification": "The 16 projected files cross eight path-classified subsystems because one Git invariant must land atomically in standard creation, the common agent-launch repair, the remote-delegation safety check exposed by unborn upstreams, and maintained descriptions of that invariant. Splitting creation from delegation would ship a state where pan worker run --machine can silently omit local commits; splitting launch repair would leave the nine known legacy workspaces broken; splitting the six documentation/comment files would knowingly ship stale operational guidance. The implementation remains four small vertical items, five files are tests, and four are docs/comments.",
+      "canonicalFilename": "2026-12-06-PAN-6134-new-feature-branches-track-origin-main-workspace-creation-should-not-set-main-as-upstream.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Standard issue-workspace creation cuts feature/<id> from origin/main with git worktree add -b. Git then records origin/main as the feature branch's upstream, so task completion and every @{upstream} reader compare issue work with the base branch. Sandboxed agents cannot write the shared git config and must ask the operator to repair it.",
+      "Proposal": "Add one focused async host-side module that configures branch.<feature>.remote=origin and branch.<feature>.merge=refs/heads/<feature>. Standard worktree creation uses --no-track before applying that config to monorepo and writable polyrepo worktrees. The shared launchAgentPane chokepoint normalizes legacy issue workspaces before any issue agent starts, using resolveWorkspaceRepoRoots and touching only the exact expected checked-out source branch.",
+      "NonGoals": "- Changing custom workspace_command scripts or their Git policy\n- Changing scratch/main workspace creation in src/lib/workspaces/create.ts\n- Changing pan strike branch tracking; strike uses an explicit push refspec and does not run pan done\n- Creating or pushing a remote feature branch during workspace creation or launch\n- Changing downstream @{upstream} readers other than delegation-push-check.ts, task completion math, Git guards, or plan-artifact pushes\n- Fetching, switching branches, rewriting history, or repairing a checkout not on the exact expected issue source branch\n- Repairing arbitrary user worktrees outside an issue agent launch"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use one new async feature-branch-upstream module from both creation and launch repair.",
+        "rationale": "A single owner prevents creation and recovery policy from drifting, keeps server-reachable Git asynchronous, and avoids growing the already broad worktree and launch modules."
+      },
+      {
+        "summary": "Normalize missing or wrong upstream config only when HEAD is the exact expected issue source branch.",
+        "rationale": "Issue workspaces own that branch-to-remote invariant, while detached heads and other branches may be deliberate and must remain untouched."
+      },
+      {
+        "summary": "Abort an issue-agent launch when a matching feature branch cannot be configured.",
+        "rationale": "Starting anyway preserves a known-bad state that blocks pan task done and forces the same operator intervention this issue removes."
+      },
+      {
+        "summary": "Allow @{upstream} to be unresolved until the first plain push.",
+        "rationale": "An isolated Git probe confirmed that explicit same-name branch config lets git push create the unborn remote feature branch without -u and resolves @{upstream} afterward."
+      },
+      {
+        "summary": "Leave custom workspace scripts, scratch/main workspaces, Fly provisioning, and downstream upstream readers unchanged.",
+        "rationale": "The reported regression is in standard issue workspace creation and host launch; pan strike and independently owned paths use explicit pushes. The one downstream exception is delegation-push-check.ts because an unborn configured upstream would otherwise hide local-only commits."
+      },
+      {
+        "summary": "Make shared config writes multi-value-safe and retry transient config.lock contention with fake-timer-tested bounded delays.",
+        "rationale": "Every worktree shares one repository config; --replace-all normalizes corrupted keys, while a short bounded retry prevents independent host launches from failing on a millisecond-scale lock collision."
+      },
+      {
+        "summary": "Treat Git read failures as launch-repair skips and write failures after an exact branch match as launch blockers.",
+        "rationale": "Many existing launch tests and remote paths use missing or non-repository cwd values; only a confirmed issue feature checkout gives the host enough evidence to mutate or fail closed."
+      }
+    ],
+    "items": [
+      {
+        "id": "create-feature-upstream",
+        "title": "Create standard issue worktrees with a same-name feature upstream",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:44:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6134",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "repair-upstream-on-launch"
+          ],
+          "files_scope": [
+            "src/lib/workspaces/feature-branch-upstream.ts",
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "tests/unit/lib/workspaces/feature-branch-upstream.test.ts",
+            "tests/unit/lib/workspace-manager/create-worktree-fetch.test.ts",
+            "tests/lib/workspace-manager.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/feature-branch-upstream.test.ts tests/unit/lib/workspace-manager/create-worktree-fetch.test.ts tests/lib/workspace-manager.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The feature-upstream and workspace-manager test files pass, including fake-timer lock retries, multi-value normalization, real-Git first-push, and mocked polyrepo assertions",
+            "Typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5",
+            "NFR-6",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1. Create src/lib/workspaces/feature-branch-upstream.ts as the focused async owner of configureFeatureBranchUpstream(repoRoot, branch). Read remote/merge with git config --get-all; exactly one expected value is correct. Normalize missing, wrong, or multiple values with git config --replace-all. On 'could not lock config file', retry a small bounded number of times with short delays, re-reading after each delay and accepting an already-correct result; exhaust or immediately fail non-lock errors. Test retries with vi.useFakeTimers and advanceTimersByTimeAsync. In createWorktree(), preserve feature-branch fetch/adoption; for a branch absent locally/remotely use ['worktree','add','--no-track','-b',branchName,targetPath,baseRef]. After either add path succeeds, configure the target before installing the hook. In real-Git tests set GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_NOSYSTEM=1 in beforeEach and restore them after. Assert the new branch starts at the base SHA, stores same-name config, and a plain first push under Git's normal push.default=simple creates/resolves origin/<feature>; preserve the existing remote-feature SHA case. Update mocked monorepo/polyrepo assertions, including no Git config for symlink/read-only members. Use async execFile argv calls only."
+        },
+        "items": [
+          {
+            "id": "create-feature-upstream.ac1",
+            "title": "Given a feature branch absent from origin, creation produces a worktree at the configured base SHA with branch.<feature>.remote=origin and branch.<feature>.merge=refs/heads/<feature>, never refs/heads/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-feature-upstream.ac2",
+            "title": "Given that unborn remote feature branch, a plain git push exits successfully without -u and afterward @{upstream} resolves to origin/<feature>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-feature-upstream.ac3",
+            "title": "Given origin/<feature> already exists, creation preserves its remote SHA and configures the local branch to track that same remote feature branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-feature-upstream.ac4",
+            "title": "Given a polyrepo with writable members and a symlink/read-only member, creation applies --no-track and same-name upstream config to every writable member and issues no Git config write for the read-only member",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-feature-upstream.ac5",
+            "title": "Given multi-valued branch config or transient config.lock contention, configuration replaces all values with one expected value and bounded fake-timer-tested retries either succeed or return a clear exhausted error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repair-upstream-on-launch",
+        "title": "Repair legacy issue feature upstreams before the agent pane starts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:44:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/feature-branch-upstream.ts",
+            "src/lib/terminal-backends/launch.ts",
+            "tests/unit/lib/workspaces/feature-branch-upstream.test.ts",
+            "tests/unit/lib/terminal-backends/launch-feature-upstream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/feature-branch-upstream.test.ts tests/unit/lib/terminal-backends/launch-feature-upstream.test.ts",
+            "npx vitest run tests/unit/lib/terminal-backends/launch-*.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The feature-upstream and all pane-launch suites pass for monorepo repair, polyrepo repair, read/branch skip cases, idempotence, and fail-before-start behavior",
+            "Typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 after create-feature-upstream. Add repairWorkspaceFeatureBranchUpstreams(issueId, workspacePath) to the shared module. Resolve roots with resolveWorkspaceRepoRoots. Treat missing cwd, spawn failures, non-repository exits, degraded roots, detached heads, config-read failures, and non-matching branches as skips. Only after git branch --show-current exactly equals root.sourceBranch may the helper normalize missing/wrong/multiple values through configureFeatureBranchUpstream. Do not fetch, push, switch, or rewrite. Wrap exhausted/non-lock write failures with repoKey/path and rethrow. In launchAgentPane.place(), after workspaceFor accepts the workspace and before preTrust/applyCpuClass/startAgent, call repair only when request.issueId exists; keep it inside place() so a workspace-gone retry repairs the replacement. Add isolated real-Git monorepo/polyrepo coverage and mocked integration for conversation skip and fail-before-start. Re-run every tests/unit/lib/terminal-backends/launch-*.test.ts suite; unrelated suites may mock the repair module."
+        },
+        "items": [
+          {
+            "id": "repair-upstream-on-launch.ac1",
+            "title": "Given a monorepo issue workspace whose expected feature branch tracks origin/main, issue-agent launch rewrites it to origin/<feature> before startAgent executes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-upstream-on-launch.ac2",
+            "title": "Given a polyrepo issue workspace with multiple configured source-branch prefixes, launch repairs every writable member's merge setting to its own source branch before startAgent executes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-upstream-on-launch.ac3",
+            "title": "Given a correct config, detached head, non-matching branch, degraded/non-repository root, or conversation without an issue id, repair preserves unrelated Git config and launch behavior",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-upstream-on-launch.ac4",
+            "title": "Given a matching feature branch whose config write rejects, launch rejects with the affected repo identified and the backend startAgent function remains uncalled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard-unborn-upstream-delegation",
+        "title": "Refuse remote delegation when an unborn upstream has local-only commits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T10:08:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/delegation-push-check.ts",
+            "tests/unit/cli/delegation-push-check.test.ts",
+            "tests/unit/cli/worker-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/delegation-push-check.test.ts tests/unit/cli/worker-remote.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Delegation push-check suites pass for normal upstreams, configured unborn upstreams with zero or nonzero local-only commits, push-first, ignore, and truly unconfigured branches",
+            "Typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3. Preserve checkUnpushedCommits's initial git rev-list --count @{u}..HEAD path and --ignore-unpushed early return. If the upstream range fails, read the current branch and branch.<current>.merge. When merge metadata exists but @{u} is unresolved, count local-only commits with git rev-list --count HEAD --not --remotes=origin and feed that count through the existing zero/refuse/--push-first behavior; do not treat it as safe by default. A truly unconfigured or detached branch keeps an explicit no-upstream note. Extend delegation-push-check.test.ts and worker-remote.test.ts to prove one local-only commit refuses with the two existing choices, zero passes, --push-first pushes then passes, --ignore-unpushed stays unchanged, and the ordinary resolved-upstream path still uses @{u}..HEAD."
+        },
+        "items": [
+          {
+            "id": "guard-unborn-upstream-delegation.ac1",
+            "title": "Given a configured same-name upstream whose remote ref is unborn and one commit exists only locally, the delegation check refuses remote work and returns the existing --push-first and --ignore-unpushed choices",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-unborn-upstream-delegation.ac2",
+            "title": "Given the same configured unborn upstream with no commit absent from origin, the delegation check returns success without pushing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-unborn-upstream-delegation.ac3",
+            "title": "Given local-only commits and --push-first, the delegation check executes git push and returns success only when that push exits successfully",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-feature-upstream-invariant",
+        "title": "Document feature-upstream creation and launch repair",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T09:44:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACE-DEPENDENCIES.md",
+            ".overdeck/context/codebase/concerns.md",
+            "docs/XBRIEF.md",
+            "src/lib/overdeck/feature-branch-push.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "changelog.d/pan-6134.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "Documentation lint accepts the workspace guide and changelog fragment",
+            "Last-verified lint confirms the codebase map retains one unchanged last-verified marker at the end"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4. In docs/WORKSPACE-DEPENDENCIES.md's Workspace Creation Flow, state that origin/<base> chooses the initial commit only, --no-track prevents base-upstream inference, and Overdeck configures monorepo/writable-polyrepo branches so the first plain push under Git's normal push.default=simple creates the same-named remote. Replace .overdeck/context/codebase/concerns.md's old warning with the invariant and host launch repair; preserve exactly one unchanged final last-verified marker. Reword the stale origin/main rationale in docs/XBRIEF.md, src/lib/overdeck/feature-branch-push.ts, and src/lib/overdeck/planning-promotion.ts while retaining their explicit-refspec behavior. Add changelog.d/pan-6134.md explaining that new and legacy issue workspaces no longer require operator Git-config repair."
+        },
+        "items": [
+          {
+            "id": "document-feature-upstream-invariant.ac1",
+            "title": "The workspace creation guide renders text that distinguishes the base ref's starting commit from the same-named upstream and says a plain first push targets that feature branch without -u",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-feature-upstream-invariant.ac2",
+            "title": "The maintained documentation renders the enforced same-name upstream and launch repair, while all three stale origin/main claims are absent, explicit-refspec behavior remains, and the final last-verified marker is retained",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-feature-upstream-invariant.ac3",
+            "title": "The PAN-6134 changelog fragment produces a user-facing entry that says standard new and legacy issue workspaces no longer require manual upstream repair",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "create-feature-upstream",
+        "to": "repair-upstream-on-launch",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
