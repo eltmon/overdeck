@@ -163,6 +163,8 @@ export interface BrowserOpenTabInput {
   readonly hidden?: boolean;
   /** Launch a cold engine even under CPU or memory pressure (D-13). */
   readonly force?: boolean;
+  /** Profile (cookie jar) of the new tab; default `default`. Agents' tabs use `agents` (PAN-6042 D-9). */
+  readonly profileId?: string;
 }
 
 export class ServerBrowser extends Context.Service<
@@ -207,6 +209,10 @@ export class ServerBrowser extends Context.Service<
     ) => Effect.Effect<() => void, ServerBrowserError | BrowserControlBusyError>;
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
+    /** P6: runs `work` against the tab's live page (loading an Unloaded tab first). */
+    readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Effect.Effect<A, ServerBrowserError>;
+    /** P6: viewers attached to each live tab (D-6, D-7, D-9). */
+    readonly viewerCounts: Effect.Effect<ReadonlyMap<string, number>>;
     readonly events: Stream.Stream<BrowserTabEvent>;
   }
 >()('overdeck/browser/ServerBrowser') {}
@@ -328,6 +334,14 @@ export const make = (deps: ServerBrowserDeps) =>
     let stopping = false;
     const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
     const ignore = <A, E>(effect: Effect.Effect<A, E>) => void Effect.runPromise(Effect.ignore(effect));
+    /** PAN-6042 D-8, D-17: records the tab's assigned agent and re-applies its address blocks. */
+    const syncAgent = (tabId: string, agent: { readonly id: string; readonly label: string } | null) =>
+      Effect.ignore(manager.setAgent({ tabId, agent })).pipe(
+        Effect.andThen(Effect.promise(async () => {
+          const tab = tabs.get(tabId);
+          if (tab) await deps.navigationPolicy().then((input) => applyTabBlocks(tab, input)).catch((error: unknown) => deps.warn('[browser] address blocks failed:', error));
+        })),
+      );
 
     const updateStored = (tabId: string, patch: StoredTabPatch) =>
       void deps.store.update(tabId, patch).catch((error: unknown) => deps.warn('[browser] restore list update failed:', error));
@@ -625,7 +639,7 @@ export const make = (deps: ServerBrowserDeps) =>
       try {
         await ensureEngine(input.force === true);
         const snapshot = await run(
-          manager.open({ owner, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
+          manager.open({ owner, ...(url === undefined ? {} : { url }), hidden: input.hidden === true, ...(input.profileId ? { profileId: input.profileId } : {}) }),
         );
         release();
         let tab: ServerTab;
@@ -930,7 +944,15 @@ export const make = (deps: ServerBrowserDeps) =>
               catch: (cause) => (cause instanceof BrowserControlBusyError ? cause : toServerBrowserError(cause)),
             }),
           ),
+          // PAN-6042 D-8, D-17: publish the assignment and switch the tab's private-network blocks.
+          Effect.tap(() => syncAgent(tabId, { id: claim.agentId, label: claim.label })),
+          Effect.map((release) => () => {
+            release();
+            void Effect.runPromise(syncAgent(tabId, null));
+          }),
         ),
+      withLiveTab: (tabId, work) => attempt(async () => work(await loadTab(tabId, false))),
+      viewerCounts: Effect.sync(() => new Map([...tabs].map(([tabId, tab]) => [tabId, tab.viewers]))),
       protect: (tabId, reason) =>
         manager.get(tabId).pipe(
           Effect.map(() => {

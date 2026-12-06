@@ -108,6 +108,11 @@ export class BrowserTabManager extends Context.Service<
       readonly url?: string;
     }) => Effect.Effect<void, BrowserTabNotFoundError>;
     readonly close: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
+    /** Sets the tab's assigned agent (PAN-6042 D-17) and publishes an `agent` event when it changes. */
+    readonly setAgent: (input: {
+      readonly tabId: string;
+      readonly agent: { readonly id: string; readonly label: string } | null;
+    }) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     /** Records the page viewport the controlling viewer's pane set (Fill, D-8). */
     readonly resize: (input: {
       readonly tabId: string;
@@ -336,6 +341,18 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     },
   );
 
+  const setAgent: BrowserTabManager['Service']['setAgent'] = Effect.fn('BrowserTabManager.setAgent')(function* (input) {
+    return yield* mutateExistingTab(
+      input.tabId,
+      Effect.fn('BrowserTabManager.setTabAgent')(function* (tab) {
+        const agent = input.agent === null ? null : { id: input.agent.id, label: input.agent.label };
+        if (JSON.stringify(tab.agent ?? null) === JSON.stringify(agent)) return { next: tab, emit: null, result: tab };
+        const snapshot: BrowserTabSnapshot = { ...tab, agent, updatedAt: yield* currentIsoTimestamp };
+        return { next: snapshot, emit: { type: 'agent', tabId: tab.tabId, createdAt: snapshot.updatedAt, snapshot }, result: snapshot };
+      }),
+    );
+  });
+
   const popupBlocked: BrowserTabManager['Service']['popupBlocked'] = Effect.fn('BrowserTabManager.popupBlocked')(
     function* (input) {
       yield* mutateExistingTab(
@@ -391,6 +408,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     open,
     reportStatus,
     setLifecycle,
+    setAgent,
     popupBlocked,
     close,
     resize,
