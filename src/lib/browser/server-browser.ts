@@ -465,6 +465,7 @@ export const make = (deps: ServerBrowserDeps) =>
       rememberDormant: (tabId, state) => void dormant.set(tabId, state),
       persistNewTab,
       warn: deps.warn,
+      readConfig: deps.readConfig,
     };
 
     const adoptPopup = createPopupAdopter(internals);

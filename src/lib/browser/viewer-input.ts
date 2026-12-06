@@ -33,6 +33,7 @@ import { settleOnAuth } from './document-fetch.js';
 import { answerExternalApp } from './external-app.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
 import { resolveDialog } from './page-dialogs.js';
+import { resizeToFill } from './tab-viewport.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
 import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
@@ -104,15 +105,12 @@ export const releaseViewerInput = async (viewer: ViewerState) => {
   withdrawSelectMenu(viewer);
 };
 
+/** PAN-6039 D-6: the size goes through tab-viewport.ts, which ignores it unless the setting is Fill. */
 const resizeTab = async (tab: ServerTab, message: Input<'resize'>, deps: ViewerInputDeps) => {
-  const size = clampFillViewport(message.width, message.height);
-  const current = tab.page.viewportSize();
-  if (current?.width === size.width && current.height === size.height) return;
-  await tab.page.setViewportSize(size);
+  const size = await resizeToFill(tab, clampFillViewport(message.width, message.height));
+  if (size === null) return;
   await Effect.runPromise(Effect.ignore(deps.internals.manager.resize({ tabId: tab.tabId, viewport: size })));
   deps.internals.updateStored(tab.tabId, { viewport: size });
-  if (tab.closing) return;
-  for (const viewer of tab.viewerSet) viewer.push({ type: 'viewport', ...size });
 };
 
 /** Stopping a committed document need not emit Playwright's load or requestfailed events. */

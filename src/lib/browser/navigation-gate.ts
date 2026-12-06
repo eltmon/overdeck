@@ -25,7 +25,8 @@ import type { BrowserAppearance } from '@overdeck/contracts';
 
 import { readBrowserConfig } from './config.js';
 import type { ServerTab } from './host-types.js';
-import { applyAppearance, applyZoom, normalizeZoomPercent } from './site-display.js';
+import { applyAppearance, normalizeZoomPercent } from './site-display.js';
+import { applyDisplayZoom } from './tab-viewport.js';
 import { identityFor, rewriteIdentityHeaders, siteIdentityOverride, type IdentityKind } from './site-identity.js';
 
 export interface SiteDisplaySetting {
@@ -49,7 +50,8 @@ const configDisplayDefaults = () => {
   return { zoomPercent: config.defaultZoom, appearance: config.defaultAppearance };
 };
 
-type GateTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'>;
+/** PAN-6039: the viewers too, so a site's zoom reaches them as a `viewport` output. */
+type GateTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor' | 'viewerSet' | 'closing' | 'control'>;
 
 interface RequestPausedEvent {
   readonly requestId: string;
@@ -113,7 +115,7 @@ export async function installNavigationGate(tab: GateTab, deps: NavigationGateDe
     sent.push(step('appearance', () => applyAppearance(tab, display?.appearance ?? defaults.appearance)));
     const percent = normalizeZoomPercent(display?.zoomPercent ?? defaults.zoomPercent);
     // An unchanged 100 % needs no command (setViewportSize would only repeat the viewport).
-    if (!(percent === 100 && tab.zoomFactor === 1)) sent.push(step('zoom', () => applyZoom(tab, percent)));
+    if (!(percent === 100 && tab.zoomFactor === 1)) sent.push(step('zoom', () => applyDisplayZoom(tab, percent)));
   };
 
   const onPaused = async (event: RequestPausedEvent) => {

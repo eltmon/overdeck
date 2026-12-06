@@ -24,6 +24,7 @@ import type {
 import type { Effect } from 'effect';
 import type { BrowserContext, CDPSession, FileChooser, Page } from 'playwright-core';
 
+import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
@@ -237,6 +238,8 @@ export interface BrowserHostInternals {
   /** Adds a newly opened tab to the restore list. */
   readonly persistNewTab: (snapshot: BrowserTabSnapshot, url: string | null) => void;
   readonly warn: (message: string, error?: unknown) => void;
+  /** PAN-6039: the browser config (default viewport, zoom, appearance) the chrome features read. */
+  readonly readConfig: () => NormalizedBrowserConfig;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */
