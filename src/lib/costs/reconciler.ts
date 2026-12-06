@@ -12,10 +12,18 @@
  * - Planning agent sessions (from main project dirs)
  * - Specialist sessions (review, test, merge)
  * - Interactive/manual Claude sessions
+ * - Subagent and workflow-agent sessions (PAN-6212), under each session's
+ *   `subagents/agent-NAME.jsonl` and `subagents/workflows/RUN/agent-NAME.jsonl`,
+ *   attributed to the parent session that launched them
+ *
+ * Each Claude transcript is streamed line by line (claude-transcript-file.ts),
+ * never read into one whole-file string, so a transcript of any size can be
+ * reconciled (PAN-6212).
  *
  * Key properties:
  * - Idempotent: dedup on request_id — safe to run any number of times
- * - Incremental: tracks byte offset per session — only reads new bytes
+ * - Incremental: a per-file skip-cache verdict (mtime + size) skips an
+ *   unchanged, already-fully-imported file
  * - Non-destructive: never deletes from SQLite, append-only
  * - Catches everything: scans all transcript files regardless of source
  */
@@ -35,7 +43,7 @@ import type { CostEvent } from './events.js';
 import { lookupSkipVerdict, recordSkipVerdict } from './skip-cache.js';
 import { readLaunchEfforts, readSessionIndexWithLegacy } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
-import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
+import { claudeProjectsRoot, listClaudeSubagentTranscripts } from '../runtimes/storage/claude-code.js';
 import { extractCostEvents, type ClaudeLineContext } from './claude-cost-lines.js';
 import { reconcileClaudeTranscriptFile, type ClaudeTranscriptFileOutcome } from './claude-transcript-file.js';
 
@@ -674,32 +682,20 @@ export async function reconcile(
       }
     }
 
-    // Also check subagents directory
-    const subagentsDir = join(projectDir, 'subagents');
-    if (existsSync(subagentsDir)) {
+    // Also check subagent and workflow-agent transcripts under <session>/subagents/
+    const listing = listClaudeSubagentTranscripts(projectDir);
+    result.errors.push(...listing.errors);
+    for (const sub of listing.transcripts) {
+      result.sessionsScanned++;
       try {
-        const subFiles = readdirSync(subagentsDir).filter(f => f.endsWith('.jsonl'));
-        for (const file of subFiles) {
-          const sessionId = `sub-${extractSessionId(file)}`;
-          const transcriptPath = join(subagentsDir, file);
-          result.sessionsScanned++;
-
-          try {
-            const outcome = await reconcileClaudeTranscriptFile(
-              transcriptPath,
-              () => claudeSessionContext(sessionIndex, sessionId, pathIssueId, 'unattributed-subagent'),
-              { dryRun: opts.dryRun, record: recordInto(result, transcriptPath, opts.dryRun, pacer) },
-            );
-            applyFileOutcome(result, transcriptPath, outcome);
-          } catch (err) {
-            result.errors.push({
-              path: transcriptPath,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
-        }
-      } catch {
-        // Non-fatal
+        const outcome = await reconcileClaudeTranscriptFile(
+          sub.path,
+          () => ({ ...claudeSessionContext(sessionIndex, sub.parentSessionId, pathIssueId, 'unattributed-subagent'), messageIdFallback: true }),
+          { dryRun: opts.dryRun, record: recordInto(result, sub.path, opts.dryRun, pacer) },
+        );
+        applyFileOutcome(result, sub.path, outcome);
+      } catch (err) {
+        result.errors.push({ path: sub.path, error: err instanceof Error ? err.message : String(err) });
       }
     }
   }
