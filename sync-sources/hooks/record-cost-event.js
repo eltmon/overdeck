@@ -21009,6 +21009,21 @@ Struct({
 	downloadsDir: NonEmptyString$1
 });
 //#endregion
+//#region ../../packages/contracts/src/dashboard-handoff.ts
+/** The bot platform ids of the dashboard's Bots page (`BOT_PLATFORMS` in `botSnippets.ts`, same order). */
+const BOT_PLATFORM_IDS = [
+	"hermes",
+	"openclaw",
+	"grok-build",
+	"grok-bot",
+	"xai-api",
+	"chatgpt",
+	"claude",
+	"other-mcp"
+];
+/** The hand-off allow-list: route ids a link may open in the dashboard. */
+const DASHBOARD_HANDOFF_ROUTES = ["bots"];
+//#endregion
 //#region ../../packages/contracts/src/browser-design.ts
 const BROWSER_DESIGN_LIMITS = {
 	commentMaxLength: 2e3,
@@ -21448,6 +21463,11 @@ Union([
 		open: Boolean$1
 	}),
 	Struct({
+		type: Literal("dashboardHandoff"),
+		id: String$1,
+		open: Boolean$1
+	}),
+	Struct({
 		type: Literal("adjust"),
 		viewport: optional(BrowserViewportSetting),
 		zoom: optional(Literals([
@@ -21584,6 +21604,18 @@ Union([
 	}),
 	Struct({
 		type: Literal("externalAppClosed"),
+		id: String$1
+	}),
+	Struct({
+		type: Literal("dashboardHandoff"),
+		id: String$1,
+		route: Literals(DASHBOARD_HANDOFF_ROUTES),
+		connect: NullOr(Literals(BOT_PLATFORM_IDS)),
+		/** The page that holds the link, for display. */
+		origin: String$1
+	}),
+	Struct({
+		type: Literal("dashboardHandoffClosed"),
 		id: String$1
 	}),
 	Struct({
