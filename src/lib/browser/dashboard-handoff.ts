@@ -17,7 +17,8 @@
  *
  * A pending prompt belongs to the viewer it was offered to and is never re-offered to another
  * controller. It closes when answered, when a newer hand-off on the tab replaces it, when the
- * tab's main frame navigates, and when the page closes.
+ * tab's main frame navigates, when the page closes, and when its viewer detaches (a reconnect is
+ * a new viewer, so the offer could never be answered; the pane drops it on disconnect too).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -75,8 +76,9 @@ export function requestDashboardHandoff(tab: ServerTab, href: string, config: Da
   if (target === null || tab.closing || tab.profileId === AGENT_BROWSER_PROFILE_ID) return;
   const controller = controllingViewer(tab);
   if (!controller?.canOperate) return;
-  const activatedAt = (controller as Partial<ViewerState>).activatedAt ?? 0;
-  if (now() - activatedAt > HANDOFF_CLICK_WINDOW_MS) return;
+  // An activation from before the last handoff is not this controller's click on this report.
+  const { activatedAt = 0, activatedGeneration = -1 } = controller as Partial<ViewerState>;
+  if (activatedGeneration !== tab.control.generation || now() - activatedAt > HANDOFF_CLICK_WINDOW_MS) return;
   closeDashboardHandoff(tab);
   const id = randomUUID();
   pending.set(tab, { id, viewerId: controller.id, target });
@@ -93,6 +95,11 @@ export function requestDashboardHandoff(tab: ServerTab, href: string, config: Da
 export function answerDashboardHandoff(tab: ServerTab, viewer: ViewerHandle, id: string): void {
   const open = pending.get(tab);
   if (open?.id === id && open.viewerId === viewer.id) pending.delete(tab);
+}
+
+/** The viewer `viewerId` detached: its pending prompt, if any, ends with it. */
+export function forgetDashboardHandoff(tab: ServerTab, viewerId: string): void {
+  if (pending.get(tab)?.viewerId === viewerId) pending.delete(tab);
 }
 
 /** Ends the pending prompt and tells the viewer it was offered to. */

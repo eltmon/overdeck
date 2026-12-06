@@ -2,7 +2,7 @@
 
 Isolated Playwright profile (fresh `userDataDir`, playwright-core 1.63.0, bundled chromium-1243)
 against this workspace's own dashboard, `https://feature-pan-6219.overdeck.localhost`.
-Script: `uat.mjs` (pass the fixture URL). The fixture ran inside the server container:
+Script: `node .pan/uat/PAN-6219/uat.mjs <fixtureUrl> <dashboardOrigin> [outDir]`. The fixture ran inside the server container:
 `node tests/fixtures/browser/pan-6219-handoff-fixture.mjs https://feature-pan-6219.overdeck.localhost`.
 
 | AC | Result | Evidence |

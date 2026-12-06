@@ -6,7 +6,8 @@
  *
  * A stand-in dashboard (`startBlockedListener`) is the policy's trusted origin, so every layer
  * (PAC, context routing, `setBlockedURLs`, the document Fetch check) blocks it. The fixture page
- * links to it four ways, plus a button that focuses the allow-listed link for the Enter case.
+ * links to it five ways (one inside an open shadow root), plus a button that focuses the
+ * allow-listed link for the Enter case.
  *
  * Result (2026-12-06, Chrome for Testing 153.0.8010.12 / chromium-1243, playwright-core 1.63.0,
  * through the real host and viewer input): the shipped path is the planned one, a
@@ -17,6 +18,7 @@
  * | ------------------------------------------- | ---------------- | ------------------- | -------------- |
  * | (1) viewer click on `/bots?connect=hermes`  | one              | fixture page        | 0              |
  * | (5) viewer Enter on the focused link        | one              | fixture page        | 0              |
+ * | (6) viewer click on a link in a shadow root | one              | fixture page        | 0              |
  * | (4) viewer click on a `target=_blank` link  | none on opener   | fixture page        | 0              |
  * | (3) page script `a.click()` (untrusted)     | none             | blocked by policy   | 0              |
  * | (2) viewer click on `/settings`             | none             | `LoadFailed`        | 0              |
@@ -55,7 +57,10 @@ const page = (dashboard: string) =>
   `<a href="${dashboard}/settings" style="${LINK};top:70px">settings</a>` +
   `<button onclick="document.getElementById('l1').click()" style="${LINK};top:120px">script</button>` +
   `<a href="${dashboard}/bots?connect=hermes" target="_blank" style="${LINK};top:170px">blank</a>` +
-  `<button onclick="document.getElementById('l1').focus()" style="${LINK};top:220px">focus</button>`;
+  `<button onclick="document.getElementById('l1').focus()" style="${LINK};top:220px">focus</button>` +
+  `<div id="host" style="${LINK};top:270px"></div>` +
+  `<script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = ` +
+  `'<a href="${dashboard}/bots?connect=claude" style="display:block;width:200px;height:30px">shadow</a>'</script>`;
 
 describe('dashboard hand-off against real Chromium (PAN-6219, WI-7)', () => {
   const originalHome = process.env.OVERDECK_HOME;
@@ -159,17 +164,23 @@ describe('dashboard hand-off against real Chromium (PAN-6219, WI-7)', () => {
     await pause();
     expect(await status()).toMatchObject({ _tag: 'Success', url: `${base}/` });
 
+    // (6) A link inside an open shadow root prompts like a light-DOM link.
+    await click(285);
+    await vi.waitFor(async () => expect(await prompts()).toHaveLength(3), { timeout: 5_000, interval: 50 });
+    expect((await prompts())[2]).toMatchObject({ route: 'bots', connect: 'claude' });
+    expect(await status()).toMatchObject({ _tag: 'Success', url: `${base}/` });
+
     // (4) A target=_blank link opens a popup and never prompts on the opener.
     await click(185);
     await pause();
-    expect(await prompts()).toHaveLength(2);
+    expect(await prompts()).toHaveLength(3);
     expect(await status()).toMatchObject({ _tag: 'Success', url: `${base}/` });
 
     // (3) The page's own script `a.click()` is untrusted: no prompt, and the policy blocks it.
     await click(135);
     await vi.waitFor(async () => expect(await status()).toMatchObject({ _tag: 'LoadFailed' }), { timeout: 10_000, interval: 100 });
     await pause();
-    expect(await prompts()).toHaveLength(2);
+    expect(await prompts()).toHaveLength(3);
     await send({ type: 'navigate', url: `${base}/` });
     await onFixture();
 
@@ -177,7 +188,7 @@ describe('dashboard hand-off against real Chromium (PAN-6219, WI-7)', () => {
     await click(85);
     await vi.waitFor(async () => expect(await status()).toMatchObject({ _tag: 'LoadFailed' }), { timeout: 10_000, interval: 100 });
     await pause();
-    expect(await prompts()).toHaveLength(2);
+    expect(await prompts()).toHaveLength(3);
 
     expect(blocked.hits).toEqual([]);
     await Effect.runPromise(Scope.close(scope, Exit.void));

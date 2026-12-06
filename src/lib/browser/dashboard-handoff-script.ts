@@ -8,7 +8,7 @@
  * page's own element and document listeners run first, reports and cancels a click only
  * when it is a viewer's plain same-tab activation of a link to an allow-listed dashboard
  * route: `isTrusted`, not already cancelled, the primary button, no modifier key, an
- * `<a href>` without `download`, and an effective target (the anchor's, else `<base
+ * `<a href>` on the event's composed path (so open shadow roots count) without `download`, and an effective target (the anchor's, else `<base
  * target>`) of '', `_self`, `_top` or `_parent`. `preventDefault()` keeps the tab on its
  * page with no request issued; the host then decides whether to offer the prompt.
  *
@@ -66,8 +66,9 @@ export function dashboardHandoffScript(config: DashboardHandoffConfig): string {
   window.addEventListener("click", (event) => {
     if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return;
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
-    if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+    // The composed path crosses open shadow roots; at the window, event.target is the shadow host.
+    const anchor = event.composedPath().find((node) => node instanceof HTMLAnchorElement && node.hasAttribute("href"));
+    if (!anchor || anchor.hasAttribute("download")) return;
     const base = document.querySelector("base[target]");
     const target = anchor.hasAttribute("target") ? anchor.target : base ? base.target : "";
     if (!SAME_TAB.includes(target.toLowerCase())) return;

@@ -266,7 +266,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 }}
                 onConnectedChange={(connected) => {
                   setReconnecting(!connected)
-                  // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
+                  // The server re-offers a pending file chooser or external-app prompt, under a new id,
+                  // when the viewer reconnects. A dashboard hand-off belongs to the disconnected viewer,
+                  // so the server drops it too; the person clicks the link again.
                   if (connected) return
                   setFileChooser(null)
                   setExternalApp(null)

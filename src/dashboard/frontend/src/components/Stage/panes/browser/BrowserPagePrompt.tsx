@@ -5,11 +5,11 @@
  * and this component asks the controlling viewer. A watcher sees only that the page is waiting.
  * PAN-6219: a link the viewer clicked to an allow-listed dashboard route (`/bots`) is blocked in
  * the tab; the dashboard hand-off prompt offers to open that route in this dashboard instead.
- * Enter submits and Escape cancels. The password field is cleared once it is sent; the
+ * Enter submits and Escape cancels; closing a prompt returns focus to what had it before. The password field is cleared once it is sent; the
  * credentials go to the tab only (NFR-3).
  */
 import { dashboardHandoffPath, type BrowserStreamInput, type BrowserViewerOutput } from '@overdeck/contracts'
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { uploadBrowserFiles, type BrowserStreamControl } from '../../../../lib/browserStream'
 import styles from './BrowserPane.module.css'
@@ -44,6 +44,16 @@ function PromptCard({ title, children, onSubmit, onCancel, caption }: {
   readonly onCancel: () => void
   readonly caption?: string
 }) {
+  // Read during the first render, before this card's own autofocus moves focus to a button.
+  const [returnFocus] = useState(() => document.activeElement)
+  // A layout cleanup runs before the next prompt's autofocus, so a replacing prompt keeps focus.
+  useLayoutEffect(
+    () => () => {
+      // Answering removes the card; give focus back (the stream view) so keys reach the page again.
+      if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus()
+    },
+    [returnFocus],
+  )
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()

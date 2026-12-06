@@ -224,6 +224,7 @@ describe('viewer activation stamp', () => {
       selectMenu: null,
       scrolledAt: 0,
       activatedAt: 7,
+      activatedGeneration: 1,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
       selectPress: null,
@@ -235,7 +236,7 @@ describe('viewer activation stamp', () => {
       },
     } as unknown as ViewerState;
     const dispatch = (message: BrowserStreamInput) =>
-      dispatchViewerInput({} as ServerTab, viewer, message, {} as ViewerInputDeps);
+      dispatchViewerInput({ control: { generation: 4 } } as unknown as ServerTab, viewer, message, {} as ViewerInputDeps);
     return { viewer, calls, dispatch };
   };
   const key = (action: 'down' | 'up', name: string, text?: string) =>
@@ -248,6 +249,7 @@ describe('viewer activation stamp', () => {
     await dispatch(mouse('up', 5, 5, 'left'));
     expect(calls).toEqual([{ type: 'mouseReleased', activatedAt: T }]);
     expect(viewer.activatedAt).toBe(T);
+    expect(viewer.activatedGeneration).toBe(4);
   });
 
   it('stamps an Enter key-down before the key event is sent', async () => {
@@ -271,5 +273,6 @@ describe('viewer activation stamp', () => {
     await dispatch(key('down', 'a', 'a'));
     await dispatch(key('up', 'Enter'));
     expect(viewer.activatedAt).toBe(7);
+    expect(viewer.activatedGeneration).toBe(1);
   });
 });

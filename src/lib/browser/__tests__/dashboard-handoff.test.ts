@@ -2,8 +2,10 @@ import { AGENT_BROWSER_PROFILE_ID, type BrowserStreamInput, type BrowserTabSnaps
 import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { dashboardHandoffConfig } from '../dashboard-handoff-match.js';
 import { DASHBOARD_HANDOFF_BINDING, DASHBOARD_HANDOFF_WORLD } from '../dashboard-handoff-script.js';
-import type { ViewerOutput } from '../host-types.js';
+import { closeDashboardHandoff, forgetDashboardHandoff, requestDashboardHandoff } from '../dashboard-handoff.js';
+import type { ServerTab, ViewerOutput } from '../host-types.js';
 import { hostHarness, settle, stopServerBrowser, type FakeCdp, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
 // PAN-6219 (WI-5): a viewer's click on an allow-listed dashboard link, reported by the page
@@ -178,6 +180,47 @@ describe('dashboard hand-off prompt', () => {
     await settle();
     page.load('https://shop.test/next', 'Next');
     expect(await first.closed()).toEqual([]);
+  });
+
+  it("drops a report when the controller's click predates the last handoff", async () => {
+    const harness = hostHarness();
+    const { snapshot, cdp } = await openTab(harness);
+    const first = await attach(harness, snapshot.tabId);
+    const second = await attach(harness, snapshot.tabId);
+    await first.click();
+    await second.send({ type: 'takeControl' });
+    await settle();
+    await second.click();
+    // The first viewer takes control back; its own click is from an earlier control generation.
+    await first.send({ type: 'takeControl' });
+    await settle();
+    report(cdp, BOTS);
+    expect(await first.prompts()).toEqual([]);
+    expect(await second.prompts()).toEqual([]);
+    // A fresh click under the current control is eligible again.
+    await first.click();
+    report(cdp, BOTS);
+    expect(await first.prompts()).toHaveLength(1);
+  });
+
+  it('drops the pending prompt when its viewer detaches', () => {
+    const pushed: ViewerOutput[] = [];
+    const viewer = { id: 'v1', canOperate: true, push: (output: ViewerOutput) => void pushed.push(output), activatedAt: T, activatedGeneration: 2 };
+    const tab = {
+      profileId: 'default',
+      closing: false,
+      control: { controller: 'v1', generation: 2 },
+      viewerSet: new Set([viewer]),
+      page: { url: () => 'https://shop.test/' },
+    } as unknown as ServerTab;
+    const config = dashboardHandoffConfig({ trustedOrigins: [], ports: [], blockedHosts: ['overdeck.localhost'], privateNetwork: 'loopback' });
+    requestDashboardHandoff(tab, BOTS, config, () => T + 100);
+    expect(pushed.map((output) => output.type)).toEqual(['dashboardHandoff']);
+    forgetDashboardHandoff(tab, 'other-viewer');
+    forgetDashboardHandoff(tab, 'v1');
+    // Nothing is pending any more, so closing tells nobody.
+    closeDashboardHandoff(tab);
+    expect(pushed.map((output) => output.type)).toEqual(['dashboardHandoff']);
   });
 
   it('leaves the prompt pending when another viewer answers it', async () => {

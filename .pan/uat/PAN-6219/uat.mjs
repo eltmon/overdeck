@@ -1,7 +1,23 @@
-import { chromium } from '/home/eltmon/Projects/overdeck/workspaces/feature-pan-6219/node_modules/playwright-core/index.mjs';
-const dir = '/home/eltmon/.overdeck/tmp/claude-1000/s/260080633069/scratchpad/uat';
-const FIXTURE = process.argv[2];
-const DASH = 'https://feature-pan-6219.overdeck.localhost';
+// PAN-6219 browser UAT. Usage, from the repository (playwright-core and its Chromium installed):
+//
+//   node .pan/uat/PAN-6219/uat.mjs <fixtureUrl> <dashboardOrigin> [outDir]
+//
+// <fixtureUrl> is what pan-6219-handoff-fixture.mjs printed (it must be reachable from the
+// dashboard's server browser); screenshots go to [outDir] (default ./pan-6219-uat-out). The
+// browser profile is a fresh directory inside [outDir], never a shared one.
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { chromium } from 'playwright-core';
+
+const [FIXTURE, DASH_ARG, OUT_ARG] = process.argv.slice(2);
+if (!FIXTURE || !DASH_ARG) {
+  console.error('usage: uat.mjs <fixtureUrl> <dashboardOrigin> [outDir]');
+  process.exit(2);
+}
+const DASH = new URL(DASH_ARG).origin;
+const dir = resolve(OUT_ARG ?? 'pan-6219-uat-out');
+mkdirSync(dir, { recursive: true });
 const PROMPT = "This page links to Overdeck's Bots page";
 const ctx = await chromium.launchPersistentContext(`${dir}/profile-${Date.now()}`, { headless: true, ignoreHTTPSErrors: true, viewport: { width: 1600, height: 1000 } });
 const page = ctx.pages()[0] ?? (await ctx.newPage());

@@ -123,6 +123,12 @@ const settleStoppedNavigation = (tab: ServerTab, generation: number, deps: Viewe
   else void reportLoaded(deps.internals, tab);
 };
 
+/** PAN-6219 (D-6): the viewer's activation and the control generation it happened under. */
+const stampActivation = (tab: ServerTab, viewer: ViewerState) => {
+  viewer.activatedAt = Date.now();
+  viewer.activatedGeneration = tab.control.generation;
+};
+
 /** Sends one input to the page. The caller holds the tab's `human` lane. */
 export const dispatchViewerInput = async (
   tab: ServerTab,
@@ -148,7 +154,7 @@ export const dispatchViewerInput = async (
       const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
       // PAN-6219 (D-6): stamped before the release, because Chromium raises the click (and the
       // dashboard hand-off script reports it) while it processes this input.
-      if (left && message.action === 'up') viewer.activatedAt = Date.now();
+      if (left && message.action === 'up') stampActivation(tab, viewer);
       try {
         await session.send('Input.dispatchMouseEvent', {
           type,
@@ -194,7 +200,7 @@ export const dispatchViewerInput = async (
       }
       const text = message.text;
       // PAN-6219 (D-6): Enter on a focused link raises its click while Chromium handles this key-down.
-      if (key === 'Enter') viewer.activatedAt = Date.now();
+      if (key === 'Enter') stampActivation(tab, viewer);
       await session.send('Input.dispatchKeyEvent', {
         type: text ? 'keyDown' : 'rawKeyDown',
         key,

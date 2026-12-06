@@ -205,6 +205,28 @@ describe('dashboard hand-off (PAN-6219)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('returns focus to what had it before the prompt once the prompt closes', () => {
+    const stream = document.createElement('button')
+    document.body.append(stream)
+    stream.focus()
+    const props = {
+      tabId: 'tab-1',
+      control: control(null),
+      fileChooser: null,
+      externalApp: null,
+      send: (input: BrowserStreamInput) => (sent.push(input), true),
+      onFileChooserDone: vi.fn(),
+      onExternalAppDone: vi.fn(),
+      onDashboardHandoffDone: vi.fn(),
+    }
+    const { rerender } = render(<BrowserPagePrompt {...props} dashboardHandoff={offer} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open' }))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    rerender(<BrowserPagePrompt {...props} dashboardHandoff={null} />)
+    expect(document.activeElement).toBe(stream)
+    stream.remove()
+  })
+
   it('shows /bots when the link names no platform', () => {
     renderPrompt({ dashboardHandoff: { ...offer, connect: null } })
     expect(screen.getByText('/bots')).toBeTruthy()

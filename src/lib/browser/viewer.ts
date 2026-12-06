@@ -22,6 +22,7 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, PubSub, Queue, Schema } from 'effect';
 
+import { forgetDashboardHandoff } from './dashboard-handoff.js';
 import type { ServerTab, ViewerOutput, ViewerState } from './host-types.js';
 import { watchOwnerTabs } from './owner-tabs.js';
 import { attachTabChrome } from './tab-chrome.js';
@@ -198,6 +199,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       session,
       scrolledAt: 0,
       activatedAt: 0,
+      activatedGeneration: -1,
       selectMenu: null,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
@@ -229,7 +231,11 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
 
     yield* Effect.acquireRelease(
       Effect.sync(() => void tab.viewerSet.add(viewer)),
-      () => Effect.promise(() => disconnectViewer(tab, viewer, () => releaseViewerInput(viewer))),
+      () =>
+        Effect.promise(() => {
+          forgetDashboardHandoff(tab, viewer.id);
+          return disconnectViewer(tab, viewer, () => releaseViewerInput(viewer));
+        }),
     );
 
     // Subscribe before forking, so no event published while the viewer starts is missed.
