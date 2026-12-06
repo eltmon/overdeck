@@ -2437,6 +2437,23 @@ maps a conversation to an explorer root id. The first matching rule wins:
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
+### Loop page (PAN-6143)
+
+The Loop page (`/loop`, `components/loop/`) shows issues, the Needs-you queue
+and pull requests across every project in three columns. It holds no stored
+state and adds no server route (NFR-1): `LoopPage` reads `useHomeDerivations()`,
+`derivedIssueStateByIssueId`, `useNeedsYouItems()` (through the Home
+derivations) and `useDecisions()`, and groups them with the pure functions in
+`lib/loop/groups.ts` (`groupLoopIssues`, `groupLoopPrs`). Start goes through
+`lib/loop/useLoopStart.ts`: a planned issue uses `useSimpleActions().startWork`,
+any other issue posts `start-planning` with `auto` and `autoStart`. The Queue
+answers questions with `components/needsYou/PendingQuestionForm.tsx`, the same
+form the phone's Needs-you list uses, plans with `lib/planAction.ts`
+(`postPlanAction`, shared with the plan approval dialog), and single permission
+requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
+in-memory flag that keeps the AskUserQuestion, plan approval and channel
+permission popups closed while the URL is `/loop`.
+
 ### Needs-you and agents-working selectors
 
 Every count surface must use these two selectors, so the numbers agree.
@@ -2509,7 +2526,8 @@ that is not `hidden` and is bound on the current platform.
 | `app.palette` | `⌘K` | `Ctrl+K` | global | `App/hooks/useAppShortcuts.ts` |
 | `app.palette-conversations` | `⌘J` | `Ctrl+J` | global | `App/hooks/useAppShortcuts.ts` |
 | `app.search` | `/` | `/` | not-editing | `App/hooks/useAppShortcuts.ts` |
-| `app.lens-*` | `G P`, `G B`, `G A`, `G C` | same | not-editing | `App/hooks/useAppShortcuts.ts` |
+| `app.lens-*` | `G L`, `G P`, `G B`, `G A`, `G C` | same | not-editing | `App/hooks/useAppShortcuts.ts` |
+| `loop.*` | arrows, `H J K L`, Enter, `S`, `A`, `R`, `1`–`9` | same | not-editing, Loop page only | `components/loop/loopShortcuts.ts` |
 | `app.shortcuts-sheet` | `?` | `?` | not-editing (not on God View) | `App/hooks/useAppShortcuts.ts` |
 | `stage.focus-tab-1`…`-9` | `⌘1`…`⌘9` | `Ctrl+Alt+1`…`9` | not-editing | `Stage/useStageShortcuts.ts` |
 | `stage.close-tab` | `⌘W` | `Ctrl+Alt+W` | not-editing | `Stage/useStageShortcuts.ts` |
