@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T23:06:18.457Z",
+  "updated": "2026-12-06T23:06:26.499Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,11 @@
     "mcp-refusal-entry.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T23:06:18.457Z"
+    },
+    "mcp-sdk-session-repro": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6236",
+      "claimedAt": "2026-12-06T23:06:26.499Z"
     }
   }
 }
