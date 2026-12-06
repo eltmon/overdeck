@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T06:38:27.659Z",
+  "updated": "2026-12-06T06:49:34.285Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,9 +126,30 @@
       "doneAt": "2026-12-06T04:55:47.814Z"
     },
     "turn-evidence-module": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6022",
-      "claimedAt": "2026-12-06T06:38:27.659Z"
+      "claimedAt": "2026-12-06T06:38:27.659Z",
+      "doneAt": "2026-12-06T06:49:34.285Z"
+    },
+    "turn-evidence-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:49:34.285Z"
+    },
+    "turn-evidence-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:49:34.285Z"
+    },
+    "turn-evidence-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:49:34.285Z"
+    },
+    "turn-evidence-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:49:34.285Z"
+    },
+    "turn-evidence-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:49:34.285Z"
     }
   },
   "agentModel": "claude-opus-5-5"
