@@ -403,6 +403,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
+  // PAN-6041: copies notes' files to a send target's folder before delivery.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes/prepare', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.
