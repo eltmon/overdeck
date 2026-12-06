@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T21:53:06.070Z",
+  "updated": "2026-12-06T21:53:38.619Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "card-answers-account-dialog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T21:53:06.070Z"
+    },
+    "auto-answerers-skip-account-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6224",
+      "claimedAt": "2026-12-06T21:53:38.619Z"
     }
   }
 }
