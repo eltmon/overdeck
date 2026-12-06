@@ -736,3 +736,4 @@ src/components/chat/__tests__/UsageLimitsBanner.test.tsx
 src/lib/__tests__/planUsageAlerts.test.ts
 src/components/chat/__tests__/useCompactAndSend.test.ts
 src/components/skills/AvailablePacksSection.test.tsx
+src/components/skills/LiveLoadNotice.test.tsx

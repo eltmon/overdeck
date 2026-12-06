@@ -464,6 +464,20 @@ describe('optimistic pack switches (PAN-6152 FR-10, FR-11)', () => {
     expect(getCount).toBe(1);
   });
 
+  it('offers to load a saved change into running conversations (PAN-6152 FR-16)', async () => {
+    const toggle = await openUnslop();
+    expect(screen.queryByTestId('live-load-notice')).toBeNull();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(putBodies).toHaveLength(1));
+    await act(async () => {
+      releasePut({ ok: true, status: 200, body: { ok: true, project: null, issue: null, skills: [], packs: [unslopOn()] } });
+    });
+    await waitFor(() => expect(screen.getByTestId('live-load-notice')).toBeTruthy());
+    expect(screen.getByText('Running conversations get this change at their next launch.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('live-load-notice')).toBeNull();
+  });
+
   it('reverts and shows the row error when the PUT fails', async () => {
     const toggle = await openUnslop();
     fireEvent.click(toggle);
@@ -475,5 +489,6 @@ describe('optimistic pack switches (PAN-6152 FR-10, FR-11)', () => {
     expect(screen.getByText(/Save failed:/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.queryByText('Saving…')).toBeNull();
+    expect(screen.queryByTestId('live-load-notice')).toBeNull();
   });
 });

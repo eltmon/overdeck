@@ -20,6 +20,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { AddPacksDialog } from './AddPacksDialog';
 import { AvailablePacksSection, type AddPacksRequest } from './AvailablePacksSection';
+import { LiveLoadNotice } from './LiveLoadNotice';
 import { GroupHeader, LevelChoice, RowError as SaveError, SkillSwitch } from './SkillControls';
 import { applySkillOverridesResponse, skillOverridesKey } from './skillOverridesCache';
 
@@ -154,6 +155,8 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState<Record<string, PendingValue>>({});
+  // PAN-6152 FR-16: after a successful save, offer to load the change into running conversations.
+  const [liveLoadOpen, setLiveLoadOpen] = useState(false);
   const packsRef = useRef(packs);
   packsRef.current = packs;
   const [rowErrors, setRowErrors] = useState<Record<string, { message: string; target: SaveTarget; enabled: boolean | null }>>({});
@@ -198,6 +201,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
       // Mark before the cache write: its observers render later, with a new list.
       setPending(prev => (prev[key] ? { ...prev, [key]: { value, seen: packsRef.current } } : prev));
       await applySkillOverridesResponse(queryClient, skillOverridesKey(level, projectKey, issueId), result);
+      setLiveLoadOpen(true);
     } catch (error) {
       setPending(({ [key]: _failed, ...rest }) => rest);
       setRowErrors(prev => ({ ...prev, [key]: { message: error instanceof Error ? error.message : String(error), target, enabled: value } }));
@@ -231,6 +235,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
           Skill sets from other repositories. Pack skills stay off until you turn on the pack or the skill; opt-in skills ignore the pack switch.
         </p>
       </div>
+      {liveLoadOpen && <LiveLoadNotice projectKey={projectKey} issueId={issueId} onDismiss={() => setLiveLoadOpen(false)} />}
       {packs.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
           {level === 'global' ? (
