@@ -16,7 +16,7 @@ import { promisify } from 'node:util';
 import type { WorkLogEntry } from '@overdeck/contracts';
 
 import { listTurnSnapshots, type TurnSnapshot } from '../conversations/turn-snapshots.js';
-import { editEntryPath } from './conversation-change-uncommitted.js';
+import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);

@@ -23,16 +23,16 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import type { UncommittedFile, WorkLogEntry } from '@overdeck/contracts';
+import type { UncommittedFile } from '@overdeck/contracts';
 
 import { turnIdAt } from './conversation-change-commits.js';
+import { editEntryPath, hasEditText } from './conversation-change-edit-entry.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import type { TurnEvidenceFile } from './conversation-turn-evidence.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
-const EDIT_TOOL_NAMES = new Set(['edit', 'write', 'multiedit', 'notebookedit']);
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
@@ -113,17 +113,6 @@ function removedLinesOf(toolInput: Record<string, unknown>): Set<string> {
   return removed;
 }
 
-/** True when `toolInput` is an edit record carrying the written text (glossary: "edit record with text"). */
-function hasEditText(toolInput: Record<string, unknown>): boolean {
-  if (typeof toolInput['file_path'] !== 'string') return false;
-  return (
-    typeof toolInput['new_string'] === 'string' ||
-    typeof toolInput['content'] === 'string' ||
-    Array.isArray(toolInput['edits']) ||
-    typeof toolInput['new_source'] === 'string'
-  );
-}
-
 /** The trimmed, non-empty lines an edit record wrote (§6.6 rule 3). */
 export function writtenLinesOf(toolInput: Record<string, unknown>): Set<string> {
   const written = new Set<string>();
@@ -142,17 +131,6 @@ export function writtenLinesOf(toolInput: Record<string, unknown>): Set<string> 
     for (const line of lines(toolInput['new_source'])) written.add(line);
   }
   return written;
-}
-
-/** The file an A-D5 edit entry targets (absolute), or null when the entry is not an edit. */
-export function editEntryPath(entry: WorkLogEntry, cwd: string): string | null {
-  const input = entry.toolInput;
-  if (!input) return null;
-  const tool = (entry.toolTitle ?? entry.label).toLowerCase();
-  const raw = typeof input['file_path'] === 'string' ? input['file_path'] : typeof input['path'] === 'string' ? input['path'] : null;
-  if (!raw) return null;
-  if (!EDIT_TOOL_NAMES.has(tool) && !hasEditText(input)) return null;
-  return isAbsolute(raw) ? raw : resolve(cwd, raw);
 }
 
 /** Maps an absolute path to its repo-relative path, or null when it is outside the repository. */
