@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4593",
   "created": "2026-12-06T10:36:38.670Z",
-  "updated": "2026-12-06T11:19:54.277Z",
+  "updated": "2026-12-06T11:24:21.534Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-06T11:19:44.756Z"
     },
     "platform-doctor": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4593",
-      "claimedAt": "2026-12-06T11:19:54.277Z"
+      "claimedAt": "2026-12-06T11:19:54.277Z",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
     }
   }
 }
