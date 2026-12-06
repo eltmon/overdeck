@@ -345,7 +345,14 @@ export class SupervisorWatchdog {
         }
         return;
       }
-      if (!hardDown && !this.state.gaveUp && await this.holdTimeoutRestart(startedAt)) return;
+      // Only a timeout gets the grace and CPU holds: a refused or non-OK probe
+      // that lands on a long timeout streak still restarts as before.
+      if (
+        !hardDown
+        && isTimeoutError(error)
+        && !this.state.gaveUp
+        && await this.holdTimeoutRestart(startedAt)
+      ) return;
       restartReason = hardDown
         ? `dashboard unreachable: ${this.state.lastError ?? 'health check failed'}`
         : `sustained health-probe timeouts: ${this.state.lastError ?? 'health check timed out'}`;
@@ -469,13 +476,13 @@ export class SupervisorWatchdog {
     );
 
     let restartError: string | null = null;
-    let successorSpawned = false;
+    let successorSpawnedAt: number | null = null;
     try {
       const result = await this.spawnRestart({ restartLockHeld: true });
       if (result.error) {
         restartError = result.error;
       } else {
-        successorSpawned = true;
+        successorSpawnedAt = this.now();
         await this.log(`watchdog spawned pan restart --dashboard${result.pid ? ` (pid ${result.pid})` : ''}`);
         if (result.done) {
           await result.done;
@@ -494,12 +501,14 @@ export class SupervisorWatchdog {
     // `pan restart` then failed its own health wait: it leaves the new server
     // running. Before this, the streak stayed at 12 and the very next timeout
     // restarted the successor 20 s later.
-    if (successorSpawned) {
+    if (successorSpawnedAt !== null) {
       this.state.consecutiveFailures = 0;
       this.state.consecutiveHardFailures = 0;
       this.state.failureStreakStartedAt = null;
       this.state.loggedTimeoutHold = null;
-      this.state.successorGraceStartedAt = this.now();
+      // From the spawn, not from when `pan restart` returned: its own health
+      // wait (up to 120 s) must not lengthen the grace.
+      this.state.successorGraceStartedAt = successorSpawnedAt;
     }
 
     // PAN-2219: a successful restart gives the new server a fresh patrol-grace

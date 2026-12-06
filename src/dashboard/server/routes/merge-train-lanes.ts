@@ -93,8 +93,18 @@ const postVoidGenerationRoute = HttpRouter.add(
     }
     const name = param.startsWith('uat/') ? param : `uat/${param}`;
     if (!/^uat\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) return jsonResponse({ error: 'Invalid generation name' }, { status: 400 });
-    const body = yield* readJsonBody;
-    const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    // Strict: truncated JSON must 400, never read as "no reason" and void the batch.
+    const text = yield* request.text;
+    let body: unknown = {};
+    try {
+      if (text.trim()) body = JSON.parse(text) as unknown;
+    } catch {
+      return jsonResponse({ error: 'Request body must be valid JSON: { reason?: string, abandonPartial?: boolean }' }, { status: 400 });
+    }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return jsonResponse({ error: 'body must be { reason?: string, abandonPartial?: boolean }' }, { status: 400 });
+    }
+    const fields = body as Record<string, unknown>;
     const rawReason = fields['reason'];
     const abandonPartial = fields['abandonPartial'];
     if ((rawReason !== undefined && typeof rawReason !== 'string') || (abandonPartial !== undefined && typeof abandonPartial !== 'boolean')) {
