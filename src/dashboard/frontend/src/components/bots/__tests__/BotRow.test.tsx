@@ -196,6 +196,14 @@ describe('BotRow', () => {
     expect(useBotsFlowStore.getState().flows.chatgpt).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'ChatGPT' } });
   });
 
+  it('labels a known client in the heading and still records its raw name (PAN-6236 FR-6)', async () => {
+    api.decideMcpSignIn.mockResolvedValue({ status: 200, body: { status: 'approved' } });
+    renderRow('grok-bot', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: { ...approval, clientName: 'Cursor' } }] } });
+    expect(screen.getByText('Cursor (Grok Bot registers as Cursor) wants to connect')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(useBotsFlowStore.getState().flows['grok-bot']).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'Cursor' } });
+  });
+
   it('deny sends the deny call, returns the row to idle and announces it', async () => {
     api.decideConnectorAccessRequest.mockResolvedValue({ status: 200, body: { ok: true } });
     useBotsFlowStore.setState({ flows: { hermes: flow({ phase: 'prompt', value: 'prompt' }) } });

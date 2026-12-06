@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Plug, X } from 'lucide-react';
+import { mcpClientLabel } from '@overdeck/contracts';
 
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -225,6 +226,8 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   const app = appName(platform);
   const isConnector = pending.kind === 'connector-request';
   const name = isConnector ? pending.row.name : pending.row.clientName;
+  // Display only: `name` stays the raw client name, which markDecided matches against the server's connection.
+  const title = isConnector ? name : mcpClientLabel(name);
   const code = isConnector ? pending.row.code : pending.row.approvalCode;
 
   async function decide(decision: 'approve' | 'deny') {
@@ -255,7 +258,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
 
   return (
     <div data-testid="bot-row-approval">
-      <h3 className="text-sm font-medium text-foreground">{name} wants to connect</h3>
+      <h3 className="text-sm font-medium text-foreground">{title} wants to connect</h3>
       <p className="mt-1 text-sm text-foreground">Approve only if {app} shows this code:</p>
       <p data-testid="bot-row-approval-code" className="my-1 font-mono text-2xl font-medium tracking-wider text-foreground">
         {code}
