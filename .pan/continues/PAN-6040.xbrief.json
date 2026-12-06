@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T02:00:12.872Z",
+  "updated": "2026-12-06T02:24:47.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T02:15:49.061Z"
+    }
+  ],
   "items": {
     "design-contract": {
       "status": "completed",
@@ -198,14 +204,16 @@
       "doneAt": "2026-12-05T22:59:11.452Z"
     },
     "page-world-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6040",
-      "claimedAt": "2026-12-05T22:59:27.073Z"
+      "claimedAt": "2026-12-05T22:59:27.073Z",
+      "doneAt": "2026-12-06T02:24:47.071Z"
     },
     "design-session": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6040",
-      "claimedAt": "2026-12-05T23:15:33.071Z"
+      "claimedAt": "2026-12-05T23:15:33.071Z",
+      "doneAt": "2026-12-06T02:24:47.071Z"
     },
     "design-session.ac1": {
       "status": "completed",
@@ -494,6 +502,23 @@
     "uat-run.ac1": {
       "status": "completed",
       "doneAt": "2026-12-06T02:00:12.871Z"
+    },
+    "page-world-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "design-session.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "screenshot-crop": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "screenshot-crop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-5"
 }
