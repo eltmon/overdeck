@@ -310,6 +310,10 @@ export interface GetSetUpReportState {
   /** The query returned a report with a checks list. */
   valid: boolean;
   requiredFailing: boolean;
+  /** No coding agent is installed: Home shows the card, but nothing is failing (PAN-6202 D2). */
+  needsCodingAgent: boolean;
+  /** Home shows the full card instead of the strip. */
+  showCard: boolean;
   /** The optional Docker check ran and Docker was not found. */
   dockerMissing: boolean;
   recheck: () => Promise<void>;
@@ -336,6 +340,8 @@ export function useGetSetUpReport(): GetSetUpReportState {
 
   const valid = !!report && Array.isArray(report.checks);
   const requiredFailing = valid ? hasRequiredFailing(report) : false;
+  const needsCodingAgent = valid && report.codingAgents?.state === 'none-installed';
+  const showCard = requiredFailing || needsCodingAgent;
   const dockerMissing = valid ? findCheck(report.checks, 'docker')?.found === false : false;
 
   const recheck = async () => {
@@ -351,7 +357,7 @@ export function useGetSetUpReport(): GetSetUpReportState {
     }
   };
 
-  return { report, valid, requiredFailing, dockerMissing, recheck, isRefreshing };
+  return { report, valid, requiredFailing, needsCodingAgent, showCard, dockerMissing, recheck, isRefreshing };
 }
 
 export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {

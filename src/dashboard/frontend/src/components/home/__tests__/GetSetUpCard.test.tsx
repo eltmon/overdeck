@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GetSetUpCard, hasRequiredFailing, type GetSetUpReport } from '../GetSetUpCard';
+import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport, type GetSetUpReport } from '../GetSetUpCard';
 import { useUiMode } from '../../../lib/simple/uiMode';
 import {
   CODING_AGENT_CASE_INSTALLED,
@@ -231,5 +231,40 @@ describe('GetSetUpCard', () => {
       expect(screen.getByText('socat is installed (agent isolation)')).toBeInTheDocument();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
     });
+  });
+});
+
+describe('useGetSetUpReport showCard (PAN-6202 D2)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function Probe() {
+    const setup = useGetSetUpReport();
+    if (!setup.valid) return null;
+    return <span data-testid="probe">{`showCard:${setup.showCard} requiredFailing:${setup.requiredFailing}`}</span>;
+  }
+
+  async function probe(report: unknown): Promise<string> {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => report }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    return (await screen.findByTestId('probe')).textContent ?? '';
+  }
+
+  it('case B: no coding agent shows the card without failing setup', async () => {
+    expect(await probe(caseReport('B'))).toBe('showCard:true requiredFailing:false');
+  });
+
+  it('case A: a ready Codex keeps the strip', async () => {
+    expect(await probe(caseReport('A'))).toBe('showCard:false requiredFailing:false');
+  });
+
+  it('case C: a signed-out Claude shows the card and fails setup', async () => {
+    expect(await probe(caseReport('C'))).toBe('showCard:true requiredFailing:true');
   });
 });
