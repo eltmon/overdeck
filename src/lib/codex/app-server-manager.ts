@@ -16,6 +16,7 @@ import {
 } from './app-server-transport.js';
 import { compareVersions } from './model-floors.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
+import type { CodexThreadPermissions } from './thread-permissions.js';
 
 // Re-exported so existing callers of these pure pieces need no import
 // change; the definitions live in the `ws`-free leaf module model-floors.ts
@@ -129,12 +130,14 @@ export interface CodexAppServerTransportInfo {
 
 export type ThreadScope = 'owner' | 'descendant' | 'foreign' | 'unknown';
 
-export type CodexRuntimeMode = 'full-access' | 'read-only' | 'default';
-
 export interface ThreadOptions {
   model: string;
   cwd?: string;
-  runtimeMode?: CodexRuntimeMode;
+  /**
+   * PAN-5567: sent as `approvalPolicy`, `sandbox` and `approvalsReviewer`. Omitted, Codex uses
+   * `config.toml` for a new thread and the thread's stored settings on resume.
+   */
+  permissions?: CodexThreadPermissions;
   developerInstructions?: string;
 }
 
@@ -655,12 +658,15 @@ export class CodexAppServerManager extends EventEmitter {
   }
 
   private buildThreadParams(options: ThreadOptions): Record<string, unknown> {
-    const runtime = mapRuntimeMode(options.runtimeMode ?? 'default');
     return {
       model: options.model,
       cwd: options.cwd ?? this.options.cwd,
       ...(options.developerInstructions ? { developerInstructions: options.developerInstructions } : {}),
-      ...runtime,
+      ...(options.permissions ? {
+        approvalPolicy: options.permissions.approvalPolicy,
+        sandbox: options.permissions.sandbox,
+        approvalsReviewer: options.permissions.approvalsReviewer,
+      } : {}),
       experimentalRawEvents: false,
     };
   }
@@ -725,10 +731,4 @@ function isActiveWriterResumeError(message: string): boolean {
 
 function isMissingThreadResumeError(message: string): boolean {
   return /thread\/resume/i.test(message) && /not found|missing thread|no such thread|unknown thread|does not exist/i.test(message);
-}
-
-function mapRuntimeMode(mode: CodexRuntimeMode): { approvalPolicy: string; sandbox: string } {
-  if (mode === 'full-access') return { approvalPolicy: 'never', sandbox: 'danger-full-access' };
-  if (mode === 'read-only') return { approvalPolicy: 'never', sandbox: 'read-only' };
-  return { approvalPolicy: 'on-request', sandbox: 'workspace-write' };
 }

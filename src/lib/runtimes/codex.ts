@@ -259,6 +259,8 @@ export interface InitCodexHomeOpts {
   approvalPolicy?: string
   sandboxMode?: string
   approvalsReviewer?: string
+  /** PAN-5567: `[sandbox_workspace_write]`, which Codex applies only while the sandbox is `workspace-write`. */
+  sandboxWorkspaceWrite?: { networkAccess: boolean; writableRoots: string[] }
   mcpServers?: Record<string, CodexMcpServerDef>
 }
 
@@ -310,6 +312,10 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
     }
     if (existsSync(notifyHookPath)) {
       lines.push(`notify = ["node", "${notifyHookPath}"]`)
+    }
+    if (opts.sandboxWorkspaceWrite) {
+      const roots = opts.sandboxWorkspaceWrite.writableRoots.map(root => `"${escapeTomlBasicString(root)}"`)
+      lines.push('', '[sandbox_workspace_write]', `network_access = ${opts.sandboxWorkspaceWrite.networkAccess}`, `writable_roots = [${roots.join(', ')}]`)
     }
     // PAN-2521: suppress Codex's blocking "Approaching rate limits — switch to
     // <cheaper model>?" TUI nudge. It renders a modal select prompt that freezes

@@ -140,7 +140,12 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 - **Traefik.** While isolation is on, `localPeerKind` never answers `traefik` (D-11); the mint answers 401
   `isolation-sign-in`.
 - **Codex.** `codexLaunchPermissions` (`agent-isolation/codex.ts`) clamps `full-access` to `workspace` for isolated
-  launches.
+  launches. `codexBranchPushSandbox` (PAN-5567) gives a `work` agent in `workspace-write` network access and, as
+  writable roots, its linked worktree's git dir plus the common dir's `objects`, `refs` and `logs`, so it commits and
+  pushes without an approval request. Codex cannot deny a path inside a writable root, so unlike D-8 that worktree
+  dir's `config.worktree`, `commondir` and `gitdir` are writable. The app-server host reads the managed
+  `config.toml` back (`codex/thread-permissions.ts`) and sends `approvalPolicy`, `sandbox` and `approvalsReviewer`
+  on every thread start, resume and fork, because `thread/resume` otherwise keeps the thread's stored settings.
 - **Gate admission.** Admission records carry `pidNs`; a record from another PID namespace is alive until
   `staleMs` (`cloister/quality-gate-admission-pidns.ts`).
 - **Doctor.** `checkAgentIsolation` (`src/cli/commands/doctor-agent-isolation.ts`) and the `agentIsolation`

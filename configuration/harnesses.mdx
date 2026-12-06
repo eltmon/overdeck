@@ -402,6 +402,13 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   talks newline-delimited JSON-RPC over stdio, so message delivery, approvals,
   readiness, and interruption are structured protocol events rather than TUI
   keystrokes.
+- Settings > **Permissions** > **Codex** (`codex.permissionMode`) applies on
+  both transports. On `app-server`, Overdeck sends the mode's approval policy,
+  sandbox and reviewer on every thread start and resume, so a resumed thread
+  follows the current setting. A Codex work agent in **Workspace** or
+  **Auto-review** also gets network access and write access to its worktree's
+  git data, so it commits and pushes its own feature branch without an approval
+  prompt; see [Codex permission modes](/configuration/permissions#codex-permission-modes).
 - Set `codex.transport: tui` as a temporary escape hatch to the legacy live,
   attachable TUI path (`codexMode: work-tui`) under the PTY supervisor.
   Both transports are persistent sessions, never one-shot `codex exec`.
