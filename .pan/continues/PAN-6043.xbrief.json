@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-06T23:05:09.928Z",
+  "updated": "2026-12-06T23:42:19.139Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-06T23:04:57.050Z"
     },
     "console-network": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6043",
-      "claimedAt": "2026-12-06T23:05:09.928Z"
+      "claimedAt": "2026-12-06T23:05:09.928Z",
+      "doneAt": "2026-12-06T23:42:19.139Z"
+    },
+    "console-network.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:42:19.139Z"
+    },
+    "console-network.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:42:19.139Z"
+    },
+    "console-network.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:42:19.139Z"
+    },
+    "console-network.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:42:19.139Z"
     }
   }
 }
