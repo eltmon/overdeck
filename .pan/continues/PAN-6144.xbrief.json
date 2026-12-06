@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6144",
   "created": "2026-12-05T23:42:08.011Z",
-  "updated": "2026-12-06T00:08:21.409Z",
+  "updated": "2026-12-06T00:08:39.850Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "planner-handoff-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T00:08:21.408Z"
+    },
+    "journal-finalize": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6144",
+      "claimedAt": "2026-12-06T00:08:39.850Z"
     }
   }
 }
