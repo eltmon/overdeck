@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T19:06:12.120Z",
+  "updated": "2026-12-06T19:06:13.133Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "codex-launcher-available-skills.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "pan-skills-skill-added-off": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T19:06:13.133Z"
     }
   }
 }
