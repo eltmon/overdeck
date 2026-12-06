@@ -209,6 +209,29 @@ P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
 Hooks, stdio MCP servers and the status line run outside the sandbox. Without bubblewrap or socat Claude Code runs
 unsandboxed unless `sandbox.failIfUnavailable` is set.
 
+## The browser (PAN-6042)
+
+The server browser runs outside the agent sandbox: Chromium is a child of the dashboard, under the
+dashboard user, and it is a loopback peer the dashboard trusts. An isolated agent drives it only
+through `/api/browser/agent/*` with its own agent token (scope `tell` for mutations), so the
+browser must not become a way around isolation:
+
+- **Blocked ports and hosts.** No tab can load the dashboard API port(s), the supervisor (API port
+  + 1), the dev UI port, CLIProxy (8317), the key proxy (12436), the dashboard's own host names
+  (default-port trusted origins and the Traefik apex), or link-local and metadata addresses. The
+  blocks are request-level (PAC, context request routing, per-tab CDP blocks and the document
+  check), so redirects, scripts, workers, frames, popups and WebSockets are covered; service
+  workers are disabled. See `docs/BROWSER-ARCHITECTURE.md` "Navigation policy".
+- **Upload roots.** `browser_act upload` reads files as the dashboard user, so its paths must
+  resolve (`realpath`) inside the caller's roots: an issue agent's workspace, a conversation's
+  working directory, or `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`.
+- **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
+  in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
+  profile's tab.
+
+Residual: a harness's own loopback server on an ephemeral port (for example OpenCode `serve`) is
+not named by any rule; `browser.agent_access.private_network: none` blocks all loopback.
+
 ## Residual risks
 
 R-1 … R-13 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11

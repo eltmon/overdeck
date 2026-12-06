@@ -118,8 +118,31 @@ control. Another pane on the same tab watches: it sees the page but its clicks a
 sent. **Take control** in any pane moves control to that pane; **Release control** gives it up.
 
 When an agent controls a tab, a blue strip names it: "Work agent ACME-42 is using this tab. Your
-clicks and keys are paused." **Take control** hands the tab back to you. Agents get browser tools
-in a later release, so this strip appears once they do.
+clicks and keys are paused." **Take control** hands the tab back to you.
+
+## Agents in the browser
+
+Agents use the same server browser you see. When an agent reads or drives a page, it works on the
+tab in your pane, not on a hidden copy, so you watch every step.
+
+- **Who can act.** An agent can read a tab while you control it. To click or type it needs the tab:
+  its first action makes it the tab's agent, unless you control the tab; then it is told to ask you.
+  **Take control** pauses the agent at once; **Release control** lets it continue.
+- **What you see.** The blue strip names the agent, a blue badge on the toolbar shows who drives
+  the tab, and a blue arrow with the agent's name moves to each spot just before the agent clicks.
+- **New tabs.** A tab an agent opens appears in a browser pane beside its conversation (or in the
+  issue's deck) without taking focus from what you are doing. In another deck you get a toast with
+  **Show**.
+- **Cookies.** Agents open their tabs in the built-in **Agents** profile (or the profile your
+  [profile scope](/configuration/browser#profiles) gives the workspace), never in your Default
+  profile. An agent can use one of your tabs only while you have it open in a pane, and it can
+  never run scripts in it.
+- **What agents cannot reach.** No tab, yours included, can load Overdeck's own dashboard,
+  supervisor or proxy ports, or cloud metadata addresses. Agents also stay off your local network
+  (`192.168.x.x`, `*.local`, …) unless you allow it; dev servers on this machine stay reachable.
+  See [Agent browser access](/configuration/browser#agent-browser-access).
+- **Turning it off.** **Settings → Browser → Agents & memory** turns agent browser use off for all
+  projects or per project.
 
 ## Keyboard shortcuts
 
@@ -221,7 +244,8 @@ a later release. Use **Copy all** for now.
 
 ## Limits in this release
 
-- Agents cannot use the browser yet; agent browser tools come in a later release.
+- Service workers do not run in Overdeck's browser: pages that need one for offline use or push
+  work as if offline caching were unavailable.
 - Decisions about external-app links are not remembered per site.
 - Design Mode notes cannot be sent to an agent yet; copy them with **Copy all**. Design Mode does not
   reach inside cross-origin frames or closed shadow roots, and a note cannot be edited after it is

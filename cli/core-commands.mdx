@@ -193,6 +193,45 @@ pan browser permission 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 allow --remember   #
 
 `sites`, `site …` take `--profile <id>` (default: `default`); `profiles` and `sites` take `--json`.
 
+Agent verbs act on the tab the operator sees (the agent's current tab, or `--tab <id>`). Inside an
+agent they carry its identity; from your own shell pass `--tab`. Every page verb takes `--tab`,
+mutations take `--expect-url <url>` and `--timeout <ms>` (at most 50000), and all take `--json`.
+Refs come from `snapshot`.
+
+```bash
+pan browser goto http://localhost:5173 --readiness load   # in the current tab
+pan browser back                                          # without an id: the current agent tab
+pan browser snapshot --interactive --compact              # also --depth N, --selector css, --urls, --delta, --image, --save
+pan browser screenshot --annotate --out shot.png          # --format jpeg, --if-changed
+pan browser click --element k3-e12                        # or --selector "button.save", or --x 10 --y 20
+pan browser dblclick --element k3-e12
+printf '%s' "$PASSWORD" | pan browser fill --selector "#pw" --value-stdin   # the value never appears in argv
+pan browser type "hello" --element k3-e7 --clear
+pan browser inserttext "pasted text"
+pan browser select red green --element k3-e9
+pan browser check --element k3-e4                         # uncheck, focus, clear, hover, scrollintoview, highlight
+pan browser select-all --element k3-e7
+pan browser keypress Enter --modifiers Control
+pan browser drag --element k3-e2 --to-element k3-e5
+pan browser upload ./fixtures/logo.png                    # answers the open file picker, or --element <file input>
+pan browser scroll --dy 600
+pan browser mouse move --x 200 --y 120                    # down | up | wheel | click
+pan browser find --locator role --value button --name Save --action click
+pan browser get text --element k3-e3                      # html | value | url | title | count | box
+pan browser is visible --selector "#toast"                 # enabled | checked
+pan browser eval "document.title"                         # or --stdin
+pan browser wait --text "Saved" --timeout 10000           # --selector/--element, --state, --url, --load, --fn
+pan browser dialog accept --text "Ada"                    # or dismiss
+pan browser resize --preset iphone-12-pro --landscape     # resize fill, resize --width 1024 --height 768
+pan browser appearance dark                               # light | system
+pan browser tab list                                      # current | show <id> | create [url] [--no-show] | switch <id> [--show] | close [id] | release [id]
+pan browser agent-access off --project acme               # on | off | default per project; --private-network loopback|all|none
+```
+
+`back`, `forward` and `reload` with a tab id use the operator routes; without one they act on the
+agent's current tab. `agent-access` needs the operator's credentials; an agent gets
+`insufficient_scope`. See [Agent browser access](/configuration/browser#agent-browser-access).
+
 ## pan diagnose
 
 Collect a redacted diagnostic bundle and, with your consent, start Claude
