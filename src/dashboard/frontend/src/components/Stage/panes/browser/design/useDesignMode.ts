@@ -14,7 +14,7 @@
  * the floating UI see-through, and no other key reaches the page, unless focus is in an editable
  * field such as the note comment.
  */
-import type { BrowserDesignStateOutput, BrowserDesignTheme, BrowserDesignTool, BrowserNote, BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
+import type { BrowserDesignStateOutput, BrowserDesignStyleProperty, BrowserDesignTheme, BrowserDesignTool, BrowserNote, BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -52,6 +52,8 @@ export interface DesignMode extends DesignModeState {
   readonly deselect: (id: string) => void
   /** Clears the selection and regions (and restores style changes). */
   readonly clear: () => void
+  /** Sets one Style panel property on every selected element; null restores it. */
+  readonly setStyle: (property: BrowserDesignStyleProperty, value: string | null) => void
   readonly refreshNotes: () => void
   /** Feed every stream output; Design Mode reads its own. */
   readonly onOutput: (output: BrowserViewerOutput) => void
@@ -218,6 +220,9 @@ export function useDesignMode(options: {
   const clear = () => {
     if (mode.on) send({ type: 'designClear' })
   }
+  const setStyle = (property: BrowserDesignStyleProperty, value: string | null) => {
+    if (mode.on) send({ type: 'designStyle', property, value: value === null ? null : value.slice(0, 200) })
+  }
 
-  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
+  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
 }

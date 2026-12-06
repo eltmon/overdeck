@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import { BrowserNotesApiError, createBrowserNote, uploadBrowserNoteImage } from '../../../../../lib/browserNotes'
 import type { StreamBox } from '../BrowserStreamView'
 import styles from './NoteEditor.module.css'
+import { StylePanel } from './StylePanel'
 import type { DesignMode } from './useDesignMode'
 
 /** D-8: why Send now is disabled until browser P5. */
@@ -243,6 +244,7 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
           </p>
         ) : null}
       </div>
+      {design.panels.includes('style') ? <StylePanel design={design} /> : null}
       <div className={styles.foot}>
         <button
           type="button"
