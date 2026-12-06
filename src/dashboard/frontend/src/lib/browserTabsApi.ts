@@ -47,10 +47,18 @@ export async function getBrowserTab(tabId: string): Promise<BrowserTabSnapshot |
   }
 }
 
-/** The owner's tabs, hidden ones excluded. A floating owner has no listing. */
+/**
+ * The owner's tabs, hidden ones excluded. A floating owner lists its group's tabs (PAN-6039
+ * D-18); one without a group (a pane from before P3) has no listing.
+ */
 export async function listOwnerTabs(owner: BrowserTabOwner): Promise<readonly BrowserTabSnapshot[]> {
-  if (owner.kind === 'floating') return []
-  const query = owner.kind === 'conversation' ? `conversation=${encodeURIComponent(owner.name)}` : `issue=${encodeURIComponent(owner.issueId)}`
+  if (owner.kind === 'floating' && owner.group === undefined) return []
+  const query =
+    owner.kind === 'conversation'
+      ? `conversation=${encodeURIComponent(owner.name)}`
+      : owner.kind === 'issue'
+        ? `issue=${encodeURIComponent(owner.issueId)}`
+        : `floatingGroup=${encodeURIComponent(owner.group ?? '')}`
   return (await call<BrowserTabListResult>(`/api/browser/tabs?${query}`)).tabs
 }
 

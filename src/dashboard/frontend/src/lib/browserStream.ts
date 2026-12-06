@@ -9,8 +9,8 @@
  * Close codes: 4404 → `gone` (no reconnect); 4503 → `unavailable`; 1012 → reconnect at once;
  * 4401, 1008, or 1006 before open → the session is refreshed and the client retries, and after
  * three refusals it reports `unauthorized`; anything else reconnects with backoff
- * `min(500 · 2ⁿ, 10 000)` ms. `send` drops every input except `takeControl` unless this viewer
- * controls the tab.
+ * `min(500 · 2ⁿ, 10 000)` ms. `send` drops every input except `takeControl` and (PAN-6039) the
+ * chrome's `adjust` unless this viewer controls the tab; both still need an operating viewer.
  *
  * Adapted from t3code: no gt-i18n (plain English) and no DeviceHubAccess (the URL is the
  * dashboard's own host, after `ensureDashboardSession`, as XTerminal does); one `onOutput`
@@ -220,7 +220,7 @@ export function createBrowserStreamClient(
     send: (input) => {
       if (socket?.readyState !== WebSocket.OPEN) return false
       if (!control?.canOperate) return false
-      if (input.type !== 'takeControl' && control.controller !== 'you') return false
+      if (input.type !== 'takeControl' && input.type !== 'adjust' && control.controller !== 'you') return false
       socket.send(JSON.stringify(input))
       return true
     },
