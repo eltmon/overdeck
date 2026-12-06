@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6218",
   "created": "2026-12-06T20:03:13.677Z",
-  "updated": "2026-12-06T20:19:35.137Z",
+  "updated": "2026-12-06T20:19:46.536Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "flow-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "connect-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:19:46.536Z"
     }
   }
 }
