@@ -12,6 +12,8 @@
  * keeps the source's last good value with `stale: true` (D6). A source off
  * the Overdeck home's device is skipped (D4). Reclaim handlers call
  * `requestDiskBreakdownResample()` so freed bytes show at once (D15).
+ * Each worktree keeps its own minute in the 15-minute cycle while it is
+ * listed (PAN-6174), so the `du` forks spread over the cycle.
  *
  * Modeled on `paid-resources.ts` (start/stop/get/reset).
  */
@@ -94,6 +96,8 @@ interface CollectorState {
   nextDue: Map<string, number>;
   definitions: DiskSourceDefinition[];
   worktrees: WorktreeRecord[];
+  /** PAN-6174: each listed worktree's one-minute slot in the 15-minute cycle, by path. */
+  worktreeSlots: Map<string, number>;
   protectedRoots: ProtectedRoot[];
   closedIssueIds: ReadonlySet<string>;
   tools: { npm: boolean; bun: boolean; uv: boolean };
@@ -118,6 +122,7 @@ function newState(deps: DiskBreakdownCollectorDeps): CollectorState {
     nextDue: new Map(),
     definitions: [],
     worktrees: [],
+    worktreeSlots: new Map(),
     protectedRoots: [],
     closedIssueIds: new Set(),
     tools: { npm: false, bun: false, uv: false },
@@ -146,6 +151,37 @@ function isDue(current: CollectorState, key: string, tickStart: number): boolean
 /** Stamp from the tick's start so a 5-minute cadence lands on the 5-minute tick, success or failure. */
 function markMeasured(current: CollectorState, key: string, tickStart: number, cadenceMs: number): void {
   current.nextDue.set(key, tickStart + cadenceMs);
+}
+
+/** PAN-6174: the number of one-minute slots in the worktree cycle (15). */
+const WORKTREE_SLOTS = DISK_CADENCE_MS.worktree / DISK_CADENCE_MS.tick;
+
+/**
+ * PAN-6174: a worktree in `slot` is measured at minute `slot` of every
+ * 15-minute cycle, so each tick measures about a fifteenth of the worktrees
+ * instead of all of them every 15 minutes. Returns the first slot time after `tickStart`.
+ */
+export function nextWorktreeSlot(tickStart: number, slot: number): number {
+  const cycle = DISK_CADENCE_MS.worktree;
+  const phase = (slot % WORKTREE_SLOTS) * DISK_CADENCE_MS.tick;
+  const sinceSlot = (((tickStart - phase) % cycle) + cycle) % cycle;
+  return tickStart - sinceSlot + cycle;
+}
+
+/**
+ * A worktree keeps its slot for as long as it is listed, so a listing refresh
+ * that inserts or removes worktrees never moves an existing one (which would
+ * measure it twice in one cycle). A new path takes the least-used slot
+ * (lowest slot number on a tie).
+ */
+function worktreeSlot(current: CollectorState, path: string): number {
+  const assigned = current.worktreeSlots.get(path);
+  if (assigned !== undefined) return assigned;
+  const used = new Array<number>(WORKTREE_SLOTS).fill(0);
+  for (const slot of current.worktreeSlots.values()) used[slot] = (used[slot] ?? 0) + 1;
+  const slot = used.indexOf(Math.min(...used));
+  current.worktreeSlots.set(path, slot);
+  return slot;
 }
 
 function publish(current: CollectorState): void {
@@ -221,6 +257,12 @@ async function refreshListing(current: CollectorState): Promise<void> {
   current.worktrees = worktrees;
   current.definitions = definitions;
   current.protectedRoots = protectedRoots;
+
+  // PAN-6174: free the slot of any worktree no longer listed, so a later path reuses it.
+  const listedPaths = new Set(worktrees.map((worktree) => worktree.path));
+  for (const path of current.worktreeSlots.keys()) {
+    if (!listedPaths.has(path)) current.worktreeSlots.delete(path);
+  }
 }
 
 async function readFilesystemTotals(current: CollectorState): Promise<void> {
@@ -397,7 +439,7 @@ async function runTick(current: CollectorState): Promise<void> {
   for (const worktree of current.worktrees) {
     const key = worktreeSourceId(worktree.path);
     if (!isDue(current, key, tickStart)) continue;
-    markMeasured(current, key, tickStart, DISK_CADENCE_MS.worktree);
+    current.nextDue.set(key, nextWorktreeSlot(tickStart, worktreeSlot(current, worktree.path)));
     work.push(measureWorktreeSource(current, worktree));
   }
   for (const definition of current.definitions) {
