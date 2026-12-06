@@ -8,6 +8,9 @@ import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { SettingsRow } from '../primitives';
 import { useSemgrepSettings } from '../hooks/useSemgrepSettings';
+import { Modal } from '../../shared/Modal';
+
+const SEMGREP_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
 function Switch({ checked, disabled, label, testId, onChange }: {
   checked: boolean;
@@ -129,11 +132,17 @@ function installStatusText(
 
 export function SecuritySection() {
   const {
-    settings, loadError, save, saving, serverError,
+    settings, loadError, save, saveTierConsent, saving, serverError,
     installed, installStatusError, installStatusFetching, retryInstallStatus,
     install, installing, installMessage,
   } = useSemgrepSettings();
   const [clientError, setClientError] = useState<string | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [consentToken, setConsentToken] = useState('');
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [confirmingConsent, setConfirmingConsent] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState('');
+  const [tokenError, setTokenError] = useState<string | null>(null);
 
   const header = (
     <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
@@ -160,6 +169,57 @@ export function SecuritySection() {
   const rowsDisabled = !enabled || saving;
   const installDisabled = !enabled || installing;
 
+  const selectTier = (tier: 'local' | 'platform') => {
+    if (tier === 'local') {
+      save({ tier });
+      return;
+    }
+    setConsentToken('');
+    setConsentError(null);
+    setConsentOpen(true);
+  };
+
+  const closeConsent = () => {
+    if (confirmingConsent) return;
+    setConsentOpen(false);
+    setConsentError(null);
+    setConsentToken('');
+  };
+
+  const confirmPlatform = async () => {
+    const enteredToken = consentToken.trim();
+    if (!settings?.tokenConfigured && enteredToken === '') {
+      setConsentError('Add a Semgrep Platform token before continuing.');
+      return;
+    }
+    if (enteredToken !== '' && !SEMGREP_TOKEN_PATTERN.test(enteredToken)) {
+      setConsentError('The token must be exactly 64 lower-case hexadecimal characters.');
+      return;
+    }
+    setConfirmingConsent(true);
+    setConsentError(null);
+    try {
+      await saveTierConsent(enteredToken || undefined);
+      setConsentOpen(false);
+      setConsentToken('');
+    } catch (err) {
+      setConsentError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConfirmingConsent(false);
+    }
+  };
+
+  const saveToken = () => {
+    const token = tokenDraft.trim();
+    if (!SEMGREP_TOKEN_PATTERN.test(token)) {
+      setTokenError('The token must be exactly 64 lower-case hexadecimal characters.');
+      return;
+    }
+    setTokenError(null);
+    save({ token });
+    setTokenDraft('');
+  };
+
   return (
     <section id="security" className="py-6 scroll-mt-4">
       {header}
@@ -181,6 +241,68 @@ export function SecuritySection() {
             onChange={(next) => save({ enabled: next })}
           />
         </SettingsRow>
+
+        <SettingsRow label="Scan policy" description="Local rules or your Semgrep Platform policy.">
+          <select
+            aria-label="Scan policy"
+            data-testid="semgrep-tier-select"
+            value={settings?.tier ?? 'local'}
+            disabled={rowsDisabled}
+            onChange={(event) => selectTier(event.target.value as 'local' | 'platform')}
+            className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground disabled:opacity-50"
+          >
+            <option value="local">Local</option>
+            <option value="platform">Semgrep Platform</option>
+          </select>
+        </SettingsRow>
+
+        {settings?.tier === 'platform' && (
+          <SettingsRow
+            label="Platform token"
+            description={settings.tokenSource === 'environment'
+              ? 'Configured through SEMGREP_APP_TOKEN. Replace or remove it in the dashboard environment.'
+              : settings.tokenSource === 'config'
+                ? 'Stored in ~/.overdeck/config.yaml.'
+                : 'No Platform token is configured.'}
+          >
+            {settings.tokenSource === 'environment' ? (
+              <span data-testid="semgrep-token-source" className="text-xs text-muted-foreground">Environment</span>
+            ) : (
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  aria-label={settings.tokenConfigured ? 'Replacement Platform token' : 'Platform token'}
+                  data-testid="semgrep-token-input"
+                  value={tokenDraft}
+                  disabled={saving}
+                  onChange={(event) => setTokenDraft(event.target.value)}
+                  placeholder={settings.tokenConfigured ? 'Paste replacement token' : 'Paste token'}
+                  className="w-56 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  data-testid="semgrep-token-save"
+                  disabled={saving || tokenDraft.trim() === ''}
+                  onClick={saveToken}
+                  className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50 hover:bg-muted/30"
+                >
+                  {settings.tokenConfigured ? 'Replace' : 'Save'}
+                </button>
+                {settings.tokenSource === 'config' && (
+                  <button
+                    type="button"
+                    data-testid="semgrep-token-remove"
+                    disabled={saving}
+                    onClick={() => { setTokenError(null); save({ token: null }); }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs text-destructive disabled:opacity-50 hover:bg-muted/30"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            )}
+          </SettingsRow>
+        )}
 
         <SettingsRow label="Managed install">
           <div className="flex flex-col items-end gap-1">
@@ -288,10 +410,73 @@ export function SecuritySection() {
         </SettingsRow>
       </div>
 
-      {(serverError || clientError) && (
+      {(serverError || clientError || tokenError) && (
         <p role="alert" data-testid="semgrep-settings-error" className="text-destructive text-xs mt-2">
-          {serverError ?? clientError}
+          {serverError ?? clientError ?? tokenError}
         </p>
+      )}
+
+      {consentOpen && (
+        <Modal
+          title="Use Semgrep Platform policy?"
+          description="This changes where scan policy and result context are processed."
+          size="default"
+          dismissible={!confirmingConsent}
+          onClose={closeConsent}
+          onSubmit={(event) => { event.preventDefault(); void confirmPlatform(); }}
+          pinned={consentError ? (
+            <p role="alert" data-testid="semgrep-consent-error" className="text-xs text-destructive">{consentError}</p>
+          ) : undefined}
+          footer={(
+            <>
+              <button
+                type="button"
+                data-testid="semgrep-consent-cancel"
+                disabled={confirmingConsent}
+                onClick={closeConsent}
+                className="rounded-md border border-border bg-background px-3 py-1 text-xs text-foreground disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                data-testid="semgrep-consent-confirm"
+                disabled={confirmingConsent}
+                className="rounded-md bg-primary px-3 py-1 text-xs text-primary-foreground disabled:opacity-50"
+              >
+                {confirmingConsent ? 'Enabling…' : 'Enable Platform policy'}
+              </button>
+            </>
+          )}
+        >
+          <div data-testid="semgrep-consent-disclosure" className="space-y-3 text-xs leading-relaxed text-foreground">
+            <p>
+              Semgrep Platform fetches your organization&apos;s policies. The OSS-only scan sends finding data and surrounding code context,
+              author name and email, and repository, branch, and commit metadata to Semgrep. If Supply Chain is enabled there, dependency
+              inventory can also be sent. Local mode sends none of this data.
+            </p>
+            <p>
+              Overdeck scans a disposable isolated clone. It does not enable Semgrep Secrets, proprietary-engine downloads,
+              Managed Scanning or source-bundle upload, authenticated MCP, or post-edit Platform scans. The token is sent only
+              to the scanner process and never to an agent session.
+            </p>
+            {!settings?.tokenConfigured && (
+              <label className="flex flex-col gap-1">
+                <span>Semgrep Platform token</span>
+                <input
+                  autoFocus
+                  type="password"
+                  aria-label="Semgrep Platform token"
+                  data-testid="semgrep-consent-token"
+                  value={consentToken}
+                  disabled={confirmingConsent}
+                  onChange={(event) => setConsentToken(event.target.value)}
+                  className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground disabled:opacity-50"
+                />
+              </label>
+            )}
+          </div>
+        </Modal>
       )}
     </section>
   );

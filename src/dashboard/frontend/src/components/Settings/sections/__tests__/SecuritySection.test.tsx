@@ -17,23 +17,29 @@ function renderSection() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const rendered = render(
     <QueryClientProvider client={queryClient}>
       <SecuritySection />
     </QueryClientProvider>,
   );
+  return { ...rendered, queryClient };
 }
 
 const BASE_VIEW = {
   enabled: true,
   mcp: false,
   edit_hook: false,
+  tier: 'local' as const,
   gate: 'advisory' as const,
   severity: 'ERROR' as const,
   configs: ['p/default'],
   timeout_seconds: 300,
   pinnedVersion: '1.180.0',
+  tokenConfigured: false,
+  tokenSource: 'none' as const,
 };
+
+const PLATFORM_VIEW = { ...BASE_VIEW, tier: 'platform' as const, tokenConfigured: true, tokenSource: 'config' as const };
 
 describe('SecuritySection (PAN-4594)', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
@@ -303,5 +309,132 @@ describe('SecuritySection (PAN-4594)', () => {
 
     await waitFor(() => expect(putCalls).toBe(2));
     await waitFor(() => expect(gateSelect).toHaveValue('blocking'));
+  });
+
+  it('shows the complete Platform egress disclosure and cancel preserves Local', async () => {
+    const { fetchMock } = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/semgrep/settings') return Response.json(BASE_VIEW);
+      if (method === 'GET' && url === '/api/prereqs/useSemgrep') return Response.json({ tools: [{ tool: 'semgrep', installed: true }] });
+      return undefined;
+    });
+    renderSection();
+    fireEvent.change(await screen.findByTestId('semgrep-tier-select'), { target: { value: 'platform' } });
+
+    const disclosure = await screen.findByTestId('semgrep-consent-disclosure');
+    expect(disclosure).toHaveTextContent('fetches your organization\'s policies');
+    expect(disclosure).toHaveTextContent('finding data and surrounding code context');
+    expect(disclosure).toHaveTextContent('author name and email');
+    expect(disclosure).toHaveTextContent('repository, branch, and commit metadata');
+    expect(disclosure).toHaveTextContent('Supply Chain');
+    expect(disclosure).toHaveTextContent('Local mode sends none');
+    expect(disclosure).toHaveTextContent('disposable isolated clone');
+    expect(disclosure).toHaveTextContent('Semgrep Secrets');
+    expect(disclosure).toHaveTextContent('proprietary-engine downloads');
+    expect(disclosure).toHaveTextContent('Managed Scanning or source-bundle upload');
+    expect(disclosure).toHaveTextContent('never to an agent session');
+
+    fireEvent.click(screen.getByTestId('semgrep-consent-cancel'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('semgrep-tier-select')).toHaveValue('local');
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/semgrep/settings', expect.objectContaining({ method: 'PUT' }));
+  });
+
+  it('refuses Platform consent without an existing or newly entered token', async () => {
+    const { fetchMock } = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/semgrep/settings') return Response.json(BASE_VIEW);
+      if (method === 'GET' && url === '/api/prereqs/useSemgrep') return Response.json({ tools: [{ tool: 'semgrep', installed: true }] });
+      return undefined;
+    });
+    renderSection();
+    fireEvent.change(await screen.findByTestId('semgrep-tier-select'), { target: { value: 'platform' } });
+    fireEvent.click(await screen.findByTestId('semgrep-consent-confirm'));
+    expect(await screen.findByTestId('semgrep-consent-error')).toHaveTextContent('Add a Semgrep Platform token');
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/semgrep/settings', expect.objectContaining({ method: 'PUT' }));
+  });
+
+  it('sends one atomic consent request, waits for success, and never caches the token', async () => {
+    const token = 'a'.repeat(64);
+    let resolvePut: ((response: Response) => void) | undefined;
+    const { fetchMock } = installStrictFetchMock(({ method, url, init }) => {
+      if (method === 'GET' && url === '/api/semgrep/settings') return Response.json(BASE_VIEW);
+      if (method === 'GET' && url === '/api/prereqs/useSemgrep') return Response.json({ tools: [{ tool: 'semgrep', installed: true }] });
+      if (method === 'PUT' && url === '/api/semgrep/settings') {
+        expect(JSON.parse(String(init?.body))).toEqual({ tier: 'platform', token });
+        return new Promise<Response>((resolve) => { resolvePut = resolve; });
+      }
+      return undefined;
+    });
+    const { queryClient } = renderSection();
+    fireEvent.change(await screen.findByTestId('semgrep-tier-select'), { target: { value: 'platform' } });
+    fireEvent.change(await screen.findByTestId('semgrep-consent-token'), { target: { value: token } });
+    fireEvent.click(screen.getByTestId('semgrep-consent-confirm'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/semgrep/settings', expect.objectContaining({ method: 'PUT' })));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('semgrep-tier-select')).toHaveValue('local');
+    resolvePut?.(Response.json(PLATFORM_VIEW));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('semgrep-tier-select')).toHaveValue('platform');
+    expect(JSON.stringify(queryClient.getQueryData(['semgrep-settings']))).not.toContain(token);
+  });
+
+  it('keeps failed consent open with an inline error and the cached Local tier', async () => {
+    installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/semgrep/settings') return Response.json(BASE_VIEW);
+      if (method === 'GET' && url === '/api/prereqs/useSemgrep') return Response.json({ tools: [{ tool: 'semgrep', installed: true }] });
+      if (method === 'PUT' && url === '/api/semgrep/settings') return new Response('{}', { status: 500 });
+      return undefined;
+    });
+    renderSection();
+    fireEvent.change(await screen.findByTestId('semgrep-tier-select'), { target: { value: 'platform' } });
+    fireEvent.change(await screen.findByTestId('semgrep-consent-token'), { target: { value: 'b'.repeat(64) } });
+    fireEvent.click(screen.getByTestId('semgrep-consent-confirm'));
+
+    expect(await screen.findByTestId('semgrep-consent-error')).toHaveTextContent('Failed to save Semgrep settings (HTTP 500)');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('semgrep-tier-select')).toHaveValue('local');
+  });
+
+  it('shows environment-backed token state without replacement or removal controls', async () => {
+    installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/semgrep/settings') {
+        return Response.json({ ...PLATFORM_VIEW, tokenSource: 'environment' });
+      }
+      if (method === 'GET' && url === '/api/prereqs/useSemgrep') return Response.json({ tools: [{ tool: 'semgrep', installed: true }] });
+      return undefined;
+    });
+    renderSection();
+    expect(await screen.findByTestId('semgrep-token-source')).toHaveTextContent('Environment');
+    expect(screen.getByText(/Configured through SEMGREP_APP_TOKEN/)).toBeInTheDocument();
+    expect(screen.queryByTestId('semgrep-token-input')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('semgrep-token-remove')).not.toBeInTheDocument();
+  });
+
+  it('replaces and removes a config-held token, and Local downgrade needs no consent', async () => {
+    const replacement = 'c'.repeat(64);
+    const bodies: unknown[] = [];
+    installStrictFetchMock(({ method, url, init }) => {
+      if (method === 'GET' && url === '/api/semgrep/settings') return Response.json(PLATFORM_VIEW);
+      if (method === 'GET' && url === '/api/prereqs/useSemgrep') return Response.json({ tools: [{ tool: 'semgrep', installed: true }] });
+      if (method === 'PUT' && url === '/api/semgrep/settings') {
+        const body = JSON.parse(String(init?.body));
+        bodies.push(body);
+        if ('tier' in body) return Response.json({ ...BASE_VIEW, tier: 'local' });
+        return Response.json(body.token === null ? { ...PLATFORM_VIEW, tokenConfigured: false, tokenSource: 'none' } : PLATFORM_VIEW);
+      }
+      return undefined;
+    });
+    renderSection();
+    fireEvent.change(await screen.findByTestId('semgrep-token-input'), { target: { value: replacement } });
+    fireEvent.click(screen.getByTestId('semgrep-token-save'));
+    await waitFor(() => expect(bodies).toContainEqual({ token: replacement }));
+
+    fireEvent.click(screen.getByTestId('semgrep-token-remove'));
+    await waitFor(() => expect(bodies).toContainEqual({ token: null }));
+
+    fireEvent.change(screen.getByTestId('semgrep-tier-select'), { target: { value: 'local' } });
+    await waitFor(() => expect(bodies).toContainEqual({ tier: 'local' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

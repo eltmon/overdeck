@@ -6,14 +6,18 @@ export interface SemgrepSettingsView {
   enabled: boolean;
   mcp: boolean;
   edit_hook: boolean;
+  tier: 'local' | 'platform';
   gate: 'off' | 'advisory' | 'blocking';
   severity: 'INFO' | 'WARNING' | 'ERROR';
   configs: string[];
   timeout_seconds: number;
   pinnedVersion: string;
+  tokenConfigured: boolean;
+  tokenSource: 'config' | 'environment' | 'none';
 }
 
-export type SemgrepSettingsPatch = Partial<Omit<SemgrepSettingsView, 'pinnedVersion'>>;
+type WritableSemgrepSettings = Omit<SemgrepSettingsView, 'pinnedVersion' | 'tokenConfigured' | 'tokenSource'>;
+export type SemgrepSettingsPatch = Partial<WritableSemgrepSettings> & { token?: string | null };
 
 interface PrereqToolStatus {
   tool: string;
@@ -71,9 +75,36 @@ export function useSemgrepSettings() {
     : null;
 
   const [serverError, setServerError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [queueSaving, setQueueSaving] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
   const pendingRef = useRef<SemgrepSettingsPatch | null>(null);
   const inFlightRef = useRef<Promise<void> | null>(null);
+
+  const putSettings = async (patch: SemgrepSettingsPatch): Promise<SemgrepSettingsView> => {
+    await ensureDashboardSession();
+    const res = await fetch('/api/semgrep/settings', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: await dashboardMutationJsonHeaders(),
+      body: JSON.stringify(patch),
+    });
+    const body = (await res.json().catch(() => null)) as SemgrepSettingsView | { error?: string } | null;
+    if (!res.ok) {
+      const detail = res.status === 400
+        ? (body as { error?: string } | null)?.error ?? 'Invalid Semgrep settings'
+        : `Failed to save Semgrep settings (HTTP ${res.status})`;
+      throw new Error(detail);
+    }
+    return body as SemgrepSettingsView;
+  };
+
+  const acceptSavedView = async (body: SemgrepSettingsView, patch: SemgrepSettingsPatch) => {
+    // An older GET still in flight when this PUT resolves could otherwise land
+    // after setQueryData and overwrite the saved value with a stale read.
+    await queryClient.cancelQueries({ queryKey: ['semgrep-settings'] });
+    queryClient.setQueryData(['semgrep-settings'], body);
+    if ('enabled' in patch) void queryClient.invalidateQueries({ queryKey: ['semgrep-install-status'] });
+  };
 
   const drain = (): Promise<void> => {
     if (inFlightRef.current) return inFlightRef.current;
@@ -82,26 +113,9 @@ export function useSemgrepSettings() {
         const next = pendingRef.current;
         pendingRef.current = null;
         try {
-          await ensureDashboardSession();
-          const res = await fetch('/api/semgrep/settings', {
-            method: 'PUT',
-            credentials: 'include',
-            headers: await dashboardMutationJsonHeaders(),
-            body: JSON.stringify(next),
-          });
-          const body = await res.json().catch(() => null);
-          if (res.ok) {
-            setServerError(null);
-            // An older GET still in flight when this PUT resolves could otherwise land
-            // after setQueryData and overwrite the saved value with a stale read.
-            await queryClient.cancelQueries({ queryKey: ['semgrep-settings'] });
-            queryClient.setQueryData(['semgrep-settings'], body);
-            if ('enabled' in next) void queryClient.invalidateQueries({ queryKey: ['semgrep-install-status'] });
-          } else if (res.status === 400) {
-            setServerError((body as { error?: string } | null)?.error ?? 'Invalid Semgrep settings');
-          } else {
-            setServerError(`Failed to save Semgrep settings (HTTP ${res.status})`);
-          }
+          const body = await putSettings(next);
+          setServerError(null);
+          await acceptSavedView(body, next);
         } catch (err) {
           setServerError(err instanceof Error ? err.message : String(err));
         }
@@ -109,15 +123,33 @@ export function useSemgrepSettings() {
     })();
     inFlightRef.current = run.finally(() => {
       inFlightRef.current = null;
-      setSaving(pendingRef.current !== null);
+      setQueueSaving(pendingRef.current !== null);
     });
     return inFlightRef.current;
   };
 
   const save = (patch: SemgrepSettingsPatch) => {
     pendingRef.current = { ...pendingRef.current, ...patch };
-    setSaving(true);
+    setQueueSaving(true);
     void drain();
+  };
+
+  /** Consent is one exact, awaited request and never coalesces with ordinary form saves. */
+  const saveTierConsent = async (token?: string): Promise<void> => {
+    setConsentSaving(true);
+    try {
+      if (inFlightRef.current) await inFlightRef.current;
+      const patch: SemgrepSettingsPatch = { tier: 'platform', ...(token ? { token } : {}) };
+      const body = await putSettings(patch);
+      await acceptSavedView(body, patch);
+      setServerError(null);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setServerError(message);
+      throw err instanceof Error ? err : new Error(message);
+    } finally {
+      setConsentSaving(false);
+    }
   };
 
   const [installing, setInstalling] = useState(false);
@@ -148,7 +180,8 @@ export function useSemgrepSettings() {
     settings,
     loadError: loadErrorObj ? (loadErrorObj instanceof Error ? loadErrorObj.message : String(loadErrorObj)) : null,
     save,
-    saving,
+    saveTierConsent,
+    saving: queueSaving || consentSaving,
     serverError,
     installed,
     installStatusError,
