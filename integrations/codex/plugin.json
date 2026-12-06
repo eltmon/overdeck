@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "overdeck",
+  "version": "0.94.0",
+  "description": "See and steer your Overdeck coding agents from Codex: read conversations, see prompts that wait for you, and, with the access you grant, send messages and answer prompts.",
+  "author": { "name": "Overdeck" },
+  "homepage": "https://overdeck.ai",
+  "repository": "https://github.com/eltmon/overdeck",
+  "license": "MIT",
+  "keywords": ["overdeck", "coding-agents", "mcp", "orchestration"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Overdeck",
+        "shortDescription": "See and steer your Overdeck coding agents.",
+        "longDescription": "Read Overdeck conversations, see prompts that wait for you, and, with the access you grant, send messages and answer prompts. Runs the Overdeck connector on your computer.",
+        "developerName": "Overdeck",
+        "category": "Coding",
+        "websiteURL": "https://overdeck.ai",
+        "logo": "./assets/logo.svg",
+        "composerIcon": "./assets/logo.svg"
+      }
+    }
+  }
+}
