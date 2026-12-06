@@ -836,7 +836,7 @@ export async function completePlanningForIssue(options: {
     if (effectiveAutoSpawn && workspacePath) {
       await commitWorkspacePlanArtifacts(workspacePath, id);
     }
-    // PAN-4683: the branch tracks origin/main, so push it with an explicit refspec.
+    // PAN-4683: keep the planning push destination explicit and independent of local Git defaults.
     const push = workspacePath && existsSync(join(workspacePath, '.git'))
       ? await pushFeatureBranch({ cwd: workspacePath, branch: `feature/${issueLower}` })
       : { pushed: false, reason: 'no workspace git checkout' };
