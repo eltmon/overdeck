@@ -11,6 +11,8 @@ import { registrationFor, registrationLines } from '../../../src/lib/mcp/connect
 const pluginJsonPath = new URL('../../../integrations/grok-bot/.cursor-plugin/plugin.json', import.meta.url);
 const mcpJsonPath = new URL('../../../integrations/grok-bot/mcp.json', import.meta.url);
 const licensePath = new URL('../../../integrations/grok-bot/LICENSE', import.meta.url);
+const labelMcpJsonPath = new URL('../../../integrations/grok-bot/variants/label/mcp.json', import.meta.url);
+const labelVariablesPath = new URL('../../../integrations/grok-bot/variants/label/variables.json', import.meta.url);
 const skillPath = new URL('../../../integrations/grok-bot/skills/overdeck/SKILL.md', import.meta.url);
 const rootLicensePath = new URL('../../../integrations/LICENSE', import.meta.url);
 const readmePath = new URL('../../../integrations/grok-bot/README.md', import.meta.url);
@@ -68,6 +70,19 @@ describe('integrations/grok-bot manifest', () => {
     expect(viewBox?.[1]).toBe(viewBox?.[2]);
     const plate = svg.match(/<rect[^>]*\swidth="(\d+)"/);
     expect(plate?.[1]).toBe(viewBox?.[1]);
+  });
+
+  it('the label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)', () => {
+    const text = readFileSync(labelMcpJsonPath, 'utf-8');
+    expect(text).toBe(grokBotMcpJson({ url: 'https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp' }) + '\n');
+  });
+
+  it('every ${NAME} placeholder in the label variant names a variable in variables.json', () => {
+    const variables = JSON.parse(readFileSync(labelVariablesPath, 'utf-8'));
+    expect(variables).toMatchObject({ type: 'object', required: ['OVERDECK_LABEL'], properties: { OVERDECK_LABEL: { type: 'string' } } });
+    const names = [...readFileSync(labelMcpJsonPath, 'utf-8').matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(Object.keys(variables.properties), name).toContain(name);
   });
 
   it('LICENSE is a byte copy of integrations/LICENSE', () => {
