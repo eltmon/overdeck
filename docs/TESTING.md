@@ -208,6 +208,16 @@ job).
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
+### CPU-bound differential corpora over the 5 s default
+
+A differential test that runs every variant of every route through the gate and the router grows
+with routes × table rows, so it can pass locally and time out on a loaded CI runner as routes are
+added. Build each lookup once (a `Map` keyed by the same string the scan compared, keeping the
+first row for a key) and memoize pure per-target lookups by their input, then give the case an
+explicit `it(name, { timeout: 30_000 }, fn)`. Never memoize a production lookup keyed by request
+input. Example: the PAN-5747 case in `src/dashboard/server/__tests__/route-auth-policy.test.ts`
+(PAN-6160).
+
 ### Real-I/O tests over the 5 s default
 
 A case that runs many real subprocesses (git, a bare remote, several clones) can pass locally
