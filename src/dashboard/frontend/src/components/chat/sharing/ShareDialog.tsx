@@ -84,7 +84,7 @@ function errorMessage(error: unknown): string {
 }
 
 const PROMPT_ERRORS: Record<string, string> = {
-  invalid_prompt: 'Prompts cannot be empty or start with /, ! or #.',
+  invalid_prompt: 'Prompts cannot be empty, start with /, ! or #, or contain control characters.',
   too_long: 'Prompts can be at most 8,000 characters.',
   queue_full: 'The queue is full. Try again later.',
   share_not_live: 'This share is not live.',

@@ -17,6 +17,7 @@ import { screenComposerPayloadPresence, type ComposerPayloadPresence } from '../
 import { paneHasBlockingChoiceMenu } from '../pane-choice-menu.js';
 import { toWellFormedText } from '../well-formed-text.js';
 import { herdrPaneReadText } from './herdr-pane-read.js';
+import { sanitizePanePasteText } from './pane-paste-text.js';
 import { STEER_HERDR_KEYS, type SubmitMode } from './steer-keys.js';
 
 /**
@@ -50,7 +51,8 @@ export async function pasteAndSubmitHerdrPane(
   mode: SubmitMode = 'enter',
   deps: HerdrSubmitDeps = {},
 ): Promise<HerdrSubmitOutcome> {
-  const text = toWellFormedText(rawText);
+  // PAN-6231: the pane receives the sanitized text, and the composer checks below compare against it.
+  const text = sanitizePanePasteText(toWellFormedText(rawText));
   const sleep = deps.sleep ?? defaultSleep;
   const now = deps.now ?? Date.now;
   const keys = mode === 'steer' ? [...STEER_HERDR_KEYS] : ['enter'];

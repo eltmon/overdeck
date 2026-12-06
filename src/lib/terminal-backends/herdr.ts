@@ -47,6 +47,7 @@ import {
 import { herdrPaneReadText } from './herdr-pane-read.js';
 import { controlTerminal, observeTerminal, sizeHerdrTerminal } from './herdr-stream.js';
 import { HERDR_BLOCKED_AFTER_PASTE, pasteAndSubmitHerdrPane } from './herdr-submit.js';
+import { sanitizePanePasteText } from './pane-paste-text.js';
 import { adoptIssueWorkspace, listIssueWorkspaces, type HerdrWorkspaceInfo } from './herdr-workspaces.js';
 import { checkPrompt } from './prompt-guard.js';
 import { registerTerminalBackend } from './registry.js';
@@ -819,7 +820,7 @@ export class HerdrBackend implements TerminalBackend {
       try {
         const result = await this.api.call<{ agent?: HerdrPaneInfo }>(
           'agent.prompt',
-          { target: handle, text, ...(wait ? { wait } : {}) },
+          { target: handle, text: sanitizePanePasteText(text), ...(wait ? { wait } : {}) },
           { timeoutMs: (options.wait?.timeoutMs ?? 30_000) + 10_000 },
         );
         return {

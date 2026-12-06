@@ -32,6 +32,7 @@ import {
   shellQuote,
 } from './remote-tmux.js';
 import type { RemoteTmuxTarget } from './remote-tmux.js';
+import { sanitizePanePasteText } from '../terminal-backends/pane-paste-text.js';
 
 export type RemoteKeyedDeliveryOutcome = 'delivered' | 'deduplicated';
 
@@ -184,7 +185,8 @@ export async function deliverRemoteKeyed(
     const targetOption = dedupTargetOptionName(dedupKey);
     // The buffer is needed for a fresh paste AND for a re-paste after a
     // repair or a target mismatch.
-    const messageBase64 = Buffer.from(message).toString('base64');
+    // PAN-6231: the remote pane receives the sanitized text.
+    const messageBase64 = Buffer.from(sanitizePanePasteText(message)).toString('base64');
     await run(
       `mkdir -p ${shellQuote(`${REMOTE_PAN_DIR}/prompts`)} && echo ${shellQuote(messageBase64)} | base64 -d > ${shellQuote(promptFile)}`,
     );

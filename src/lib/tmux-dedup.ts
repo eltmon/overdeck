@@ -49,6 +49,7 @@ import {
   type ComposerPayloadPresence,
   type PaneViewport,
 } from './pane-composer.js';
+import { sanitizePanePasteText } from './terminal-backends/pane-paste-text.js';
 
 const DEDUP_KEY_RE = /^[A-Za-z0-9:_-]+$/;
 
@@ -348,13 +349,15 @@ async function repairPoisonedMarkers(
  */
 export async function sendKeysDedup(
   sessionName: string,
-  keys: string,
+  rawKeys: string,
   dedupKey: string,
   caller?: string,
   deps: KeyedTmuxDeps = {},
 ): Promise<KeyedTmuxPhase> {
   validateSessionName(sessionName);
   assertValidDedupKey(dedupKey);
+  // PAN-6231: the pane receives the sanitized text, and the composer checks below compare against it.
+  const keys = sanitizePanePasteText(rawKeys);
   const read = deps.readMarker ?? readMarker;
   const readStrict = deps.readMarkerStrict ?? readMarkerStrict;
   const terminalOption = dedupTerminalOptionName(dedupKey);
