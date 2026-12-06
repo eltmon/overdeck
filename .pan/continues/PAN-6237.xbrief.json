@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:31:35.672Z",
+  "updated": "2026-12-06T23:38:12.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6237",
       "claimedAt": "2026-12-06T23:31:35.672Z"
+    },
+    "claude-submission": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:38:12.608Z"
     }
   }
 }
