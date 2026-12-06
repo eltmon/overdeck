@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-05T22:08:50.696Z",
+  "updated": "2026-12-06T01:18:27.010Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,7 +10,7 @@
   "sessionHistory": [],
   "items": {
     "host-deps-extract": {
-      "status": "blocked"
+      "status": "pending"
     }
   }
 }
