@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6219",
   "created": "2026-12-06T20:22:30.853Z",
-  "updated": "2026-12-06T20:25:05.969Z",
+  "updated": "2026-12-06T20:26:21.412Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,18 @@
       "doneAt": "2026-12-06T20:24:59.685Z"
     },
     "bot-ids-drift": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6219",
-      "claimedAt": "2026-12-06T20:25:05.969Z"
+      "claimedAt": "2026-12-06T20:25:05.969Z",
+      "doneAt": "2026-12-06T20:26:21.412Z"
+    },
+    "bot-ids-drift.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:26:21.412Z"
+    },
+    "bot-ids-drift.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:26:21.412Z"
     }
   }
 }
