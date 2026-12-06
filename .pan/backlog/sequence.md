@@ -1,11 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T17:37:20Z · model: claude-opus-5-5 · open: 770_
+_Last sequenced: 2026-12-06T18:08:03Z · model: claude-opus-5-5 · open: 771_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6195 | M | critical | ok |  |  | Prompts flagged 'needs a careful read' show no command, buttons or Open terminal in the conversation view; agents stay blocked. |
+| 1 | PAN-6212 | M | high | ok |  |  | Cost reconciler skips nested <session>/subagents transcripts and throws on files over Node's max string; ~382k requests (~$34k) missing. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -147,6 +147,7 @@ _Last sequenced: 2026-12-06T17:37:20Z · model: claude-opus-5-5 · open: 770_
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
+| 82 | PAN-6213 | M | medium | ok |  |  | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -242,7 +243,7 @@ _Last sequenced: 2026-12-06T17:37:20Z · model: claude-opus-5-5 · open: 770_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started. |
+| 200 | PAN-6086 | M | medium | ok |  | PAN-6212 | Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -778,9 +779,9 @@ _Last sequenced: 2026-12-06T17:37:20Z · model: claude-opus-5-5 · open: 770_
 
 ## Rationale detail
 
-### PAN-6195 (rank 1)
+### PAN-6212 (rank 1)
 
-New in-pipeline bug, pinned at rank 1 as in-pipeline work. Any agent Bash call with a safety warning or a long line blocks its subagent and the Flywheel until the operator finds the prompt in a terminal, so it stalls autonomous runs.
+New in-pipeline substrate bug, pinned at rank 1 (the slot PAN-6195 vacated on close). It names two verified code-level causes in reconciler.ts and blocks the PAN-6086 spend-report rerun.
 
 ### PAN-5566 (rank 7)
 
@@ -1105,21 +1106,21 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T17:37:20Z",
+  "generatedAt": "2026-12-06T18:08:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 770,
+  "openCount": 771,
   "nodes": [
     {
-      "issue": "PAN-6195",
+      "issue": "PAN-6212",
       "rank": 1,
       "size": "M",
-      "importance": "critical",
-      "score": 80,
+      "importance": "high",
+      "score": 76,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Prompts flagged 'needs a careful read' show no command, buttons or Open terminal in the conversation view; agents stay blocked.",
-      "rationale": "New in-pipeline bug, pinned at rank 1 as in-pipeline work. Any agent Bash call with a safety warning or a long line blocks its subagent and the Flywheel until the operator finds the prompt in a terminal, so it stalls autonomous runs.",
+      "why": "Cost reconciler skips nested <session>/subagents transcripts and throws on files over Node's max string; ~382k requests (~$34k) missing.",
+      "rationale": "New in-pipeline substrate bug, pinned at rank 1 (the slot PAN-6195 vacated on close). It names two verified code-level causes in reconciler.ts and blocks the PAN-6086 spend-report rerun.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2960,6 +2961,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6213",
+      "rank": 82,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals.",
+      "rationale": "New UI bug found in PAN-6042 UAT; placed beside comparable operator-UX bugs (PAN-5636, PAN-6211). Clear cause, repro and expected fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -4183,7 +4197,9 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6212"
+      ],
       "why": "Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started.",
       "rationale": "Rank kept at 200; the only delta is the planning label, and the body is unchanged.",
       "gate": "auto",
@@ -11947,6 +11963,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 0.95
     },
     {
+      "from": "PAN-6042",
+      "to": "PAN-6213",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6064",
       "to": "PAN-6042",
       "type": "informs",
@@ -12197,6 +12220,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6212",
+      "to": "PAN-6086",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
