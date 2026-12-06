@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T21:51:47.156Z",
+  "updated": "2026-12-06T21:53:06.070Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,22 @@
       "doneAt": "2026-12-06T21:50:25.860Z"
     },
     "card-answers-account-dialog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6224",
-      "claimedAt": "2026-12-06T21:51:47.155Z"
+      "claimedAt": "2026-12-06T21:51:47.155Z",
+      "doneAt": "2026-12-06T21:53:06.070Z"
+    },
+    "card-answers-account-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:53:06.070Z"
+    },
+    "card-answers-account-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:53:06.070Z"
+    },
+    "card-answers-account-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:53:06.070Z"
     }
   }
 }
