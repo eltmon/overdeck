@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:57:03.096Z",
+  "updated": "2026-12-06T23:57:05.701Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -209,6 +209,11 @@
     "grok-bot-label-variant.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T23:57:03.096Z"
+    },
+    "grok-bot-publishing-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:57:05.701Z"
     }
   }
 }
