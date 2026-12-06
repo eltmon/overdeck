@@ -226,7 +226,15 @@ draft key `home-composer` (so the draft survives a reload) and
 `excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
 `/usage-limits`, `/pan handoff …` and `/pan fork …`), over a toolbar with
 `+`, the project chip, the model and Thinking pickers, Send mode, a mic and
-`HomeSendButton`. The `@` file menu works only with a project (`fileRootId` is
+`HomeSendButton`. The toolbar is one row at `sm` and up (PAN-6168): `+`, the
+mic and `HomeSendButton` never shrink, and `HomeSendButton` stays at the
+right end. The card carries `.homeComposerCard` (`container: home-composer /
+inline-size`); below 740 px of card content the Send-mode and Thinking chips
+show their compact labels (`EffortPicker`/`SendModeMenu` `collapsible` prop:
+both labels render, CSS picks one, `aria-label` keeps the full name), and
+after that the model label truncates with its name in the trigger's `title`.
+Below 640 px of viewport the row wraps once so the project chip takes its
+own row (PAN-6032 NFR-3). The `@` file menu works only with a project (`fileRootId` is
 `project:<key>`); `skillContext` is `{ projectKey }` or `{ global: true }`, so
 the `$` and `/` skill lists follow the chip (`GET /api/skills/overrides?project=`).
 Four routes:
