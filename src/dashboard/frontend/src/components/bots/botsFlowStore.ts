@@ -120,7 +120,8 @@ export interface BotsFlowState {
   retry: (platform: BotPlatform, facts: MachineFacts, deps?: BotsFlowDeps) => Promise<void>;
   cancel: (platform: BotPlatform, opts: { otherActive: boolean; signInsActive: boolean }, deps?: BotsFlowDeps) => Promise<void>;
   turnOffAddress: (deps?: BotsFlowDeps) => Promise<void>;
-  markDecided: (platform: BotPlatform, decision: 'approve' | 'deny', expect: FlowExpect, deps?: BotsFlowDeps) => void;
+  /** `at` is the decision time; the row stamps it before sending the decision (D-15a). */
+  markDecided: (platform: BotPlatform, decision: 'approve' | 'deny', expect: FlowExpect, at?: number) => void;
   finishIfConnected: (platform: BotPlatform, allConnections: readonly BotConnection[]) => void;
   finishFlow: (platform: BotPlatform) => void;
   closeDialog: () => void;
@@ -374,19 +375,18 @@ export const useBotsFlowStore = create<BotsFlowState>((set, get) => {
       else announce('Public address off.');
     },
 
-    markDecided: (platform, decision, expect, deps = defaultBotsFlowDeps) => {
+    markDecided: (platform, decision, expect, at = Date.now()) => {
       if (decision === 'deny') {
         setFlow(platform, undefined);
         announce(DENIED_ANNOUNCEMENT);
         return;
       }
-      const now = deps.now();
       const flow = get().flows[platform];
       setFlow(platform, {
-        ...(flow ?? { step: 0, startedAt: now, copied: false, turnedOn: { publicMcp: false, relay: false } }),
+        ...(flow ?? { step: 0, startedAt: at, copied: false, turnedOn: { publicMcp: false, relay: false } }),
         phase: 'approved',
         expect,
-        decidedAt: now,
+        decidedAt: at,
       });
       announce('Approved.');
     },
