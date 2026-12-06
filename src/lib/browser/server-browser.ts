@@ -70,6 +70,7 @@ import { answerFileChooser, installFileChooser, type BrowserUploadFile } from '.
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
+import { disposeTabChrome, initialTabChrome, installTabChrome } from './tab-chrome.js';
 import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
@@ -370,6 +371,7 @@ export const make = (deps: ServerBrowserDeps) =>
           restoredHistory: null,
           zoomFactor: 1,
           certificateCancels: new Map(),
+          chrome: initialTabChrome(snapshot, previous?.chrome),
         };
         // §5.8–§5.10: navigation gate, permission shim, certificate handler; never fail the tab.
         await installTabGuards(tab, {
@@ -479,12 +481,14 @@ export const make = (deps: ServerBrowserDeps) =>
         recovery.onTabLive(tab);
         memorySaver.onTabLive(tab);
         partitions.onTabLive(tab);
+        void installTabChrome(tab, internals).catch((error) => internals.warn('[browser] chrome install failed:', error));
       },
       onTabGone: (tab, closedTab) => {
         notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
         partitions.onTabGone(tab, closedTab);
+        disposeTabChrome(tab);
       },
       onNavigated: (tab) => {
         recovery.onNavigated(tab);
@@ -728,6 +732,7 @@ export const make = (deps: ServerBrowserDeps) =>
           canGoBack: saved.history !== null && saved.history.index > 0,
           canGoForward: saved.history !== null && saved.history.index < saved.history.entries.length - 1,
           createdAt: new Date(saved.createdAt).toISOString(),
+          ...(saved.chrome === undefined ? {} : { chrome: saved.chrome }),
         });
       });
       // One bad row is skipped; building the host never fails (it is in the boot layer graph).

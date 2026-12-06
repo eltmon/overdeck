@@ -12,6 +12,9 @@
  * branches. The first operating viewer of an unclaimed tab takes control on attach and a
  * leaving controller hands it back (tab-control.ts); input goes to viewer-input.ts.
  * server-browser.ts keeps P1's viewer count around this and wires it into the service.
+ *
+ * PAN-6039 (P3): after the attach outputs the chrome features' `onAttach` hooks run
+ * (tab-chrome.ts), and a `chrome` tab event re-sends the tab's snapshot.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -19,6 +22,7 @@ import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@o
 import { Effect, PubSub, Queue, Schema } from 'effect';
 
 import type { ServerTab, ViewerOutput, ViewerState } from './host-types.js';
+import { attachTabChrome } from './tab-chrome.js';
 import { autoTakeOnAttach, broadcastControl, disconnectViewer } from './tab-control.js';
 import { handleViewerInput, releaseViewerInput, type ViewerInputDeps } from './viewer-input.js';
 
@@ -61,9 +65,20 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   'externalAppClosed',
   'popup',
   'unavailable',
+  // PAN-6039 chrome outputs; a lost `linkHover` is replaced by the next one.
+  'tabs',
+  'shortcut',
+  'contextMenu',
+  'clipboard',
+  'findResult',
+  'downloads',
+  'dropTicket',
 ]);
-/** Without its latest size, control and tab the viewer cannot draw or map input at all. */
-const STATE: ReadonlyArray<ViewerOutput['type']> = ['control', 'viewport', 'tab'];
+/**
+ * Without its latest size, control and tab the viewer cannot draw or map input at all; the
+ * owner's tabs, downloads and hovered link are also latest-only.
+ */
+const STATE: ReadonlyArray<ViewerOutput['type']> = ['control', 'viewport', 'tab', 'tabs', 'downloads', 'linkHover'];
 
 /** The viewer's own CDP session could not be opened; the host reports it as an operation error. */
 export class BrowserViewerSessionError extends Schema.TaggedErrorClass<BrowserViewerSessionError>()(
@@ -216,6 +231,10 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       }
       if (event.tabId !== input.tabId) return Effect.void;
       if (event.type === 'closed') return Effect.sync(() => viewer.push({ type: 'gone' }));
+      // PAN-6039: a chrome event carries no snapshot; read the committed one.
+      if (event.type === 'chrome') {
+        return manager.getCommitted(input.tabId).pipe(Effect.tap((snapshot) => Effect.sync(() => pushSnapshot(snapshot))), Effect.ignore);
+      }
       if (event.type !== 'navigated' && latest === null) {
         // Before the first snapshot: read it (a `navigated` event carries its own).
         return manager.get(input.tabId).pipe(Effect.tap((snapshot) => Effect.sync(() => pushSnapshot(snapshot))), Effect.ignore);
@@ -229,6 +248,8 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     pushSnapshot(snapshot);
     viewer.push({ type: 'viewport', width: snapshot.viewport.width, height: snapshot.viewport.height });
     autoTakeOnAttach(tab, viewer);
+    // PAN-6039: the chrome features send their own attach outputs without delaying the stream.
+    yield* Effect.forkScoped(Effect.promise(() => attachTabChrome(tab, viewer, deps.internals)));
 
     const pushStill = async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;

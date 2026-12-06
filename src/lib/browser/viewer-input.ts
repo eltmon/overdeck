@@ -13,6 +13,10 @@
  * Adaptations: no desktop view, copy-read, probe or viewport presets; `resize` is Fill only
  * (D-8): clamped to the contract's viewport bounds and recorded in the tab snapshot and the
  * restore list. History and reload use the host's own steps, so restored history (P1) applies.
+ *
+ * PAN-6039 (P3): the chrome inputs go to chrome-input.ts. `adjust` from any operating viewer
+ * runs at once, outside the queue; the other chrome inputs are the controller's and join the
+ * `human` lane like page input.
  */
 import {
   BROWSER_STREAM_TEXT_LIMIT,
@@ -24,6 +28,7 @@ import {
 } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
+import { dispatchChromeInput, isChromeInput } from './chrome-input.js';
 import { settleOnAuth } from './document-fetch.js';
 import { answerExternalApp } from './external-app.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
@@ -37,7 +42,8 @@ const VIEWER_NAVIGATION_OPTIONS = { waitUntil: 'commit', timeout: NAVIGATION_TIM
 
 /** The host steps viewer input uses; they run unqueued because the input already holds the lane. */
 export interface ViewerInputDeps {
-  readonly internals: Pick<BrowserHostInternals, 'manager' | 'warn' | 'updateStored'>;
+  /** The chrome features (PAN-6039) receive the host internals with their inputs. */
+  readonly internals: BrowserHostInternals;
   readonly goHistory: (tab: ServerTab, delta: -1 | 1) => Promise<void>;
   readonly reload: (tab: ServerTab, options: { readonly ignoreCache: boolean }) => Promise<void>;
 }
@@ -245,6 +251,8 @@ export const handleViewerInput = async (
 ): Promise<void> => {
   if (!viewer.canOperate) return;
   if (message.type === 'takeControl') return takeControl(tab, viewer);
+  // PAN-6039: viewport, zoom, appearance and mute are any operating viewer's, and wait for no page input.
+  if (message.type === 'adjust') return Effect.runPromise(dispatchChromeInput(tab, viewer, message, deps.internals));
   if (tab.control.controller !== viewer.id) return;
   if (message.type === 'releaseControl') return releaseControl(tab, viewer, () => releaseViewerInput(viewer));
   if (message.type === 'ack') return;
@@ -258,6 +266,9 @@ export const handleViewerInput = async (
       username: message.username,
       password: message.password,
     });
+  }
+  if (isChromeInput(message)) {
+    return tab.control.human(viewer.id, () => Effect.runPromise(dispatchChromeInput(tab, viewer, message, deps.internals)));
   }
   const dispatch = (input: BrowserStreamInput) => dispatchViewerInput(tab, viewer, input, deps);
   if (message.type === 'mouse' && message.action === 'move' && message.button === 'none' && message.buttons === 0) {

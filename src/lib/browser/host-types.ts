@@ -9,13 +9,17 @@
  * loading and load error, last report, initial navigation, viewers and closing. Overdeck adds
  * the owner, hidden flag, page generation, crash times, protections, the main-frame POST mark
  * and restored history. P2 (PAN-6038) adds the attached stream viewers and their output.
+ * P3 (PAN-6039) adds the tab's chrome state and the chrome feature seam (tab-chrome.ts).
  */
 import type {
   BrowserNavStatus,
   BrowserStreamDialog,
+  BrowserStreamInput,
   BrowserTabOwner,
+  BrowserTabPdf,
   BrowserTabSnapshot,
   BrowserViewerOutput,
+  BrowserViewportSetting,
 } from '@overdeck/contracts';
 import type { Effect } from 'effect';
 import type { BrowserContext, CDPSession, FileChooser, Page } from 'playwright-core';
@@ -119,6 +123,19 @@ export interface PendingExternalApp {
   readonly offeredTo: string | null;
 }
 
+/** PAN-6039: the browser chrome's per-page state; seeded from the snapshot when the page is made. */
+export interface TabChromeState {
+  viewportSetting: BrowserViewportSetting;
+  muted: boolean;
+  /** The page plays unmuted media (chrome probe `media`). */
+  audible: boolean;
+  /** PNG data URL of the page's icon. */
+  favicon: string | null;
+  pdf: BrowserTabPdf | null;
+  /** The URL the tab last recorded in history, so a reload records no second visit. */
+  lastHistoryUrl: string | null;
+}
+
 export interface ServerTab {
   readonly tabId: string;
   readonly owner: BrowserTabOwner;
@@ -169,6 +186,8 @@ export interface ServerTab {
   readonly certificateCancels: Map<string, { readonly errorType: string; readonly at: number }>;
   /** PAN-6044: the per-tab guards (tab-guards.ts); set once they are installed. */
   guards?: TabGuards;
+  /** PAN-6039: viewport setting, mute, favicon, PDF and history state of the chrome features. */
+  readonly chrome: TabChromeState;
 }
 
 /** PAN-6044: the handle `installTabGuards` leaves on a tab. */
@@ -238,4 +257,28 @@ export interface BrowserHostHooks {
   readonly onEngineLost: (context: BrowserContext) => void;
   readonly onEngineStartFailed: (failure: BrowserEngineFailure) => void;
   readonly onEngineStarted: () => void;
+}
+
+/** PAN-6039: the `/ws/browser` inputs the chrome features handle; P2's dispatch handles every other type. */
+export type ChromeInputType = 'adjust' | 'dropStart' | 'find' | 'findStop' | 'editCommand' | 'contextAction' | 'paste';
+export type ChromeInput = Extract<BrowserStreamInput, { readonly type: ChromeInputType }>;
+
+/**
+ * PAN-6039 (§6.2): one browser chrome feature (`src/lib/browser/tab-*.ts`). tab-chrome.ts calls
+ * every feature's hooks; each hook is optional, and a failing hook warns without failing the tab.
+ */
+export interface TabChromeFeature {
+  /** Runs once per live page, after P8's installTabGuards; failures warn and never fail the tab. */
+  readonly install?: (tab: ServerTab, internals: BrowserHostInternals) => Promise<void>;
+  /** Runs when a viewer attaches (after P2's own attach outputs). */
+  readonly onAttach?: (tab: ServerTab, viewer: ViewerHandle, internals: BrowserHostInternals) => Promise<void>;
+  /** Handles one chrome input; return false when the type is not this feature's. */
+  readonly input?: (
+    tab: ServerTab,
+    viewer: ViewerHandle,
+    message: ChromeInput,
+    internals: BrowserHostInternals,
+  ) => Effect.Effect<boolean>;
+  /** Runs before the page closes (close, free, crash replacement). */
+  readonly dispose?: (tab: ServerTab) => void;
 }

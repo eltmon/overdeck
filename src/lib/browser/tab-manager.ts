@@ -14,12 +14,16 @@
  * message. Reveal, adjust, markHeadless, announce and the before-close hooks belong to later
  * pillars.
  * Every snapshot is clamped to the contract's URL and title lengths.
+ * PAN-6039 (P3): `setChrome` merges the browser chrome fields and publishes `chrome`;
+ * `getCommitted` reads a snapshot after any mutation in flight has committed.
  */
 import { randomUUID } from 'node:crypto';
 
 import {
   BROWSER_URL_MAX_LENGTH,
+  FILL_BROWSER_VIEWPORT,
   truncateBrowserTitle,
+  type BrowserAppearance,
   type BrowserCertificateError,
   type BrowserNavStatus,
   type BrowserPermissionRequest,
@@ -27,7 +31,9 @@ import {
   type BrowserTabLifecycle,
   type BrowserTabListResult,
   type BrowserTabOwner,
+  type BrowserTabPdf,
   type BrowserTabSnapshot,
+  type BrowserViewportSetting,
   type BrowserViewportSize,
 } from '@overdeck/contracts';
 import { Context, DateTime, Effect, Layer, PubSub, Schema, Scope, Stream, SynchronizedRef } from 'effect';
@@ -63,6 +69,43 @@ export class BrowserInvalidUrlError extends Schema.TaggedErrorClass<BrowserInval
   }
 }
 
+/** PAN-6039: the snapshot's browser chrome fields, with their values when absent. */
+export interface BrowserTabChromeFields {
+  readonly viewportSetting: BrowserViewportSetting;
+  readonly zoomPercent: number;
+  readonly appearance: BrowserAppearance;
+  readonly muted: boolean;
+  readonly audible: boolean;
+  readonly favicon: string | null;
+  readonly pdf: BrowserTabPdf | null;
+}
+
+const CHROME_DEFAULTS: BrowserTabChromeFields = {
+  viewportSetting: FILL_BROWSER_VIEWPORT,
+  zoomPercent: 100,
+  appearance: 'system',
+  muted: false,
+  audible: false,
+  favicon: null,
+  pdf: null,
+};
+
+const CHROME_KEYS = Object.keys(CHROME_DEFAULTS) as (keyof BrowserTabChromeFields)[];
+
+/** The patch's fields that differ from the snapshot (absent fields read as their defaults). */
+const changedChrome = (
+  tab: BrowserTabSnapshot,
+  patch: Partial<BrowserTabChromeFields>,
+): Partial<BrowserTabChromeFields> => {
+  const changed: Record<string, unknown> = {};
+  for (const key of CHROME_KEYS) {
+    const next = patch[key];
+    if (next === undefined) continue;
+    if (JSON.stringify(tab[key] ?? CHROME_DEFAULTS[key]) !== JSON.stringify(next)) changed[key] = next;
+  }
+  return changed as Partial<BrowserTabChromeFields>;
+};
+
 export interface BrowserTabOpenInput {
   readonly owner: BrowserTabOwner;
   readonly url?: string;
@@ -77,6 +120,8 @@ export interface BrowserTabOpenInput {
   readonly canGoBack?: boolean;
   readonly canGoForward?: boolean;
   readonly createdAt?: string;
+  /** PAN-6039: a restored tab's persisted chrome fields (viewport setting, mute). */
+  readonly chrome?: Partial<BrowserTabChromeFields>;
   /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
   readonly beforePublish?: (snapshot: BrowserTabSnapshot) => void;
 }
@@ -124,7 +169,20 @@ export class BrowserTabManager extends Context.Service<
       readonly tabId: string;
       readonly viewport: BrowserViewportSize;
     }) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
+    /**
+     * PAN-6039: merges chrome fields into the snapshot and publishes a `chrome` event; an
+     * unchanged patch publishes nothing.
+     */
+    readonly setChrome: (
+      tabId: string,
+      patch: Partial<BrowserTabChromeFields>,
+    ) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly get: (tabId: string) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
+    /**
+     * PAN-6039: `get` after any mutation in flight has committed (events publish before their
+     * state commits). Never call it from inside a mutation, such as `beforePublish`.
+     */
+    readonly getCommitted: (tabId: string) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly list: (filter?: BrowserTabFilter) => Effect.Effect<BrowserTabListResult>;
     readonly serverEpoch: string;
     readonly events: Stream.Stream<BrowserTabEvent>;
@@ -255,6 +313,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
       viewport: input.viewport ?? DEFAULT_TAB_VIEWPORT,
       hidden: input.hidden ?? false,
       ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
+      ...changedChrome({} as BrowserTabSnapshot, input.chrome ?? {}),
       createdAt: input.createdAt ?? updatedAt,
       updatedAt,
     };
@@ -399,6 +458,24 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     },
   );
 
+  const setChrome: BrowserTabManager['Service']['setChrome'] = Effect.fn('BrowserTabManager.setChrome')(
+    function* (tabId, patch) {
+      return yield* mutateExistingTab(
+        tabId,
+        Effect.fn('BrowserTabManager.setTabChrome')(function* (tab) {
+          const changed = changedChrome(tab, patch);
+          if (Object.keys(changed).length === 0) return { next: tab, emit: null, result: tab };
+          const snapshot = { ...tab, ...changed, updatedAt: yield* currentIsoTimestamp } as BrowserTabSnapshot;
+          return {
+            next: snapshot,
+            emit: { type: 'chrome', tabId: tab.tabId, createdAt: snapshot.updatedAt },
+            result: snapshot,
+          };
+        }),
+      );
+    },
+  );
+
   const close: BrowserTabManager['Service']['close'] = Effect.fn('BrowserTabManager.close')(function* (tabId) {
     const createdAt = yield* currentIsoTimestamp;
     const closed = yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
@@ -420,6 +497,15 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     return tab;
   });
 
+  const getCommitted: BrowserTabManager['Service']['getCommitted'] = Effect.fn('BrowserTabManager.getCommitted')(
+    function* (tabId) {
+      // Taking the ref's lock waits for the mutation whose event the caller is reacting to.
+      const tab = yield* SynchronizedRef.modify(stateRef, (state) => [state.tabs.get(tabId), state] as const);
+      if (!tab) return yield* new BrowserTabNotFoundError({ tabId });
+      return tab;
+    },
+  );
+
   const list: BrowserTabManager['Service']['list'] = Effect.fn('BrowserTabManager.list')(function* (filter = {}) {
     const state = yield* SynchronizedRef.get(stateRef);
     const tabs = [...state.tabs.values()].filter(
@@ -437,7 +523,9 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     setSiteState,
     close,
     resize,
+    setChrome,
     get,
+    getCommitted,
     list,
     serverEpoch,
     events,
