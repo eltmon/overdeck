@@ -65,7 +65,7 @@ async function settle<T>(pending: Promise<T>): Promise<T> {
 describe('pasteAndSubmitHerdrPane', () => {
   it('confirms a submit on the first try', async () => {
     const text = 'send this message';
-    const nextScreen = sequentialScreens(emptyComposer, composerWith(text), emptyComposer);
+    const nextScreen = sequentialScreens(emptyComposer, emptyComposer, composerWith(text), emptyComposer);
     const { api, log } = fakeApi(({ method }) => {
       if (method === 'pane.read') return { type: 'pane_read', read: { text: nextScreen() } };
       if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
@@ -117,8 +117,9 @@ describe('pasteAndSubmitHerdrPane', () => {
   it('never presses a key when a permission menu shares the screen with the composer', async () => {
     const text = 'run the deploy script';
     const screen = [RULE, `❯ ${text}`, RULE, PERMISSION_MENU].join('\n');
+    const nextScreen = sequentialScreens(emptyComposer, screen);
     const { api, log } = fakeApi(({ method }) => {
-      if (method === 'pane.read') return { type: 'pane_read', read: { text: screen } };
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: nextScreen() } };
       if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
       return {};
     });
@@ -126,6 +127,20 @@ describe('pasteAndSubmitHerdrPane', () => {
     const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', text));
 
     expect(outcome).toBe('blocked');
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toEqual([]);
+  });
+
+  it('refuses to paste when a menu is already on screen (PAN-6224)', async () => {
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: PERMISSION_MENU } };
+      if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'run the deploy script'));
+
+    expect(outcome).toBe('menu-before-paste');
+    expect(log.filter((c) => c.method === 'pane.send_text')).toEqual([]);
     expect(log.filter((c) => c.method === 'pane.send_keys')).toEqual([]);
   });
 
