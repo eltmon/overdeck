@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T22:32:01.513Z",
+  "updated": "2026-12-06T22:32:10.344Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,6 +128,11 @@
     "frontend-fixtures-plain.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T22:32:01.513Z"
+    },
+    "frontend-fixtures-key-name": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6230",
+      "claimedAt": "2026-12-06T22:32:10.344Z"
     }
   }
 }
