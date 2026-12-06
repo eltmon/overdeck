@@ -1,7 +1,7 @@
 /**
  * Host prerequisite detection for the dashboard setup checklist (PAN-774).
  *
- * Overdeck drives host tools — tmux sessions, the Claude Code CLI, git — that
+ * Overdeck drives host tools — tmux sessions, coding-agent CLIs, git — that
  * no install flavor bundles (the desktop app ships only the dashboard). The
  * checks and harness launchers share one executable resolver so a GUI-started
  * dashboard with a minimal PATH cannot accept or reject a harness differently
@@ -111,7 +111,7 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     id: 'node',
     name: 'Node.js',
     required: true,
-    purpose: 'Runs the Claude Code CLI and the PTY supervisor',
+    purpose: 'Runs the Overdeck CLI, the dashboard and the PTY supervisor',
     versionArgs: ['--version'],
     install: {
       linux: 'Install Node 22+ from https://nodejs.org (or via nvm)',
@@ -122,8 +122,8 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
   {
     id: 'claude',
     name: 'Claude Code',
-    required: true,
-    purpose: 'The default agent harness — conversations and work agents run it',
+    required: false,
+    purpose: 'Claude Code coding agent — runs agents and conversations on Anthropic models',
     versionArgs: ['--version'],
     install: {
       linux: 'curl -fsSL https://claude.ai/install.sh | bash',

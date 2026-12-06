@@ -71,6 +71,21 @@ describe('checkSystemPrerequisites', () => {
     expect(onlyOptionalMissing.allRequiredFound).toBe(true);
   });
 
+  it('treats Claude Code as an optional coding agent (PAN-6202 FR-3)', async () => {
+    const claude = PREREQUISITES.find((definition) => definition.id === 'claude');
+    expect(claude?.required).toBe(false);
+    expect(claude?.purpose).not.toMatch(/default/i);
+    expect(PREREQUISITES.find((definition) => definition.id === 'node')?.purpose).not.toMatch(/Claude/);
+
+    const onlyClaudeMissing = await checkSystemPrerequisites(
+      async (cmd) => `${cmd} 9.9.9`,
+      async (command) => (command === 'claude' ? null : `/resolved/bin/${command}`),
+      { backend: 'tmux' },
+    );
+    expect(onlyClaudeMissing.checks.find((check) => check.id === 'claude')).toMatchObject({ found: false, required: false });
+    expect(onlyClaudeMissing.allRequiredFound).toBe(true);
+  });
+
   it('makes tmux optional and herdr required under the herdr backend (PAN-4282 D2)', async () => {
     const missingTmux = async (command: string) => (command === 'tmux' ? null : `/resolved/bin/${command}`);
     const report = await checkSystemPrerequisites(
