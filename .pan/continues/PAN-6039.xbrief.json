@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T07:12:47.444Z",
+  "updated": "2026-12-06T07:12:53.247Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -770,6 +770,11 @@
     "project-home-card.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T07:12:47.444Z"
+    },
+    "palette-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T07:12:53.246Z"
     }
   }
 }
