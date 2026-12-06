@@ -68,6 +68,7 @@ export function isModuleLoadError(reasonOrError: unknown): boolean {
   );
 }
 
+/** A failing script/stylesheet counts as a dashboard asset only on the page's origin and scheme. */
 export function sameOriginResourceUrl(source: EventTarget | string | null): string | null {
   let rawUrl: string;
   if (typeof source === 'string') {
@@ -83,6 +84,9 @@ export function sameOriginResourceUrl(source: EventTarget | string | null): stri
   if (!rawUrl) return null;
   try {
     const url = new URL(rawUrl, window.location.href);
+    // A blob: URL inherits the page's origin but is not a server asset; reloading cannot heal it
+    // (PAN-6182). Require the page's own scheme as well as its origin.
+    if (url.protocol !== window.location.protocol) return null;
     return url.origin === window.location.origin ? url.href : null;
   } catch {
     return null;

@@ -1081,6 +1081,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
+- **Asset recovery reloads on any failing script whose URL passes its guard** (`installRecovery`,
+  `src/dashboard/frontend/src/recovery.tsx`; the `index.html` boot watchdog has a copy). A `blob:` URL
+  inherits the page's origin, so a guard that compares only origin makes a CSP-blocked or revoked `blob:`
+  script reload the dashboard (the PAN-5759 negative control's "Execution context was destroyed" flake).
+  Both guards must check scheme as well as origin; PAN-6182 tracks that fix.
 - **The snapshot cache drops issues on a large install** (PAN-6156 planning) — `saveSnapshotToCache`
   (`src/dashboard/frontend/src/lib/snapshotCache.ts`) retries a `QuotaExceededError` with `issues: []`.
   An issue list of ~5.4 MB (measured 2026-12-05) passes WebKit's ~5 MB `localStorage` quota, so the
