@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6201",
   "created": "2026-12-06T15:56:42.396Z",
-  "updated": "2026-12-06T16:13:28.554Z",
+  "updated": "2026-12-06T16:14:13.477Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,10 @@
   "sessionHistory": [],
   "items": {
     "source-file-index": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6201",
-      "claimedAt": "2026-12-06T15:56:42.396Z"
+      "claimedAt": "2026-12-06T15:56:42.396Z",
+      "doneAt": "2026-12-06T16:14:13.477Z"
     },
     "backfill-estimate": {
       "status": "completed",
@@ -31,6 +32,30 @@
     "backfill-estimate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T16:13:28.554Z"
+    },
+    "source-file-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:14:13.477Z"
+    },
+    "source-file-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:14:13.477Z"
+    },
+    "source-file-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:14:13.477Z"
+    },
+    "source-file-index.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:14:13.477Z"
+    },
+    "source-file-index.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:14:13.477Z"
+    },
+    "source-file-index.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:14:13.477Z"
     }
   }
 }
