@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6196",
   "created": "2026-12-06T14:59:26.135Z",
-  "updated": "2026-12-06T15:20:35.861Z",
+  "updated": "2026-12-06T15:24:53.694Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,26 @@
       "doneAt": "2026-12-06T15:20:29.204Z"
     },
     "isolation-default-seeder": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6196",
-      "claimedAt": "2026-12-06T15:20:35.860Z"
+      "claimedAt": "2026-12-06T15:20:35.860Z",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
     }
   }
 }
