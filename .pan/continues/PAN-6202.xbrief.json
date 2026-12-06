@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:49:56.685Z",
+  "updated": "2026-12-06T15:50:01.505Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "doctor-claude-code-note.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T15:49:56.684Z"
+    },
+    "doctor-permission-mode-note": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:50:01.505Z"
     }
   }
 }
