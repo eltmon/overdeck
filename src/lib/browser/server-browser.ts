@@ -64,6 +64,7 @@ import {
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
+import { installTabDiagnostics } from './tab-diagnostics.js';
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
@@ -455,8 +456,11 @@ export const make = (deps: ServerBrowserDeps) =>
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
           restoredHistory: null,
+          consoleEntries: previous?.consoleEntries ?? [],
+          networkEntries: previous?.networkEntries ?? [],
         };
         wirePage(internals, hooks, tab);
+        installTabDiagnostics(tab);
         installSelectMenuWithdrawal(tab);
         installPageDialogs(tab);
         installFileChooser(tab);

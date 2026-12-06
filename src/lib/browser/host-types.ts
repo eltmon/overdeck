@@ -11,6 +11,8 @@
  * and restored history. P2 (PAN-6038) adds the attached stream viewers and their output.
  */
 import type {
+  BrowserAutomationConsoleEntry,
+  BrowserAutomationNetworkEntry,
   BrowserNavStatus,
   BrowserStreamDialog,
   BrowserTabOwner,
@@ -160,6 +162,9 @@ export interface ServerTab {
   mainFramePost: boolean;
   /** Back/forward entries saved when the tab was freed (§5.8). */
   restoredHistory: RestoredHistory | null;
+  /** Console and network ring buffers (PAN-6042 `tab-diagnostics.ts`); kept across a crash replacement. */
+  readonly consoleEntries: BrowserAutomationConsoleEntry[];
+  readonly networkEntries: BrowserAutomationNetworkEntry[];
 }
 
 /** What the page wiring and the recovery, popup and Memory Saver modules may do to the host. */

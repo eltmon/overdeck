@@ -61,6 +61,15 @@ describe('ServerBrowser core (PAN-6037)', () => {
     expect(refused).toMatchObject({ _tag: 'BrowserTabLimitError', maxTabs: 2 });
   });
 
+  it('installs the console and network diagnostics on every page it creates (PAN-6042)', async () => {
+    const harness = hostHarness();
+    await harness.run(open({ owner: issue }));
+    const page = harness.context.pagesOpened[0]!;
+    expect(page.listenerCount('console')).toBe(1);
+    expect(page.listenerCount('response')).toBe(1);
+    expect(page.listenerCount('requestfailed')).toBeGreaterThanOrEqual(2);
+  });
+
   it('sets LoadFailed from a main-frame request failure and ignores ERR_ABORTED', async () => {
     const harness = hostHarness();
     const opened = await harness.run(open({ owner: issue }));
