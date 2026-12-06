@@ -19,7 +19,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { deleteBrowserNote, listBrowserNotes } from '../../../../../lib/browserNotes'
+import { captureBrowserDesign, deleteBrowserNote, listBrowserNotes } from '../../../../../lib/browserNotes'
 import type { BrowserStreamControl } from '../../../../../lib/browserStream'
 
 /** The stream's own key field; keys typed there belong to Design Mode, not to a form field. */
@@ -29,6 +29,25 @@ const STREAM_KEY_FIELD = 'textarea[aria-label="Browser page"]'
 export const NOTE_ERASE_UNDO_MS = 5_000
 
 const TOOL_KEYS: Readonly<Record<string, BrowserDesignTool>> = { v: 'select', g: 'grab', r: 'region', d: 'draw', e: 'erase' }
+
+/** FR-10: arrow keys walk the DOM from the held or hovered element. */
+const NAV_KEYS: Readonly<Record<string, 'parent' | 'child' | 'previous' | 'next'>> = {
+  ArrowUp: 'parent',
+  ArrowDown: 'child',
+  ArrowLeft: 'previous',
+  ArrowRight: 'next',
+}
+
+export const COPIED_CONTEXT_TOAST = 'Copied element context'
+
+export interface GrabMenuOffer {
+  readonly id: string
+  readonly label: string
+  readonly x: number
+  readonly y: number
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export type DesignPanel = 'style' | 'tray'
 
@@ -44,6 +63,8 @@ export interface DesignModeState {
   readonly seeThrough: boolean
   /** Notes erased but still undoable; hidden from the tray and the pins. */
   readonly erasingNoteIds: readonly string[]
+  /** A Grab right-click's menu (FR-10). */
+  readonly menu: GrabMenuOffer | null
 }
 
 export interface DesignMode extends DesignModeState {
@@ -61,6 +82,11 @@ export interface DesignMode extends DesignModeState {
   readonly setStyle: (property: BrowserDesignStyleProperty, value: string | null) => void
   /** Hides a note with an Undo toast and deletes it after NOTE_ERASE_UNDO_MS (FR-4). */
   readonly eraseNote: (noteId: string) => void
+  /** Copies these elements' context text (the host answers `designGrab`). */
+  readonly copyContext: (ids: readonly string[]) => void
+  /** Copies a PNG of these elements (host capture) to the clipboard. */
+  readonly copyScreenshot: (ids: readonly string[]) => void
+  readonly closeMenu: () => void
   readonly refreshNotes: () => void
   /** Feed every stream output; Design Mode reads its own. */
   readonly onOutput: (output: BrowserViewerOutput) => void
@@ -94,7 +120,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 const isToggle = (event: ReactKeyboardEvent) =>
   event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey && toolLetter(event) === 'd'
 
-const OFF: DesignModeState = { on: false, tool: 'select', state: null, notes: [], panels: [], seeThrough: false, erasingNoteIds: [] }
+const OFF: DesignModeState = { on: false, tool: 'select', state: null, notes: [], panels: [], seeThrough: false, erasingNoteIds: [], menu: null }
 
 export function useDesignMode(options: {
   readonly tabId: string | null
@@ -148,7 +174,35 @@ export function useDesignMode(options: {
       panels: current.panels.includes(panel) ? current.panels.filter((open) => open !== panel) : [...current.panels, panel],
     }))
 
+  const copyContext = (ids: readonly string[]) => {
+    if (mode.on && ids.length > 0) send({ type: 'designGrab', ids: ids.slice(0, 32) })
+  }
+  const copyScreenshot = (ids: readonly string[]) => {
+    if (!tabId || ids.length === 0) return
+    captureBrowserDesign(tabId, { target: 'elements', ids })
+      .then((png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]))
+      .then(() => toast('Copied element screenshot'))
+      .catch((error: unknown) => toast(`Couldn't copy: ${errorText(error)}`))
+  }
+  const closeMenu = () => setMode((current) => ({ ...current, menu: null }))
+
   const onOutput = (output: BrowserViewerOutput) => {
+    // FR-10: a Grab click copies through the same path as every other copy.
+    if (output.type === 'designPicked') {
+      copyContext([output.id])
+      return
+    }
+    if (output.type === 'designGrab') {
+      navigator.clipboard
+        .writeText(output.text)
+        .then(() => toast(COPIED_CONTEXT_TOAST))
+        .catch((error: unknown) => toast(`Couldn't copy: ${errorText(error)}`))
+      return
+    }
+    if (output.type === 'designMenu') {
+      setMode((current) => ({ ...current, menu: { id: output.id, label: output.label, x: output.x, y: output.y } }))
+      return
+    }
     if (output.type !== 'designState') return
     if (output.ended) {
       if (output.ended.message) toast(output.ended.message)
@@ -196,12 +250,34 @@ export function useDesignMode(options: {
       return
     }
     if (event.key === 'Escape') {
-      if (mode.panels.length > 0) setMode((current) => ({ ...current, panels: current.panels.slice(0, -1) }))
+      if (mode.menu) closeMenu()
+      else if (mode.panels.length > 0) setMode((current) => ({ ...current, panels: current.panels.slice(0, -1) }))
       else stop()
       return
     }
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-    const tool = TOOL_KEYS[toolLetter(event)]
+    const letter = toolLetter(event)
+    const selection = mode.state?.selection.map((target) => target.id) ?? []
+    // D-10: in Design Mode Ctrl/Cmd+C copies the selected elements; Ctrl/Cmd+X also clears them.
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && (letter === 'c' || letter === 'x')) {
+      copyContext(selection)
+      if (letter === 'x' && selection.length > 0) send({ type: 'designClear' })
+      return
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const direction = NAV_KEYS[event.key]
+    if (direction) {
+      send({ type: 'designNav', direction })
+      return
+    }
+    if (event.repeat) return
+    // FR-10: C and S act on the hovered element, else the held pick.
+    const focus = mode.state?.hover?.id ?? mode.state?.held?.id
+    if (mode.tool === 'grab' && focus && (letter === 'c' || letter === 's')) {
+      if (letter === 'c') copyContext([focus])
+      else copyScreenshot([focus])
+      return
+    }
+    const tool = TOOL_KEYS[letter]
     if (tool) setTool(tool)
   }
 
@@ -261,5 +337,5 @@ export function useDesignMode(options: {
     if (mode.on) send({ type: 'designStyle', property, value: value === null ? null : value.slice(0, 200) })
   }
 
-  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
+  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, copyContext, copyScreenshot, closeMenu, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
 }

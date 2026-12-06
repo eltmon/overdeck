@@ -214,3 +214,54 @@
   background: var(--accent);
   color: var(--foreground);
 }
+
+/* Grab: the held pick row under the palette and the right-click menu (FR-10, SPEC 29). */
+.held {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: 0 auto;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.held > svg {
+  color: var(--muted-foreground);
+}
+
+.mono {
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11.5px;
+}
+
+.grabMenu {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+}
+
+.grabMenuLabel {
+  padding: 4px 8px;
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}

@@ -5,7 +5,7 @@
  * query in DesignMode.module.css). On a page Design Mode cannot use, the reason shows in its place.
  */
 import type { BrowserDesignTool } from '@overdeck/contracts'
-import { BoxSelect, Ellipsis, Eraser, GripVertical, Hand, MousePointer2, Paintbrush, Pen, StickyNote } from 'lucide-react'
+import { BoxSelect, Camera, Copy, Ellipsis, Eraser, GripVertical, Hand, MousePointer2, Paintbrush, Pen, StickyNote } from 'lucide-react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
@@ -74,6 +74,7 @@ export function DesignPalette({ design }: { readonly design: DesignMode }) {
   }
   const pick = (tool: BrowserDesignTool) => () => design.setTool(tool)
   const hint = DESIGN_HINTS[design.tool]
+  const held = design.tool === 'grab' ? (design.state?.held ?? null) : null
 
   return (
     <>
@@ -131,6 +132,21 @@ export function DesignPalette({ design }: { readonly design: DesignMode }) {
           <span className={styles.keycap}>Esc</span>
         </button>
       </div>
+      {held ? (
+        // SPEC 29: the held pick hangs under the palette as its second row.
+        <div className={styles.held} role="group" aria-label="Held pick" style={position}>
+          <Hand size={13} aria-hidden="true" />
+          <span className={styles.mono}>{held.label}</span>
+          <button type="button" className={styles.tool} onClick={() => design.copyContext([held.id])}>
+            <Copy size={12} aria-hidden="true" />
+            Copy
+          </button>
+          <button type="button" className={styles.tool} onClick={() => design.copyScreenshot([held.id])}>
+            <Camera size={12} aria-hidden="true" />
+            Screenshot
+          </button>
+        </div>
+      ) : null}
       {hint ? (
         <div className={styles.hint} role="note">
           {hint}

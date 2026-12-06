@@ -11,6 +11,7 @@ import { useState } from 'react'
 import type { StreamBox } from '../BrowserStreamView'
 import styles from './DesignMode.module.css'
 import { DesignPalette } from './DesignPalette'
+import { GrabMenu } from './GrabMenu'
 import { NoteEditor } from './NoteEditor'
 import { NotePins } from './NotePins'
 import { NotesTray } from './NotesTray'
@@ -53,6 +54,7 @@ export function DesignLayer({ design, toLocal }: { readonly design: DesignMode; 
       ) : null}
       {showEditor ? <NoteEditor design={design} anchor={anchor} /> : null}
       {design.panels.includes('tray') ? <NotesTray design={design} /> : null}
+      <GrabMenu design={design} toLocal={toLocal} />
     </div>
   )
 }
