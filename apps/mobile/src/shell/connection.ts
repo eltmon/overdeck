@@ -21,9 +21,9 @@
  * (first or retry) also reports a closed-domain outcome through `onChannelOpen` (PAN-6156 FR-1), and
  * failed and successful secure opens log the peer connection's session id (PAN-6156 FR-2).
  */
-import { ChannelOpenError, type MachineDialer, openSecureChannel, RESPONDER_CLOSED_CAUSE, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
+import { ChannelOpenError, IK_MESSAGE2_BYTES, type MachineDialer, openSecureChannel, RESPONDER_CLOSED_CAUSE, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
-import type { TelemetryChannelOpenResult } from '@overdeck/contracts';
+import type { TelemetryChannelIdentityDetail, TelemetryChannelOpenResult } from '@overdeck/contracts';
 import { hexToBytes } from '@noble/hashes/utils.js';
 
 import { DEBUG_ERRORS, MIN_PAN_VERSION } from './config';
@@ -81,7 +81,7 @@ export interface ConnectionDeps {
   /** PAN-6156 FR-1: reports one `openLink` attempt's outcome. Dial failures use route `unknown`. Never thrown from. */
   onChannelOpen?: (
     environmentId: string,
-    outcome: { result: TelemetryChannelOpenResult; route: Route | 'unknown'; attempt: 'first' | 'retry' },
+    outcome: { result: TelemetryChannelOpenResult; route: Route | 'unknown'; attempt: 'first' | 'retry'; identityDetail: TelemetryChannelIdentityDetail },
   ) => void;
 }
 
@@ -125,6 +125,16 @@ export function channelError(error: unknown, label: string, showCode = false): C
 }
 
 /** PAN-6156: maps a secure-open failure to the closed `channel_open_result` domain (telemetry contract table). */
+/** PAN-6220 FR-7: the closed-domain shape of a message-2 failure; `none` for every other outcome. */
+export function identityDetailOf(error: unknown): TelemetryChannelIdentityDetail {
+  if (!(error instanceof ChannelOpenError) || error.code !== 'identity-refused' || error.detail.cause === RESPONDER_CLOSED_CAUSE) return 'none';
+  const bytes = error.detail.messageBytes;
+  if (bytes === undefined) return 'none';
+  if (bytes < IK_MESSAGE2_BYTES) return 'short';
+  if (bytes > IK_MESSAGE2_BYTES) return 'long';
+  return 'decrypt';
+}
+
 export function channelOpenResultOf(error: unknown): TelemetryChannelOpenResult {
   if (error instanceof ChannelOpenError) {
     switch (error.code) {
@@ -309,9 +319,14 @@ export function createConnection({
     async openLink(machine, opts = {}) {
       const startedAt = Date.now();
       const lastRawSession: { current: string | null } = { current: null };
-      const reportAttempt = (result: TelemetryChannelOpenResult, route: Route | 'unknown', attemptLabel: 'first' | 'retry'): void => {
+      const reportAttempt = (
+        result: TelemetryChannelOpenResult,
+        route: Route | 'unknown',
+        attemptLabel: 'first' | 'retry',
+        identityDetail: TelemetryChannelIdentityDetail,
+      ): void => {
         try {
-          onChannelOpen?.(machine.environmentId, { result, route, attempt: attemptLabel });
+          onChannelOpen?.(machine.environmentId, { result, route, attempt: attemptLabel, identityDetail });
         } catch {
           // Telemetry must never break the link.
         }
@@ -330,12 +345,12 @@ export function createConnection({
           );
           const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
           log(`link ${machine.label}: secure channel open over ${dialedRoute} session ${s8} after ${Date.now() - startedAt} ms`);
-          reportAttempt('ok', dialedRoute, attemptLabel);
+          reportAttempt('ok', dialedRoute, attemptLabel, 'none');
           return { stream, route: dialedRoute };
         } catch (error) {
           // Keep the remembered route (D-3): only the peer connection is suspect.
           if (dialedRaw && respondsClosed(error)) directory.dialer.evict(dialedRaw, 'responder closed');
-          reportAttempt(channelOpenResultOf(error), route, attemptLabel);
+          reportAttempt(channelOpenResultOf(error), route, attemptLabel, identityDetailOf(error));
           throw error;
         }
       };

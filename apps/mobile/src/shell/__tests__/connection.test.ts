@@ -15,7 +15,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MIN_PAN_VERSION } from '../config';
-import { channelError, ConnectionError, createConnection, DIRECT_TIMEOUT_WITH_RELAY_MS, DIRECTORY_MAX_WAIT_MS, DIRECTORY_WAIT_MS, type ConnectionDirectory } from '../connection';
+import { channelError, ConnectionError, createConnection, identityDetailOf, DIRECT_TIMEOUT_WITH_RELAY_MS, DIRECTORY_MAX_WAIT_MS, DIRECTORY_WAIT_MS, type ConnectionDirectory } from '../connection';
 import { createRelayMeter, type RelayMeter } from '../relayMeter';
 import type { PairedMachine } from '../types';
 
@@ -339,6 +339,19 @@ describe('openLink', () => {
   });
 });
 
+describe('identityDetailOf (PAN-6220 FR-7)', () => {
+  it('identityDetailOf maps a 20-byte message-2 failure to short, 48 to decrypt, 60 to long, responder-closed and ok to none', () => {
+    const msg2 = (messageBytes: number) => new ChannelOpenError('identity-refused', 'bad message 2', { messageBytes, recvError: 'x' });
+    expect(identityDetailOf(msg2(20))).toBe('short');
+    expect(identityDetailOf(msg2(48))).toBe('decrypt');
+    expect(identityDetailOf(msg2(60))).toBe('long');
+    expect(identityDetailOf(new ChannelOpenError('identity-refused', 'closed', { cause: RESPONDER_CLOSED_CAUSE }))).toBe('none');
+    expect(identityDetailOf(new ChannelOpenError('timeout', 'slow'))).toBe('none');
+    expect(identityDetailOf(new Error('not a channel error'))).toBe('none');
+    expect(identityDetailOf(undefined)).toBe('none');
+  });
+});
+
 describe('openLink retry on a responder-closed open (PAN-6156 D-3, FR-9)', () => {
   it('a responder-closed open retries once on a new peer connection and resolves; no identity error is published', async () => {
     const f = fakeDirectory({ relayAllowed: false, direct: 'ok' });
@@ -439,8 +452,8 @@ describe('openLink channel-open telemetry and session logging (PAN-6156 FR-1, FR
 
     await connection.openLink(MACHINE);
 
-    expect(onChannelOpen).toHaveBeenNthCalledWith(1, MACHINE.environmentId, { result: 'responder_closed', route: 'direct', attempt: 'first' });
-    expect(onChannelOpen).toHaveBeenNthCalledWith(2, MACHINE.environmentId, { result: 'ok', route: 'direct', attempt: 'retry' });
+    expect(onChannelOpen).toHaveBeenNthCalledWith(1, MACHINE.environmentId, { result: 'responder_closed', route: 'direct', attempt: 'first', identityDetail: 'none' });
+    expect(onChannelOpen).toHaveBeenNthCalledWith(2, MACHINE.environmentId, { result: 'ok', route: 'direct', attempt: 'retry', identityDetail: 'none' });
   });
 
   it('the secure-open failure log names the session id', async () => {
