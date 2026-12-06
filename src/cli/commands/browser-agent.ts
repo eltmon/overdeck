@@ -6,7 +6,7 @@
  *
  * Every page verb takes `--tab <id>`; mutating verbs take `--expect-url <url>`; all take
  * `--json`. `fill --value-stdin` and `eval --stdin` read the value from stdin, so a secret never
- * appears in argv.
+ * appears in argv. `annotations` (PAN-6041) reads the operator's unsent Design Mode notes.
  */
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -125,6 +125,23 @@ function statusSummary(status: Json): string {
   const who = control?.owner === 'human' ? 'a person controls it' : control?.owner === 'agent' ? `${control.agent?.label ?? 'an agent'} drives it` : 'nobody drives it';
   const dialog = status.dialog as { type: string; message: string } | null | undefined;
   return [`${String(status.tabId)}  ${String(status.url ?? '')}  (${who})`, ...(dialog ? [`Dialog (${dialog.type}): ${dialog.message}`] : [])].join('\n');
+}
+
+/** `pan browser annotations` (PAN-6041): each tab's notes as markdown, a blank line between tabs. */
+export async function showAnnotations(flags: PageFlags): Promise<void> {
+  const answer = await browserRequest(`${agentPath('notes')}${flags.tab ? `?tabId=${encodeURIComponent(flags.tab)}` : ''}`, { method: 'GET' });
+  if (!answer) return;
+  if (flags.json) {
+    console.log(JSON.stringify(answer.body, null, 2));
+    return;
+  }
+  const tabs = ((answer.body as Json).tabs ?? []) as Array<{ url?: string; notes?: unknown[]; markdown?: string }>;
+  const withNotes = tabs.filter((entry) => (entry.notes?.length ?? 0) > 0);
+  if (withNotes.length === 0) {
+    console.log(flags.tab ? `No unsent notes on ${tabs[0]?.url || flags.tab}.` : 'No unsent notes in your browser tabs.');
+    return;
+  }
+  console.log(withNotes.map((entry) => entry.markdown ?? '').join('\n\n'));
 }
 
 export function registerBrowserAgentCommands(browser: Command): void {
@@ -377,6 +394,13 @@ export function registerBrowserAgentCommands(browser: Command): void {
   pageOptions(browser.command('appearance <dark|light|system>').description('Emulate a color scheme')).action((colorScheme: string, flags: PageFlags) =>
     post('appearance', { colorScheme, ...(flags.tab ? { tabId: flags.tab } : {}) }, flags.json, () => `Appearance ${colorScheme}.`),
   );
+
+  browser
+    .command('annotations')
+    .description('Read the Design Mode notes on a tab that the operator has not sent yet')
+    .option('--tab <tabId>', 'One tab (default: every tab you can reach that has notes)')
+    .option('--json', 'Print the answer as JSON')
+    .action((flags: PageFlags) => showAnnotations(flags));
 
   const tab = browser.command('tab').description('Your browser tabs: list, show, current, create, switch, close, release');
   tab.command('list').option('--json', 'Print as JSON').description('List the tabs you can reach').action(async (flags: { json?: boolean }) => {
