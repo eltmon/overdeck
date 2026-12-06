@@ -11,6 +11,7 @@ import { DialogProvider } from '../../DialogProvider';
 import { MESSAGES_HTTP_FALLBACK_MS } from '../useMessagesHttpFallback';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import type { TerminalPendingPermission } from '../../../lib/permissionPromptView';
+import { useConversationViewRequest } from '../../../lib/conversationViewRequest';
 
 const streamTransportMock = vi.hoisted(() => ({
   listeners: new Map<string, (event: unknown) => void>(),
@@ -1922,5 +1923,52 @@ describe('ConversationPanel permission card Open terminal (PAN-6195)', () => {
     renderPanel(mockConversation, { noTerminal: true });
     expect(await screen.findByText(/Answer it from the dashboard on a computer/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
+  });
+});
+
+describe('ConversationPanel conversation-view request (PAN-6195)', () => {
+  beforeEach(() => {
+    queryClients = [];
+    fetchControl = installStrictFetchMock(({ method, url }) => defaultConversationResponse(method, url));
+    vi.clearAllMocks();
+    localStorage.clear();
+    useConversationViewRequest.setState({ name: null, at: 0 });
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await Promise.all(queryClients.map((client) => client.cancelQueries()));
+    queryClients.forEach((client) => client.clear());
+    await fetchControl.assertNoUnexpectedRequests();
+    localStorage.clear();
+    vi.clearAllMocks();
+    useConversationViewRequest.setState({ name: null, at: 0 });
+  });
+
+  it('switches terminal mode back to conversation when a request names this conversation, and ignores one for another name', async () => {
+    const onViewModeChange = vi.fn();
+    renderPanel(mockConversation, { viewMode: 'terminal', onViewModeChange });
+    await screen.findByTestId('conversation-pane-row');
+
+    act(() => { useConversationViewRequest.getState().request('some-other-conv'); });
+    expect(onViewModeChange).not.toHaveBeenCalled();
+
+    act(() => { useConversationViewRequest.getState().request(mockConversation.name); });
+    expect(onViewModeChange).toHaveBeenCalledWith('conversation');
+  });
+
+  it('a panel in conversation mode consumes the request; a later panel in terminal mode for the same conversation never re-fires it', async () => {
+    const onViewModeChange = vi.fn();
+    renderPanel(mockConversation, { viewMode: 'conversation', onViewModeChange });
+    await screen.findByTestId('conversation-pane-row');
+
+    act(() => { useConversationViewRequest.getState().request(mockConversation.name); });
+    expect(onViewModeChange).not.toHaveBeenCalled();
+    expect(useConversationViewRequest.getState().name).toBeNull();
+
+    cleanup();
+    renderPanel(mockConversation, { viewMode: 'terminal', onViewModeChange });
+    await screen.findByTestId('conversation-pane-row');
+    expect(onViewModeChange).not.toHaveBeenCalledWith('conversation');
   });
 });

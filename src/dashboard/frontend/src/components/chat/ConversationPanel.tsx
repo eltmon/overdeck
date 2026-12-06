@@ -30,6 +30,7 @@ import { acceptsInput, ConversationMachineBanner, conversationHeaderStatus, conv
 import { PendingAgentRequestCards } from './PendingAgentRequestCard';
 import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { useConversationViewRequest } from '../../lib/conversationViewRequest';
 import { ConversationHeader } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
@@ -385,6 +386,16 @@ export function ConversationPanel({
       : showTerminal && onViewModeChange
         ? () => handleViewMode('terminal')
         : () => navigateToDecisionSubject({ id: conversation.name, source: 'conversation', view: 'terminal' });
+
+  // PAN-6195: a permission toast's Answer or a Needs-you click lands on the
+  // card even when this panel was left in Terminal mode for this conversation.
+  const viewRequestName = useConversationViewRequest((s) => s.name);
+  useEffect(() => {
+    if (viewRequestName !== conversation.name) return;
+    // Consume in any mode, so a stale request can never flip the view back after the operator opens the terminal.
+    if (!useConversationViewRequest.getState().consume(conversation.name)) return;
+    if (viewMode === 'terminal' && onViewModeChange) onViewModeChange('conversation');
+  }, [viewRequestName, conversation.name, viewMode, onViewModeChange]);
 
   const isForkingHeader = !!conversation.forkStatus && conversation.forkStatus !== 'failed';
   const isForkFailedHeader = conversation.forkStatus === 'failed';

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { decisionSubjectPath, navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision';
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore';
+import { useConversationViewRequest } from '../conversationViewRequest';
 import { FOCUS_REQUEST_TTL_MS, onTerminalFocusRequest, useTerminalFocusRequest } from '../terminalFocusRequest';
 
 describe('decisionSubjectPath', () => {
@@ -96,6 +97,7 @@ describe('openPendingInputSubject (PAN-6014)', () => {
 describe('navigateToDecisionSubject', () => {
   beforeEach(() => {
     window.history.pushState({}, '', '/conv/c1');
+    useConversationViewRequest.setState({ name: null, at: 0 });
   });
 
   afterEach(() => {
@@ -114,6 +116,22 @@ describe('navigateToDecisionSubject', () => {
     const dispatch = vi.spyOn(window, 'dispatchEvent');
     navigateToDecisionSubject({ id: 'c1', source: 'conversation' });
     expect(dispatch).toHaveBeenCalledWith(expect.any(PopStateEvent));
+  });
+
+  // PAN-6195: a prompt the card can show lands on the card, even in a pane left in Terminal mode.
+  it('records a conversation view request for an inline conversation permission', () => {
+    navigateToDecisionSubject({ id: 'c1', source: 'conversation', permissionView: 'inline' });
+    expect(useConversationViewRequest.getState().name).toBe('c1');
+  });
+
+  it('records no conversation view request for a terminal-view permission', () => {
+    navigateToDecisionSubject({ id: 'c1', source: 'conversation', permissionView: 'terminal' });
+    expect(useConversationViewRequest.getState().name).toBeNull();
+  });
+
+  it('records no conversation view request for an agent target', () => {
+    navigateToDecisionSubject({ id: 'a1', source: 'agent', issueId: 'PAN-1', permissionView: 'inline' });
+    expect(useConversationViewRequest.getState().name).toBeNull();
   });
 });
 
