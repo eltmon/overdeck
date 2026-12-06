@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:38:12.608Z",
+  "updated": "2026-12-06T23:39:08.420Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -117,14 +117,31 @@
       "doneAt": "2026-12-06T23:31:25.348Z"
     },
     "grok-bot-remote-url": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6237",
-      "claimedAt": "2026-12-06T23:31:35.672Z"
+      "claimedAt": "2026-12-06T23:31:35.672Z",
+      "doneAt": "2026-12-06T23:39:08.420Z"
     },
     "claude-submission": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6237",
       "claimedAt": "2026-12-06T23:38:12.608Z"
+    },
+    "grok-bot-remote-url.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "grok-bot-remote-url.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "grok-bot-remote-url.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "grok-bot-remote-url.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
     }
   }
 }
