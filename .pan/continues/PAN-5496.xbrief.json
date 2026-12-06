@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5496",
   "created": "2026-12-06T20:14:03.727Z",
-  "updated": "2026-12-06T20:18:56.636Z",
+  "updated": "2026-12-06T20:18:58.482Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "ct-run.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:18:56.635Z"
+    },
+    "ct-schedule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5496",
+      "claimedAt": "2026-12-06T20:18:58.482Z"
     }
   }
 }
