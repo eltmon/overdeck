@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T07:05:50.668Z",
+  "updated": "2026-12-06T07:09:10.949Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,9 +242,30 @@
       "doneAt": "2026-12-06T07:05:40.470Z"
     },
     "shell-edit-regression-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6022",
-      "claimedAt": "2026-12-06T07:05:50.667Z"
+      "claimedAt": "2026-12-06T07:05:50.667Z",
+      "doneAt": "2026-12-06T07:09:10.948Z"
+    },
+    "shell-edit-regression-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:09:10.948Z"
+    },
+    "shell-edit-regression-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:09:10.948Z"
+    },
+    "shell-edit-regression-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:09:10.948Z"
+    },
+    "shell-edit-regression-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:09:10.948Z"
+    },
+    "shell-edit-regression-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:09:10.948Z"
     }
   },
   "agentModel": "claude-opus-5-5"
