@@ -95,6 +95,7 @@ src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
 src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/chat/messagesTimeline/__tests__/ContextEnvelopeBlock.test.tsx
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx
 src/components/diff/__tests__/PatchFiles.test.tsx
