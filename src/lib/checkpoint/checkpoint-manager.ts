@@ -272,21 +272,6 @@ async function diffCheckpointFilesBody(
   return files.sort((a, b) => a.path.localeCompare(b.path))
 }
 
-async function getCheckpointTimestampBody(cwd: string, agentId: string, turnId: string): Promise<string> {
-  assertSafeAgentId(agentId)
-  try {
-    const commit = await resolveCheckpointCommit(cwd, agentId, turnId)
-    if (!commit) return new Date().toISOString()
-    const { stdout } = await execFileAsync('git', [
-      'log', '-1', '--format=%cI', commit,
-    ], { cwd, encoding: 'utf-8' })
-    const ts = stdout.trim()
-    return ts || new Date().toISOString()
-  } catch {
-    return new Date().toISOString()
-  }
-}
-
 async function listCheckpointsBody(cwd: string, agentId: string): Promise<string[]> {
   assertSafeAgentId(agentId)
   const { stdout } = await execFileAsync('git', [
@@ -630,18 +615,6 @@ export function diffCheckpointFiles(
       catch: (cause) =>
         new CheckpointError({ agentId, operation: 'diff-files', message: String(cause), cause }),
     })
-  })
-}
-
-/** Get the committer date (ISO 8601) of a checkpoint commit. */
-export function getCheckpointTimestamp(
-  cwd: string,
-  agentId: string,
-  turnId: string,
-): Effect.Effect<string, InvalidAgentIdError> {
-  return Effect.gen(function* () {
-    yield* assertSafeAgentIdProgram(agentId)
-    return yield* Effect.promise(() => getCheckpointTimestampBody(cwd, agentId, turnId))
   })
 }
 
