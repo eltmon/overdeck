@@ -34,6 +34,7 @@ import { fetchConversationPendingInput } from '../../lib/useDecisions';
 import {
   permissionPromptView,
   terminalPermissionKey,
+  type TerminalPendingPermission,
   type TerminalPermissionChoice,
 } from '../../lib/permissionPromptView';
 import styles from '../styles/decisions.module.css';
@@ -44,9 +45,21 @@ const CHOICE_LABELS: Record<TerminalPermissionChoice, string> = {
   deny: 'Deny',
 };
 
+/** PAN-6195: the lead names why the card can't show this prompt; the tail says where to answer it. */
+function terminalViewText(permission: TerminalPendingPermission, canOpenTerminal: boolean): string {
+  const lead = !permission.answerable
+    ? "This prompt isn't on the terminal screen."
+    : permission.clipped
+      ? 'This prompt is taller than the terminal screen, so only its end can be read here.'
+      : 'This prompt can only be read in the terminal.';
+  return canOpenTerminal
+    ? `${lead} ${!permission.answerable ? 'Open the terminal to find it and answer it there.' : 'Read it in the terminal and answer it there.'}`
+    : `${lead} Answer it from the dashboard on a computer.`;
+}
+
 interface ConversationPermissionCardProps {
   conversationName: string;
-  /** Switch this conversation view to terminal mode; omitted where no terminal can be shown. */
+  /** Show this conversation's terminal. Every desktop host passes it (PAN-6195); only the phone omits it. */
   onOpenTerminal?: () => void;
 }
 
@@ -141,13 +154,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
               )}
             </>
           ) : (
-            <p className={styles.prompt}>
-              {!permission.answerable
-                ? "This prompt isn't on the terminal screen. Open the terminal to find it and answer it there."
-                : onOpenTerminal
-                  ? 'This prompt needs a careful read. Read it in the terminal, where Claude Code draws it in full, and answer it there.'
-                  : "This prompt needs a careful read in the conversation's terminal. Answer it from the dashboard on a computer."}
-            </p>
+            <p className={styles.prompt}>{terminalViewText(permission, onOpenTerminal !== undefined)}</p>
           )}
           <div className={styles.requestActions}>
             {view === 'inline' && permission.options.map((option) => (

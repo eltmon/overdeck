@@ -18,6 +18,7 @@ vi.mock('sonner', () => ({ toast: { info: vi.fn(), warning: vi.fn(), error: vi.f
 import { toast } from 'sonner';
 import { ConversationPermissionCard } from '../ConversationPermissionCard';
 import { usePermissionDismissals } from '../../../lib/permissionDismissals';
+import { useTerminalFocusRequest } from '../../../lib/terminalFocusRequest';
 import type { TerminalPendingPermission } from '../../../lib/permissionPromptView';
 import type { ConversationPendingInputRow } from '../../../lib/useDecisions';
 
@@ -76,6 +77,7 @@ function renderCard(onOpenTerminal?: () => void) {
 
 beforeEach(() => {
   usePermissionDismissals.setState({ keys: new Set() });
+  useTerminalFocusRequest.setState({ key: null, at: 0 });
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   respondToTerminalPermission.mockReset();
   vi.mocked(toast.info).mockClear();
@@ -151,11 +153,25 @@ describe('ConversationPermissionCard', () => {
   it('shows no answer buttons for a clipped prompt where no terminal can be opened (the phone)', () => {
     setFeed({ ...SHORT, clipped: true, header: null });
     renderCard();
-    expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'terminal');
-    expect(screen.getByText(/Answer it from the dashboard on a computer/)).toBeInTheDocument();
+    const text = screen.getByTestId('conversation-permission-card').textContent ?? '';
+    expect(text).toContain('Answer it from the dashboard on a computer');
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
+  });
+
+  it('opens the terminal for a clipped prompt and never says "on a computer"', () => {
+    setFeed({ ...SHORT, clipped: true, header: null });
+    const onOpenTerminal = vi.fn();
+    renderCard(onOpenTerminal);
+    const card = screen.getByTestId('conversation-permission-card');
+    expect(card).toHaveAttribute('data-permission-view', 'terminal');
+    const text = card.textContent ?? '';
+    expect(text).toContain('taller than the terminal screen');
+    expect(text).not.toContain('on a computer');
+    fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+    expect(useTerminalFocusRequest.getState().key).toBe(NAME);
   });
 
   it('shows the pane lines, never the hook preview', () => {
