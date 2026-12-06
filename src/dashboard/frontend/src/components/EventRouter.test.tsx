@@ -43,8 +43,12 @@ vi.mock('../lib/wsTransport', () => ({
   resetTransport: wsTransport.resetTransport,
 }))
 
+const snapshotCacheEntry = vi.hoisted(() => ({
+  current: null as { data: DashboardSnapshot; timestamp: string; issuesStripped: boolean } | null,
+}))
+
 vi.mock('../lib/snapshotCache', () => ({
-  loadSnapshotCacheEntry: () => null,
+  loadSnapshotCacheEntry: () => snapshotCacheEntry.current,
   saveSnapshotToCache: vi.fn(),
 }))
 
@@ -73,6 +77,8 @@ function resetConnectionState() {
     restarting: false,
     hasSnapshot: false,
     lastLiveAt: null,
+    liveSnapshot: false,
+    cachedIssuesStripped: false,
     reconnect: null,
   })
 }
@@ -217,6 +223,7 @@ describe('EventRouter memory updates', () => {
     resetDashboardStore()
     resetConnectionState()
     useAgentPendingInputGate.setState({ held: NOTHING_SETTLED })
+    snapshotCacheEntry.current = null
   })
 
   afterEach(async () => {
@@ -242,6 +249,18 @@ describe('EventRouter memory updates', () => {
     })
 
     expect(useDashboardStore.getState().observationsByIssueId['PAN-1052']?.[0]?.id).toBe('obs-live')
+  })
+
+  it('a stripped cache entry marks cachedIssuesStripped (PAN-6156 D-4)', async () => {
+    snapshotCacheEntry.current = { data: { ...snapshot, sequence: 1 }, timestamp: '2026-05-16T12:00:00.000Z', issuesStripped: true }
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(useConnectionState.getState().cachedIssuesStripped).toBe(true)
   })
 
   it('applies a same-batch agent.live_figures_changed after agent.created, never dropping it (PAN-832)', async () => {

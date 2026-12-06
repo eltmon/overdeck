@@ -196,7 +196,7 @@ export function EventRouter() {
     const cached = loadSnapshotCacheEntry()
     if (cached) {
       syncSnapshot(cached.data)
-      connection.markSnapshotCached(Date.parse(cached.timestamp))
+      connection.markSnapshotCached(Date.parse(cached.timestamp), cached.issuesStripped)
     }
 
     // ── Activity backfill: HTTP fetch of persisted activity entries ──────────

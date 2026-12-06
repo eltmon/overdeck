@@ -33,13 +33,17 @@ export interface ConnectionInputs {
 
 interface ConnectionStore extends ConnectionInputs {
   reconnect: (() => void) | null;
+  /** A successful bootstrap has applied on this page (PAN-6156 D-5). Set once by `setStreamLive(true)`; never reset. */
+  liveSnapshot: boolean;
+  /** The loaded cache's issue list was stripped by the storage quota, or (PAN-6156 D-6) looks like it was. */
+  cachedIssuesStripped: boolean;
   setServerReachable: (v: boolean) => void;
-  /** `true` also sets `lastLiveAt = at ?? Date.now()` and `hasSnapshot = true`. */
+  /** `true` also sets `lastLiveAt = at ?? Date.now()`, `hasSnapshot = true` and `liveSnapshot = true`. */
   setStreamLive: (v: boolean, at?: number) => void;
   setRestarting: (v: boolean) => void;
   setSessionAuthFailed: (v: boolean) => void;
   /** Records a cached snapshot; `lastLiveAt` keeps any newer live timestamp. */
-  markSnapshotCached: (timestamp: number) => void;
+  markSnapshotCached: (timestamp: number, issuesStripped?: boolean) => void;
   registerReconnect: (fn: (() => void) | null) => void;
   /** Runs the reconnect EventRouter registered, if any. */
   requestReconnect: () => void;
@@ -52,14 +56,16 @@ export const useConnectionState = create<ConnectionStore>((set, get) => ({
   sessionAuthFailed: false,
   hasSnapshot: false,
   lastLiveAt: null,
+  liveSnapshot: false,
+  cachedIssuesStripped: false,
   reconnect: null,
   setServerReachable: (serverReachable) => set({ serverReachable }),
   setStreamLive: (streamLive, at) =>
-    set(streamLive ? { streamLive, hasSnapshot: true, lastLiveAt: at ?? Date.now() } : { streamLive }),
+    set(streamLive ? { streamLive, hasSnapshot: true, lastLiveAt: at ?? Date.now(), liveSnapshot: true } : { streamLive }),
   setRestarting: (restarting) => set({ restarting }),
   setSessionAuthFailed: (sessionAuthFailed) => set({ sessionAuthFailed }),
-  markSnapshotCached: (timestamp) =>
-    set((s) => ({ hasSnapshot: true, lastLiveAt: s.lastLiveAt ?? timestamp })),
+  markSnapshotCached: (timestamp, issuesStripped = false) =>
+    set((s) => ({ hasSnapshot: true, lastLiveAt: s.lastLiveAt ?? timestamp, cachedIssuesStripped: issuesStripped })),
   registerReconnect: (reconnect) => set({ reconnect }),
   requestReconnect: () => get().reconnect?.(),
 }));
