@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:06:34.938Z",
+  "updated": "2026-12-06T03:11:14.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,9 +40,26 @@
       "doneAt": "2026-12-06T03:06:30.005Z"
     },
     "stash-list-per-repo": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6174",
-      "claimedAt": "2026-12-06T03:06:34.938Z"
+      "claimedAt": "2026-12-06T03:06:34.938Z",
+      "doneAt": "2026-12-06T03:11:14.437Z"
+    },
+    "stash-list-per-repo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:11:14.437Z"
+    },
+    "stash-list-per-repo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:11:14.437Z"
+    },
+    "stash-list-per-repo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:11:14.437Z"
+    },
+    "stash-list-per-repo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:11:14.437Z"
     }
   }
 }
