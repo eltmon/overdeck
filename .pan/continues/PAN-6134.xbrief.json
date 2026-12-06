@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6134",
   "created": "2026-12-06T10:15:22.011Z",
-  "updated": "2026-12-06T10:30:15.917Z",
+  "updated": "2026-12-06T10:30:26.467Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "create-feature-upstream.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "repair-upstream-on-launch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6134",
+      "claimedAt": "2026-12-06T10:30:26.467Z"
     }
   }
 }
