@@ -1,0 +1,302 @@
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import {
+  BROWSER_URL_MAX_LENGTH,
+  BROWSER_VIEWPORT_MAX_AREA,
+  BROWSER_VIEWPORT_MAX_DIMENSION,
+  BROWSER_VIEWPORT_MIN_DIMENSION,
+  BROWSER_VIEWPORT_PRESET_IDS,
+  BROWSER_ZOOM_PERCENTS,
+  isValidSearchUrlTemplate,
+  type BrowserAppearance,
+  type BrowserIdentityMode,
+  type BrowserOpenLinksIn,
+  type BrowserProfileScope,
+  type BrowserSearchEngine,
+  type BrowserViewportPresetId,
+  type BrowserViewportSetting,
+} from '@overdeck/contracts';
+
+/**
+ * Raw `browser:` block in ~/.overdeck/config.yaml (PAN-6037). Global layer only:
+ * `stripProjectSecurity` drops it from project files, so a committed file can never
+ * choose the executable the server spawns.
+ */
+export interface YamlBrowserConfig {
+  engine?: 'auto' | 'bundled' | 'external';
+  executable?: string;
+  sandbox?: boolean;
+  max_tabs?: number;
+  memory_saver?: {
+    enabled?: boolean;
+    idle_hours?: number;
+  };
+  /** Profile new tabs use when no binding or scope rule chooses another (PAN-6044). */
+  default_profile?: string;
+  profile_scope?: 'shared' | 'project' | 'workspace';
+  identity?: 'standard' | 'chrome';
+  // PAN-6039 (P3) General settings.
+  search_engine?: BrowserSearchEngine;
+  /** A search URL with `%s` where the query goes; used when search_engine is custom. */
+  custom_search_url?: string;
+  open_links_in?: BrowserOpenLinksIn;
+  /** An http(s) URL new tabs open; unset or null opens the new-tab page. */
+  home_page?: string | null;
+  default_zoom?: number;
+  default_appearance?: BrowserAppearance;
+  /** `fill`, `preset:<id>` or `preset:<id>:landscape`, or `freeform:<width>x<height>`. */
+  default_viewport?: string;
+  downloads_dir?: string;
+}
+
+export type BrowserEngineSetting = 'auto' | 'bundled' | 'external';
+
+export interface NormalizedBrowserConfig {
+  engine: BrowserEngineSetting;
+  /** Absolute path of an external Chromium; `null` when unset. */
+  executable: string | null;
+  sandbox: boolean;
+  maxTabs: number;
+  memorySaver: { enabled: boolean; idleHours: number };
+  /** A profile id; one that no longer exists falls back to `default` at resolution time. */
+  defaultProfile: string;
+  profileScope: BrowserProfileScope;
+  identity: BrowserIdentityMode;
+  // PAN-6039 (P3) General settings.
+  searchEngine: BrowserSearchEngine;
+  customSearchUrl: string;
+  openLinksIn: BrowserOpenLinksIn;
+  homePage: string | null;
+  defaultZoom: number;
+  defaultAppearance: BrowserAppearance;
+  defaultViewport: BrowserViewportSetting;
+  /** Absolute path downloads are saved to. */
+  downloadsDir: string;
+}
+
+export const BROWSER_ENGINE_SETTINGS: readonly BrowserEngineSetting[] = ['auto', 'bundled', 'external'];
+export const BROWSER_PROFILE_SCOPES: readonly BrowserProfileScope[] = ['shared', 'project', 'workspace'];
+export const BROWSER_IDENTITY_MODES: readonly BrowserIdentityMode[] = ['standard', 'chrome'];
+export const BROWSER_MAX_TABS_MIN = 1;
+export const BROWSER_MAX_TABS_MAX = 64;
+/** Whole awake hours, the range of Orca's Memory Saver setting. */
+export const BROWSER_IDLE_HOURS_MIN = 1;
+export const BROWSER_IDLE_HOURS_MAX = 168;
+export const BROWSER_SEARCH_ENGINES: readonly BrowserSearchEngine[] = [
+  'duckduckgo',
+  'google',
+  'bing',
+  'brave',
+  'kagi',
+  'ecosia',
+  'custom',
+];
+export const BROWSER_OPEN_LINKS_IN: readonly BrowserOpenLinksIn[] = ['overdeck', 'system'];
+export const BROWSER_APPEARANCES: readonly BrowserAppearance[] = ['system', 'light', 'dark'];
+
+/** Parses a `default_viewport` value; null when it is not one. */
+export function parseBrowserViewportSetting(text: string): BrowserViewportSetting | null {
+  const value = text.trim().toLowerCase();
+  if (value === 'fill') return { _tag: 'Fill' };
+  const preset = /^preset:([a-z0-9-]+)(?::(portrait|landscape))?$/.exec(value);
+  if (preset) {
+    const presetId = preset[1] as BrowserViewportPresetId;
+    if (!(BROWSER_VIEWPORT_PRESET_IDS as readonly string[]).includes(presetId)) return null;
+    return { _tag: 'Preset', presetId, orientation: preset[2] === 'landscape' ? 'landscape' : 'portrait' };
+  }
+  const freeform = /^freeform:(\d+)x(\d+)$/.exec(value);
+  if (freeform) {
+    const width = Number(freeform[1]);
+    const height = Number(freeform[2]);
+    const inRange = (side: number) => side >= BROWSER_VIEWPORT_MIN_DIMENSION && side <= BROWSER_VIEWPORT_MAX_DIMENSION;
+    if (!inRange(width) || !inRange(height) || width * height > BROWSER_VIEWPORT_MAX_AREA) return null;
+    return { _tag: 'Freeform', width, height };
+  }
+  return null;
+}
+
+/** The `default_viewport` text of a setting. */
+export function formatBrowserViewportSetting(setting: BrowserViewportSetting): string {
+  switch (setting._tag) {
+    case 'Fill':
+      return 'fill';
+    case 'Preset':
+      return setting.orientation === 'landscape' ? `preset:${setting.presetId}:landscape` : `preset:${setting.presetId}`;
+    case 'Freeform':
+      return `freeform:${setting.width}x${setting.height}`;
+  }
+}
+
+/** An absolute http(s) URL of at most 2048 characters. */
+export function isBrowserHomePage(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > BROWSER_URL_MAX_LENGTH) return false;
+  const url = URL.parse(value);
+  return url !== null && (url.protocol === 'http:' || url.protocol === 'https:');
+}
+
+export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
+  engine: 'auto',
+  executable: null,
+  sandbox: true,
+  maxTabs: 32,
+  memorySaver: { enabled: true, idleHours: 4 },
+  defaultProfile: 'default',
+  profileScope: 'shared',
+  identity: 'standard',
+  searchEngine: 'duckduckgo',
+  customSearchUrl: '',
+  openLinksIn: 'overdeck',
+  homePage: null,
+  defaultZoom: 100,
+  defaultAppearance: 'system',
+  defaultViewport: { _tag: 'Fill' },
+  downloadsDir: join(homedir(), 'Downloads'),
+};
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isEngineSetting(value: unknown): value is BrowserEngineSetting {
+  return (BROWSER_ENGINE_SETTINGS as readonly unknown[]).includes(value);
+}
+
+function isProfileScope(value: unknown): value is BrowserProfileScope {
+  return (BROWSER_PROFILE_SCOPES as readonly unknown[]).includes(value);
+}
+
+function isIdentityMode(value: unknown): value is BrowserIdentityMode {
+  return (BROWSER_IDENTITY_MODES as readonly unknown[]).includes(value);
+}
+
+/**
+ * Fold one layer's `browser:` block. Invalid values throw at load, like `computer_use:`;
+ * `memory_saver.idle_hours` is rounded and clamped to 1-168 instead.
+ */
+export function normalizeBrowserConfig(
+  raw: YamlBrowserConfig | null | undefined,
+  current: NormalizedBrowserConfig,
+): NormalizedBrowserConfig {
+  if (raw === null || raw === undefined) return current;
+  if (!isMapping(raw)) throw new Error('config.yaml: browser must be a mapping');
+  const block: Record<string, unknown> = raw;
+  const next: NormalizedBrowserConfig = { ...current, memorySaver: { ...current.memorySaver } };
+
+  const engine = block.engine;
+  if (engine !== undefined) {
+    if (!isEngineSetting(engine)) {
+      throw new Error(`config.yaml: browser.engine must be one of auto, bundled, external (got: ${String(engine)})`);
+    }
+    next.engine = engine;
+  }
+  const executable = block.executable;
+  if (executable !== undefined) {
+    if (typeof executable !== 'string' || !isAbsolute(executable)) {
+      throw new Error(`config.yaml: browser.executable must be an absolute path (got: ${String(executable)})`);
+    }
+    next.executable = executable;
+  }
+  const sandbox = block.sandbox;
+  if (sandbox !== undefined) {
+    if (typeof sandbox !== 'boolean') {
+      throw new Error(`config.yaml: browser.sandbox must be true or false (got: ${String(sandbox)})`);
+    }
+    next.sandbox = sandbox;
+  }
+  const value = block.max_tabs;
+  if (value !== undefined) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < BROWSER_MAX_TABS_MIN || value > BROWSER_MAX_TABS_MAX) {
+      throw new Error(
+        `config.yaml: browser.max_tabs must be a whole number from ${BROWSER_MAX_TABS_MIN} to ${BROWSER_MAX_TABS_MAX} (got: ${String(value)})`,
+      );
+    }
+    next.maxTabs = value;
+  }
+  const saver = block.memory_saver;
+  if (saver !== undefined) {
+    if (!isMapping(saver)) throw new Error('config.yaml: browser.memory_saver must be a mapping');
+    if (saver.enabled !== undefined) {
+      if (typeof saver.enabled !== 'boolean') {
+        throw new Error(`config.yaml: browser.memory_saver.enabled must be true or false (got: ${String(saver.enabled)})`);
+      }
+      next.memorySaver.enabled = saver.enabled;
+    }
+    if (saver.idle_hours !== undefined) {
+      const hours = saver.idle_hours;
+      if (typeof hours !== 'number' || !Number.isFinite(hours)) {
+        throw new Error(`config.yaml: browser.memory_saver.idle_hours must be a number of hours (got: ${String(hours)})`);
+      }
+      next.memorySaver.idleHours = Math.min(BROWSER_IDLE_HOURS_MAX, Math.max(BROWSER_IDLE_HOURS_MIN, Math.round(hours)));
+    }
+  }
+  const defaultProfile = block.default_profile;
+  if (defaultProfile !== undefined) {
+    if (typeof defaultProfile !== 'string' || defaultProfile.trim() === '') {
+      throw new Error(`config.yaml: browser.default_profile must be a profile id (got: ${String(defaultProfile)})`);
+    }
+    next.defaultProfile = defaultProfile.trim();
+  }
+  const scope = block.profile_scope;
+  if (scope !== undefined) {
+    if (!isProfileScope(scope)) {
+      throw new Error(`config.yaml: browser.profile_scope must be one of shared, project, workspace (got: ${String(scope)})`);
+    }
+    next.profileScope = scope;
+  }
+  const identity = block.identity;
+  if (identity !== undefined) {
+    if (!isIdentityMode(identity)) {
+      throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
+    }
+    next.identity = identity;
+  }
+  return normalizeGeneralSettings(block, next);
+}
+
+/** PAN-6039 §6.5: the General keys. Invalid values throw at load, like the keys above. */
+function normalizeGeneralSettings(block: Record<string, unknown>, next: NormalizedBrowserConfig): NormalizedBrowserConfig {
+  const oneOf = <T>(key: string, value: unknown, allowed: readonly T[]): T => {
+    if (!(allowed as readonly unknown[]).includes(value)) {
+      throw new Error(`config.yaml: browser.${key} must be one of ${allowed.join(', ')} (got: ${String(value)})`);
+    }
+    return value as T;
+  };
+  if (block.search_engine !== undefined) next.searchEngine = oneOf('search_engine', block.search_engine, BROWSER_SEARCH_ENGINES);
+  const custom = block.custom_search_url;
+  if (custom !== undefined && custom !== null) {
+    if (typeof custom !== 'string' || (custom.trim() !== '' && !isValidSearchUrlTemplate(custom.trim()))) {
+      throw new Error(`config.yaml: browser.custom_search_url must be an http(s) URL with %s where the query goes (got: ${String(custom)})`);
+    }
+    next.customSearchUrl = custom.trim();
+  }
+  if (block.open_links_in !== undefined) next.openLinksIn = oneOf('open_links_in', block.open_links_in, BROWSER_OPEN_LINKS_IN);
+  const homePage = block.home_page;
+  if (homePage !== undefined) {
+    if (homePage !== null && !isBrowserHomePage(homePage)) {
+      throw new Error(`config.yaml: browser.home_page must be an http(s) URL of at most ${BROWSER_URL_MAX_LENGTH} characters (got: ${String(homePage)})`);
+    }
+    next.homePage = homePage;
+  }
+  if (block.default_zoom !== undefined) next.defaultZoom = oneOf('default_zoom', block.default_zoom, BROWSER_ZOOM_PERCENTS);
+  if (block.default_appearance !== undefined) {
+    next.defaultAppearance = oneOf('default_appearance', block.default_appearance, BROWSER_APPEARANCES);
+  }
+  const viewport = block.default_viewport;
+  if (viewport !== undefined) {
+    const setting = typeof viewport === 'string' ? parseBrowserViewportSetting(viewport) : null;
+    if (setting === null) {
+      throw new Error(
+        `config.yaml: browser.default_viewport must be fill, preset:<id>[:landscape] or freeform:<width>x<height> (got: ${String(viewport)})`,
+      );
+    }
+    next.defaultViewport = setting;
+  }
+  const downloads = block.downloads_dir;
+  if (downloads !== undefined) {
+    if (typeof downloads !== 'string' || !isAbsolute(downloads)) {
+      throw new Error(`config.yaml: browser.downloads_dir must be an absolute path (got: ${String(downloads)})`);
+    }
+    next.downloadsDir = downloads;
+  }
+  return next;
+}

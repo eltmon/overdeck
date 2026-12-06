@@ -27,15 +27,20 @@ import { readDurableCloisterStatus } from '../services/cloister-control-surface.
 // PAN-3917 FR-6: "stuck" is the derived `stuck` attention (idle N minutes with
 // unpushed commits), not a persisted flag on a review-status row. Cached for
 // 5s so the metrics endpoints do not re-read the forge per request.
+// PAN-6151: concurrent requests share one in-flight computation, and the
+// cache age counts from when the reads settle.
 let _cachedStuckIssueIds: Set<string> | null = null;
 let _cachedStuckAt = 0;
+let _stuckInFlight: Promise<Set<string>> | null = null;
 const STUCK_CACHE_TTL_MS = 5_000;
 
-async function getStuckIssueIdsCached(): Promise<Set<string>> {
-  const now = Date.now();
-  if (_cachedStuckIssueIds && now - _cachedStuckAt < STUCK_CACHE_TTL_MS) {
-    return _cachedStuckIssueIds;
-  }
+/**
+ * The per-issue door on purpose (PAN-6151 D-4): the batch door skips the
+ * branch read for issues with a PR, so it would stop counting "open PR +
+ * unpushed commits + idle pane" as stuck. The server door reads branch facts
+ * from the cached branch map, so this costs no per-issue git.
+ */
+async function computeStuckIssueIds(): Promise<Set<string>> {
   const issueIds = [...new Set(
     (await getBackendPanes())
       .filter((pane) => pane.state !== 'exited' && pane.issue)
@@ -49,14 +54,23 @@ async function getStuckIssueIdsCached(): Promise<Set<string>> {
     }
   }
   _cachedStuckIssueIds = stuck;
-  _cachedStuckAt = now;
+  _cachedStuckAt = Date.now();
   return stuck;
 }
 
-/** Test seam: drop the derived stuck cache. */
+export async function getStuckIssueIdsCached(): Promise<Set<string>> {
+  if (_cachedStuckIssueIds && Date.now() - _cachedStuckAt < STUCK_CACHE_TTL_MS) {
+    return _cachedStuckIssueIds;
+  }
+  _stuckInFlight ??= computeStuckIssueIds().finally(() => { _stuckInFlight = null; });
+  return _stuckInFlight;
+}
+
+/** Test seam: drop the derived stuck cache and any in-flight computation. */
 export function _resetStuckCacheForTests(): void {
   _cachedStuckIssueIds = null;
   _cachedStuckAt = 0;
+  _stuckInFlight = null;
 }
 import { listGitOperations, type GitOperation } from '../../../lib/git-activity.js';
 import { httpHandler } from './http-handler.js';

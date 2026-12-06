@@ -98,7 +98,7 @@ describe('sendThroughPipeline', () => {
       prNumber: 88,
     });
     expect(h.order).toEqual(['commit', 'issue', 'push feature/pan-77', 'ensurePr PAN-77', 'remove', 'adopt']);
-    expect(h.ensurePr).toHaveBeenCalledWith('PAN-77', { cwd: PATH, branchName: 'feature/pan-77', targetBranch: 'main' });
+    expect(h.ensurePr).toHaveBeenCalledWith('PAN-77', { cwd: PATH, branchName: 'feature/pan-77', targetBranch: 'main', issueTitle: INPUT.title });
     expect(h.removeEditWorkspace).toHaveBeenCalledWith(expect.objectContaining({ primaryPath: '/p' }), { force: false, deleteRemoteBranch: false });
   });
 

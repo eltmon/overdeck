@@ -12,7 +12,6 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
 
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -140,14 +139,6 @@ export function NeedsYouIndicator() {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1">
                         <span className="truncate font-medium">{item.title}</span>
-                        {item.target && (
-                          <ExternalLink
-                            size={12}
-                            aria-hidden="true"
-                            data-testid="needs-you-row-external"
-                            className="shrink-0 text-muted-foreground"
-                          />
-                        )}
                       </span>
                       <NeedsYouRowSubline item={item} />
                     </span>

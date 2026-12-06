@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { Brain, RotateCcw, Power, XCircle, Loader2, ChevronDown, ChevronRight, Trash2, MoveUp, MoveDown, Play, Activity } from 'lucide-react';
 import { useState } from 'react';
 import { useConfirm, useAlert } from './DialogProvider';
+import { Money } from './shared/Money';
 
 export interface SpecialistAgent {
   name: 'merge-agent' | 'review-agent' | 'test-agent';
@@ -439,7 +440,7 @@ export function SpecialistAgentCard({
             </div>
             {costData && costData.cost > 0 && (
               <div className="text-xs text-success font-medium" title="Total cost">
-                ${costData.cost.toFixed(4)}
+                <Money usd={costData.cost} />
               </div>
             )}
             {specialist.contextTokens && (

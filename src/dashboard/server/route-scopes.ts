@@ -158,6 +158,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-4651 WI-23: a linked machine reads this machine's usage for fleet totals.
   { method: 'GET', path: '/api/costs/summary', scope: 'read:costs' },
   { method: 'GET', path: '/api/costs/request-digest', scope: 'read:costs' },
+  // PAN-6010: the resolved display currency, for the dashboard and phone.
+  { method: 'GET', path: '/api/costs/display-currency', scope: 'read:costs' },
+  // PAN-6056: the Usage page's spend data and plan-window issues; a linked machine reads them for the machine filter.
+  { method: 'GET', path: '/api/usage/spend', scope: 'read:costs' },
+  { method: 'GET', path: '/api/usage/window-issues', scope: 'read:costs' },
   // PAN-4651 WI-25: resolved settings (secrets as set/not set) for a linked machine's Compare settings.
   { method: 'GET', path: '/api/settings/resolved', scope: 'read:settings' },
   // PAN-4651 WI-5: a linked machine follows (and stops) a worker it delegated here.
@@ -182,6 +187,29 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/done', scope: 'operate' },
   { method: 'POST', path: '/api/self/handoff', scope: 'tell' },
   { method: 'POST', path: '/api/self/worker-report', scope: 'tell' },
+  // PAN-5754 WI-15 (D-16): routes an isolated agent's hooks and in-pane helpers call with its own
+  // agent token. Each handler also requires the internal token or a token speaking for itself
+  // (routes/self-or-internal.ts); classify-completion has no handler auth (docs/DASHBOARD-AUTH.md).
+  { method: 'POST', path: '/api/agents/:id/heartbeat', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/work-complete', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/stuck', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/plan-checklist', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/classify-completion', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/turn-complete', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/user-prompt-submit', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/permission-event', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/inject', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/session/start', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/turn', scope: 'tell' },
+  { method: 'POST', path: '/api/internal/agents/:id/permissions/request', scope: 'tell' },
+  { method: 'POST', path: '/api/conversations/:name/control-ack', scope: 'tell' },
+  { method: 'POST', path: '/api/specialists/:name/auto-complete', scope: 'tell' },
+  // The handler admits an agent token only as the issue's own planner, anything else needs admin.
+  { method: 'POST', path: '/api/issues/:id/complete-planning', scope: 'operate' },
+  { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
+  { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
+  // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
+  { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).
   { method: 'POST', path: '/api/self/secret-requests', scope: 'tell' },
   { method: 'GET', path: '/api/self/secret-requests/:id/wait', scope: 'read:state' },
@@ -228,6 +256,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/conversations/:name/upload-image', scope: 'tell' },
   // PAN-4835 D-7: the undo of upload-image.
   { method: 'POST', path: '/api/conversations/:name/delete-image', scope: 'tell' },
+  // PAN-6034: Home's draft attachments, uploaded before the conversation exists.
+  { method: 'POST', path: '/api/conversation-drafts/:draftId/upload-image', scope: 'tell' },
+  { method: 'POST', path: '/api/conversation-drafts/:draftId/delete-image', scope: 'tell' },
   { method: 'POST', path: '/api/conversations/:name/switch-model', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/compact', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/thinking-level', scope: 'operate' },
@@ -238,10 +269,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/dismiss', scope: 'operate' },
   // PAN-5803: stop a running Resume all, keeping the offer.
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
+  // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
+  { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
+  { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
+  // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
+  { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
   // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },
   { method: 'POST', path: '/api/usage-limit-hold/stop', scope: 'operate' },
+  { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
   // PAN-5342: safe shutdown
   { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
   { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },
@@ -296,6 +335,53 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/skills/packs/preview', scope: 'operate' },
   { method: 'POST', path: '/api/skills/packs', scope: 'operate' },
   { method: 'PUT', path: '/api/skills/overrides', scope: 'operate' },
+  // PAN-6152: running conversations the Skills page's live-load notice can refresh; same scope as GET /api/conversations/:name/skills.
+  { method: 'GET', path: '/api/skills/running-conversations', scope: 'read:conversations' },
+  // PAN-6037: browser host (P1). admin until P6 adds agent browser access.
+  { method: 'GET', path: '/api/browser/status', scope: 'read:state' },
+  { method: 'GET', path: '/api/browser/tabs', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/navigate', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
+  // PAN-6044: browser profiles and site settings (P8). admin until P6.
+  { method: 'GET', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'PATCH', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles/:profileId/clear-cookies', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reopen', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/sites', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/permissions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/display', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/sites/certificates/:id', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6039: browser history (P3). admin until P6.
+  { method: 'GET', path: '/api/browser/history', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/history', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/history', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/history/:entryId', scope: 'admin' },
+  // PAN-6039: browser downloads (P3). admin until P6.
+  { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/reveal', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
+  // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
+  { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.

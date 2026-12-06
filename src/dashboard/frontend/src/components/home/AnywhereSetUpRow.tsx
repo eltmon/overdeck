@@ -2,7 +2,7 @@
  * "Reach this machine from anywhere" row on the Home page's Get set up card
  * (PAN-4869 FR-7). Shows only while no machine is linked and Tailscale is not
  * ready (D13); clicking Set up shows Settings → Anywhere. This row never
- * feeds `hasRequiredFailing`, so it never keeps a dismissed card visible.
+ * feeds `hasRequiredFailing`, so it never keeps the full card on Home.
  */
 import { AlertTriangle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -10,15 +10,20 @@ import { ANYWHERE_STATUS_QUERY_KEY, loadAnywhereStatus } from '../Settings/anywh
 import { loadMachines, MACHINES_QUERY_KEY } from '../Settings/anywhere/machinesApi';
 import { requestSettingsSection } from '../../lib/settingsSection';
 
-export function AnywhereSetUpRow({ setUpLabel, onOpenSettings }: { setUpLabel: string; onOpenSettings: () => void }) {
+/** True while no machine is linked and Tailscale is not ready (D13); Home's quiet strip reads it too (PAN-6033). */
+export function useAnywhereNeedsSetUp(): boolean {
   const machinesQuery = useQuery({ queryKey: MACHINES_QUERY_KEY, queryFn: loadMachines, staleTime: 60_000 });
   const statusQuery = useQuery({ queryKey: ANYWHERE_STATUS_QUERY_KEY, queryFn: loadAnywhereStatus, staleTime: 60_000 });
 
   const noMachineLinked = machinesQuery.isSuccess && Array.isArray(machinesQuery.data?.links) && machinesQuery.data.links.length === 0;
   const nextStep = statusQuery.data?.tailscale?.nextStep;
   const tailscaleNotReady = statusQuery.isSuccess && typeof nextStep === 'string' && nextStep !== 'ready';
+  return noMachineLinked && tailscaleNotReady;
+}
 
-  if (!noMachineLinked || !tailscaleNotReady) return null;
+export function AnywhereSetUpRow({ setUpLabel, onOpenSettings }: { setUpLabel: string; onOpenSettings: () => void }) {
+  const needsSetUp = useAnywhereNeedsSetUp();
+  if (!needsSetUp) return null;
 
   return (
     <div className="py-2" data-testid="get-set-up-anywhere">

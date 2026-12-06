@@ -87,3 +87,42 @@ describe('SendModeMenu', () => {
     expect(button()).toBeDisabled();
   });
 });
+
+// PAN-6034 WI-12: Home's Send mode, before a conversation exists.
+describe('SendModeMenu newConversation', () => {
+  it('works without a session and lists normally and when the limit resets', () => {
+    renderMenu({ newConversation: true, sessionAlive: false, scheduleAvailable: true });
+    expect(button()).not.toBeDisabled();
+    expect(labels()).toEqual(['normally', 'when the limit resets']);
+  });
+
+  it('never lists interrupt now or after this turn', () => {
+    renderMenu({ newConversation: true, sessionAlive: false, steerKind: 'control-channel', scheduleAvailable: true });
+    expect(labels()).not.toEqual(expect.arrayContaining(['interrupt now']));
+    cleanup();
+    renderMenu({ newConversation: true, sessionAlive: false, steerKind: 'control-channel' });
+    expect(labels()).toEqual(['normally']);
+  });
+
+  it('stays disabled without a session when newConversation is absent', () => {
+    renderMenu({ sessionAlive: false });
+    expect(button()).toBeDisabled();
+  });
+});
+
+describe('collapsible (PAN-6168)', () => {
+  it('renders the compact label for when the limit resets', () => {
+    renderMenu({ value: 'when_limit_resets', newConversation: true, scheduleAvailable: true, collapsible: true, sessionAlive: false });
+
+    const btn = screen.getByRole('button', { name: 'Send: when the limit resets' });
+    const compact = btn.querySelector('[aria-hidden="true"]');
+    expect(compact).toHaveTextContent('at reset');
+    expect(compact?.querySelector('svg.lucide-clock')).toBeInTheDocument();
+  });
+
+  it('leaves the title and text unchanged without collapsible', () => {
+    renderMenu();
+    expect(button()).toHaveAttribute('title', 'How your message reaches a busy agent');
+    expect(button()).not.toHaveAttribute('aria-label');
+  });
+});

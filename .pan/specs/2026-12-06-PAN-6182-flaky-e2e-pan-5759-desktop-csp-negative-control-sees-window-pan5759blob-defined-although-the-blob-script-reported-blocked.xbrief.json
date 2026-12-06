@@ -1,0 +1,239 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T04:42:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6182: Flaky e2e: pan-5759 desktop CSP negative control sees window.__pan5759Blob defined although the blob script reported blocked",
+    "updated": "2026-12-06T06:37:57.027Z"
+  },
+  "plan": {
+    "id": "pan-6182",
+    "title": "Flaky e2e: pan-5759 desktop CSP negative control sees window.__pan5759Blob defined although the blob script reported blocked",
+    "status": "running",
+    "uid": "69bc95b5-9294-407b-9fe0-185d00008c6d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 6,
+    "created": "2026-12-06T04:42:33Z",
+    "updated": "2026-12-06T06:37:57.027Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6182",
+        "label": "PAN-6182",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6182.md",
+        "label": "PAN-6182 PRD",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5759",
+        "label": "PAN-5759",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "e2e",
+      "flaky-test",
+      "csp",
+      "frontend",
+      "recovery",
+      "desktop"
+    ],
+    "narratives": {
+      "Problem": "The PAN-5759 desktop CSP negative control (src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts:337) failed on two of the last three main CI runs. The issue body reads this as window.__pan5759Blob being defined, but both CI logs show 'page.evaluate: Execution context was destroyed, most likely because of a navigation' at line 379: the page reloaded under the test. The reload is the dashboard's own asset recovery (installRecovery in src/dashboard/frontend/src/recovery.tsx): the CSP-blocked blob: script fires a capture-phase window error event, the guard sameOriginResourceUrl compares only url.origin, a blob: URL's origin equals the page origin, so recovery fetches / and calls window.location.reload(). A Chromium probe confirmed the CSP held (the script never ran) and that a same-scheme check rejects the blob: URL. There is no CSP enforcement gap, but there is a product bug: any failing blob: script makes the dashboard reload itself, up to three times, then show the stopped-recovery overlay.",
+      "Proposal": "1) Reproduce first: harden the negative control so that, from before the blob: script is inserted, it records main-frame fetch requests to pathname / (asset recovery's poll; recovery.tsx line 182 is the only frontend code that fetches /), sets a same-document sentinel global, and after the violation poll plus SETTLE_MS requires that list to be empty and reads window.__pan5759Blob and the sentinel in one evaluate; confirm it fails 3/3 on unfixed code. 2) In the same item and commit, fix both recovery guards (sameOriginResourceUrl in recovery.tsx and sameOriginResource in the index.html boot watchdog) to also require url.protocol === window.location.protocol, keeping overdeck:// fallback-page recovery intact, with unit cases in recovery.test.ts run from the frontend package directory; confirm the spec passes 30/30. 3) Document the origin-and-scheme rule in docs/DASHBOARD-ARCHITECTURE.md and the no-reload check in docs/DESKTOP-APP.md, and add changelog.d/pan-6182.md.",
+      "NonGoals": "- No change to the CSP policy or its builder (apps/desktop/src/csp-policy.ts, apps/desktop/src/window-security.ts); 'unsafe-eval', 'unsafe-inline' and blob: stay out of script-src.\n- No Playwright retries, quarantine entry, test.skip/skipIf/.only, or removal of the D-8 blob-script assertion.\n- No change to recovery behaviour for real same-origin, same-scheme asset failures: polling, back-off, the three-reload circuit breaker, telemetry and the overlay stay as they are.\n- No http/https scheme allowlist: recovery must keep working on the desktop overdeck:// fallback page.\n- No per-test unique global names or extra browser-context isolation: each test already gets its own browser.newContext().\n- No installRecovery uninstall API or listener refactor."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the issue body's premise (window.__pan5759Blob was defined) as a misreading and plan against the actual failure, 'Execution context was destroyed', from the CI logs.",
+        "rationale": "Both failing jobs (145936203561, 145950257592) print 'page.evaluate: Execution context was destroyed, most likely because of a navigation' at line 379; the assertion never compared a value. This is evidence against tracker text, not two authoritative inputs disagreeing, so it is not a halt condition."
+      },
+      {
+        "summary": "Fix the product (recovery guards) rather than only the test.",
+        "rationale": "The issue's fix step 2 says to fix the root cause when it is real. A blocked or revoked blob: script reloading the dashboard is a real defect independent of the test; the test only exposed it."
+      },
+      {
+        "summary": "Guard rule is 'same origin AND same scheme as the page', not an http/https allowlist.",
+        "rationale": "The packaged desktop app can load the overdeck://app/index.html fallback page (apps/desktop/src/protocol.ts); an allowlist would disable its recovery, while the same-scheme rule keeps it and still rejects blob:."
+      },
+      {
+        "summary": "Do not adopt the issue's suggested per-test unique global name or fresh-context change; use a same-document sentinel instead.",
+        "rationale": "openWithPolicy already creates a fresh browser.newContext() per test (spec line 80), so no global can leak between tests; the sentinel directly proves the final read ran on the original document, which is what the failure was about."
+      },
+      {
+        "summary": "Detect recovery directly by recording main-frame fetch requests to pathname / (its poll), plus a same-document sentinel, instead of a fixed wait or a navigation listener.",
+        "rationale": "Recovery's poll of / has no deadline, so a fixed wait can finish before a slow poll and falsely prove no reload (plan critique round 1). recovery.tsx:182 is the only frontend fetch of /, and the capture-phase listener issues it before the script's onerror resolves; framenavigated would also fire for SPA pushState changes."
+      },
+      {
+        "summary": "Add a changelog.d/pan-6182.md Fixed entry.",
+        "rationale": "A spurious self-reload (and the stopped-recovery overlay after three) is user-visible when a blob: script fails; changelog.d/README.md asks for an entry for user-noticeable changes."
+      },
+      {
+        "summary": "Reproduction and fix are one plan item and one commit, with the red run as a required step inside it.",
+        "rationale": "A standalone reproduction item would push a deliberately red commit (CI test-e2e failure returns as verification feedback) and would need a verify command that exits non-zero; folding it keeps every pushed commit and verify command green while still proving red-before-green."
+      }
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6182.md",
+      "canonicalFilename": "2026-12-06-PAN-6182-flaky-e2e-pan-5759-desktop-csp-negative-control-sees-window-pan5759blob-defined-although-the-blob-script-reported-blocked.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "recovery-scheme-guard",
+        "title": "Reproduce on the CSP negative control, then make asset recovery reject blob: and other foreign-scheme load errors",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:42:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6182",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts",
+            "src/dashboard/frontend/src/recovery.tsx",
+            "src/dashboard/frontend/index.html",
+            "src/dashboard/frontend/src/recovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/recovery.test.ts",
+            "cd apps/desktop && npx vitest run tests/csp-policy.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5759-desktop-csp.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5759-desktop-csp.spec.ts -g \"blob: script are blocked\" --repeat-each 30 --workers 2",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "recovery.test.ts run from src/dashboard/frontend reports at least 1 test and 0 failed, including the new blob: case",
+            "csp-policy.test.ts run from apps/desktop reports at least 1 test and 0 failed",
+            "npm run build exits 0 and writes dist/dashboard/public/index.html",
+            "pan-5759-desktop-csp.spec.ts reports 8 passed",
+            "The repeated negative control reports 30 passed, 0 failed",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 then WI-2 as ONE item and ONE commit (see PRD 'Execution order'). Step 1 (PRD WI-1): in src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts add __pan5759Document?: string to the global Window interface and replace spec lines 369-379 with the PRD's 'After' snippet: before inserting the blob: script, register page.on('request') pushing every request whose resourceType() is 'fetch' and whose URL pathname is '/' into recoveryPolls, and set window.__pan5759Document = 'pan-6182'; keep the blocked/violation assertions unchanged; then await page.waitForTimeout(SETTLE_MS) (no new constant), expect(recoveryPolls).toEqual([]), and assert one page.evaluate returns { blob: undefined, document: 'pan-6182' }. Add the PRD's header sentence. Step 2, RED CHECKPOINT (required, before touching recovery.tsx or index.html): npm run build, then from src/dashboard/frontend run npx playwright test tests/pan-5759-desktop-csp.spec.ts -g \"blob: script are blocked\" --repeat-each 3. All 3 runs must fail, normally at expect(recoveryPolls).toEqual([]) with the dashboard's / URL received ('Execution context was destroyed' after the blob script also counts). Keep the first error line for the commit body. FALLBACK: if any run passes, the root cause is unproven: do not apply step 3; run pan ask PAN-6182 with the observed output and stop. Step 3 (PRD WI-2): in src/dashboard/frontend/src/recovery.tsx sameOriginResourceUrl (line 84-86) insert 'if (url.protocol !== window.location.protocol) return null;' with the PRD's two-line comment before the existing origin return, and add the PRD's one-line doc comment above the function. In src/dashboard/frontend/index.html sameOriginResource (line 100-102) insert the same 'if' line before the existing return, keeping that return byte-identical and leaving the other two inline scripts untouched. In src/dashboard/frontend/src/recovery.test.ts add the PRD's blob: case (script src, link href and string, each `blob:${window.location.origin}/0b5c1d2e-0000-4000-8000-000000000000`, all return null) and the boot-watchdog toContain line. Do not use an http/https allowlist (it would break the desktop overdeck:// fallback page). Step 4, GREEN: run verify_commands (vitest from each package directory, since the root vitest.config.ts selects neither file; rebuild before Playwright). If recoveryPolls is non-empty on the fixed build, report the recorded URL via pan ask; never loosen the request filter. Commit once with 'Repro: 3/3 failed: <first error line>' in the body."
+        },
+        "items": [
+          {
+            "id": "recovery-scheme-guard.ac1",
+            "title": "Given the negative control, when the blob: script is inserted, then a request listener registered before the insertion records every fetch to pathname / and a sentinel window.__pan5759Document = 'pan-6182' is set; SETTLE_MS after the violation poll the test fails unless the list is empty and the final evaluate returns { blob: undefined, document: 'pan-6182' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-scheme-guard.ac2",
+            "title": "The item's commit body records 'Repro: 3/3 failed:' with the observed error from running the hardened negative control against the unmodified recovery.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-scheme-guard.ac3",
+            "title": "Given a script, link or string URL of the form blob:<page origin>/<uuid>, sameOriginResourceUrl returns null, recovery.test.ts contains a case proving all three, and every pre-existing recovery.test.ts case passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-scheme-guard.ac4",
+            "title": "index.html's sameOriginResource contains 'if (url.protocol !== window.location.protocol) return null;' before the unchanged origin return, recovery.test.ts asserts both lines, and csp-policy.test.ts still returns exactly 3 inline-script hashes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-scheme-guard.ac5",
+            "title": "With the fix built, pan-5759-desktop-csp.spec.ts passes all 8 tests and the negative control passes 30 of 30 runs with --repeat-each 30 --workers 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-recovery-scheme-rule",
+        "title": "Document the recovery origin-and-scheme rule and the negative control's no-reload check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T04:42:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6182",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DESKTOP-APP.md",
+            "changelog.d/pan-6182.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6182.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. Append the PRD's quoted paragraph to the '- **Asset recovery.**' bullet in the 'Degraded mode (PAN-4279)' section of docs/DASHBOARD-ARCHITECTURE.md (around line 1761), stating that a failing script or stylesheet counts as a dashboard asset only on the page's own origin and scheme and that a blob: URL's load failure never triggers a reload. Append the PRD's quoted sentence to the last sub-bullet of the CSP bullet in docs/DESKTOP-APP.md (around line 187), stating the negative control checks a blocked blob: script neither runs nor reloads the dashboard: no request polls / and a same-document sentinel is still set. Create changelog.d/pan-6182.md with the PRD's single '#### Fixed' bullet linking #6182. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-recovery-scheme-rule.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's Asset recovery bullet contains the origin-and-scheme rule naming sameOriginResourceUrl and the index.html sameOriginResource, and states a blob: load failure never triggers a reload (PAN-6182)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-recovery-scheme-rule.ac2",
+            "title": "docs/DESKTOP-APP.md's pan-5759-desktop-csp.spec.ts sub-bullet contains a sentence that the negative control checks a blocked blob: script neither runs nor reloads the dashboard, read through a same-document sentinel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-recovery-scheme-rule.ac3",
+            "title": "changelog.d/pan-6182.md contains one '#### Fixed' bullet linking https://github.com/eltmon/overdeck/issues/6182, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

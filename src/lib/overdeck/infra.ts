@@ -4,7 +4,7 @@
  * blocking boot, and getOverdeckDatabaseSync follows them with a report-only
  * schema audit that warns about drift without mutating the database.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -25,7 +25,9 @@ import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
+import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
+import { archiveKey, loadCostArchiveKeys } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
 export const overdeckEvents = sqliteTable('events', {
@@ -44,6 +46,8 @@ export type OverdeckDrizzleDatabase = SqliteRemoteDatabase<typeof overdeckSchema
 export interface DbServiceShape {
   readonly q: OverdeckDrizzleDatabase;
   readonly path: string;
+  /** Synchronous handle for paced batch transactions (cost-batch.ts); src/lib/overdeck only. */
+  readonly raw: SqliteDatabase;
 }
 
 export class Db extends Context.Service<Db, DbServiceShape>()('overdeck/Db') {}
@@ -123,6 +127,9 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `status_reason` text');
   // PAN-5364: the batch whose promote voided this one, so the board can fold it under that merge.
   runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `voided_by` text');
+  // PAN-5995: per-generation backoff for failed cleanups.
+  runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `cleanup_attempts` integer');
+  runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `cleanup_next_attempt_at` integer');
   // PAN-4753: what was scheduled — a feature PR or a strike PR.
   runSchemaTopUp(db, "ALTER TABLE `pending_auto_merges` ADD COLUMN `kind` text NOT NULL DEFAULT 'feature'");
   // PAN-4185: bare conversations (no Overdeck-injected context) and the
@@ -135,6 +142,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text');
   // PAN-4259: the effort a cost row's request ran at; NULL for legacy rows.
   runSchemaTopUp(db, 'ALTER TABLE `cost_events` ADD COLUMN `effort` text');
+  // PAN-6056: which account served a cost row's request; NULL for legacy rows.
+  runSchemaTopUp(db, 'ALTER TABLE `cost_events` ADD COLUMN `account_key` text');
   // PAN-3822: pull requests linked to conversations (branch-detected by the
   // pull-request sync sweep). Mirrors the init migration for existing DBs.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)');
@@ -587,6 +596,8 @@ function ensureUatGenerationRepoTablesSync(db: SqliteDatabase): void {
   // build has the tables but not these.
   runSchemaTopUp(db, "ALTER TABLE `uat_generation_repos` ADD COLUMN `target_branch` text DEFAULT 'main' NOT NULL");
   runSchemaTopUp(db, 'ALTER TABLE `uat_generation_repos` ADD COLUMN `merge_sha` text');
+  // PAN-5995: the uat branch head assembly pushed, checked by a resumed promote.
+  runSchemaTopUp(db, 'ALTER TABLE `uat_generation_repos` ADD COLUMN `head_sha` text');
   // PAN-3166: assembly-time resolutions are no longer conflict-only — the union
   // lint also renumbers colliding Flyway migrations. Nullable, so rows written
   // before this read back as conflict resolutions.
@@ -688,6 +699,7 @@ export function makeDbLive(dbPath = getOverdeckDatabasePath()): Layer.Layer<Db> 
         Db.of({
           q: createDrizzleNodeSqliteDatabase(raw),
           path: dbPath,
+          raw,
         }),
       ),
     ),
@@ -876,50 +888,14 @@ export class Projects extends Context.Service<Projects, ProjectsServiceShape>()(
 
 export interface CostArchiveServiceShape {
   readonly append: (event: unknown) => Effect.Effect<void>;
+  /** One appendFileSync for every not-yet-seen key; also skips keys repeated within the call. */
+  readonly appendMany: (events: ReadonlyArray<unknown>) => Effect.Effect<void>;
 }
 
 export class CostArchive extends Context.Service<CostArchive, CostArchiveServiceShape>()('overdeck/CostArchive') {}
 
 function costArchivePath(): string {
   return join(getOverdeckHome(), 'costs', 'events.jsonl');
-}
-
-function archiveKey(event: { requestId?: unknown; sourceFile?: unknown; source?: unknown }): string | null {
-  if (typeof event.requestId === 'string' && event.requestId.length > 0) return `request:${event.requestId}`;
-  const source = typeof event.sourceFile === 'string'
-    ? event.sourceFile
-    : typeof event.source === 'string'
-      ? event.source
-      : null;
-  return source ? `source:${source}` : null;
-}
-
-export function toCostArchiveEvent(event: Record<string, unknown>): Record<string, unknown> {
-  const ts = event.ts instanceof Date
-    ? event.ts.toISOString()
-    : typeof event.ts === 'string'
-      ? event.ts
-      : new Date().toISOString();
-
-  return {
-    ts,
-    type: 'cost',
-    agentId: typeof event.agentId === 'string' ? event.agentId : 'unknown',
-    issueId: typeof event.issueId === 'string' ? event.issueId : 'UNKNOWN',
-    sessionType: typeof event.sessionType === 'string' ? event.sessionType : 'unknown',
-    provider: typeof event.provider === 'string' ? event.provider : 'unknown',
-    model: typeof event.model === 'string' ? event.model : 'unknown',
-    input: typeof event.input === 'number' ? event.input : 0,
-    output: typeof event.output === 'number' ? event.output : 0,
-    cacheRead: typeof event.cacheRead === 'number' ? event.cacheRead : 0,
-    cacheWrite: typeof event.cacheWrite === 'number' ? event.cacheWrite : 0,
-    cost: typeof event.cost === 'number' ? event.cost : 0,
-    ...(typeof event.requestId === 'string' ? { requestId: event.requestId } : {}),
-    ...(typeof event.sessionId === 'string' ? { sessionId: event.sessionId } : {}),
-    ...(typeof event.sourceFile === 'string' ? { source: event.sourceFile } : {}),
-    ...(Array.isArray(event.warnings) ? { warnings: event.warnings } : {}),
-    ...(typeof event.effort === 'string' ? { effort: event.effort } : {}),
-  };
 }
 
 export const CostArchiveLive = Layer.succeed(
@@ -929,37 +905,34 @@ export const CostArchiveLive = Layer.succeed(
 
     const loadSeen = () => {
       if (seen) return seen;
-      seen = new Set<string>();
-      const path = costArchivePath();
-      if (!existsSync(path)) return seen;
-      const content = readFileSync(path, 'utf8');
-      for (const line of content.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          const parsed = JSON.parse(line) as Record<string, unknown>;
-          const key = archiveKey(parsed);
-          if (key) seen.add(key);
-        } catch {
-          // Ignore malformed historical lines; readers do the same.
-        }
-      }
-      return seen;
+      // Cache only after the scan returns, so a failed read is retried
+      // instead of caching an empty set that would let duplicates through.
+      const loaded = loadCostArchiveKeys(costArchivePath());
+      seen = loaded;
+      return loaded;
     };
 
-    return {
-      append: (event) => Effect.sync(() => {
+    const appendMany = (events: ReadonlyArray<unknown>) => Effect.sync(() => {
+      const archiveSeen = loadSeen();
+      const lines: string[] = [];
+      const keys: string[] = [];
+      const batchKeys = new Set<string>();
+      for (const event of events) {
         const normalized = toCostArchiveEvent(event as Record<string, unknown>);
         const key = archiveKey(normalized);
-        const archiveSeen = loadSeen();
-        if (key && archiveSeen.has(key)) return;
+        if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
+        if (key) { batchKeys.add(key); keys.push(key); }
+        lines.push(JSON.stringify(normalized));
+      }
+      if (lines.length === 0) return;
+      const path = costArchivePath();
+      mkdirSync(dirname(path), { recursive: true });
+      // appendFileSync creates a missing file; keys join the seen set only after the write succeeds.
+      appendFileSync(path, `${lines.join('\n')}\n`, 'utf8');
+      for (const key of keys) archiveSeen.add(key);
+    });
 
-        const path = costArchivePath();
-        mkdirSync(dirname(path), { recursive: true });
-        if (!existsSync(path)) writeFileSync(path, '', 'utf8');
-        appendFileSync(path, `${JSON.stringify(normalized)}\n`, 'utf8');
-        if (key) archiveSeen.add(key);
-      }),
-    };
+    return { append: (event) => appendMany([event]), appendMany };
   })()),
 );
 

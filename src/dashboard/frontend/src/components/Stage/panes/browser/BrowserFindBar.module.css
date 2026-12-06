@@ -1,0 +1,38 @@
+/* Find bar (PAN-6039 WI-26, SPEC pane.find). Neutral; the count is quiet mono. */
+
+.bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.input {
+  width: 240px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.count {
+  min-width: 72px;
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.note {
+  color: var(--muted-foreground);
+}
+
+.spacer {
+  flex: 1;
+}

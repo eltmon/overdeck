@@ -28,6 +28,7 @@ import { deriveRoundMarkers } from '../../lib/deriveRoundMarkers';
 import { getHarnessBehavior, type ReviewerRoundMetadata } from '@overdeck/contracts';
 import { acceptsInput, ConversationMachineBanner, conversationHeaderStatus, conversationMachineState } from './ConversationMachineBanner';
 import { PendingAgentRequestCards } from './PendingAgentRequestCard';
+import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { ConversationHeader } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
@@ -53,6 +54,8 @@ import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
 import styles from '../CommandDeck/styles/command-deck.module.css';
+import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
+import { UsageLimitConversationContext } from './UsageLimitActions';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -446,7 +449,8 @@ export function ConversationPanel({
               refreshMessagesOverHttp={refreshMessagesOverHttp}
               messagesData={messagesData}
               messagesLoading={messagesLoading}
-              onOpenTerminal={showTerminal ? () => handleViewMode('terminal') : undefined}
+              // PAN-6014: a host without onViewModeChange (the phone) cannot switch, so offer no button.
+              onOpenTerminal={showTerminal && onViewModeChange ? () => handleViewMode('terminal') : undefined}
               targetMessageId={mainTarget ? targetMessageId : undefined}
               targetMessageIndex={mainTarget ? targetMessageIndex : undefined}
               targetMessageNonce={mainTarget ? targetMessageNonce : undefined}
@@ -591,6 +595,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const handleOpenSubagent = useCallback((toolUseId: string) => { const subagent = subagentByToolUseId.get(toolUseId); if (subagent) updateSelectedSubagent(subagent.agentId); }, [subagentByToolUseId]);
 
   // PAN-3113 — blocking pane choice plus mount-local dashboard answers.
+  const usageLimitEntry = useConversationUsageLimitEntry(conversation.name); // PAN-6057
   const { livePaneChoice, answeredPaneChoices, handlePaneChoiceAnswered } =
     useConversationPaneChoice(conversation.name, agentId);
 
@@ -823,6 +828,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </div>
       ) : (
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
+        <UsageLimitConversationContext.Provider value={conversation}>
         <MessagesTimeline
           messages={messages}
           workLog={workLog}
@@ -834,6 +840,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onConfirmCommand={handleConfirmCommand}
           proposedPlan={data?.proposedPlan}
           paneChoice={livePaneChoice}
+          usageLimitEntry={usageLimitEntry}
           answeredPaneChoices={answeredPaneChoices}
           onPaneChoiceAnswered={handlePaneChoiceAnswered}
           onOpenTerminal={onOpenTerminal}
@@ -861,9 +868,12 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onLoadOlder={olderHistory.loadOlder}
           onLoadOlderUntil={olderHistory.loadOlderUntil}
         />
+        </UsageLimitConversationContext.Provider>
         </ToolBodyLoaderContext.Provider>
       )}
       <EditFromHereHost conversationName={conversation.name} />
+      {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
+      <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={onOpenTerminal} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here

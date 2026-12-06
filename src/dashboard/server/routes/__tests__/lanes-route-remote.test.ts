@@ -8,6 +8,10 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+// PAN-5805: a remote reap drops the conversation list's remote-lane context.
+const { invalidateMergeMock } = vi.hoisted(() => ({ invalidateMergeMock: vi.fn() }));
+vi.mock('../../services/conversation-list-merged.js', () => ({ invalidateConversationMergeContext: invalidateMergeMock }));
+
 const TEST_HOME = join(tmpdir(), `lanes-route-remote-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 process.env.OVERDECK_HOME = TEST_HOME;
 mkdirSync(TEST_HOME, { recursive: true });
@@ -90,6 +94,7 @@ describe('stop and reap a remote lane (PAN-4638 WI-8)', () => {
     await standIn('reap-1');
     await standIn('reap-2');
     const fetchPeer = vi.fn(async () => ({ status: 200, json: REAPED }));
+    invalidateMergeMock.mockClear();
 
     const reaped = readJsonResponse((await handleRemoteLaneReap('reap-1', { park: true, keep: false }, AGENT, deps(fetchPeer)))!);
     expect(reaped).toEqual({ status: 200, body: REAPED });
@@ -98,6 +103,7 @@ describe('stop and reap a remote lane (PAN-4638 WI-8)', () => {
 
     await handleRemoteLaneReap('reap-2', { park: false, keep: true }, AGENT, deps(fetchPeer));
     expect(existsSync(archivedFile('reap-2'))).toBe(false);
+    expect(invalidateMergeMock).toHaveBeenCalledTimes(2);
   });
 
   it('ac3: an offline owner answers 503 and archives nothing', async () => {

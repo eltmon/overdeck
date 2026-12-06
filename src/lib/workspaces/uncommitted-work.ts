@@ -1,0 +1,215 @@
+/**
+ * PAN-5979: does a workspace folder hold uncommitted work in any of its git
+ * checkouts? The closed-issue reaper force-removes the folder (and every
+ * `.swarm/worker-<n>` worktree inside it), so it asks this first and keeps the
+ * folder, the branches and the volumes when the answer is not a clean "no".
+ *
+ * Fail closed: a git call that errors or times out, or a folder that cannot be
+ * read, is reported as dirty with the reason. Callers never reap on doubt.
+ *
+ * What counts as work: any `git status` entry (modified, staged, conflicted, or
+ * untracked and not ignored) except pipeline exhaust, which is narrower than
+ * the `pan done` gate's set because here the file is deleted, not left on disk:
+ * - the `.pan/` state plane (`isStatePlanePath`: continues, specs, test,
+ *   review, feedback, `.tasks/`), the pipeline's own records;
+ * - the generated `.husky/_/` hooks;
+ * - untracked files under `.overdeck/` with the exact names Overdeck writes
+ *   there (`isOverdeckRuntimeFile`, PAN-5990). Any other file under
+ *   `.overdeck/`, and a change to a tracked one such as `.overdeck/context/`,
+ *   is work;
+ * - in the workspace root, untracked files Overdeck wrote there as they were
+ *   written (`loadOverdeckWrittenPaths`: synced skills, agents and commands,
+ *   the rendered `.mcp.json`, …, PAN-5990).
+ * Everything else under `.pan/` (drafts, notes, …) is work, and so are the
+ * bookkeeping folders agents read as instructions (`.pan/skills/`,
+ * `.pan/skill-overrides/`, `.pan/context/`, `.overdeck/memory/`, PAN-5814).
+ *
+ * PAN-5990 adds what `git status` cannot see, each also a reason to keep:
+ * - committed work the merged branch does not hold, and a rebase, merge,
+ *   cherry-pick, revert or bisect in progress (`unheld-commits.ts`);
+ * - known-precious gitignored files: `.env*`, database dumps, `.tmp/`
+ *   (`ignored-work.ts`);
+ * - gitignored files in the root's synced `.claude/skills|commands|agents/`
+ *   that the sync did not write.
+ */
+import { execFile } from 'node:child_process';
+import type { Dirent } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { promisify } from 'node:util';
+
+import { isReviewRequiredBookkeepingPath } from '../cloister/bookkeeping-paths.js';
+import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import {
+  isGeneratedGitHookPath,
+  isStatePlanePath,
+  parsePorcelainStatusEntries,
+  type PorcelainStatusEntry,
+} from '../state-plane.js';
+import { findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
+import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
+import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
+import { findUnheldCommitWork, type CheckoutRole } from './unheld-commits.js';
+
+const execFileAsync = promisify(execFile);
+
+/** Bound on each `git status`, so a hung repo fails the check closed. */
+const GIT_STATUS_TIMEOUT_MS = 30_000;
+const GIT_STATUS_MAX_BUFFER = 32 * 1024 * 1024;
+
+export type UncommittedWorkVerdict =
+  | { clean: true; checked: string[] }
+  | { clean: false; reason: string };
+
+/** True when a `git status` entry is pipeline exhaust, never work product; see the module header. */
+export function isPipelineExhaustEntry(entry: PorcelainStatusEntry): boolean {
+  const { status, path } = entry;
+  if (isReviewRequiredBookkeepingPath(path)) return false;
+  if (isStatePlanePath(path) || isGeneratedGitHookPath(path)) return true;
+  return status === '??' && isOverdeckRuntimeFile(path);
+}
+
+/**
+ * The work paths in `git status --porcelain --untracked-files=all` output
+ * (empty when clean). `written` holds untracked paths Overdeck wrote, as they
+ * were written; a tracked file is work whatever the set says.
+ */
+export function uncommittedWorkPaths(porcelain: string, written: ReadonlySet<string> = new Set()): string[] {
+  return parsePorcelainStatusEntries(porcelain)
+    .filter((entry) => !isPipelineExhaustEntry(entry))
+    .filter((entry) => !(entry.status === '??' && written.has(entry.path.replace(/\\/g, '/'))))
+    .map((entry) => entry.path);
+}
+
+function describePaths(paths: string[]): string {
+  const shown = paths.slice(0, 5).join(', ');
+  return paths.length > 5 ? `${shown} and ${paths.length - 5} more` : shown;
+}
+
+function hasGit(dir: string): boolean {
+  return existsSync(join(dir, '.git'));
+}
+
+function childDirs(dir: string): Dirent[] {
+  return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+}
+
+/**
+ * Every git checkout the reaper would destroy with the folder: the folder
+ * itself when it is a repo, any child with its own `.git` (polyrepo members,
+ * required or not), and every checkout under a `.swarm/` (worker and slot
+ * worktrees, which the parent repo's status never shows because `.swarm/` is
+ * ignored). Ordinary source folders are not walked. Throws when a folder it
+ * must read cannot be read.
+ */
+export function findWorkspaceCheckouts(workspacePath: string): string[] {
+  const found = new Set<string>();
+  const visit = (dir: string, depth: number): void => {
+    if (depth > 6) return;
+    if (hasGit(dir)) found.add(dir);
+    for (const child of childDirs(dir)) {
+      if (child.name === '.git' || child.name === 'node_modules') continue;
+      const path = join(dir, child.name);
+      if (child.name === '.swarm') {
+        for (const slot of childDirs(path)) visit(join(path, slot.name), depth + 2);
+      } else if (hasGit(path)) {
+        visit(path, depth + 1);
+      }
+    }
+  };
+  visit(workspacePath, 0);
+  return [...found];
+}
+
+async function readStatus(dir: string): Promise<string> {
+  const { stdout } = await execFileAsync(
+    'git',
+    ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'],
+    { cwd: dir, encoding: 'utf-8', timeout: GIT_STATUS_TIMEOUT_MS, maxBuffer: GIT_STATUS_MAX_BUFFER },
+  );
+  return stdout;
+}
+
+/** Whether the issue's workspace folder holds uncommitted work; see the module header. */
+export async function checkWorkspaceUncommittedWork(
+  workspacePath: string,
+  issueId: string,
+): Promise<UncommittedWorkVerdict> {
+  if (!existsSync(workspacePath)) return { clean: true, checked: [] };
+
+  let checkouts: string[];
+  let roots: WorkspaceRepoRoot[];
+  try {
+    checkouts = findWorkspaceCheckouts(workspacePath);
+    roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
+    // Configured member repos laid out under a path name (PAN-3254) are found
+    // by the resolver even when the scan above missed them.
+    for (const root of roots) {
+      if (!root.degradedPolyrepo && hasGit(root.dir) && !checkouts.includes(root.dir)) checkouts.push(root.dir);
+    }
+  } catch (err) {
+    return { clean: false, reason: `cannot list the checkouts in ${workspacePath}: ${errorLine(err)}` };
+  }
+
+  let written: Set<string>;
+  try {
+    written = await loadOverdeckWrittenPaths(workspacePath, issueId);
+  } catch (err) {
+    return { clean: false, reason: `cannot list the files Overdeck wrote in ${workspacePath}: ${errorLine(err)}` };
+  }
+
+  for (const dir of checkouts) {
+    const isRoot = dir === workspacePath;
+    let porcelain: string;
+    try {
+      porcelain = await readStatus(dir);
+    } catch (err) {
+      return { clean: false, reason: `cannot read git status in ${dir}: ${errorLine(err)}` };
+    }
+    // A wrapper repo that does not ignore its member folders lists them as
+    // untracked (`?? fe/`); each member is checked on its own instead.
+    const paths = uncommittedWorkPaths(porcelain, isRoot ? written : undefined)
+      .filter((path) => !checkouts.includes(join(dir, path.replace(/\/+$/, ''))));
+    if (paths.length > 0) {
+      return { clean: false, reason: `uncommitted changes in ${dir}: ${describePaths(paths)}` };
+    }
+
+    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath);
+    if (unheld) return { clean: false, reason: unheld };
+
+    try {
+      const precious = await findPreciousIgnoredFiles(dir, isRoot ? written : undefined);
+      if (precious.length > 0) {
+        return { clean: false, reason: `gitignored files the reap would delete in ${dir}: ${describePaths(precious)}` };
+      }
+      const unsynced = isRoot ? await findUnwrittenSyncFolderFiles(dir, written) : [];
+      if (unsynced.length > 0) {
+        return { clean: false, reason: `files pan sync did not write in ${dir}: ${describePaths(unsynced)}` };
+      }
+    } catch (err) {
+      return { clean: false, reason: `cannot list the gitignored files in ${dir}: ${errorLine(err)}` };
+    }
+  }
+  return { clean: true, checked: checkouts };
+}
+
+function errorLine(err: unknown): string {
+  return err instanceof Error ? err.message.split('\n')[0] : String(err);
+}
+
+/**
+ * Which branches hold a checkout's commits: those of the member repo it is,
+ * or of the nearest configured root above it (`findUnheldCommitWork` checks
+ * that the two share a repository). The root of a polyrepo workspace is the
+ * wrapper repo. Null when no root covers it.
+ */
+function checkoutRole(dir: string, workspacePath: string, roots: WorkspaceRepoRoot[]): CheckoutRole | null {
+  const polyrepo = roots.some((root) => root.isPolyrepo || root.degradedPolyrepo);
+  if (dir === workspacePath && polyrepo) return { kind: 'wrapper' };
+  const owner = roots
+    .filter((root) => !root.degradedPolyrepo && (dir === root.dir || dir.startsWith(`${root.dir}${sep}`)))
+    .sort((a, b) => b.dir.length - a.dir.length)[0];
+  return owner
+    ? { kind: 'member', rootDir: owner.dir, branches: { targetBranch: owner.targetBranch, sourceBranch: owner.sourceBranch } }
+    : null;
+}

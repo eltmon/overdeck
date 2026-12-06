@@ -52,6 +52,7 @@ import {
   getConversationRouteState,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
+  issueRouteSurface,
   getLastTab,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
@@ -419,7 +420,9 @@ export default function App() {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
     const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
-    capture('dashboard_tab_viewed', { tab: nextTab });
+    // PAN-6143: 'loop' is not in the telemetry contract's dashboard_tab list,
+    // and that issue changes nothing under packages/ (AC-4); its views go uncounted.
+    if (nextTab !== 'loop') capture('dashboard_tab_viewed', { tab: nextTab });
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
       window.history.pushState({ tab: nextTab }, '', path);
@@ -445,10 +448,14 @@ export default function App() {
 
   // PAN-1234: /issues/:id opens the drawer without rewriting the URL.
   // PAN-2908: in simple mode the same URL opens the simple issue page instead.
+  // PAN-6014: except a link to one agent's session (`?agent=`, what a Needs-you
+  // permission row opens): that is the agent's conversation view, the drawer's
+  // Conversation | Terminal session, in either mode — the simple page has no
+  // terminal and could not answer the prompt.
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    if (useUiMode.getState().mode === 'simple') {
+    if (issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
       if (activeTab !== 'home') {
         setActiveTabState('home');
       }
@@ -457,7 +464,8 @@ export default function App() {
     }
     // Ensure the parent surface is active (initial load may resolve it from
     // getTabFromPath, but popstate can arrive with any tab).
-    const targetTab = getLastTab() ?? 'pipeline';
+    // In simple mode the agent session opens over the simple home it came from.
+    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
     if (activeTab !== targetTab) {
       setActiveTabState(targetTab);
     }
@@ -805,11 +813,6 @@ export default function App() {
     onCockpitChange(projectKey, issueId);
   }, [openIssue, resolveDeckKey, setActiveTab, onCockpitChange]);
 
-  const handleOpenWorkspaceHome = useCallback((issueId: string) => {
-    setActiveTab('kanban');
-    openIssue(issueId);
-  }, [openIssue, setActiveTab]);
-
   return (
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
@@ -867,7 +870,6 @@ export default function App() {
             onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
-            onOpenWorkspaceHome={handleOpenWorkspaceHome}
             onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}

@@ -1,10 +1,110 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HomeComposer } from '../HomeComposer';
 import { applyDefaultConversationModel } from '../../chat/defaultConversationModel';
 import { takePendingTerminal } from '../pendingTerminal';
+import { seedDiscussPrompt } from '../homeComposerIntents';
+import styles from '../../CommandDeck/styles/command-deck.module.css';
+
+// PAN-6032 (D-10): the prompt editor is stubbed with a <textarea>, as in
+// ComposerFooter.test.tsx; the stub records its props and keyboard callbacks.
+const { editorState } = vi.hoisted(() => ({
+  editorState: {
+    text: '',
+    update: vi.fn(),
+    focus: vi.fn(),
+    props: null as null | {
+      slashCommandsEnabled?: boolean;
+      excludeConversationOnlyCommands?: boolean;
+      skillContext?: unknown;
+      onSkillInserted?: (name: string) => void;
+      fileRootId?: string | null;
+      placeholder?: string;
+      onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
+      onShiftCommandEnter?: () => void;
+    },
+  },
+}));
+
+vi.mock('lexical', () => ({
+  $getRoot: () => ({
+    getTextContent: () => editorState.text,
+    clear: () => {
+      editorState.text = '';
+    },
+    selectEnd: () => {},
+    append: (paragraph: { text: string }) => {
+      editorState.text = paragraph.text;
+    },
+  }),
+  $createParagraphNode: () => {
+    const paragraph = { text: '', append: (node: { text: string }) => { paragraph.text = node.text; } };
+    return paragraph;
+  },
+  $createTextNode: (text: string) => ({ text }),
+  $getSelection: () => null,
+  $isRangeSelection: () => false,
+}));
+
+vi.mock('../../chat/ComposerPromptEditor', () => ({
+  ComposerPromptEditor: (props: {
+    editorRef: { current: unknown };
+    onChange: (value: string) => void;
+    disabled: boolean;
+    contentEditableTestId?: string;
+    slashCommandsEnabled?: boolean;
+    fileRootId?: string | null;
+    placeholder?: string;
+    onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
+    onShiftCommandEnter?: () => void;
+  }) => {
+    editorState.props = props;
+    props.editorRef.current = {
+      read: (callback: () => void) => callback(),
+      update: (callback: () => void) => {
+        editorState.update();
+        callback();
+      },
+      focus: editorState.focus,
+    };
+    return (
+      <textarea
+        data-testid={props.contentEditableTestId}
+        disabled={props.disabled}
+        placeholder={props.placeholder}
+        onChange={(event) => {
+          editorState.text = event.target.value;
+          props.onChange(event.target.value);
+        }}
+      />
+    );
+  },
+}));
+
+// FR-12: VoiceWidget is mocked to expose its callbacks.
+const { voiceWidget } = vi.hoisted(() => ({
+  voiceWidget: { props: null as null | { onInsert: (t: string) => void; onSendDirect: (t: string) => void; conversation?: unknown } },
+}));
+vi.mock('../../chat/VoiceWidget', () => ({
+  VoiceWidget: (props: { onInsert: (t: string) => void; onSendDirect: (t: string) => void; conversation?: unknown }) => {
+    voiceWidget.props = props;
+    return <div data-testid="voice-widget" />;
+  },
+}));
+
+const { toastMock } = vi.hoisted(() => ({ toastMock: { error: vi.fn(), warning: vi.fn(), success: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+
+vi.mock('../../../lib/selectors/agentsWorking', () => ({
+  useAgentsWorking: () => ({ count: 0, byRole: {}, rows: [] }),
+}));
+
+const typeText = (value: string) => fireEvent.change(screen.getByTestId('home-composer-input'), { target: { value } });
+const pressEnter = () => act(() => editorState.props!.onCommandKeyDown('Enter'));
+const conversationPosts = () =>
+  vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url) === '/api/conversations' && init?.method === 'POST');
 
 function renderWithProviders(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -14,6 +114,10 @@ function renderWithProviders(ui: React.ReactElement) {
 const assignMock = vi.fn();
 
 beforeEach(() => {
+  editorState.text = '';
+  editorState.props = null;
+  editorState.update.mockClear();
+  editorState.focus.mockClear();
   sessionStorage.clear();
   localStorage.clear();
   assignMock.mockClear();
@@ -42,9 +146,9 @@ afterEach(() => {
 describe('HomeComposer', () => {
   it('Enter posts the raw message with no projectKey when no projects exist', async () => {
     renderWithProviders(<HomeComposer mode="advanced" />);
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'hello there' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    typeText('hello there');
+    localStorage.setItem('conv-draft:home-composer', 'hello there');
+    pressEnter();
 
     await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
     const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/conversations')!;
@@ -52,6 +156,10 @@ describe('HomeComposer', () => {
     expect(body.message).toBe('hello there');
     expect(body.projectKey).toBeUndefined();
     expect(body.effort).toBe('high');
+    // FR-10: the editor was emptied and the draft removed before leaving Home.
+    expect(editorState.update).toHaveBeenCalled();
+    expect(editorState.text).toBe('');
+    expect(localStorage.getItem('conv-draft:home-composer')).toBeNull();
   });
 
   it('sends the chosen effort level in the create payload (PAN-4254)', async () => {
@@ -59,9 +167,8 @@ describe('HomeComposer', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Thinking: high$/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Low' }));
 
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'hello there' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    typeText('hello there');
+    pressEnter();
 
     await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
     const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/conversations')!;
@@ -72,9 +179,8 @@ describe('HomeComposer', () => {
   it('shows a hint instead of silently no-opping when no model resolves', () => {
     applyDefaultConversationModel('');
     renderWithProviders(<HomeComposer mode="advanced" />);
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'hello there' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    typeText('hello there');
+    pressEnter();
 
     expect(screen.getByText('Choose a model to start the conversation.')).toBeVisible();
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === '/api/conversations')).toBe(false);
@@ -82,14 +188,14 @@ describe('HomeComposer', () => {
 
   it('the talk row posts the seeded prompt', async () => {
     renderWithProviders(<HomeComposer mode="simple" />);
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'add dark mode' } });
-    const talkRow = await screen.findByText('Talk it through first:');
-    fireEvent.mouseDown(talkRow);
+    typeText('add dark mode');
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to send' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Talk it through first/ }));
 
     await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
     const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/conversations')!;
     const body = JSON.parse(String(call[1]!.body));
+    expect(body.message).toBe(seedDiscussPrompt('add dark mode'));
     expect(body.message).toContain('do not file anything yet');
     expect(body.message).toContain('add dark mode');
   });
@@ -110,20 +216,439 @@ describe('HomeComposer', () => {
     });
     renderWithProviders(<HomeComposer mode="advanced" />);
     const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'keep this text' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    typeText('keep this text');
+    pressEnter();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Conversation service unavailable');
     expect(input).toHaveValue('keep this text');
+    expect(editorState.text).toBe('keep this text');
+    expect(editorState.update).not.toHaveBeenCalled();
   });
 
   it('Ctrl+Enter writes the hand-off and opens the no-project deck', async () => {
     renderWithProviders(<HomeComposer mode="advanced" />);
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'npm run dev' } });
-    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    typeText('npm run dev');
+    act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
 
     expect(takePendingTerminal('__no-project__')).toBe('npm run dev');
     expect(assignMock).toHaveBeenCalledWith('/command-deck/__no-project__');
+    expect(editorState.text).toBe('');
+  });
+
+  it('only spaces posts nothing and writes no terminal (D-6)', () => {
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    typeText('   ');
+    pressEnter();
+    act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
+
+    expect(conversationPosts()).toHaveLength(0);
+    expect(takePendingTerminal('__no-project__')).toBeNull();
+    expect(assignMock).not.toHaveBeenCalled();
+  });
+
+  it('the Codex chord posts harness codex when Codex is installed (FR-4)', async () => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/prerequisites') {
+        return Response.json({ platform: 'linux', allRequiredFound: true, checks: [{ id: 'codex', found: true }] });
+      }
+      return base(input, init);
+    });
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    await screen.findByRole('button', { name: 'Other ways to send' });
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to send' }));
+    await screen.findByRole('menuitem', { name: /Ask Codex/ });
+    typeText('review this');
+    act(() => editorState.props!.onShiftCommandEnter!());
+
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+    const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+    expect(body.harness).toBe('codex');
+    expect(body.message).toBe('review this');
+  });
+
+  it('the Codex chord posts nothing when Codex is not installed (FR-4)', async () => {
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === '/api/prerequisites')).toBe(true));
+    typeText('review this');
+    act(() => editorState.props!.onShiftCommandEnter!());
+
+    expect(conversationPosts()).toHaveLength(0);
+    expect(assignMock).not.toHaveBeenCalled();
+  });
+
+  it('runs the editor with / commands but without @ files when no project exists (FR-8, PAN-6034 FR-1)', () => {
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    expect(editorState.props!.slashCommandsEnabled).not.toBe(false);
+    expect(editorState.props!.excludeConversationOnlyCommands).toBe(true);
+    expect(editorState.props!.fileRootId).toBeNull();
+    expect(editorState.props!.placeholder).toBe('Ask anything, or describe what to build. $ skills, / commands');
+  });
+
+  it('offers @ files inside a project (FR-8)', async () => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/registered-projects') return Response.json([{ key: 'alpha', name: 'Alpha', path: '/p/alpha' }]);
+      return base(input, init);
+    });
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    await waitFor(() => expect(editorState.props!.fileRootId).toBe('project:alpha'));
+    expect(editorState.props!.placeholder).toBe('Ask anything, or describe what to build. @ files, $ skills, / commands');
+    expect(screen.getByTestId('home-composer-project')).toHaveTextContent('In Alpha');
+  });
+
+  describe('hint line (FR-6)', () => {
+    function withProject(key: string) {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/registered-projects') return Response.json([{ key, path: `/p/${key}` }]);
+        return base(input, init);
+      });
+    }
+
+    it('Advanced names the project and lists the terminal chord', async () => {
+      withProject('overdeck');
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const hint = screen.getByTestId('home-composer-hint');
+      await waitFor(() => expect(hint).toHaveTextContent('starts a conversation in overdeck'));
+      expect(hint).toHaveTextContent('terminal');
+      expect(screen.queryByRole('button', { name: 'Not sure yet? Talk it through first' })).toBeNull();
+    });
+
+    it('names the home folder when no project is chosen', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('starts a conversation in your home folder');
+    });
+
+    it('Simple shows the talk link, with no terminal chord, and it posts the seeded prompt', async () => {
+      renderWithProviders(<HomeComposer mode="simple" />);
+      const hint = screen.getByTestId('home-composer-hint');
+      expect(hint).not.toHaveTextContent('terminal');
+      const link = screen.getByRole('button', { name: 'Not sure yet? Talk it through first' });
+      expect(link).toBeDisabled();
+      typeText('idea');
+      fireEvent.click(link);
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.message).toBe(seedDiscussPrompt('idea'));
+    });
+  });
+
+  describe('mic (FR-12)', () => {
+    it('Voice input opens VoiceWidget inside the card, with no conversation', () => {
+      voiceWidget.props = null;
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.queryByTestId('voice-widget')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
+      const card = screen.getByTestId('home-composer-card');
+      expect(card).toContainElement(screen.getByTestId('voice-widget'));
+      expect(voiceWidget.props!.conversation).toBeUndefined();
+    });
+
+    it('direct mode sends the transcript on the conversation route', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
+      act(() => voiceWidget.props!.onSendDirect('hi'));
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.message).toBe('hi');
+    });
+
+    it('edit mode appends the transcript to the editor text', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('first line');
+      fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
+      act(() => voiceWidget.props!.onInsert('  spoken  '));
+      expect(editorState.text).toBe('first line\nspoken');
+      expect(screen.getByRole('button', { name: 'Start a conversation' })).toBeEnabled();
+    });
+
+    it('renders the Attach files button first in the toolbar (PAN-6034)', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const attach = screen.getByRole('button', { name: 'Attach files' });
+      expect(attach.parentElement?.firstElementChild).toBe(attach);
+    });
+  });
+
+  it('keeps the text and shows an error when the terminal hand-off cannot be stored (PAN-6032)', () => {
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    typeText('npm run dev');
+    const setItem = vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
+    } finally {
+      setItem.mockRestore();
+    }
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not hand the command to a terminal');
+    expect(assignMock).not.toHaveBeenCalled();
+    expect(editorState.text).toBe('npm run dev');
+    expect(editorState.update).not.toHaveBeenCalled();
+  });
+
+  // PAN-6034 WI-15: attachments upload to the draft routes before the conversation exists.
+  describe('attachments (FR-3, FR-4, FR-17)', () => {
+    const DRAFT_UPLOAD = /^\/api\/conversation-drafts\/[0-9a-f-]{36}\/upload-image$/;
+    const draftUploads = () => vi.mocked(fetch).mock.calls.filter(([url]) => DRAFT_UPLOAD.test(String(url)));
+
+    function withUploads(respond: (url: string) => Promise<Response>) {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (DRAFT_UPLOAD.test(url)) return respond(url);
+        return base(input, init);
+      });
+    }
+
+    function attach(name = 'shot.png') {
+      const file = new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
+      fireEvent.change(screen.getByTestId('home-composer-attach-input'), { target: { files: [file] } });
+    }
+
+    beforeEach(() => {
+      toastMock.error.mockClear();
+    });
+
+    it('uploads a chosen file to the draft route', async () => {
+      withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      attach();
+      await waitFor(() => expect(draftUploads()).toHaveLength(1));
+      expect(draftUploads()[0]![1]!.method).toBe('POST');
+    });
+
+    it('sends draftId and the uploaded path with the create', async () => {
+      withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      attach();
+      await screen.findByText('Uploaded');
+      typeText('what is this?');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      const draftId = String(draftUploads()[0]![0]).split('/')[3];
+      expect(body).toMatchObject({ message: 'what is this?', draftId, attachments: ['/h/.overdeck/conversation-attachments/draft-x/a1.png'] });
+    });
+
+    it('waits for an upload in flight: a toast and no create', async () => {
+      withUploads(() => new Promise<Response>(() => {}));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      attach();
+      await waitFor(() => expect(draftUploads()).toHaveLength(1));
+      typeText('hello');
+      pressEnter();
+
+      expect(toastMock.error).toHaveBeenCalledWith('Please wait for uploads to finish');
+      expect(conversationPosts()).toHaveLength(0);
+    });
+
+    it('the terminal route leaves attachments out and says so', async () => {
+      withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      attach();
+      await screen.findByText('Uploaded');
+      fireEvent.click(screen.getByRole('button', { name: 'Other ways to send' }));
+      expect(screen.getByRole('menuitem', { name: /Run in a terminal/ })).toHaveTextContent("A terminal can't read attachments, so they are left out");
+
+      typeText('ls');
+      act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
+      expect(takePendingTerminal('__no-project__')).toBe('ls');
+      expect(conversationPosts()).toHaveLength(0);
+    });
+  });
+
+  // PAN-6034 WI-16: / commands on Home; a /pan command runs in the new conversation.
+  describe('commands (FR-2, FR-16)', () => {
+    it('/pan status creates without a message and hands the command to the new conversation', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('/pan status');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body).not.toHaveProperty('message');
+      expect(localStorage.getItem('conv-draft:conv-e2e')).toBe('/pan status');
+      expect(JSON.parse(sessionStorage.getItem('overdeck:pending-composer-command')!)).toMatchObject({ conversationName: 'conv-e2e', command: '/pan status' });
+    });
+
+    it('/pan fork posts nothing and explains why', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('/pan fork');
+      pressEnter();
+
+      expect(conversationPosts()).toHaveLength(0);
+      expect(screen.getByRole('alert')).toHaveTextContent('/pan fork works only inside a conversation that is already open.');
+      expect(editorState.text).toBe('/pan fork');
+    });
+  });
+
+  // PAN-6034 WI-17: the skills list follows the project chip; picks become recents.
+  describe('skills (FR-7, FR-12)', () => {
+    it('scopes skills to the chosen project, or globally without one', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(editorState.props!.skillContext).toEqual({ global: true });
+    });
+
+    it('scopes skills to the project key', async () => {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/registered-projects') return Response.json([{ key: 'overdeck', path: '/p/overdeck' }]);
+        return base(input, init);
+      });
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      await waitFor(() => expect(editorState.props!.skillContext).toEqual({ projectKey: 'overdeck' }));
+    });
+
+    it('remembers an inserted skill first in the recents', () => {
+      localStorage.setItem('overdeck:home-recent-skills', JSON.stringify(['docx']));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      act(() => editorState.props!.onSkillInserted!('bug-fix'));
+      expect(JSON.parse(localStorage.getItem('overdeck:home-recent-skills')!)).toEqual(['bug-fix', 'docx']);
+    });
+  });
+
+  // PAN-6034 WI-18: picked skills are rewritten for the route and named in the hint.
+  describe('picked skills (FR-9, FR-10)', () => {
+    function withCodex() {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/prerequisites') {
+          return Response.json({ platform: 'linux', allRequiredFound: true, checks: [{ id: 'codex', found: true }] });
+        }
+        return base(input, init);
+      });
+    }
+
+    function pickBugFix() {
+      act(() => editorState.props!.onSkillInserted!('bug-fix'));
+      typeText('/bug-fix the login');
+    }
+
+    it('Ask Codex sends $bug-fix as a Codex conversation', async () => {
+      withCodex();
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Other ways to send' }));
+      await screen.findByRole('menuitem', { name: /Ask Codex/ });
+      pickBugFix();
+      act(() => editorState.props!.onShiftCommandEnter!());
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.harness).toBe('codex');
+      expect(body.message).toBe('$bug-fix the login');
+    });
+
+    it('Enter keeps /bug-fix for Claude Code', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      pickBugFix();
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      expect(JSON.parse(String(conversationPosts()[0]![1]!.body)).message).toBe('/bug-fix the login');
+    });
+
+    it('names the skill in the hint line and the route subtitles', async () => {
+      withCodex();
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      pickBugFix();
+      expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('and runs /bug-fix');
+      fireEvent.click(await screen.findByRole('button', { name: 'Other ways to send' }));
+      expect(await screen.findByRole('menuitem', { name: /Ask Codex/ })).toHaveTextContent('Sends /bug-fix as $bug-fix');
+      expect(screen.getByRole('menuitem', { name: /Run in a terminal/ })).toHaveTextContent('Skills only run in a conversation');
+    });
+  });
+
+  // PAN-6034 WI-20: Send mode on Home; "when the limit resets" schedules the first message.
+  describe('send mode (FR-13, FR-14)', () => {
+    const scheduledPosts = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url) === '/api/conversations/conv-e2e/scheduled-messages' && init?.method === 'POST');
+
+    function chooseWhenLimitResets() {
+      fireEvent.click(screen.getByRole('button', { name: /^Send:/ }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /when the limit resets/ }));
+    }
+
+    it('shows the Send mode button for Claude Code, enabled without a session', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      expect(screen.getByRole('button', { name: /^Send: normally/ })).toBeEnabled();
+    });
+
+    it('"normally" posts the create with the message as before', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      typeText('now please');
+      pressEnter();
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      expect(JSON.parse(String(conversationPosts()[0]![1]!.body)).message).toBe('now please');
+      expect(scheduledPosts()).toHaveLength(0);
+    });
+
+    it('"when the limit resets" creates without a message, then schedules the text', async () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      chooseWhenLimitResets();
+      expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('when the limit resets');
+      typeText('later please');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      const body = JSON.parse(String(conversationPosts()[0]![1]!.body));
+      expect(body.deliverFirstMessage).toBe(false);
+      expect(body).not.toHaveProperty('message');
+      expect(JSON.parse(String(scheduledPosts()[0]![1]!.body))).toEqual({ message: 'later please' });
+    });
+
+    it('a failed schedule saves the text as the conversation draft and still navigates', async () => {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/scheduled-messages')) return Response.json({ error: 'boom' }, { status: 500 });
+        return base(input, init);
+      });
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      chooseWhenLimitResets();
+      typeText('later please');
+      pressEnter();
+
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+      expect(localStorage.getItem('conv-draft:conv-e2e')).toBe('later please');
+    });
+  });
+
+  describe('toolbar row (PAN-6168)', () => {
+    it('keeps the toolbar on one row at sm and up', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const toolbar = screen.getByTestId('home-composer-toolbar');
+      expect(toolbar.className).toMatch(/\bflex-nowrap\b/);
+      expect(toolbar.className).toMatch(/max-sm:flex-wrap/);
+      expect(toolbar.className).not.toMatch(/(?:^|\s)flex-wrap(?:\s|$)/);
+    });
+
+    it('puts the mic and Send last, inside the actions group', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const toolbar = screen.getByTestId('home-composer-toolbar');
+      const actions = screen.getByTestId('home-composer-actions');
+      expect(toolbar.lastElementChild).toBe(actions);
+      expect(within(actions).getByRole('button', { name: 'Voice input' })).toBeInTheDocument();
+      expect(within(actions).getByRole('button', { name: 'Start a conversation' })).toBeInTheDocument();
+      expect(within(actions).getByRole('button', { name: 'Other ways to send' })).toBeInTheDocument();
+    });
+
+    it('renders Thinking and Send mode as collapsible chips', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: 'Thinking: high' });
+      expect(effortButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+
+      const sendModeButton = within(screen.getByTestId('home-composer-send-mode')).getByRole('button', { name: /^Send: normally$/ });
+      expect(sendModeButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+    });
+
+    it('marks the card as the home-composer container', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const card = screen.getByTestId('home-composer-card');
+      expect(styles.homeComposerCard).toBeTruthy();
+      expect(card.classList.contains(styles.homeComposerCard)).toBe(true);
+    });
   });
 });

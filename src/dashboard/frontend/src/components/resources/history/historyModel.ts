@@ -3,6 +3,8 @@
  * definitions, ranges, response normalization, time ticks, gaps, marker
  * clusters and value formatting. No React; every time is UTC.
  */
+import type { DisplayCurrency } from '@overdeck/contracts';
+import { formatCost } from '../../../lib/displayCurrency';
 import type {
   ResourceHistoryAnnotation,
   ResourceHistoryAnnotationTarget,
@@ -319,10 +321,10 @@ export function nearestPoint(points: readonly HistoryPoint[], t: number, resolut
 }
 
 /** `12.5%`, `7`, `$1.23/h`, or `no data`. */
-export function formatValue(series: SeriesDef | SeriesId, v: number | null): string {
+export function formatValue(series: SeriesDef | SeriesId, v: number | null, display?: DisplayCurrency): string {
   if (v === null || !Number.isFinite(v)) return 'no data';
   const def = typeof series === 'string' ? SERIES.find((s) => s.id === series) : series;
   if (def?.unit === '%') return `${v.toFixed(1)}%`;
-  if (def?.unit === '$/h') return `$${v.toFixed(2)}/h`;
+  if (def?.unit === '$/h') return `${formatCost(v, undefined, display)}/h`;
   return String(Math.round(v));
 }

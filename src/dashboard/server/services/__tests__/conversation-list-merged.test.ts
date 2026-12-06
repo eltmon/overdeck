@@ -6,11 +6,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { listRemoteLanes, laneFieldsByRun, listLinkedConversations, mergeConversationRows } = vi.hoisted(() => ({
+const { listRemoteLanes, laneFieldsByRun, listLinkedConversations, mergeConversationRows, readEnvironmentIdentity } = vi.hoisted(() => ({
   listRemoteLanes: vi.fn(),
   laneFieldsByRun: vi.fn(),
   listLinkedConversations: vi.fn(),
   mergeConversationRows: vi.fn((input: unknown) => input),
+  readEnvironmentIdentity: vi.fn(async () => ({ environmentId: 'self-env' })),
 }));
 vi.mock('../../../../lib/lanes/remote-lanes.js', () => ({ listRemoteLanes }));
 vi.mock('../../../../lib/lanes/lane-list-fields.js', () => ({ laneFieldsByRun }));
@@ -19,7 +20,7 @@ vi.mock('../../../../lib/overdeck/linked-conversations-merge.js', () => ({
   mergeConversationRows,
   remoteLaneKey: (environmentId: string, name: string) => `${environmentId}/${name}`,
 }));
-vi.mock('../../../../lib/environment-identity.js', () => ({ readEnvironmentIdentity: async () => ({ environmentId: 'self-env' }) }));
+vi.mock('../../../../lib/environment-identity.js', () => ({ readEnvironmentIdentity }));
 vi.mock('../../../../lib/anywhere/link-store.js', () => ({ linksSnapshot: () => [] }));
 vi.mock('../../../../lib/overdeck/conversation-changes.js', () => ({ stampChangeTotals: (rows: unknown) => rows }));
 vi.mock('../../../../lib/overdeck/conversation-list.js', () => ({ getConversationListWithVaultCopies: async () => [{ name: 'local', origin: 'local' }] }));
@@ -105,6 +106,44 @@ describe('linked merge context (PAN-5805)', () => {
     listRemoteLanes.mockResolvedValue([lane('live-lane', { run: 'live-run' }), lane('done', { run: 'old-run', ownerArchived: true })]);
     await getMergedConversationList(500, 0);
     expect(laneFieldsByRun).toHaveBeenCalledWith(['live-run']);
+  });
+
+  it('shares one load between concurrent first requests', async () => {
+    await Promise.all([getMergedConversationList(500, 0), getMergedConversationList(500, 0)]);
+    expect(listRemoteLanes).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps serving the cached context when a background refresh fails, and retries on a later request', async () => {
+    await getMergedConversationList(500, 0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    readEnvironmentIdentity.mockRejectedValueOnce(new Error('identity unreadable'));
+    await getMergedConversationList(500, 0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...lastMerge().remoteLanes.keys()]).toEqual(['owner-env/live-lane']);
+
+    listRemoteLanes.mockResolvedValue([lane('next-lane')]);
+    await getMergedConversationList(500, 0);
+    await vi.advanceTimersByTimeAsync(0);
+    await getMergedConversationList(500, 0);
+    expect([...lastMerge().remoteLanes.keys()]).toEqual(['owner-env/next-lane']);
+  });
+
+  it('drops a refresh that was running when the context was invalidated', async () => {
+    await getMergedConversationList(500, 0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    let release!: () => void;
+    listRemoteLanes.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([lane('old-lane')]); }));
+    await getMergedConversationList(500, 0);
+
+    invalidateConversationMergeContext();
+    listRemoteLanes.mockResolvedValue([lane('launched-lane')]);
+    await getMergedConversationList(500, 0);
+    expect([...lastMerge().remoteLanes.keys()]).toEqual(['owner-env/launched-lane']);
+
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    await getMergedConversationList(500, 0);
+    expect([...lastMerge().remoteLanes.keys()]).toEqual(['owner-env/launched-lane']);
   });
 
   it('reads no lane context when no linked conversation is cached', async () => {

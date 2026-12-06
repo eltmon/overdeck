@@ -142,6 +142,56 @@ pan computer click --app gnome-calculator --element-index 12
 It needs `computer_use.enabled: true` (global config only) and a logged-in desktop
 session on Linux, macOS, or Windows through WSL2. See [Computer use](/configuration/computer-use).
 
+## pan browser
+
+Overdeck's server-owned browser: one Chromium on the dashboard's machine whose tabs belong to a
+conversation, an issue workspace, or nobody. `setup` runs on this host; every other verb calls
+the running dashboard. When the engine cannot start, the verb prints the reason and a `Fix:`
+line and exits 1.
+
+```bash
+pan browser setup                      # download Chromium; prints a sudo command if Linux needs root steps
+pan browser status                     # engine, tabs and Memory Saver
+pan browser tabs --issue PAN-1 --all   # list tabs (--conversation <name>, --all includes hidden ones)
+pan browser open http://localhost:5173 --issue PAN-1
+pan browser close 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
+pan browser navigate 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 example.com
+pan browser reload 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --hard
+pan browser back 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
+pan browser forward 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
+pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --force
+```
+
+Flags: `open` takes `--conversation <name>` or `--issue <id>` (neither means a floating tab),
+`--profile <id>`, `--hidden` and `--force` (start a cold engine even under CPU or memory pressure);
+`navigate` and `load` take `--force`; `status`, `tabs` and `open` take `--json`. See
+[Browser](/configuration/browser).
+
+Profiles, site settings, certificates and permission answers:
+
+```bash
+pan browser profiles                                     # every profile: kind, cookies, tabs, bindings (* = default)
+pan browser profile create "ACME staging" --project acme # also --issue <id> or --conversation <name>
+pan browser profile rename p-0a1b2c3d "ACME prod"
+pan browser profile delete p-0a1b2c3d                    # closes its tabs, deletes its cookies and site settings
+pan browser profile clear p-0a1b2c3d --google            # all cookies, or only google.com with --google
+pan browser profile default p-0a1b2c3d                   # the profile new tabs use when no rule picks another
+pan browser profile scope workspace                      # new tabs use: shared | project | workspace
+pan browser profile use issue:PAN-1 incognito            # new tabs of project:KEY, issue:ID or conversation:NAME; inherit removes it
+pan browser open http://localhost:5173 --issue PAN-1 --profile incognito
+pan browser reopen 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --profile p-0a1b2c3d
+pan browser identity chrome                              # standard | chrome; no argument prints the current mode
+pan browser sites --profile p-0a1b2c3d                   # permissions, zoom and appearance, trusted certificates
+pan browser site permission https://meet.example.com camera allow   # allow | block | ask (ask forgets it)
+pan browser site zoom localhost:6006 125                 # a percent, or reset
+pan browser site appearance localhost:6006 dark          # system | light | dark | reset
+pan browser cert trust 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10  # show the certificate the tab failed on (trusting is not available yet, #6138)
+pan browser cert forget c-3f9a                           # restarts the profile so its tabs check again
+pan browser permission 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 allow --remember   # answer the tab's waiting request
+```
+
+`sites`, `site …` take `--profile <id>` (default: `default`); `profiles` and `sites` take `--json`.
+
 ## pan diagnose
 
 Collect a redacted diagnostic bundle and, with your consent, start Claude
@@ -207,7 +257,7 @@ The dashboard provides:
 - Board (Kanban view of issues)
 - Agent monitoring (Agents page, behind Settings → Experimental)
 - Real-time activity logs (behind Settings → Experimental)
-- Cost tracking (Costs page, behind Settings → Experimental)
+- Plan limits, cost and tokens (the Usage page)
 - Skills browser
 - Health checks (Health page, behind Settings → Experimental)
 
@@ -364,13 +414,57 @@ pan cost budget check team-monthly
 | `pan cost budget check <id>` | Checks budget status | none |
 | `pan cost budget delete <id>` | Deletes a budget | none |
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
-| `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events) |
+| `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress) |
 
 `pan cost` reports Overdeck's own recorded agent cost events; `pan conv cost` instead estimates
 API spend across the Claude Code sessions `pan conv scan` has discovered on this machine. Budget
 limits are in &#36;; a budget's alert threshold is a fraction of its limit, not a dollar amount.
 `pan cost today`, `week`, `month`, `report` and the budget commands currently report zero spend
 ([#5562](https://github.com/eltmon/overdeck/issues/5562)); see [Costs and spend](/features/costs).
+
+## pan usage
+
+Shows plan usage for every provider: each window's used percentage, its reset countdown and
+clock time, stale and error states, prepaid balances, and CLIProxy pool, hub and HTTP-source
+accounts. It reads the running dashboard, so it needs `pan up`.
+
+```bash
+pan usage
+pan usage --json
+pan usage --refresh
+```
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Prints the snapshot as JSON, the same object `GET /api/plan-usage` returns (account emails left out) |
+| `--refresh` | Asks the dashboard to read every account first (each source at most once a minute) |
+
+```text
+Claude · Max 20x
+  5-hour             42% used   resets in 3h 54m (Fri 4:12 PM)
+  Weekly             18% used   resets in 3d 3h (Mon 9:00 AM)
+  Weekly · Fable      3% used   resets in 3d 3h (Mon 9:00 AM)
+
+Codex · Pro 200
+  5-hour             85% used   resets in 2h 5m (Fri 2:23 PM)
+  Weekly             34% used   resets in 4d 1h (Tue 1:00 PM)
+  pool work  rank 2  weekly 40%
+
+DeepSeek · Prepaid
+  balance  ¥110.00 · $4.20
+
+Copilot · needs usage access (allow it in Settings → Usage)
+
+Kimi Code · usage access is off
+
+z.ai · No GLM Coding Plan on this key
+```
+
+A provider with nothing to show prints one line: `not set up`, `usage access is off`, `needs
+usage access (allow it in Settings → Usage)`, or the provider's own reason.
+
+With the dashboard down it prints "Dashboard is not running. Start it with pan up." and exits
+with code 1. See [Plan usage](/features/usage).
 
 ## pan models
 

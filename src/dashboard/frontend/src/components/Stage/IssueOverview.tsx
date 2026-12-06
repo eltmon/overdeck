@@ -91,7 +91,8 @@ export function IssueOverview({
   }
   const onAction = (t: PaneType) => {
     if (t === 'terminal') return api.toggleTerminal()
-    if (t === 'browser') return api.openPane({ paneType: 'browser', label: 'Web' })
+    // PAN-6038 D-13: the issue's own browser tab (one pane per issue).
+    if (t === 'browser') return api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'issue', issueId } })
     // PAN-5289: Files opens the work dock, which follows this issue tab.
     if (t === 'files') return api.openDock?.({ tab: 'files' })
     api.openPane({ paneType: t, label: ISSUE_PANE_LABELS[t] ?? 'Pane', issueId, agentId })
@@ -107,7 +108,7 @@ export function IssueOverview({
           openAgent: (i, query) => onAgentSelected(i.id, query),
           openTerminal,
           openWeb: (_q, url) =>
-            api.openPane({ paneType: 'browser', label: 'Web', browserInitialUrl: url }),
+            api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'issue', issueId }, browserInitialUrl: url }),
           onAgentRun: (id) => writeLastUsedAgent(issueId, id),
         })
       }

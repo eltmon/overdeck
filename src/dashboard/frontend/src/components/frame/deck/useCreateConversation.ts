@@ -28,6 +28,13 @@ import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { useDeckNavigation } from './deckNavigation';
 import { useNewConversationDefaults } from './newConversationDefaults';
+import { resolveNewConversationModel } from '../../../lib/fallbackModel';
+import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
+import { usageSettingsFrom } from '../../plan-usage/useUsageSettings';
+import { formatClock } from '../../plan-usage/usageFormat';
+import type { SettingsConfig } from '../../Settings/types';
+
+const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 
 export type CreateConversationResult = { name: string } | { error: string };
 
@@ -43,9 +50,24 @@ export function useCreateConversation(deckKey: string | null, onCreated?: (conv:
   const create = useCallback(
     async (projectKey?: string, harnessOverride?: Harness, message?: string, viewMode?: ViewMode): Promise<CreateConversationResult> => {
       try {
-        const { model, harness: defaultHarness, effort } = useNewConversationDefaults.getState();
+        const { model: defaultModel, harness: defaultHarness, effort } = useNewConversationDefaults.getState();
         const harness = harnessOverride ?? defaultHarness;
-        const payload: Record<string, unknown> = { model, harness };
+        // PAN-6057 (D-12): the fallback model when the default's plan is used up; unset = never.
+        const nowMs = Date.now();
+        const { model, fallbackFrom } = resolveNewConversationModel({
+          defaultModel,
+          harness,
+          fallbackModel: usageSettingsFrom(queryClient.getQueryData<SettingsConfig>(['settings'])).fallbackModel,
+          snapshot: selectPlanUsage(useDashboardStore.getState()),
+          nowMs,
+        });
+        if (fallbackFrom) {
+          const reset = fallbackFrom.resetsAt ? ` · resets ${formatClock(fallbackFrom.resetsAt, nowMs)}` : '';
+          toast(`Using ${model}: ${PROVIDER_NAMES[fallbackFrom.provider] ?? fallbackFrom.provider} is out of usage${reset}`);
+        }
+        // The fallback belongs to another provider: send no harness, so the server picks the
+        // fallback's provider harness instead of pairing it with the default model's.
+        const payload: Record<string, unknown> = fallbackFrom ? { model } : { model, harness };
         const effortLevels = pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT];
         if (effortLevels?.length !== 0) payload.effort = effort;
         if (projectKey) payload.projectKey = projectKey;

@@ -12,6 +12,7 @@ import { extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap } from './origin-validation.js';
+import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
@@ -84,13 +85,11 @@ import {
 } from '../../../lib/overdeck/conversation-delivery.js';
 import { handleConversationPaneChoiceAnswer } from '../../../lib/overdeck/conversation-pane-choice.js';
 import {
-  checkConversationUploadRateLimit,
   handleConversationImageDelete,
   handleConversationImageUploadFile,
   handleConversationMessage,
-  MAX_UPLOAD_BYTES,
-  resolveConversationUploadClientIp,
 } from '../../../lib/overdeck/conversation-message.js';
+import { readAttachmentUploadRequest } from './attachment-upload.js';
 import {
   deliverForkSeed,
   handleConversationHandoffDoc,
@@ -98,7 +97,6 @@ import {
 } from '../../../lib/overdeck/conversation-forks.js';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import * as Multipart from 'effect/unstable/http/Multipart';
 import {
   getConversationByName,
   getConversationById,
@@ -538,49 +536,12 @@ const postConversationUploadImageRoute = HttpRouter.add(
   'POST',
   '/api/conversations/:name/upload-image',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const originCheck = validateOrigin(request);
-    if (!originCheck.ok) {
-      return jsonResponse({ error: originCheck.error }, { status: 403 });
-    }
-    const remoteAddress = resolveConversationUploadClientIp(
-      request.remoteAddress,
-      getHeader(request, 'x-forwarded-for'),
-    );
-    if (!checkConversationUploadRateLimit(remoteAddress)) {
-      return jsonResponse({ error: 'Rate limit exceeded' }, { status: 429 });
-    }
-    const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
-    const multipart = yield* Effect.provideContext(
-      request.multipart,
-      Multipart.limitsServices({
-        maxFileSize: MAX_UPLOAD_BYTES,
-        maxTotalSize: MAX_UPLOAD_BYTES,
-        maxParts: 3,
-        maxFieldSize: 1024,
-      }),
-    );
-    const files = multipart['file'] as Multipart.PersistedFile[] | undefined;
-    const filenameField = multipart['filename'] as string | string[] | undefined;
-    const mimeTypeField = multipart['mimeType'] as string | string[] | undefined;
-    const file = files?.[0];
-    const filenameRaw = Array.isArray(filenameField) ? filenameField[0] : filenameField;
-    const mimeTypeRaw = Array.isArray(mimeTypeField) ? mimeTypeField[0] : mimeTypeField;
-    if (typeof filenameRaw !== 'string') {
-      return jsonResponse({ error: 'filename is required' }, { status: 400 });
-    }
-    if (typeof mimeTypeRaw !== 'string') {
-      return jsonResponse({ error: 'mimeType is required' }, { status: 400 });
-    }
-    const filename = filenameRaw;
-    const mimeType = mimeTypeRaw;
-    if (!file || !file.path) {
-      return jsonResponse({ error: 'file is required' }, { status: 400 });
-    }
+    const upload = yield* readAttachmentUploadRequest;
+    if (!upload.ok) return upload.response;
+    const name = (yield* HttpRouter.params)['name'] ?? '';
     return yield* Effect.promise(async () => {
       try {
-        return await handleConversationImageUploadFile(name, filename, file.path, mimeType);
+        return await handleConversationImageUploadFile(name, upload.filename, upload.filePath, upload.mimeType);
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error('[conversations] upload image failed:', msg);
@@ -745,6 +706,9 @@ const postConversationControlAckRoute = HttpRouter.add(
     if (!originCheck.ok) {
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
+    const params = yield* HttpRouter.params;
+    const selfAuth = authorizeControlAck(request, params['name'] ?? ''); // PAN-5754 WI-27
+    if (!selfAuth.ok) return selfAuth.response;
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
       try {

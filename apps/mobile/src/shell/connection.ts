@@ -2,8 +2,11 @@
  * Dialing a machine and opening a secure channel to it (PAN-4837 FR-7, FR-10, D-7, D-8).
  *
  * The directory socket starts over on every page load (opening a machine reloads the page) and on
- * resume, so a dial waits up to {@link DIRECTORY_WAIT_MS} for a connecting socket before it reports
- * `directory-offline` (PAN-5018).
+ * resume, so a dial waits for a connecting socket before it reports `directory-offline` (PAN-5018).
+ * `start()` reports `connecting` at once, so a dial never rejects before at least one connection
+ * attempt has actually failed: it waits {@link DIRECTORY_WAIT_MS}, then rejects once
+ * `client.failedAttempts >= 1`, re-checked on every later state notification; past
+ * {@link DIRECTORY_MAX_WAIT_MS} it rejects regardless (PAN-6156 D-8).
  *
  * Dial policy: direct first (8 s when the relay could take over, else the dialer's 15 s), then
  * through TURN when the directory allows the relay and this month's allowance is not used. The route
@@ -13,10 +16,14 @@
  * that times out or breaks protocol on an open raw channel means the peer connection under it is
  * suspect, so the phone closes that one peer connection, if it is still the current one for the
  * machine, and forgets the route (PAN-5018 FR-3, D-5; PAN-5046 FR-3). Other connections to the
- * machine stay open.
+ * machine stay open. A link open that closed without a refusal (PAN-6156 D-3) retries once on a new
+ * peer connection, over the same remembered route, before it is reported. Each `openLink` attempt
+ * (first or retry) also reports a closed-domain outcome through `onChannelOpen` (PAN-6156 FR-1), and
+ * failed and successful secure opens log the peer connection's session id (PAN-6156 FR-2).
  */
-import { ChannelOpenError, type MachineDialer, openSecureChannel, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
+import { ChannelOpenError, type MachineDialer, openSecureChannel, RESPONDER_CLOSED_CAUSE, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
+import type { TelemetryChannelOpenResult } from '@overdeck/contracts';
 import { hexToBytes } from '@noble/hashes/utils.js';
 
 import { DEBUG_ERRORS, MIN_PAN_VERSION } from './config';
@@ -24,8 +31,10 @@ import type { RelayMeter } from './relayMeter';
 import type { PairedMachine } from './types';
 
 export const DIRECT_TIMEOUT_WITH_RELAY_MS = 8_000;
-/** How long a dial waits for the directory socket to come online. */
+/** How long a dial waits before it may report `directory-offline`, once a connection attempt has failed (PAN-6156 D-8). */
 export const DIRECTORY_WAIT_MS = 10_000;
+/** The absolute cap on a dial's wait for the directory, whether or not an attempt has failed yet (PAN-6156 D-8). */
+export const DIRECTORY_MAX_WAIT_MS = 30_000;
 
 export type ConnectionErrorKind = 'directory-offline' | 'no-path' | 'removed' | 'pairing-refused' | 'identity' | 'outdated' | 'other';
 
@@ -53,7 +62,7 @@ export const connectionText = {
 
 /** What the connection layer needs from the directory: its state and the relay gates. */
 export interface ConnectionDirectory {
-  readonly client: Pick<DirectoryWebClient, 'state' | 'relayAllowed' | 'onStateChange'>;
+  readonly client: Pick<DirectoryWebClient, 'state' | 'relayAllowed' | 'onStateChange' | 'failedAttempts'>;
   readonly dialer: MachineDialer;
   relayStopped(): boolean;
 }
@@ -69,6 +78,11 @@ export interface ConnectionDeps {
   showErrorCodes?: boolean;
   /** PAN-5100: reports the route a link (not a pairing) successfully opened over. Never thrown from. */
   onLinkOpened?: (environmentId: string, route: Route) => void;
+  /** PAN-6156 FR-1: reports one `openLink` attempt's outcome. Dial failures use route `unknown`. Never thrown from. */
+  onChannelOpen?: (
+    environmentId: string,
+    outcome: { result: TelemetryChannelOpenResult; route: Route | 'unknown'; attempt: 'first' | 'retry' },
+  ) => void;
 }
 
 type Route = 'direct' | 'relay';
@@ -95,7 +109,12 @@ export function channelError(error: unknown, label: string, showCode = false): C
       case 'pairing-refused':
         return new ConnectionError('pairing-refused', text(connectionText.pairingRefused(label)), { cause: error });
       case 'identity-refused':
-        return new ConnectionError('identity', text(connectionText.identity(label)), { cause: error });
+        // A bare close (PAN-6156 D-3) is never reported as the identity text, even on the retry's
+        // second failure: only a message-2 decrypt failure carries no cause and keeps this text.
+        if (error.detail.cause !== RESPONDER_CLOSED_CAUSE) {
+          return new ConnectionError('identity', text(connectionText.identity(label)), { cause: error });
+        }
+        break;
       case 'unsupported':
         return new ConnectionError('outdated', text(connectionText.outdated(label)), { cause: error });
       default:
@@ -105,9 +124,43 @@ export function channelError(error: unknown, label: string, showCode = false): C
   return new ConnectionError('other', text(connectionText.channelFailed(label)), { cause: error });
 }
 
+/** PAN-6156: maps a secure-open failure to the closed `channel_open_result` domain (telemetry contract table). */
+export function channelOpenResultOf(error: unknown): TelemetryChannelOpenResult {
+  if (error instanceof ChannelOpenError) {
+    switch (error.code) {
+      case 'identity-refused':
+        return error.detail.cause === RESPONDER_CLOSED_CAUSE ? 'responder_closed' : 'identity';
+      case 'unknown-peer':
+        return 'removed';
+      case 'pairing-refused':
+        return 'pairing_refused';
+      case 'unsupported':
+        return 'outdated';
+      case 'timeout':
+      case 'protocol':
+      case 'unreachable':
+      case 'busy':
+      case 'aborted':
+        return error.code;
+      default:
+        return 'other';
+    }
+  }
+  if (error instanceof ConnectionError) {
+    if (error.kind === 'directory-offline') return 'directory_offline';
+    if (error.kind === 'no-path') return 'no_path';
+  }
+  return 'other';
+}
+
 /** A raw channel opened but the handshake got no valid reply: the peer connection under it is suspect (D-5). */
 function suspectsPeerConnection(error: unknown): boolean {
   return error instanceof ChannelOpenError && (error.code === 'timeout' || error.code === 'protocol');
+}
+
+/** A link-mode bare close (PAN-6156 D-2, D-3): the raw's peer connection is suspect, but the route is not. */
+function respondsClosed(error: unknown): boolean {
+  return error instanceof ChannelOpenError && error.code === 'identity-refused' && error.detail.cause === RESPONDER_CLOSED_CAUSE;
 }
 
 /** The code a log line names: the `ChannelOpenError` code, the `ConnectionError` kind, else the error name. */
@@ -128,6 +181,7 @@ export function createConnection({
   log = (message) => console.warn(`[overdeck] ${message}`),
   showErrorCodes = DEBUG_ERRORS,
   onLinkOpened,
+  onChannelOpen,
 }: ConnectionDeps): Connection {
   /** environment id → whether the route that last worked was the relay. */
   const routes = new Map<string, boolean>();
@@ -141,29 +195,46 @@ export function createConnection({
     return raw;
   }
 
-  /** Resolves once the directory socket is online; waits while it is off or connecting, up to the limit. */
+  /**
+   * Resolves once the directory socket is online; waits while it is off or connecting (PAN-6156
+   * D-8): `refused` rejects at once; past {@link DIRECTORY_WAIT_MS} it rejects once a connection
+   * attempt has failed (re-checked on every later state notification, since an attempt that is
+   * still in flight at that point is not itself a failure); past {@link DIRECTORY_MAX_WAIT_MS} it
+   * rejects regardless.
+   */
   function waitOnline(label: string, signal: AbortSignal | undefined): Promise<void> {
     const { client } = directory;
     if (client.state === 'online') return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
+      let waited = false;
       const finish = (error: unknown): void => {
-        clearTimeout(timer);
+        clearTimeout(waitTimer);
+        clearTimeout(maxTimer);
         off();
         signal?.removeEventListener('abort', onAbort);
         if (error === null) resolve();
         else reject(error);
       };
-      const offline = (): void => {
-        log(`link ${label}: directory not online after ${DIRECTORY_WAIT_MS} ms (${client.state})`);
+      const offline = (afterMs: number): void => {
+        log(`link ${label}: directory not online after ${afterMs} ms (${client.state}, ${client.failedAttempts} failed attempts)`);
         finish(new ConnectionError('directory-offline', connectionText.directoryOffline()));
       };
+      const checkAfterWait = (): void => {
+        if (waited && client.failedAttempts >= 1) offline(DIRECTORY_WAIT_MS);
+      };
       const onAbort = (): void => finish(signal?.reason ?? new DOMException('The dial was aborted', 'AbortError'));
-      const timer = setTimeout(offline, DIRECTORY_WAIT_MS);
+      const waitTimer = setTimeout(() => {
+        waited = true;
+        checkAfterWait();
+      }, DIRECTORY_WAIT_MS);
+      const maxTimer = setTimeout(() => offline(DIRECTORY_MAX_WAIT_MS), DIRECTORY_MAX_WAIT_MS);
       const off = client.onStateChange((state) => {
         if (state === 'online') finish(null);
         else if (state === 'refused') {
           log(`link ${label}: directory refused this phone`);
           finish(new ConnectionError('directory-offline', connectionText.directoryOffline()));
+        } else {
+          checkAfterWait();
         }
       });
       if (signal?.aborted) onAbort();
@@ -209,16 +280,26 @@ export function createConnection({
     return (await dialRawWithRoute(environmentId, label, opts)).raw;
   }
 
-  async function secure<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
+  /** Runs the handshake and rethrows the original error, so a caller can see it before it is mapped. */
+  async function secureRaw<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (error) {
       raw.destroy();
-      log(`link ${label}: secure open failed over ${route} (${errorCode(error)}): ${errorMessage(error)}`);
+      const s8 = directory.dialer.sessionOf(raw)?.slice(0, 8) ?? 'unknown';
+      log(`link ${label}: secure open failed over ${route} session ${s8} (${errorCode(error)}): ${errorMessage(error)}`);
       if (suspectsPeerConnection(error)) {
         routes.delete(environmentId);
         directory.dialer.evict(raw, `secure open ${errorCode(error)}`);
       }
+      throw error;
+    }
+  }
+
+  async function secure<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
+    try {
+      return await secureRaw(raw, environmentId, label, route, run);
+    } catch (error) {
       throw channelError(error, label, showErrorCodes);
     }
   }
@@ -226,17 +307,57 @@ export function createConnection({
   return {
     dialRaw,
     async openLink(machine, opts = {}) {
-      const { raw, route } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
-      const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
-      const { stream } = await secure(raw, machine.environmentId, machine.label, route, () =>
-        open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
-      );
+      const startedAt = Date.now();
+      const lastRawSession: { current: string | null } = { current: null };
+      const reportAttempt = (result: TelemetryChannelOpenResult, route: Route | 'unknown', attemptLabel: 'first' | 'retry'): void => {
+        try {
+          onChannelOpen?.(machine.environmentId, { result, route, attempt: attemptLabel });
+        } catch {
+          // Telemetry must never break the link.
+        }
+      };
+      const attempt = async (attemptLabel: 'first' | 'retry'): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
+        let route: Route | 'unknown' = 'unknown';
+        let dialedRaw: RtcDuplexWeb | null = null;
+        try {
+          const { raw, route: dialedRoute } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
+          dialedRaw = raw;
+          route = dialedRoute;
+          lastRawSession.current = directory.dialer.sessionOf(raw);
+          const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
+          const { stream } = await secureRaw(raw, machine.environmentId, machine.label, dialedRoute, () =>
+            open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
+          );
+          const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
+          log(`link ${machine.label}: secure channel open over ${dialedRoute} session ${s8} after ${Date.now() - startedAt} ms`);
+          reportAttempt('ok', dialedRoute, attemptLabel);
+          return { stream, route: dialedRoute };
+        } catch (error) {
+          // Keep the remembered route (D-3): only the peer connection is suspect.
+          if (dialedRaw && respondsClosed(error)) directory.dialer.evict(dialedRaw, 'responder closed');
+          reportAttempt(channelOpenResultOf(error), route, attemptLabel);
+          throw error;
+        }
+      };
+      let opened: { stream: SecureChannel['stream']; route: Route };
       try {
-        onLinkOpened?.(machine.environmentId, route);
+        opened = await attempt('first');
+      } catch (first) {
+        if (!respondsClosed(first) || opts.signal?.aborted) throw channelError(first, machine.label, showErrorCodes);
+        const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
+        log(`link ${machine.label}: responder closed before replying (closed session ${s8}); retrying once on a new connection`);
+        try {
+          opened = await attempt('retry');
+        } catch (second) {
+          throw channelError(second, machine.label, showErrorCodes);
+        }
+      }
+      try {
+        onLinkOpened?.(machine.environmentId, opened.route);
       } catch {
         // Telemetry must never break the link.
       }
-      return stream;
+      return opened.stream;
     },
     async openPairing(environmentId, label, code, localKey, opts = {}) {
       const { raw, route } = await dialRawWithRoute(environmentId, label, opts);

@@ -1,5 +1,7 @@
 /** Cloister health monitoring seam. */
 import { Effect } from 'effect';
+import { formatUsd } from '@overdeck/contracts';
+import { emitActivityEntryOncePortable } from '../activity-logger.js';
 import { getAgentState, listRunningAgents } from '../agents.js';
 import { getRuntimeForAgent } from '../runtimes/index.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
@@ -344,6 +346,34 @@ export async function checkHandoffTriggers(host: HealthHost, agentHealths: Agent
 
 }
 
+const COST_LIMIT_NAMES: Record<CostAlert['type'], string> = {
+  per_agent: 'per-agent',
+  per_issue: 'per-issue',
+  daily_total: 'daily total',
+};
+
+/**
+ * PAN-6057 WI-20 (D-10): a cost alert reaches the activity log, with a desktop
+ * notification when the limit is reached. One entry per type, entity, level and
+ * local day; this runs in the Deacon child, so it uses the portable emitter.
+ */
+function recordCostAlertActivity(alert: CostAlert, entityLabel: string): void {
+  const day = new Date().toLocaleDateString('en-CA');
+  const limitName = COST_LIMIT_NAMES[alert.type];
+  const amounts = `${formatUsd(alert.currentCost)} of ${formatUsd(alert.limit)}`;
+  const reached = alert.level === 'limit_reached';
+  void emitActivityEntryOncePortable({
+    id: `cost-alert:${alert.type}:${entityLabel}:${alert.level}:${day}`,
+    source: 'cloister',
+    level: reached ? 'error' : 'warn',
+    message: reached
+      ? `Cost limit reached: ${limitName} ${entityLabel} ${amounts}`
+      : `Cost at ${alert.percentUsed.toFixed(0)}% of the ${limitName} limit for ${entityLabel} (${amounts})`,
+    ...(alert.issueId ? { issueId: alert.issueId } : {}),
+    desktop: reached,
+  }).catch(() => undefined);
+}
+
 /**
  * Check for cost limit alerts.
  *
@@ -376,15 +406,16 @@ export function checkCostAlerts(host: HealthHost, agentIds: string[]): void {
         active.add(key);
 
         host.emit({ type: 'cost_alert', alert });
+        recordCostAlertActivity(alert, entityLabel);
 
         // Log the alert
         if (alert.level === 'limit_reached') {
           console.error(
-            `🔔 COST LIMIT REACHED: ${alert.type} for ${entityLabel} - $${alert.currentCost.toFixed(2)} / $${alert.limit.toFixed(2)}`
+            `🔔 COST LIMIT REACHED: ${alert.type} for ${entityLabel} - ${formatUsd(alert.currentCost)} / ${formatUsd(alert.limit)}`
           );
         } else {
           console.warn(
-            `🔔 Cost warning: ${alert.type} for ${entityLabel} at ${alert.percentUsed.toFixed(0)}% ($${alert.currentCost.toFixed(2)} / $${alert.limit.toFixed(2)})`
+            `🔔 Cost warning: ${alert.type} for ${entityLabel} at ${alert.percentUsed.toFixed(0)}% (${formatUsd(alert.currentCost)} / ${formatUsd(alert.limit)})`
           );
         }
       }

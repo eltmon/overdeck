@@ -1,0 +1,46 @@
+.bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 9;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: min(360px, calc(100% - 28px));
+  max-width: calc(100% - 28px);
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+  font-size: 12.5px;
+}
+
+.message {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level {
+  width: 52px;
+  height: 6px;
+  accent-color: var(--foreground);
+}
+
+.stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  padding: 3px 7px;
+  font: inherit;
+  cursor: pointer;
+}

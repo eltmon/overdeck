@@ -927,7 +927,19 @@ worker already ran:
   modified for a moment. Instead, after the pass and before the push,
   `cloister/verification-resume-dispatch.ts` checks that the head still equals
   `dispatchOwed.head` and that the tree is clean (an unreadable tree counts as
-  dirty). For a polyrepo issue the tree check runs in every member repo root
+  dirty). Since PAN-5925 this check judges each `git status --porcelain` path
+  and skips exactly one file: the issue's own continue file,
+  `.pan/continues/<ISSUE>.xbrief.json` (`overdeckContinueFilePath` in
+  `cloister/bookkeeping-paths.ts`). Overdeck writes it itself — `resumeAgent`
+  appends a `resume` entry, the reviewer's own resume included — and no
+  reviewer reads it: the review manifest, reviewer prompts and plan lookups read
+  `.pan/specs`, never `.pan/continues`. The one reader is the test agent, whose
+  prompt (`test-agent-queue.ts`) points it at this file for checklist state.
+  That is harmless: the file is review-free bookkeeping the agent could commit
+  as it is anyway, so leaving it uncommitted grants nothing. Every other path still declines,
+  including other `.pan/` files, because reviewers do not read only committed
+  HEAD: `review-context.ts` reads the spec from the working tree. A conflict
+  entry or a line that cannot be parsed declines too. For a polyrepo issue the tree check runs in every member repo root
   (`resolveWorkspaceRepoRoots`), never in the wrapper directory, which is not a
   git repository; the manual door's dirty check does the same (PAN-5881). A pass with no marker has no head to compare, so only the tree is
   checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason (naming
@@ -936,6 +948,18 @@ worker already ran:
   undispatched `verification.passed`: it re-requests the review through the
   normal door once the entry is 5 minutes old and the head still matches. The
   marker stays, so that request dispatches without re-running the gates.
+- **Only Overdeck's own requests skip the continue file (PAN-5925).** The
+  door's dirty check stays strict for every request an agent or a person makes
+  (`pan review request`, `pan done`, the webhook, the API): `.pan/` is tracked
+  content the agent commits itself (PAN-3917). It skips the issue's own
+  continue file only for the resumed dispatch above (in process) and for
+  deacon-lite's re-request, which must carry the internal token; the body's
+  `source` alone grants nothing. Overdeck wrote that file, and the agent may
+  not be running to commit it. Before this, the same continue-file entry that
+  declined the resumed dispatch also refused every deacon-lite re-request, so
+  the review never ran. Because no reviewer reads the skipped file, and the
+  test agent's read of it sees nothing the agent could not commit, a request
+  that wrongly qualifies changes nothing about what is reviewed or tested.
 - **A dispatch skipped as merged is recorded once (PAN-5851).** The review
   dispatch refuses a branch whose PR is merged (`shouldSkipDispatchAsMerged`
   in `cloister/merge-verification.ts`) unless the same branch carries an open
@@ -980,9 +1004,10 @@ from which `recoverUndispatchedReviews` can re-request the review:
   keep the bounded rebuild with host fallback.
 - **No uncommitted tracked writes.** Dispatch clears only the gitignored
   feedback mirror, never the continue file's `feedback[]`, and a no-op
-  continue-file update writes nothing (see [XBRIEF.md](XBRIEF.md)). Otherwise
-  the dirty-tree gate refuses the dispatched review and every deacon-lite
-  re-request of it.
+  continue-file update writes nothing (see [XBRIEF.md](XBRIEF.md)). Before
+  PAN-5925 that dirt refused the dispatched review and every deacon-lite
+  re-request of it. Both now skip the issue's own continue file and nothing
+  else; an agent's own request still refuses it.
 
 ## Verification artifacts (FR-8)
 
@@ -1128,6 +1153,21 @@ the process side is `src/lib/cloister/sast-run.ts`.
 invalid value is ignored with a warning, never read as `blocking`. A repo's
 `.pan.yaml` cannot set either key.
 
+**Policy tier (PAN-4593).** `security.semgrep.tier` is `local` by default. The
+two tiers keep the same diff scope, severity filter, gate mode and skipped
+failure behavior, but run different scanner commands:
+
+| Tier | Command and cwd | Credential environment |
+| --- | --- | --- |
+| Local | `semgrep scan --config <config> ... --json --metrics off --error -- <changed-path> ...` in the live repo root | `SEMGREP_APP_TOKEN` and `SEMGREP_RULES` removed |
+| Platform | `semgrep ci --oss-only --json --no-suppress-errors --baseline-commit <base> --include=/<changed-path> ...` in a disposable independent clone | resolved token/app URL plus explicit repository, branch, head commit and open PR/MR metadata; inherited `SEMGREP_*` and CI-detector variables removed |
+
+Platform policy comes from the authenticated Semgrep deployment, so it does
+not add `security.semgrep.configs` to argv. Every `--include` is root-anchored
+and escapes `\`, `[`, `]`, `*`, and `?`, which preserves the exact changed-file
+boundary instead of treating a path as a Semgrep glob. `--oss-only` prevents
+Secrets and proprietary-engine downloads.
+
 | Situation | Gate row | Run outcome |
 | --- | --- | --- |
 | Off, or Semgrep disabled | none | unchanged |
@@ -1155,13 +1195,25 @@ that the change caused (a deleted sanitizer) is missed; the security review
 lane covers that. Untracked files are not scanned. A root with no changed files
 runs no scan.
 
-**Never baseline mode.** `semgrep --baseline-commit` runs `git worktree add` in
-the shared `.git`, and a killed scan leaves that worktree registered. Explicit
-targets touch no git state.
+**Baseline mode only in the disposable clone.** Local's explicit targets touch
+no git state. Platform first makes a `git clone --no-local --no-checkout` under
+`~/.overdeck/tmp/semgrep-platform/`, checks out the captured head detached,
+restores the source repo's origin URL, and copies the current changed-file
+contents into the clone. It passes the merge base as `--baseline-commit`, so
+Semgrep records a diff scan instead of treating omitted paths as fixed by a
+full scan. `semgrep ci` may reset its cwd or create baseline worktrees, so the
+disposable clone protects both the live issue workspace and its shared git
+metadata. Cleanup runs after every outcome.
 
-**Exit codes.** `semgrep scan --json --metrics off --error` exits `0` when
-clean and `1` with findings. Any other code (an offline registry fetch gives
-`2`) skips the gate with the stderr tail as the reason.
+**Exit codes and JSON errors.** Local's `semgrep scan --json --metrics off
+--error` and Platform's command both classify exit `0` as clean and `1` as
+findings. Any other code skips the repo with a redacted stdout/stderr tail as
+the reason. Platform exit 13 is named specifically as an invalid token, with
+the recovery to replace `api_keys.semgrep` or `SEMGREP_APP_TOKEN`. A Platform
+JSON report whose top-level `errors` array is non-empty also skips that repo;
+findings from an incomplete report are never counted as a successful scan.
+Scanner, registry and authentication failures remain skipped, non-required
+gate results in advisory and blocking mode.
 
 **Process.** Each scan takes a slot in the quality-gate admission queue
 (`gateName: sast`, no memory footprint key) and releases it in `finally`. The
@@ -1170,9 +1222,15 @@ verification worker's run deadline is not spent waiting in the queue. It runs in
 group and the whole group is killed at `security.semgrep.timeout_seconds`
 (default 300). The child env sets `SEMGREP_ENABLE_VERSION_CHECK=0`,
 `SEMGREP_SEND_METRICS=off` and `OVERDECK_GATE_ADMITTED=1`, keeps Semgrep state
-in `~/.overdeck/tools/semgrep/`, and removes `SEMGREP_APP_TOKEN` and
-`SEMGREP_RULES`. Nothing in the gate throws into the runner: any failure is a
-skipped result.
+in `~/.overdeck/tools/semgrep/`, and removes `SEMGREP_RULES`. The sanitized
+Local environment removes `SEMGREP_APP_TOKEN`; Platform adds the resolved
+token and app URL only to its scanner child. It also sets `SEMGREP_REPO_NAME`,
+`SEMGREP_REPO_URL`, `SEMGREP_BRANCH`, `SEMGREP_COMMIT`, and, when an open review
+artifact exists, `SEMGREP_PR_ID` and `SEMGREP_JOB_URL`. The repository name is
+derived from origin, with the repo-root basename as a fallback. All inherited
+`SEMGREP_*` metadata/behavior keys and Semgrep's CI-detector keys are removed
+before these values are added. No agent pane receives the token. Nothing in the
+gate throws into the runner: any failure is a skipped result.
 
 **Suppression surfacing (FR-10).** The gate reads the same `-U0` diff for added
 `nosemgrep` comments (except in prose files such as `.md`, `.mdx` and `.txt`,
@@ -1183,7 +1241,7 @@ output even when the scan is skipped. They never fail the gate; the security
 review lane judges each one.
 
 **Review context (FR-4).** The run writes `<workspace>/.overdeck/sast-latest.json`
-with each repo's head. `buildReviewContext` adds `semgrepFindings` to the
+with the selected `tier` and each repo's head. `buildReviewContext` adds `semgrepFindings` to the
 manifest: `fresh` with the findings and suppressions when every reviewed head
 matches, `stale` when any head moved, `absent` when there is no record. Review
 never runs Semgrep itself. `formatTier1Summary` lists up to 10 findings and 10
@@ -1905,7 +1963,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: twelve routines") resumes no crashed work agent,
+  "Deacon-lite: thirteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -2109,6 +2167,15 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
+- **Health snapshot after a restart (PAN-6151):** the health sampler takes
+  three collections 1 s apart before the spawn gate reads `fresh`; until then
+  every agent start is refused as "System health is still measuring". A
+  collection never waits for issue-state, git or forge reads: specialist
+  lifecycles come from a background read, and specialist panes count as warm
+  until it completes. A collection still running after 5 s logs
+  `[system-health] collection still running after 5000ms: …` with each phase's
+  duration or `pending`, and one that finished slowly logs
+  `[system-health] slow collection …`.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
@@ -2311,7 +2378,8 @@ REST calls, and a `pat` pause never stops the `user` or `app` pools.
 
 **Who is paused.** Only the non-essential read-model pollers skip GitHub
 during a pause: `pipeline-membership`, `pr-cache`, `pr-sync`, `ci-repair`,
-`issue-poller` and `close-out` (the deacon's 60-second closed-issue reaper).
+`issue-poller` and `close-out` (the deacon's closed-issue reaper, started
+every 60-second patrol tick).
 Every other caller is essential and is never paused: `tracker-client`,
 `app-rest`, `quota-sampler`, `agent` and `other` — merges, verdict recording,
 tracker writes, agents, `closeOut()` and `pan close`.
@@ -2330,7 +2398,9 @@ failures, and the closed-issue reaper treats the issue as not closed.
 - Boot-warm refreshes are staggered over 60 seconds and periodic convergence over 4 minutes, one project per refresh batch; the first CI refill runs at boot + 2 minutes.
 - The close-out merged-PR lookup (`isSquashMergedViaPr`) runs through `runGh` instead of a raw unmetered exec, and a "not merged" answer for a `(project, branch, tip SHA)` is cached for one hour so the deacon's 60-second closed-issue reaper does not re-ask GitHub every tick for a still-unmerged branch (PAN-4291).
 - The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue the same deacon process reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
+- The `agent-<issue>` scan first checks for local residue (sessions, workspace folder, Docker objects, feature branches, prunable agent-state entries) from one per-pass snapshot. It skips an issue with none without a tracker read or merge check. In the patrol, Docker teardown runs only when the snapshot shows the stack (or volumes of a proven-merged issue), and a reap that did nothing logs nothing (PAN-6066).
 - A deacon-lite patrol tick, or a manual patrol request, that arrives while a patrol is still running joins it instead of starting an overlapping sweep (PAN-5001).
+- A routine run (including the detached reaper pass) that takes longer than `DEACON_LITE_INTERVAL_MS` writes exactly one line to deacon.log: `[deacon-lite] <routine> took <N>s, longer than the 60s patrol interval`. A tick that joins an in-flight patrol whose current routine has run longer than the interval writes `[deacon-lite] patrol still running: <routine> has run <N>s`; a tick that joins a reaper pass running longer than the interval writes `[deacon-lite] reapClosedIssueAgents still running: <N>s` (PAN-6066).
 - `readRepoPullRequests` skips the `gh pr list` call entirely — no exec, no ledger line — for a repo with no git remote or a project with no resolvable tracker.
 - The PR-cache listing is split into an open read and a closed read (PAN-5042): the open read at 30 rows unless the last read returned 30 or more, then 100 (PAN-5261), the closed read at 100 rows — a single combined `gh pr list --state all --limit 100` with `statusCheckRollup` measured an HTTP 504 from GitHub's GraphQL gateway at ~11s on a busy repo. The open read (`readOpenRepoPullRequests`) asks every field; the closed read drops `statusCheckRollup`, `reviewRequests` and `mergeable` — fields only an open PR's status needs. **PAN-5224:** both reads' settled TTLs follow webhook health (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md#webhooks-drive-pr-freshness-pan-5224)) — 5 minutes (open, with an OPEN row) / 15 minutes (idle, no OPEN row) while the Webhook relay health row is `running`, and 30 seconds / 5 minutes otherwise; a listing with an `UNKNOWN` mergeable row on an issue branch stays at 30 seconds. A failed read always retries at 30 seconds. A webhook invalidates a repo's cached and in-flight listings at once — a `pull_request` event invalidates both reads and the membership snapshot, a review/check/status event invalidates only the open read (PAN-5261). A PR number leaving the open set forces one extra closed re-read even inside the idle window, so a PR that just merged or closed is reflected promptly. `readRepoPullRequests` combines both by number, sequentially (closed after open, never in parallel).
 - **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
@@ -2420,6 +2490,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `handoff.deferred` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), when a spawn guardrail or a stack-unhealthy answer (`reason: 'guardrails'` \| `'stack-unhealthy'`) refused the auto-start |
 | `handoff.retried` / `.abandoned` | deacon-lite's `retryDeferredHandoffs`, on each retry and when it stops; also `completePlanningForIssue` (`.abandoned`, `outcome: 'failed'`) when the auto-start failed in a way no wait fixes |
 | `handoff.started` | `completePlanningForIssue`, when the auto-start is accepted; also deacon-lite's `retryDeferredHandoffs`, when a deferred retry is accepted |
+| `planning.finalized` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), right after the `planning.sync` completed event of a successful finalize (source `complete-planning`, `data.agentId`); read by `plannerHasHandedOff` so a finalized planner raises no turn-end Needs-you item; not a pipeline step, so `lastPipelineStep` / `lastPipelineEntry` skip it (PAN-6144) |
 | `operator.decision-requested` | `pan ask` (`src/cli/commands/ask.ts`), when a work agent needs an operator decision |
 | `operator.decision-answered` | the dashboard answer route, a delivered dashboard message, or a delivered `pan tell` to the asking agent |
 | `operator.decision-withdrawn` | `pan ask --withdraw` |
@@ -2498,6 +2569,10 @@ rules keep it from stalling:
   workspace to the PR head with the PAN-4810 rule (`syncWorkspaceRootsToPrHead`):
   fast-forward when behind, reset when the only local-only commits are machine
   merges, refuse when the tree is dirty or both sides have real commits. A
+  fast-forward is not refused when the only uncommitted change is the issue's
+  own continue file (PAN-5925): `merge --ff-only` keeps that change, and
+  refuses by itself if the incoming commits touch the file. A reset still
+  refuses it, because a reset would discard it. A
   moved head is a new head, so the gates run on it. A refusal reuses nothing:
   a fresh run reports it as a failed `sync-target-branch` check. The move
   never runs while a worker is still verifying (no result on disk yet).
@@ -2683,11 +2758,13 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: twelve routines
+## Deacon-lite: thirteen routines
 
-`runDeaconLite()` runs on a 60s tick and holds the routines below. None
-reconciles a stored copy of anything. Most only observe and nudge; the
-recovery routines re-dispatch or resume, each behind its own gates. Every
+`runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
+observe and nudge; the recovery routines re-dispatch or resume, each behind
+its own gates. One, `settleDeadAgentStates` (routine 13), writes a stored
+status: it settles an issue agent's `state.json` once the liveness oracle
+confirms its harness gone. Every
 action line a routine returns is written to `~/.overdeck/logs/deacon.log`
 with a `[deacon-lite]` prefix (PAN-5354), so a confirmed death or a recovery
 leaves a trace:
@@ -2709,6 +2786,9 @@ leaves a trace:
 3. `reconcileAgentLiveness` — corrects the dashboard's in-memory cache against
    the selected backend's inventory.
 4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.
+   It runs beside the patrol as a single-flight pass started by each tick
+   and never awaited, so a long pass cannot delay the other routines
+   (PAN-6066).
 5. `recoverStalledReviews` — re-dispatches a review convoy whose reviewers
    are all gone, and replays a deferred review verdict
    (`cloister/deferred-verdict-replay.ts`, PAN-4263). When the review has no
@@ -2871,6 +2951,68 @@ leaves a trace:
     `summary` predate this routine and are skipped, so a deploy does not
     replay them.
 
+13. `settleDeadAgentStates` (`cloister/dead-agent-settle.ts`, PAN-6068) —
+    runs right after `resumeCrashedWorkAgents` and settles the `state.json`
+    status of an issue agent (an `agent-*` or `planning-*` id with role
+    plan, work, review, test or ship) whose harness is gone. Conversations,
+    workers, strike and sequencer agents, and remote Fly agents (whose state
+    is `remote-state.json`) are never touched. Every settle needs the agent
+    absent from the selected backend's inventory and confirmed dead by
+    `liveness.ts` on two ticks at least 45 s apart, at the same launch
+    generation; a null inventory or a `runtime-indeterminate` verdict is not
+    a death. The write is conditional: the door re-reads the row and writes
+    only if it still holds the probed launch generation, with no await
+    between that check and the write. A relaunch that lands while the
+    routine waits on anything wins, and nothing is announced.
+    - **Launch time.** The save doors stamp `launchStartedAt` every time a
+      row enters `starting`, and `resumeAgent` and `restartAgent` stamp it
+      through `beginAgentLaunch`, so a relaunch of an old agent is dated by
+      the relaunch, not by `startedAt`. The stamp is part of the launch
+      generation, so a dead streak from before a relaunch never carries over.
+    - **A launch stuck at `starting`.** `spawnAgent` writes `starting` and
+      only its own catch paths record a failure, so a launch whose process
+      stopped before it reached one (PAN-5986) sat at `starting` with no pane
+      forever, and no other routine reads `starting` rows. Once
+      `STUCK_LAUNCH_THRESHOLD_MS` (15 minutes) has passed since the launch
+      began and no start claim (`agents/start-claim.ts`) says a start is
+      still launching it, the routine records a failed launch through
+      `markSpawnFailed` (`status: stopped`, `lastFailureAt`,
+      `lastFailureReason`), appends `agent.status_changed`, and posts one
+      "`<issue>` needs you" activity entry (`surfaceIssueFeedbackNeedsYou`,
+      the same surface `resumeCrashedWorkAgents` uses). The reason says
+      whether the harness wrote a transcript since the launch, and the entry
+      names the next step: `pan start <issue>` for a work agent,
+      `pan plan <issue>` for a planning agent, or `pan resume <agent>` when
+      the harness did write a transcript. The routine never relaunches
+      anything.
+    - **Slow launches.** A start claim records its launcher's pid and that
+      process's start time (`/proc/<pid>/stat`). While that same process
+      still runs (not a reused pid), the launch is in flight however slow it
+      is, up to `START_LAUNCH_HUNG_MS` (2 hours), past which a still-running
+      launcher counts as hung. Work spawns hold the claim for the whole
+      spawn, and `spawnPlanningSession` now holds one for the whole planning
+      launch (workspace, stack, pane, kickoff). A claim with no process start
+      time (written before this change, or off Linux) keeps the 30-minute
+      window.
+    - **A `running` row that outlived its pane.** A confirmed death is
+      reported by `reconcileAgentLiveness` as events only, and a deliberate
+      stop (planning finalize, an operator suspend) is recorded only as an
+      event, so the row kept saying `running`. The routine moves it to
+      `stopped` through `markAgentStoppedState(state, 'system')` and logs the
+      cause to the agent's lifecycle log, with no Needs-you entry. Two
+      `running` rows are left alone: a work agent's, because
+      `resumeCrashedWorkAgents` takes its candidates from `running` rows,
+      and a PTY-supervisor-launched agent's (`supervisorEnabled` or
+      `deliveryMethod: 'supervisor'`), whose stop is the supervisor's own
+      `exited` event and is never inferred.
+
+    `pan resume` on an agent with no harness session to resume (a stuck or
+    settled failed launch) refuses with the reason and the command that
+    launches it fresh (`pan start <issue>`, or `pan plan <issue>` for a
+    planning agent). It does not relaunch by itself: `resumeAgent` is also
+    the crash-resume routine's door, and a fresh launch there would be a
+    second, unpaced restart path.
+
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
 until it thaws (PAN-4210).
@@ -3001,7 +3143,11 @@ unreachable route is not retried every tick) and a cap of 3 deacon-lite
 `review.requested` entries since the last `review.requested` from any other
 source (`UNDISPATCHED_REVIEW_ATTEMPT_CAP`) stop an hourly re-verify loop once
 each dispatch keeps coming back gated — the cap is logged once, not every tick.
-Recovery goes through the same guarded route `rerequestHaltedReview` uses
+A request the route refuses (a dirty tree, for example) journals nothing, so
+the cap never counts it; since PAN-5925 the first refusal for a given journal
+tail is announced once, as a `warn` activity entry and a deacon.log action
+line, instead of repeating hourly as a console line only. An unreachable
+dashboard is transient and is not announced. Recovery goes through the same guarded route `rerequestHaltedReview` uses
 (`requestReviewThroughRoute`, source `deacon-lite`), never a skip-verification
 door: the route re-verifies against current main and journals
 `review.requested` itself, which moves the tail and makes the recovery

@@ -6,6 +6,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { DollarSign, Users, AlertTriangle } from 'lucide-react';
+import { Money } from './shared/Money';
 
 interface MetricsSummary {
   today: {
@@ -49,12 +50,11 @@ export function MetricsSummary() {
           </div>
         </div>
         <div className="text-2xl font-bold text-foreground">
-          ${metrics.today.totalCost.toFixed(2)}
+          <Money usd={metrics.today.totalCost} />
         </div>
         {metrics.topSpenders.agents.length > 0 && (
           <div className="mt-2 text-xs text-muted-foreground">
-            Top: {metrics.topSpenders.agents[0].agentId} ($
-            {metrics.topSpenders.agents[0].cost.toFixed(2)})
+            Top: {metrics.topSpenders.agents[0].agentId} (<Money usd={metrics.topSpenders.agents[0].cost} />)
           </div>
         )}
       </div>

@@ -84,10 +84,8 @@ import { startConversationRescanScheduler, stopConversationRescanScheduler } fro
 import { startConversationSweeps, stopConversationSweeps } from './services/conversation-sweeps.js';
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
-import { startGitHubQuotaSampler } from '../../lib/github-quota/sampler.js';
-import { startPrWebhookFreshness } from './services/pr-webhook-freshness.js';
-import { startGitHubQuotaPublisher } from './services/github-quota.js';
-import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../lib/telemetry/github-quota-telemetry.js';
+import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
 import { startCostReconcileService, stopCostReconcileService } from './services/cost-reconcile-service.js';
@@ -223,6 +221,8 @@ await bootConversationEnvironmentOrWarn();
 
 if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER === '1') (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory; PAN-5803: an isolated test server opts in
 if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
+if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
+if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
 if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js')).startShutdownServices(); // PAN-5342
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through
@@ -612,12 +612,8 @@ if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
 
 // PAN-4264: sample GitHub /rate_limit into the quota ledger (boot +2 min, then every 5 min)
 // and publish the quota snapshot to the read model every 30 s when it changes.
-const stopGitHubQuotaSampler = isPeerDashboard ? () => undefined : startGitHubQuotaSampler();
-const stopPrWebhookFreshness = startPrWebhookFreshness({ isPeerDashboard });
-const stopGitHubQuotaPublisher = isPeerDashboard ? () => undefined : startGitHubQuotaPublisher();
 // PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
-const stopGitHubQuotaTelemetry = isPeerDashboard ? () => undefined : startGitHubQuotaTelemetry();
-const stopGitHubRateLimitedTelemetry = registerGitHubRateLimitedTelemetry();
+const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 // PAN-4264: derive the opt-in operatorHash once, when operator grouping is on.
 void ensureOperatorHash();
 
@@ -799,6 +795,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopOperatorMemorySyncService();
   stopRestartAnnouncer();
   await stopAllKnowledgeViewers().catch((err) => console.warn('[knowledge-viewer] shutdown failed:', err?.message ?? err));
+  await stopServerBrowser().catch((err) => console.warn('[browser] shutdown failed:', err?.message ?? err));
   await stopDeaconChild().catch((err) => console.warn('[deacon-supervisor] child shutdown failed:', err?.message ?? err));
   try {
     // Reap only quality-gate trees owned by this dashboard process. Normal
@@ -814,11 +811,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   await stopConversationRescanScheduler();
   await stopVaultService().catch((err) => console.warn('[vault] shutdown failed:', err));
   stopConversationSweeps();
-  stopGitHubQuotaSampler();
-  stopPrWebhookFreshness();
-  stopGitHubQuotaPublisher();
-  stopGitHubQuotaTelemetry();
-  stopGitHubRateLimitedTelemetry();
+  stopGitHubQuotaServices();
   closeConversationSearchService();
   closeMemoryFtsDatabases();
   process.exit(0);

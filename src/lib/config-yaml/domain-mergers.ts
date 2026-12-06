@@ -1,3 +1,4 @@
+import { DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig } from './browser.js';
 import { DEFAULT_CONFIG } from './defaults.js';
 import {
   COMPLIANCE_MODES,
@@ -80,6 +81,18 @@ export function mergeDashboardConfig(result: NormalizedConfig, config: YamlConfi
 export function mergeHarnessesConfig(result: NormalizedConfig, config: YamlConfig | null): void {
   const value = config?.harnesses?.auto_update;
   if (typeof value === 'boolean') result.harnesses = { autoUpdate: value };
+}
+
+/** Merge `browser:` (PAN-6037). Unset leaves `result.browser` undefined; readers fall back to the defaults. */
+export function mergeBrowserConfig(result: NormalizedConfig, config: YamlConfig | null): void {
+  if (config?.browser === undefined || config.browser === null) return;
+  result.browser = normalizeBrowserConfig(config.browser, result.browser ?? DEFAULT_NORMALIZED_BROWSER);
+}
+
+/** Machine-wide host settings, merged from one call site so merge.ts stays at its size cap. */
+export function mergeHostConfigs(result: NormalizedConfig, config: YamlConfig | null): void {
+  mergeHarnessesConfig(result, config);
+  mergeBrowserConfig(result, config);
 }
 
 /**

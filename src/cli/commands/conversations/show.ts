@@ -11,6 +11,7 @@
 import { exitCli } from '../../exit.js';
 import chalk from 'chalk';
 
+import { formatDisplayCost } from '../../../lib/currency/display.js';
 import { resolveConversationTranscript } from '../../../lib/conversations/transcript-path.js';
 import { getConversationById, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import {
@@ -128,7 +129,7 @@ function printHuman(resolved: Resolved): void {
     field('Models used', session.modelsUsed.join(', ') || '—');
     field('Input tokens', session.tokenInput);
     field('Output tokens', session.tokenOutput);
-    field('Est. cost', session.estimatedCost > 0 ? `$${session.estimatedCost.toFixed(6)}` : '—');
+    field('Est. cost', session.estimatedCost > 0 ? formatDisplayCost(session.estimatedCost) : '—');
     field('Tools used', session.toolsUsed.join(', ') || '—');
     field('Overdeck', yn(session.overdeckManaged));
     if (session.panIssueId) field('Issue ID', session.panIssueId);

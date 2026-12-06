@@ -73,6 +73,8 @@ npm link   # or: node dist/cli/index.js install, then export PATH="$HOME/.overde
 
 `npm link` is the usual path once the build exists. Without it, `node dist/cli/index.js install` (or `pan sync`) writes a `pan`/`overdeck` shim to `~/.overdeck/cli-bin`; add that directory to your shell profile's PATH to get `pan` in operator shells too. Agents launched by Overdeck get `pan` from `~/.overdeck/cli-bin` automatically — every non-remote launcher writes this shim at spawn time (PAN-2630), so this step is only for your own shell.
 
+`bun install` in the primary checkout also copies the hook scripts into `~/.overdeck/bin`; in a feature workspace or other linked worktree not on `main` it leaves them unchanged. See `docs/BUILD.md` for the full list of writers.
+
 ---
 
 ## Requirements

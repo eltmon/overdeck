@@ -11,10 +11,11 @@
  * Run dry:   npx tsx scripts/backfill-costs-pan1570.mts
  * Run write: npx tsx scripts/backfill-costs-pan1570.mts --write
  */
-import { readdirSync, readFileSync, existsSync, statSync, appendFileSync } from 'fs';
+import { readdirSync, readFileSync, statSync, appendFileSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { getPricing, calculateCost, type AIProvider } from '../src/lib/cost.js';
+import { scanJsonlLinesSync } from '../src/lib/costs/jsonl-line-scan.js';
 
 const WRITE = process.argv.includes('--write');
 const CUTOFF = '2026-05-21T00:00:00'; // gap start (last good event was 2026-05-21)
@@ -44,12 +45,12 @@ function* walk(dir: string): Generator<string> {
 
 // Existing requestIds (dedup)
 const seen = new Set<string>();
-if (existsSync(EVENTS)) {
-  for (const line of readFileSync(EVENTS, 'utf-8').split('\n')) {
-    if (!line.trim()) continue;
+scanJsonlLinesSync(EVENTS, {
+  includeTrailingLine: true,
+  visitor: (line) => {
     try { const e = JSON.parse(line); if (e.requestId) seen.add(e.requestId); } catch { /* skip */ }
-  }
-}
+  },
+});
 const preexisting = seen.size;
 
 let added = 0, totalCost = 0, scanned = 0, noPrice = 0;

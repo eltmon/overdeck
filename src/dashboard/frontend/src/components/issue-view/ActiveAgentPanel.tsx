@@ -1,8 +1,9 @@
 import { getHarness } from '@overdeck/contracts';
-import type { AgentSnapshot } from '@overdeck/contracts';
+import type { AgentSnapshot, DisplayCurrency } from '@overdeck/contracts';
 
 import VerbBadge, { type VerbBadgeProps } from '../primitives/VerbBadge';
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
+import { formatCost as formatMoneyCost, useMoneyFormat } from '../../lib/displayCurrency';
 import { isAwaitingInput } from '../../lib/pendingInput';
 import {
   useDashboardStore,
@@ -51,13 +52,9 @@ function verbBadgeForAgent(
   return { variant: 'WORK RUNNING', className: 'text-[9px]' };
 }
 
-function formatSpend(cost: number | undefined) {
-  if (cost === undefined) return 'loading';
-  if (cost >= 100) return `$${cost.toFixed(0)}`;
-  if (cost >= 10) return `$${cost.toFixed(1)}`;
-  if (cost >= 1) return `$${cost.toFixed(2)}`;
-  if (cost > 0) return `$${cost.toFixed(3)}`;
-  return '$0';
+function formatSpend(cost: number | undefined, display?: DisplayCurrency): string {
+  if (cost === undefined) return '—';
+  return formatMoneyCost(cost, undefined, display);
 }
 
 export interface ActiveAgentPanelProps {
@@ -75,6 +72,7 @@ export function ActiveAgentPanel({
 }: ActiveAgentPanelProps) {
   const agent = useDashboardStore(selectAgentById(agentId));
   const pendingPermissionAgentIds = useDashboardStore(selectPendingPermissionAgentIds);
+  const { display } = useMoneyFormat();
   // PAN-2975: one resume path — the registry's resumeSession action (same
   // endpoint, same outcome toast, shared copy) instead of a bespoke canned call.
   const issueActions = useIssueActions(agent?.issueId ?? '');
@@ -105,7 +103,7 @@ export function ActiveAgentPanel({
     return fallback;
   }
 
-  const meta = `${getFriendlyModelName(agent.model)} · ${getHarness(agent)} · spend ${formatSpend(agent.costSoFar)}`;
+  const meta = `${getFriendlyModelName(agent.model)} · ${getHarness(agent)} · spend ${formatSpend(agent.costSoFar, display)}`;
   const isEffectivelyLive = agent.status === 'running' || agent.status === 'starting';
 
   return (

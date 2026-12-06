@@ -1,17 +1,20 @@
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
-import { isBranchMerged } from '../close-out.js';
+import { verifyBranchMergedImpl } from '../lifecycle/verify-merged.js';
 import { AGENTS_DIR } from '../paths.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
+import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
+import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
+import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
 
@@ -19,10 +22,26 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function reapIssueResidue(projectPath: string, issueId: string): Promise<string[]> {
+export interface ReapIssueResidueOptions {
+  /**
+   * PAN-6066: the patrol's per-pass Docker snapshot for this issue. `undefined`
+   * (the reactive close path) or `null` (Docker unreadable) tears down
+   * unconditionally, as before.
+   */
+  dockerResidue?: IssueDockerResidue | null;
+  /** PAN-6066: return no lines when the call did nothing (patrol path only). */
+  silentWhenNothingDone?: boolean;
+}
+
+export async function reapIssueResidue(
+  projectPath: string,
+  issueId: string,
+  options: ReapIssueResidueOptions = {},
+): Promise<string[]> {
   const actions: string[] = [];
   const issueLower = issueId.toLowerCase();
   const branchName = `feature/${issueLower}`;
+  let didWork = false;
 
   try {
     const sessions = await Effect.runPromise(listSessionNames());
@@ -37,6 +56,7 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
       try {
         await Effect.runPromise(killSession(session));
         actions.push(`killed tmux session ${session}`);
+        didWork = true;
       } catch {
         // Session may already be gone.
       }
@@ -51,36 +71,90 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     const { closeIssuePanes } = await import('../terminal-backends/launch.js');
     for (const agentName of await closeIssuePanes(issueId)) {
       actions.push(`closed Herdr pane ${agentName}`);
+      didWork = true;
     }
   } catch {
     // Backend unavailable — nothing more to close.
   }
 
-  // Remove Docker stack by name, independent of whether the workspace dir still
-  // exists — and independent of the merged check below. Containers and networks
-  // are disposable runtime state (rebuildWorkspaceStack no-ops for terminal
-  // issues), so tearing them down for a closed issue destroys no work, while
-  // leaked `_devnet` networks eventually exhaust Docker's address pools.
+  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
+
+  // Destructive cleanup needs positive proof that the work merged: a closed
+  // but unmerged branch may hold work worth recovering, including the
+  // database in the stack's named volumes (PAN-5959). The close-out's own
+  // verifier asks the forge first, then checks every member repo of a
+  // polyrepo project. A merged PR alone is not proof: the branch may carry
+  // code pushed after it, so the feature branch tips must be covered by the
+  // merge (`requireBranchCovered`). A skipped result ("issue already closed")
+  // or an absent branch is no proof either: an `ls-remote` that fails reads as
+  // absent too, and a polyrepo root never holds the branch. Volumes go only
+  // with the folder.
+  let mergeProof: string;
+  let reapDisk: boolean;
   try {
-    const teardownResult = await teardownWorkspaceDockerByName(issueLower);
-    if (teardownResult.networkRemoved) {
-      actions.push(`removed Docker stack for feature-${issueLower}`);
-    } else {
-      actions.push(`Docker network for feature-${issueLower} still present`);
-    }
+    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true });
+    reapDisk = verdict.success && !verdict.skipped;
+    mergeProof = verdict.success
+      ? (verdict.skipped ? 'merge check skipped' : 'merged')
+      : verdict.error ?? 'merge not verified';
   } catch (err) {
-    actions.push(`Docker teardown failed for ${issueId}: ${(err as Error).message}`);
+    reapDisk = false;
+    mergeProof = `merge check failed: ${err instanceof Error ? err.message : String(err)}`;
   }
 
-  // Destructive disk/branch cleanup stays gated on the merged check: a closed
-  // but genuinely unmerged branch may hold work worth recovering.
-  const merged = await isBranchMerged(branchName, projectPath);
-  if (merged.status === 'unmerged') {
-    actions.push(`skipped disk reap for ${issueId} — branch unmerged`);
+  // A merged branch proves nothing about the working trees: the folder (and
+  // every `.swarm/worker-<n>` worktree in it) is force-removed below, so any
+  // uncommitted work keeps the folder, the branches and the volumes (PAN-5979).
+  // So do commits the merged branch does not hold, a rebase or merge in
+  // progress, precious gitignored files (`.env*`, dumps, `.tmp/`) and files in
+  // the synced `.claude/` folders that pan sync did not write (PAN-5990).
+  // Decided before the teardown, which wipes volumes exactly when reapDisk.
+  let dirtyReason: string | null = null;
+  if (reapDisk) {
+    try {
+      const work = await checkWorkspaceUncommittedWork(workspacePath, issueId.toUpperCase());
+      if (!work.clean) dirtyReason = work.reason;
+    } catch (err) {
+      dirtyReason = `uncommitted-work check failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    if (dirtyReason) reapDisk = false;
+  }
+
+  // Stop the Docker stack by name whatever the merged check says, and whether
+  // or not the workspace dir still exists: leaked containers and `_devnet`
+  // networks eventually exhaust Docker's address pools. Only a reapable issue
+  // also loses its named volumes; an unmerged one keeps them for recovery.
+  // PAN-6066: in the patrol path, the per-pass Docker snapshot says whether
+  // there is anything to tear down; `undefined`/`null` (reactive close path,
+  // or Docker unreadable) tears down unconditionally as before.
+  const docker = options.dockerResidue;
+  const runTeardown = !docker || docker.stack || (docker.volumes && reapDisk);
+  if (runTeardown) {
+    didWork = true;
+    try {
+      const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk });
+      if (teardownResult.networkRemoved) {
+        actions.push(`removed Docker stack for feature-${issueLower}${reapDisk ? '' : ' (volumes kept)'}`);
+      } else {
+        actions.push(`Docker network for feature-${issueLower} still present`);
+      }
+    } catch (err) {
+      actions.push(`Docker teardown failed for ${issueId}: ${(err as Error).message}`);
+    }
+  }
+
+  if (!reapDisk) {
+    // PAN-6066: a patrol-path call that did nothing (no session killed, no
+    // pane closed, no teardown run) reports nothing — repeating the "merge
+    // not proven" verdict after every restart is noise; the reactive close
+    // path still reports it once, at close time.
+    if (options.silentWhenNothingDone && !didWork) return actions;
+    actions.push(dirtyReason
+      ? `skipped disk reap for ${issueId} — work kept (${dirtyReason})`
+      : `skipped disk reap for ${issueId} — merge not proven (${mergeProof})`);
     return actions;
   }
 
-  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
   // PAN-5218: the journal dies with the workspace; file any advisory follow-up still pending first.
   try {
     const { flushAdvisoryFollowupsBeforeReap } = await import('./advisory-followup-patrol.js');
@@ -102,11 +176,16 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
       await execAsync(`git worktree remove "${workspacePath}" --force`, { cwd: projectPath });
       actions.push(`removed workspace ${workspacePath}`);
     } catch {
+      // Root-owned files the containers wrote make a plain removal fail
+      // partway; the removal door retries them through Docker (PAN-5959).
       try {
-        rmSync(workspacePath, { recursive: true, force: true });
+        await removeWorkspaceDirectory(workspacePath);
         actions.push(`removed workspace ${workspacePath}`);
-      } catch {
-        // Already gone or inaccessible.
+        // Git still lists the removed folder as a worktree, which makes the
+        // `git branch -D` below refuse with "used by worktree".
+        await execAsync('git worktree prune', { cwd: projectPath, timeout: 30_000 }).catch(() => {});
+      } catch (err) {
+        actions.push(`failed to remove workspace ${workspacePath}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }

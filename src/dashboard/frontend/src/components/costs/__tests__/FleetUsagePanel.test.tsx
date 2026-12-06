@@ -30,4 +30,18 @@ describe('FleetUsagePanel (PAN-4651 WI-24)', () => {
     expect(within(footer).getByText('$28.60')).toBeTruthy();
     expect(screen.getByText(/counts 1 request recorded on two machines once/)).toBeTruthy();
   });
+
+  it('ac4: renders a window total through the money formatter and a null window as an em dash', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      ...ANSWER,
+      machines: [
+        { environmentId: 'env-laptop', label: 'laptop', self: true, state: 'self', cached: false, fetchedAt: null, today: w(12.4), week: null, month: w(20) },
+      ],
+    }), { status: 200 })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><FleetUsagePanel /></QueryClientProvider>);
+    const laptop = await screen.findByTestId('fleet-usage-row-laptop');
+    expect(within(laptop).getByText('$12.40')).toBeTruthy();
+    expect(within(laptop).getByText('—')).toBeTruthy();
+  });
 });

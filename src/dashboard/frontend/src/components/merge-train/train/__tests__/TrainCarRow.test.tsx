@@ -101,4 +101,14 @@ describe('TrainCarRow', () => {
     expect(screen.getByTestId('car-uat-notes-PAN-1').textContent).toContain('under a second');
     expect(screen.getByTestId('merge-step-tracker').textContent).toContain('rebase conflict in src/x.ts');
   });
+
+  it('a manual-merge project\'s expanded car says the toggle merges by hand (PAN-5965)', () => {
+    mockFetch({});
+    renderWithClient(
+      <TrainCarRow car={car({ state: 'failed' })} order={1} projectKey="overdeck" projectName="overdeck" manualMerge="gitlab" />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Expand PAN-1' }));
+    const toggle = screen.getByRole('group', { name: 'Auto-merge policy' });
+    expect(toggle.getAttribute('title')).toContain('this project merges by hand');
+  });
 });

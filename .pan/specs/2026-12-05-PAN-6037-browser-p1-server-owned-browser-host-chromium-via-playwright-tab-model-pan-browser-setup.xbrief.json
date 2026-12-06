@@ -1,0 +1,1993 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T01:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6037: Browser P1: server-owned browser host (Chromium via Playwright), tab model, pan browser setup",
+    "updated": "2026-12-05T01:47:16.066Z"
+  },
+  "plan": {
+    "id": "pan-6037",
+    "title": "Browser P1: server-owned browser host (Chromium via Playwright), tab model, pan browser setup",
+    "status": "running",
+    "uid": "92315d09-cf5e-4ff2-9a2b-2f71c8f067ba",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T01:45:00Z",
+    "updated": "2026-12-05T01:47:16.066Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6037",
+        "label": "PAN-6037",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6037.md",
+        "label": "PAN-6037 PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "PAN-6035 epic PRD (read from origin/main, commit 9cac5264a4b)",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "playwright",
+      "chromium",
+      "dashboard-server",
+      "cli",
+      "port-t3code",
+      "port-orca"
+    ],
+    "metadata": {
+      "sizeJustification": "The nine catalog features this pillar owns (ORCA-15/25/55/57/58, T3-1/10/16/34) share one host module (src/lib/browser/server-browser.ts), one route file and one CLI group, and the issue AC requires all nine. The epic already decomposed the browser work into 16 pillar issues; further sibling issues would each re-touch the same host core and registries. Every doc file counts as its own subsystem under the lint's first-two-segments rule, so the docs work item alone exceeds six. The plan runs as parallel waves: contracts/config/host-checks/net-errors in parallel, then engine/tab-manager, then the host core chain, with routes, shutdown and CLI fanning out after host-core.",
+      "canonicalFilename": "2026-12-05-PAN-6037-browser-p1-server-owned-browser-host-chromium-via-playwright-tab-model-pan-browser-setup.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's only in-dashboard browser is a 37-line sandboxed iframe with no tabs, no cookies and no agent control. The browser epic (PAN-6035) needs a server-owned Chromium that every viewer can stream and agents can drive. P1 is that engine: nothing else in the epic can start until a host owns Chromium, tabs, owner scopes and their lifecycle.",
+      "Proposal": "Add src/lib/browser/: engine resolution over playwright-core (bundled Chromium in new headless, else browser.executable) with typed failure reasons; pan browser setup ported from t3code (download, AppArmor, libraries, fonts); a ServerBrowser Effect service ported from t3code ServerBrowser/Manager/ServerBrowserContexts with owner-scoped tabs, popups, load errors and crash recovery; engine-loss and wake recovery; a browser_tabs restore list in overdeck.db; Orca's Memory Saver ported with restored back/forward history. Expose it through nine admin-scoped dashboard routes (status is read:state) and a pan browser CLI group, and document it. Port upstream code where possible with provenance headers and a docs/research/browser/UPSTREAM.md ledger.",
+      "NonGoals": "- No dashboard UI: BrowserPane.tsx stays the iframe; stream viewer, tab strip, unreachable page and host-setup banner are P2/P3\n- No /ws/browser, viewers, control ownership or take/release (P2)\n- No agent MCP tools, agent verbs, 8-agent-tab cap, idle agent tab sweep or agent access switch (P6)\n- No profiles beyond default, incognito UI, cookie import or UA overrides beyond the ported context defaults (P8, P9)\n- No downloads, PDF rendering, devtools or extensions (P3, P7, P12, P13)\n- No Chromium that survives a server restart and no reattach to a running Chromium\n- No desktop-app packaging of playwright-core (P14); the packaged app reports driver_missing\n- No automatic closing of tabs when their conversation or issue goes away\n- No pan doctor row (doctor.ts is at the 1000-line ceiling)\n- No migration of src/lib/artifacts/thumbnails.ts off the playwright devDependency\n- No AppArmor profile templating for arbitrary external executables\n- No raise of any scripts/file-size-allowlist.txt cap\n- No port of t3code's chrome-headless-shell downloader (PreviewBrowser.ts)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "P1 ships no dashboard UI; BrowserPane stays the iframe",
+        "rationale": "Epic marks UI pillars as gated on the P0 mockup and P1 has no stream; P2 rewrites the pane."
+      },
+      {
+        "summary": "Port upstream modules (t3code c60c07ab2a1, Orca fff4828f226) with provenance headers and an UPSTREAM.md ledger",
+        "rationale": "Operator approved porting on 2026-12-05 (epic PRD commit 9cac5264a4b, CP-8) and asked for upstream-diffable ports."
+      },
+      {
+        "summary": "Server restart closes Chromium; tabs return from the restore list as Unloaded{restored}",
+        "rationale": "Epic D1 makes Chromium a server child; ORCA-55/57 restore lazily after restart. A detached Chromium is out of scope."
+      },
+      {
+        "summary": "Stable UUID tab ids plus serverEpoch, not epoch-suffixed ids",
+        "rationale": "Restored tabs keep their identity; UUIDs cannot collide, which was t3code's only reason for the suffix."
+      },
+      {
+        "summary": "Engine = Playwright full Chromium in new headless (channel 'chromium'); do not port t3code's chrome-headless-shell downloader",
+        "rationale": "Epic D1 requires new headless for extensions and PDFs; headless shell supports neither. CP-1 verifies."
+      },
+      {
+        "summary": "browser.engine auto|bundled|external with auto = bundled then external",
+        "rationale": "Keeps epic D1/ORCA-58 order and lets the operator force a provider."
+      },
+      {
+        "summary": "Browser routes are admin-scoped except GET /api/browser/status (read:state)",
+        "rationale": "Fail closed until P6 adds agent browser-access gating; explicit admin rows satisfy the issue AC (precedent /api/issues/resource-allocated)."
+      },
+      {
+        "summary": "browser: config is global-layer only (stripProjectSecurity)",
+        "rationale": "browser.executable names a binary the server spawns; a committed .pan.yaml must not choose it."
+      },
+      {
+        "summary": "Cold engine launch refused under CPU saturation or hard memory pressure unless force",
+        "rationale": "Epic NFR-4; opening tabs in a running engine stays ungated so the operator is not blocked mid-session."
+      },
+      {
+        "summary": "Freed tabs restore back/forward via location.replace walking saved entries",
+        "rationale": "Chromium cannot inject history over CDP; replace keeps Chromium history from growing and matches browser semantics."
+      },
+      {
+        "summary": "Size lint escape via sizeJustification instead of sibling issues",
+        "rationale": "Issue text allows parallel waves for large pillars; the epic already split by pillar and the nine features share one host core."
+      },
+      {
+        "summary": "features/browser.mdx is not created by P1",
+        "rationale": "Epic section 9 item 4 assigns its creation to P2; P1 has no in-dashboard feature to describe."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts",
+        "title": "Port the browser tab contract into packages/contracts/src/browser.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6037",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/browser.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/__tests__/browser.test.ts"
+          ],
+          "expected_outputs": [
+            "contracts build exits 0",
+            "browser.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-12",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "engine",
+            "tab-manager",
+            "host-core",
+            "routes"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and sections 5.3-5.4. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port the subset of t3 packages/contracts/src/preview.ts named in 5.4 (BrowserNavStatus with tags Idle/Loading/Success/LoadFailed, fixed viewport, BrowserHostSetup) and add the Overdeck types BrowserTabOwner, BrowserTabLifecycle (Live, Unloaded{restored|freed}, Crashed{url,crashCount}, Unavailable{reason,message,fixCommand?}), BrowserTabSnapshot, BrowserTabEvent (opened, navigated, failed, closed, lifecycle, popupBlocked; each with revision, serverEpoch, tabId), BrowserEngineFailureReason (the ten values of 5.3) and BrowserHostStatus. Effect Schema, contracts style (double quotes, no semicolons). Export via `export * from \"./browser\"` in packages/contracts/src/index.ts. Run `npm run build:contracts` afterwards."
+        },
+        "items": [
+          {
+            "id": "contracts.ac1",
+            "title": "Given a sample BrowserTabSnapshot for each lifecycle tag, when browser.test.ts decodes it with the Schema, then decoding succeeds and returns the same tabId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac2",
+            "title": "Given a snapshot with lifecycle { _tag: \"Bogus\" }, when browser.test.ts decodes it, then decoding rejects it with a parse error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac3",
+            "title": "packages/contracts/src/index.ts exports the browser module: `grep -n 'export \\* from \"./browser\"' packages/contracts/src/index.ts` prints one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac4",
+            "title": "`head -2 packages/contracts/src/browser.ts` prints the t3code provenance header and an `// upstream: packages/contracts/src/preview.ts @ <sha>` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config",
+        "title": "Add the operator-only browser: config block without growing merge.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/domain-mergers.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/browser/config.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "wc -l < src/lib/config-yaml/merge.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-config.test.ts passes",
+            "merge.ts prints 1045 or less",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and section 5.2. Create src/lib/config-yaml/browser.ts (YamlBrowserConfig, NormalizedBrowserConfig, DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig with the ranges: engine auto|bundled|external, executable absolute path, sandbox boolean, max_tabs 1-64 default 32, memory_saver.enabled default true, memory_saver.idle_hours whole hours clamped 1-168 default 4). Add exactly two lines to schema.ts (optional browser on YamlConfig and NormalizedConfig). Add mergeBrowserConfig and mergeHostConfigs (calls mergeHarnessesConfig then mergeBrowserConfig) to domain-mergers.ts. In merge.ts replace the mergeHarnessesConfig import and the call at line ~1008 with mergeHostConfigs so the file stays at 1045 lines. In load.ts:87 add `browser: _browser` to the stripProjectSecurity destructure on the same line. Create src/lib/browser/config.ts readBrowserConfig()."
+        },
+        "items": [
+          {
+            "id": "config.ac1",
+            "title": "Given no browser: block, when readBrowserConfig() runs, then it returns engine auto, sandbox true, max_tabs 32, memory_saver enabled with idle_hours 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac2",
+            "title": "Given idle_hours 0 or 500, when the config loads, then idle_hours clamps to 1 and 168; given engine: chrome, the load throws `config.yaml: browser.engine must be one of auto, bundled, external`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac3",
+            "title": "Given a project-layer config containing browser.executable, when stripProjectSecurity runs, then the returned config has no browser key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac4",
+            "title": "`wc -l < src/lib/config-yaml/merge.ts` prints 1045 or less and `wc -l < src/lib/config-yaml/schema.ts` prints 1114 or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-checks",
+        "title": "Port t3code PreviewBrowserHost and HostProcess as the Linux host checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/preview-browser-host.ts",
+            "src/lib/browser/host-process.ts",
+            "src/lib/browser/__tests__/preview-browser-host.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/preview-browser-host.test.ts"
+          ],
+          "expected_outputs": [
+            "preview-browser-host.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and section 5.13. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port apps/server/src/preview/PreviewBrowserHost.ts to src/lib/browser/preview-browser-host.ts (sandbox/root signatures, usernsRestricted, sandboxBlocked, missingLibraries, diagnoseLaunchFailure, DEBIAN_PACKAGES, error classes as Schema.TaggedErrorClass) and the needed refs (Platform, UserId, Environment) of packages/shared/src/HostProcess.ts to src/lib/browser/host-process.ts. Adapt: AppArmor path /etc/apparmor.d/overdeck-chromium with the profile text in PRD 5.13; messages say Overdeck's browser; sandbox off comes from browser.sandbox: false, not an env var; setup command string is `sudo <panCliInvocation> browser setup`. Port the upstream test file."
+        },
+        "items": [
+          {
+            "id": "host-checks.ac1",
+            "title": "Given launch output containing 'No usable sandbox' and uid 1000, when diagnoseLaunchFailure runs, then it returns the sandbox error whose message contains `sudo` and `browser setup`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-checks.ac2",
+            "title": "Given uid 0 and a sandbox launch failure, when diagnoseLaunchFailure runs, then it returns the root error that names browser.sandbox: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-checks.ac3",
+            "title": "Given /proc/sys/kernel/apparmor_restrict_unprivileged_userns reads 1 and /etc/apparmor.d/overdeck-chromium is absent, when sandboxBlocked runs, then it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-checks.ac4",
+            "title": "`head -2` of preview-browser-host.ts and host-process.ts prints the t3code provenance header and an upstream line naming the pinned SHA",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "engine",
+        "title": "Resolve the engine provider with typed failure reasons, pressure gate and host lock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/lib/browser/engine.ts",
+            "src/lib/browser/__tests__/engine.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine.test.ts",
+            "node -e \"require('playwright-core')\"",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "engine.test.ts passes",
+            "node exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Touches only engine.ts, its test, package.json and bun.lock; no other item edits those files."
+        },
+        "narrative": {
+          "Action": "PRD WI-4, section 5.3, decisions D-4, D-5, D-10, D-13. Add \"playwright-core\": \"1.63.0\" (exact pin) to root package.json dependencies and run bun install (commit bun.lock). Create src/lib/browser/engine.ts: load playwright-core with createRequire (t3 ServerBrowserContexts pattern) and map a failure to driver_missing; resolveEngine() returns {ok:true, provider, executablePath, version} or {ok:false, reason, message, fixCommand, libraries?} in the order of D-5; assertLaunchHeadroom({force}) refuses with resource_pressure when assessCpuPressure().saturated or assessMemoryPressure().band === 'hard'; uid 0 with sandbox -> running_as_root; port t3 PreviewBrowser.ts chromePlatform (provenance header) and map null or linux musl -> unsupported_platform; engine version per PRD 5.3 (browsers.json browserVersion for bundled, async --version for external, else null); classifyLaunchFailure(cause) maps launch errors to sandbox_blocked, missing_libraries, running_as_root or launch_failed. No peer_dashboard reason (peers are not refused). The host lock is a separate item (host-lock). All dependencies injectable for tests. No sync child-process calls."
+        },
+        "items": [
+          {
+            "id": "engine.ac1",
+            "title": "Given engine auto, no bundled binary and no browser.executable, when resolveEngine runs, then it returns reason engine_not_installed with fixCommand `pan browser setup`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine.ac2",
+            "title": "Given engine auto with both a bundled binary and browser.executable present, when resolveEngine runs, then it returns provider bundled; given engine external it returns the external path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine.ac3",
+            "title": "Given CPU saturated or memory band hard and force false, when assertLaunchHeadroom runs, then it rejects with resource_pressure; with force true it resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine.ac4",
+            "title": "Given a bundled engine, when resolveEngine runs, then version equals the chromium browserVersion read from playwright-core browsers.json; given an external binary whose --version fails, version is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine.ac5",
+            "title": "`grep -n '\"playwright-core\"' package.json` shows the exact 1.63.0 entry inside dependencies and engine.test.ts covers every failure reason except profile_in_use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contexts",
+        "title": "Port t3code ServerBrowserContexts and run checkpoint CP-1",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "docs/BROWSER-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "grep -n 'CP-1 result' docs/BROWSER-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "server-browser-contexts.test.ts passes",
+            "grep prints the CP-1 heading"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-12",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and section 7 CP-1. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port apps/server/src/preview/ServerBrowserContexts.ts (and its test) to src/lib/browser/server-browser-contexts.ts; drop connectDesktopPage (P14 ports it later). Executable comes from engine.resolveEngine(); launch options = upstream args plus channel: 'chromium', chromiumSandbox from browser.sandbox, profiles dir join(getOverdeckHome(), 'browser', 'profiles'); diagnose = preview-browser-host diagnoseLaunchFailure. Implementation checkpoint CP-1: after `pan browser setup` (or `node <playwright-core>/cli.js install chromium`), run the scratch probe described in PRD section 7 and write a 'CP-1 result' section into docs/BROWSER-ARCHITECTURE.md with the Browser.getVersion product string and the pass/fail of (a)-(d). Decision rule: (a) fails -> switch to headless:false + '--headless=new' and re-check; (b)-(d) fail after that -> record it, keep new headless, P12 owns the Xvfb fallback."
+        },
+        "items": [
+          {
+            "id": "contexts.ac1",
+            "title": "Given browser.sandbox true, when the contexts module builds launch options, then chromiumSandbox is true and channel is 'chromium'; given browser.sandbox false, chromiumSandbox is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contexts.ac2",
+            "title": "Given contextFor('default') is called twice, when both resolve, then launchPersistentContext ran once with the directory ~/.overdeck/browser/profiles/default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contexts.ac3",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains a 'CP-1 result' heading that records the observed Browser.getVersion product string and which launch mode P1 ships",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contexts.ac4",
+            "title": "server-browser-contexts.ts starts with the t3code provenance header, has no connectDesktopPage export, and its test shows stubWorkerBadges does not throw against playwright-core 1.63.0 browser and context objects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-manager",
+        "title": "Port t3code preview Manager as the tab manager with revision and server epoch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/__tests__/tab-manager.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-manager.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-manager.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and section 5.5. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port apps/server/src/preview/Manager.ts and Manager.test.ts to src/lib/browser/tab-manager.ts: SynchronizedRef state keyed by tabId (owner is a field, not part of the key), revision counter, serverEpoch = randomUUID() per instance, PubSub of BrowserTabEvent, operations open, reportStatus, close, list(filter), get. Drop reveal, resize, adjust, markHeadless, requestReveal. Tab ids are randomUUID() (D-3)."
+        },
+        "items": [
+          {
+            "id": "tab-manager.ac1",
+            "title": "Given three successive tab events, when a subscriber collects them, then their revision values increase by exactly one each and all carry the same serverEpoch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-manager.ac2",
+            "title": "Given list({ owner: { kind: 'issue', issueId: 'PAN-1' } }), when tabs of two owners exist, then only that owner's tabs are returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-manager.ac3",
+            "title": "Given close on an unknown tabId, when it runs, then it fails with a tab_not_found error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-manager.ac4",
+            "title": "`head -2 src/lib/browser/tab-manager.ts` prints the t3code provenance header and an upstream line naming apps/server/src/preview/Manager.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "net-errors",
+        "title": "Port parseNetError and the net error table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/net-errors.ts",
+            "src/lib/browser/__tests__/net-errors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/net-errors.test.ts"
+          ],
+          "expected_outputs": [
+            "net-errors.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port parseNetError and NET_ERROR_CODES from apps/server/src/preview/ServerBrowserPage.ts into src/lib/browser/net-errors.ts with a new test."
+        },
+        "items": [
+          {
+            "id": "net-errors.ac1",
+            "title": "Given 'net::ERR_CONNECTION_REFUSED at http://localhost:3000/', when parseNetError runs, then it returns { description: 'ERR_CONNECTION_REFUSED', code: -102 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "net-errors.ac2",
+            "title": "Given text with no ERR_ name, when parseNetError runs, then it returns code -2 and the text as description",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-core",
+        "title": "Port the tab-lifecycle core of t3code ServerBrowser as the ServerBrowser service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/server-browser.test.ts",
+            "wc -l < src/lib/browser/server-browser.ts",
+            "npm run typecheck",
+            "npm run lint:effect-facades"
+          ],
+          "expected_outputs": [
+            "server-browser.test.ts passes",
+            "server-browser.ts prints 1000 or less",
+            "typecheck exits 0",
+            "effect facade ratchet exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-12",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "popups",
+            "recovery",
+            "restore-list",
+            "memory-saver",
+            "routes",
+            "shutdown"
+          ],
+          "parallelSafeReason": "Waits on engine, contexts, tab-manager, net-errors, preview-url and host-lock; popups, recovery, restore-list and memory-saver wait on it through blocks edges, so no other item edits server-browser.ts concurrently."
+        },
+        "narrative": {
+          "Action": "PRD WI-8, section 5.5, decisions D-3, D-11, D-12, D-14. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port, split and in part, apps/server/src/preview/ServerBrowser.ts (ServerTab subset, openTab with assertTabCapacity using browser.max_tabs, setUpTab page wiring with the PRD 5.5 keep/drop strip list: framenavigated/load -> Success, main-frame requestfailed -> LoadFailed via parseNetError, ignore ERR_ABORTED and chrome-error:// like upstream; dropTab; navigate through normalizePreviewUrl from src/lib/browser/preview-url.ts; reload; goHistory; loadTab; markViewed; attachViewer; protect) into src/lib/browser/server-browser.ts as a genuine Effect Context.Service ServerBrowser + layer. Per docs/EFFECT-BRIDGING.md: bridge Promise code at call sites, no exported one-line Effect wrappers, no stop method on the service; export exactly one Promise stopServerBrowser() that calls the dispose closure make() stored. Engine start goes through acquireHostLock (host-lock item). Owner validation per D-11. Construction never launches Chromium and never fails the layer: undecodable restore rows are skipped with one warning. Add the layer to DomainServicesLive in src/dashboard/server/server.ts. server-browser.ts must stay <= 1000 lines; move page wiring helpers to a sibling file if needed."
+        },
+        "items": [
+          {
+            "id": "host-core.ac1",
+            "title": "Given an issue owner and a conversation owner each with a tab and one hidden tab, when list runs with each owner filter and with hidden, then each returns only the matching tabs and hidden tabs appear only with hidden",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-core.ac2",
+            "title": "Given max_tabs 2 and two open tabs, when a third open runs, then it fails with tab_limit_reached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-core.ac3",
+            "title": "Given a main-frame requestfailed with errorText net::ERR_CONNECTION_REFUSED, when the page wiring handles it, then the tab navStatus becomes LoadFailed with code -102; given ERR_ABORTED the status is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-core.ac4",
+            "title": "Given navigate with 'javascript:alert(1)', when it runs, then it rejects with invalid_url; given 'localhost:3000' it navigates to http://localhost:3000/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-core.ac5",
+            "title": "Given a browser_tabs row whose history_json is not valid JSON, when the ServerBrowser layer is constructed, then construction succeeds, logs one warning and lists the other rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "popups",
+        "title": "Adopt popups and new tabs as tabs with openerTabId",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/popups.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/popups.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/popups.test.ts"
+          ],
+          "expected_outputs": [
+            "popups.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 and section 5.6. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port adoptPopup from apps/server/src/preview/ServerBrowser.ts into src/lib/browser/popups.ts and wire page.on('popup') in server-browser.ts. Popup tab inherits owner and profile, records openerTabId; denied schemes (about: except about:blank, chrome:, data:, devtools:, file:, filesystem:, javascript:, view-source:) close the popup; a popup past the cap is closed and a popupBlocked event is published for the opener."
+        },
+        "items": [
+          {
+            "id": "popups.ac1",
+            "title": "Given an opener tab owned by issue PAN-1, when its page emits a popup at https://example.com, then a new tab exists with openerTabId = the opener's tabId and owner issue PAN-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popups.ac2",
+            "title": "Given a popup whose URL is data:text/html,x, when it is adopted, then the popup page is closed and no tab is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popups.ac3",
+            "title": "Given the tab cap is reached, when a popup arrives, then the popup page is closed and a popupBlocked event is published",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recovery",
+        "title": "Recover crashed pages, a lost engine and a sleeping host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/recovery.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/recovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/recovery.test.ts"
+          ],
+          "expected_outputs": [
+            "recovery.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-12"
+          ],
+          "parallelSafeReason": "Runs after popups in the server-browser.ts chain; its own logic lives in recovery.ts."
+        },
+        "narrative": {
+          "Action": "PRD WI-10 and section 5.6. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port reopenCrashedTab from apps/server/src/preview/ServerBrowser.ts into src/lib/browser/recovery.ts (fresh page in the same tab reloads crashedUrl; LoadFailed{code:-1, description:'Page crashed'}; third crash within 5 minutes stops and sets Crashed{url, crashCount}). Overdeck additions in the same file: engine loss (unrequested context close -> every live tab Unloaded{restored}; single-flight relaunch on next use; 3 failed relaunches in 10 minutes -> Unavailable{reason,message}) and wake (ported awake clock -> ported browser-system-resume registry -> per-tab validateAfterResume of the ported Orca guest-recovery state machine, PRD 5.6). Wire into server-browser.ts. Tests use vi.useFakeTimers() and injected awake-clock sources."
+        },
+        "items": [
+          {
+            "id": "recovery.ac1",
+            "title": "Given a live tab at https://a.test whose page emits crash, when recovery runs, then a new page is created for the same tabId and it navigates to https://a.test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery.ac2",
+            "title": "Given three crashes within 5 minutes of fake time, when the third is handled, then the tab lifecycle is Crashed with crashCount 3 and no further reload is attempted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery.ac3",
+            "title": "Given the context closes without a stop request, when recovery handles it, then every live tab becomes Unloaded with reason restored and a lifecycle event is published per tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery.ac4",
+            "title": "Given the system-resume registry fires, when the host listener runs, then validateAfterResume runs for each live tab and a failed validation replaces the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restore-list",
+        "title": "Persist open tabs in overdeck.db and restore them after a restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-store.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/tab-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-store.test.ts",
+            "wc -l < src/lib/overdeck/infra.ts"
+          ],
+          "expected_outputs": [
+            "tab-store.test.ts passes",
+            "infra.ts prints 999"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and section 5.9. Create src/lib/browser/tab-store.ts: lazy CREATE TABLE IF NOT EXISTS browser_tabs via runSchemaTopUp (infra.ts must not grow), insert on open, debounced (1 s) update of url/title/history on navigated, history/scroll update on free and graceful stop, delete on close, listStoredTabs() read at ServerBrowser construction which registers each row as Unloaded{restored}. Wire into server-browser.ts."
+        },
+        "items": [
+          {
+            "id": "restore-list.ac1",
+            "title": "Given a temp overdeck.db, when a tab is opened, then a browser_tabs row exists with its tab_id, owner and url",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-list.ac2",
+            "title": "Given a navigation, when 1 s of fake time passes, then the row's url and title match the new page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-list.ac3",
+            "title": "Given a closed tab, when the store is read, then its row is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-list.ac4",
+            "title": "Given rows exist, when a new ServerBrowser instance is constructed, then list returns those tabs with lifecycle Unloaded reason restored and their stored url and title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "memory-saver",
+        "title": "Wire Orca Memory Saver into the host with discard protection and freed-tab restore",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/memory-saver.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/memory-saver.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/memory-saver.test.ts"
+          ],
+          "expected_outputs": [
+            "memory-saver.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-10",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12, sections 5.7 and 5.8, decision D-15. Create src/lib/browser/memory-saver.ts implementing the PRD 5.7 protocol mapping onto the ported createBrowserPageIdleDiscard (report on page live / viewer count change / markViewed; send -> admit -> CDP protection probes (post, edits, audio, pdf, protect seam; failure or 2 s timeout = protected) -> refuse, or freeTab then retired). freeTab saves Page.getNavigationHistory and scroll to the restore list, closes the page and sets Unloaded{freed}; loading a freed tab navigates to the current entry, restores scroll and seeds restored history. Wire goHistory in server-browser.ts to the restored-history module. Memory samples every 60 s from getCachedMemoryVerdict(), band 'hard' -> 'critical'. Fake timers and injected awake-clock sources only."
+        },
+        "items": [
+          {
+            "id": "memory-saver.ac1",
+            "title": "Given a live tab with no viewer and Memory Saver at 4 h, when 4 h of awake time pass, then freeTab runs and the tab becomes Unloaded with reason freed; given the 4 h include a 3 h heartbeat gap, the tab is still Live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-saver.ac2",
+            "title": "Given a tab whose edits probe reports input, when its idle deadline passes, then refuse is called and the tab stays Live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-saver.ac3",
+            "title": "Given memory band hard and two tabs hidden for 15 minutes, when one memory sample runs, then exactly one tab (the least recently viewed) is freed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-saver.ac4",
+            "title": "Given a freed tab, when loadTab runs, then the page navigates to the saved current entry and goHistory(-1) evaluates location.replace with the previous saved entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lifecycle-ports",
+        "title": "Port Orca's guest-lifecycle and page-recovery modules as pure lifecycle files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/lifecycle/browser-memory-saver.ts",
+            "src/lib/browser/lifecycle/browser-guest-priority-index.ts",
+            "src/lib/browser/lifecycle/browser-page-idle-episode.ts",
+            "src/lib/browser/lifecycle/browser-page-urgent-discard.ts",
+            "src/lib/browser/lifecycle/browser-page-idle-discard.ts",
+            "src/lib/browser/lifecycle/awake-clock.ts",
+            "src/lib/browser/lifecycle/browser-guest-discard-protection.ts",
+            "src/lib/browser/lifecycle/browser-page-guest-recovery.ts",
+            "src/lib/browser/lifecycle/browser-system-resume.ts",
+            "src/lib/browser/lifecycle/__tests__/browser-page-idle-discard.test.ts",
+            "src/lib/browser/lifecycle/__tests__/browser-page-urgent-discard.test.ts",
+            "src/lib/browser/lifecycle/__tests__/browser-page-guest-recovery.test.ts",
+            "src/lib/browser/lifecycle/__tests__/awake-clock.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/lifecycle"
+          ],
+          "expected_outputs": [
+            "all lifecycle tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-10",
+            "FR-12",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22, sections 0.1 and 5.7. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port into src/lib/browser/lifecycle/: browser-memory-saver.ts, browser-guest-priority-index.ts, browser-page-idle-episode.ts, browser-page-urgent-discard.ts, browser-page-idle-discard.ts, awake-clock.ts (with system-power-lifecycle.ts folded in, no Electron powerMonitor), browser-guest-discard-protection.ts, browser-page-guest-recovery.ts and browser-system-resume.ts, with the divergences in the PRD tables. Port Orca's browser-page-idle-discard.test.ts and add tests for urgent discard, guest recovery and the awake clock. Keep AwakeClockSources injection. No imports from the host; these modules take injected sources only."
+        },
+        "items": [
+          {
+            "id": "lifecycle-ports.ac1",
+            "title": "Given an idle discard with idleMs 4 h and a page reported hidden at t0, when the injected clock reaches t0 + 4 h, then the send callback receives a request for that page; at t0 + 4 h - 1 ms it receives none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-ports.ac2",
+            "title": "Given memory level critical and two candidates hidden 15 and 12 minutes, when urgent sample runs once, then dispatch is called exactly once, for the page hidden 15 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-ports.ac3",
+            "title": "Given injected awake-clock sources with a 3 h gap between heartbeats, when now() is read after the gap, then it advanced by less than 1 minute across the gap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-ports.ac4",
+            "title": "Given a guest recovery whose validateRegistration rejects three times, when validateAfterResume runs with fake timers, then onRecoveryFailed is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-ports.ac5",
+            "title": "`head -2` of every non-test file under src/lib/browser/lifecycle/ prints the Orca provenance header and an upstream line naming its Orca path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restored-history",
+        "title": "Add the restored back/forward history module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/restored-history.ts",
+            "src/lib/browser/__tests__/restored-history.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/restored-history.test.ts"
+          ],
+          "expected_outputs": [
+            "restored-history.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23 and section 5.8. Create src/lib/browser/restored-history.ts as pure functions over { entries, index } and { navIndex, navLength } that return canGoBack, canGoForward and the action (real-back, real-forward, replace <url>, none), plus truncate-on-new-navigation. New Overdeck code, no upstream port."
+        },
+        "items": [
+          {
+            "id": "restored-history.ac1",
+            "title": "Given entries [a,b,c] at index 2 and navLength 1, when back is requested, then the action is replace b and canGoForward becomes true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restored-history.ac2",
+            "title": "Given navIndex 1 of navLength 2, when back is requested, then the action is real-back and the restored index is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restored-history.ac3",
+            "title": "Given index 1 of [a,b,c] and a new real navigation, when truncate runs, then entries become [a,b]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preview-url",
+        "title": "Port t3code URL normalization",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/preview-url.ts",
+            "src/lib/browser/__tests__/preview-url.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/preview-url.test.ts"
+          ],
+          "expected_outputs": [
+            "preview-url.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port normalizePreviewUrl, isLoopbackHost and their helpers from t3 packages/shared/src/preview.ts into src/lib/browser/preview-url.ts, with PreviewUrlNormalizationError as Schema.TaggedErrorClass. Port the upstream test file if packages/shared/src/preview.test.ts exists at the pinned SHA; otherwise write the listed cases."
+        },
+        "items": [
+          {
+            "id": "preview-url.ac1",
+            "title": "Given 'localhost:3000', when normalizePreviewUrl runs, then it returns 'http://localhost:3000/'; given 'example.com' it returns 'https://example.com/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-url.ac2",
+            "title": "Given 'javascript:alert(1)' or 'file:///etc/passwd', when normalizePreviewUrl runs, then it throws an unsupported-protocol normalization error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-url.ac3",
+            "title": "`head -2 src/lib/browser/preview-url.ts` prints the t3code provenance header and an upstream line naming packages/shared/src/preview.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-lock",
+        "title": "Guard the profile directory with host.lock and reap orphaned Chromium",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/host-lock.ts",
+            "src/lib/browser/__tests__/host-lock.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/host-lock.test.ts"
+          ],
+          "expected_outputs": [
+            "host-lock.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20 and decision D-10. Create src/lib/browser/host-lock.ts: acquireHostLock() writes ~/.overdeck/browser/host.lock ({ pid, startedAt }); a lock naming another live pid fails with profile_in_use and kills nothing; a stale lock kills leftover Chromium processes whose args contain --user-data-dir=<profiles dir> (async `ps -eo pid=,args=`, SIGTERM then SIGKILL after 5 s, skipped on win32) and takes the lock; releaseHostLock() removes it. All IO injected; fake timers for the kill grace."
+        },
+        "items": [
+          {
+            "id": "host-lock.ac1",
+            "title": "Given host.lock naming a live pid that is not the current process, when acquireHostLock runs, then it fails with profile_in_use and calls kill zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-lock.ac2",
+            "title": "Given a stale lock and a process whose args contain --user-data-dir=<profiles dir>/default, when acquireHostLock runs, then it sends SIGTERM to that pid, SIGKILL after 5 s if still alive, and writes a lock with the current pid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-lock.ac3",
+            "title": "Given a process whose args contain a different --user-data-dir, when acquireHostLock runs on a stale lock, then that process receives no signal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes",
+        "title": "Add the browser dashboard routes with fail-closed scopes and registry rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Only item editing route-scopes.ts, telemetry.ts, TELEMETRY.md, no-loss-matrix.ts and routes/browser.ts; it waits on host-core for server.ts."
+        },
+        "narrative": {
+          "Action": "PRD WI-13, section 5.10, decision D-8. Create top-level src/dashboard/server/routes/browser.ts with the nine routes of the 5.10 table (literal `HttpRouter.add(\\n  'METHOD',\\n  '/api/browser/...'`), rejectUnsafeDashboardMutationRequest on every mutation, engine failures as 503 { error: 'browser_unavailable', reason, message, fixCommand, libraries? }. Register browserRouteLayer in makeRoutesLayer (server.ts). Add nine ROUTE_SCOPES rows (GET /api/browser/status read:state, all others admin) under a PAN-6037 comment; add the nine paths to TELEMETRY_CLIENT_ROUTES and 'browser' to TELEMETRY_CLIENT_ROUTE_AREAS (sorted) in packages/contracts/src/telemetry.ts and the same values to docs/TELEMETRY.md lines ~190-191; add nine no-loss-matrix rows (READ for GET, WRITE otherwise, door 'ServerBrowser host (PAN-6037)')."
+        },
+        "items": [
+          {
+            "id": "routes.ac1",
+            "title": "requiredScopeFor('GET', '/api/browser/status') returns read:state and requiredScopeFor for each of the other eight browser routes returns admin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac2",
+            "title": "Given no engine installed, when GET /api/browser/status is called, then it returns 200 with engine.ok false, reason engine_not_installed and fixCommand 'pan browser setup'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac3",
+            "title": "Given POST /api/browser/tabs with an unknown conversation owner, when called with dashboard auth, then it returns 404 owner_not_found; without dashboard auth it returns the mutation-guard rejection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac4",
+            "title": "no-loss-matrix.test.ts, route-scopes.test.ts and tests/unit/telemetry-docs.test.ts pass with the nine new routes present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shutdown",
+        "title": "Extract GitHub quota service wiring from main.ts and stop the browser host on shutdown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/__tests__/github-quota-services.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-quota-services.test.ts",
+            "wc -l < src/dashboard/server/main.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "test passes",
+            "main.ts prints 1000 or less",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 and section 5.11. Create src/dashboard/server/services/github-quota-services.ts with startGitHubQuotaServices({ isPeerDashboard }) that starts the five services now at main.ts:615-620 with the same peer guards and returns one stop. In main.ts replace the four imports (lines 87-90), the five start lines and the five stop calls (817-821) with one import, one start and one stop, then add the stopServerBrowser import and `await stopServerBrowser().catch(...)` next to stopAllKnowledgeViewers. main.ts must end at 1000 lines or fewer."
+        },
+        "items": [
+          {
+            "id": "shutdown.ac1",
+            "title": "Given startGitHubQuotaServices({ isPeerDashboard: false }), when its returned stop runs, then all five underlying stop functions are called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shutdown.ac2",
+            "title": "Given isPeerDashboard true, when startGitHubQuotaServices runs, then the sampler, quota publisher and quota telemetry are not started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shutdown.ac3",
+            "title": "`wc -l < src/dashboard/server/main.ts` prints 1000 or less and `grep -c stopServerBrowser src/dashboard/server/main.ts` prints 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-setup",
+        "title": "Port t3 browser setup as pan browser setup and add pan browser status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/setup.ts",
+            "src/cli/commands/browser.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "src/lib/browser/__tests__/setup.test.ts",
+            "tests/unit/cli/command-groups.test.ts",
+            "src/cli/commands/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/setup.test.ts tests/unit/cli/command-groups.test.ts src/cli/commands/__tests__/browser.test.ts",
+            "npm run build",
+            "node dist/cli/index.js browser --help"
+          ],
+          "expected_outputs": [
+            "tests pass",
+            "build exits 0",
+            "help lists setup and status"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "FR-12"
+          ],
+          "parallelSafeReason": "Creates src/cli/commands/browser.ts; cli-tabs waits on it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-15 and section 5.13. Follow PRD section 0 (porting rule): port from t3code c60c07ab2a1 / Orca fff4828f226, keep upstream names and structure, put the provenance header ('// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' or the Orca equivalent, then one '// upstream: <path> @ <sha>' line per source file) at the top of every ported file and ported test, and apply the effect 4.2 -> 4.0.0-beta.73 adaptation table. Port apps/server/src/cli/browser.ts setup flow into src/lib/browser/setup.ts (unprivileged download via spawn of playwright-core cli.js install chromium; Linux checks; non-root prints what is missing and `This needs root. Run:` with `sudo <panCliInvocation> browser setup` and exits 1; root resolves SUDO_USER home via getent, never downloads as root, writes and loads the AppArmor profile, apt-get installs the ported DEBIAN_PACKAGES and fonts; no apt prints package names). Create src/cli/commands/browser.ts with `setup [--json]` and `status [--json]` (status calls GET /api/browser/status through callDashboard; failure prints message then `Fix: <fixCommand>` and exits 1; DashboardUnreachableError prints the pan up hint). Register group 'browser' in command-groups.ts and index.ts next to computer; update command-groups.test.ts."
+        },
+        "items": [
+          {
+            "id": "cli-setup.ac1",
+            "title": "Given Linux, uid 1000 and a blocked sandbox, when runSetup executes, then it prints `This needs root. Run:` followed by a sudo command ending in `browser setup` and exits with code 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac2",
+            "title": "Given uid 0 with SUDO_USER set and no profile on disk, when runSetup executes, then it writes /etc/apparmor.d/overdeck-chromium with the PRD 5.13 text and runs apparmor_parser -r on it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac3",
+            "title": "Given no /usr/bin/apt-get and missing libraries, when runSetup executes as root, then it prints the missing library names and runs no apt-get",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac4",
+            "title": "Given callDashboard mocked to return the 503 engine_not_installed body, when `pan browser status` runs in src/cli/commands/__tests__/browser.test.ts, then it prints the message and a line `Fix: pan browser setup` and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-tabs",
+        "title": "Add the pan browser tab verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser.ts",
+            "src/cli/commands/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser.test.ts",
+            "npm run build",
+            "node dist/cli/index.js browser --help"
+          ],
+          "expected_outputs": [
+            "browser.test.ts passes",
+            "build exits 0",
+            "help lists all ten verbs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 and section 5.12. Extend src/cli/commands/browser.ts with tabs, open, close, navigate, reload, back, forward, load, each calling the matching route through callDashboard with the flags in 5.12 (--conversation/--issue/--all/--hidden/--force/--hard/--json). Engine failures print the fix line and exit 1."
+        },
+        "items": [
+          {
+            "id": "cli-tabs.ac1",
+            "title": "Given `pan browser open https://x --issue PAN-1`, when it runs with a mocked callDashboard, then it posts { owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://x' } to /api/browser/tabs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-tabs.ac2",
+            "title": "Given a 503 browser_unavailable response, when any tab verb runs, then it prints the message, a `Fix:` line and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-tabs.ac3",
+            "title": "`node dist/cli/index.js browser --help` prints the subcommands setup, status, tabs, open, close, navigate, reload, back, forward and load",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-chromium-check",
+        "title": "Prove the host against real Chromium in a slow test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/server-browser.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/server-browser.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "all slow cases pass against an installed Chromium"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. Create src/lib/browser/__tests__/server-browser.slow.test.ts (no skipIf; it fails when the engine is missing). Serve pages from http.createServer; prove open -> Success, target=_blank link -> adopted popup tab, CDP Page.crash -> crash reopen to the same URL, closed port -> LoadFailed ERR_CONNECTION_REFUSED, a new ServerBrowser instance restores the tab list as Unloaded{restored}. Run locally with VITEST_INCLUDE_SLOW=1 after pan browser setup and paste the output into the PR description."
+        },
+        "items": [
+          {
+            "id": "real-chromium-check.ac1",
+            "title": "Given an installed engine and a local page, when the slow test opens it, then the tab reaches navStatus Success with the page title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac2",
+            "title": "Given the page triggers Page.crash, when recovery runs, then the same tabId reaches Success again on the same URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac3",
+            "title": "Given a closed localhost port, when the test navigates to it, then navStatus is LoadFailed with description ERR_CONNECTION_REFUSED",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac4",
+            "title": "The PR description contains the passing output of the slow test run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the browser host, its config, the pan browser verbs and the skill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "cli/core-commands.mdx",
+            "docs.json",
+            "CLAUDE.md",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            "changelog.d/pan-6037.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "bash scripts/lint-skills.sh",
+            "grep -n configuration/browser docs.json"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "skill CLI lint passed",
+            "grep prints one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-1",
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. Create configuration/browser.mdx, extend docs/BROWSER-ARCHITECTURE.md (created by the contexts item for CP-1) with the sections listed in WI-18, add a `## pan browser` section to cli/core-commands.mdx, add configuration/browser to docs.json next to configuration/computer-use, add the Topic Index row to CLAUDE.md, create sync-sources/skills/pan-browser/SKILL.md (every pan browser command it names must exist), and create changelog.d/pan-6037.md (#### New, one bullet ending with the #6037 link). Do not create features/browser.mdx (P2 creates it)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/browser.mdx contains every browser: key (engine, executable, sandbox, max_tabs, memory_saver.enabled, memory_saver.idle_hours) with its default and range, and every failure reason of PRD 5.3 with its fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains sections for the module map, restart semantics, lifecycle states, restore list schema, Memory Saver, restored history, the route table with scopes and the P2/P6/P8 seams",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "cli/core-commands.mdx contains a `## pan browser` heading with an example for each of the ten verbs, and CLAUDE.md's Topic Index links docs/BROWSER-ARCHITECTURE.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "`bash scripts/lint-skills.sh` prints `skill CLI lint passed` with sync-sources/skills/pan-browser/SKILL.md present, and `npm run lint:docs` accepts changelog.d/pan-6037.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-ledger",
+        "title": "Create docs/research/browser/UPSTREAM.md listing every ported file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6037",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/research/browser/UPSTREAM.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -rl '^// Ported from' src/lib/browser packages/contracts/src/browser.ts"
+          ],
+          "expected_outputs": [
+            "every printed path appears in UPSTREAM.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19 and section 0. After every port item lands, create docs/research/browser/UPSTREAM.md: a header paragraph on the sync procedure (`git -C ~/Projects/<repo> log <sha>..origin/main -- <path>`) and the provenance header format, then one table row per file printed by `grep -rl '^// Ported from' src/lib/browser packages/contracts/src/browser.ts` with columns Overdeck path, upstream repo, upstream path(s), upstream SHA, divergence (verbatim, adapted, adapted (split), structure only), copying path and SHA from each file's `// upstream:` lines."
+        },
+        "items": [
+          {
+            "id": "upstream-ledger.ac1",
+            "title": "For every file printed by `grep -rl '^// Ported from' src/lib/browser packages/contracts/src/browser.ts`, docs/research/browser/UPSTREAM.md contains a row with that path and the SHA from the file's `// upstream:` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac2",
+            "title": "UPSTREAM.md explains how to diff a ported file against newer upstream commits with git log <sha>..origin/main -- <path>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "config",
+        "to": "host-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "engine",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "engine",
+        "type": "blocks"
+      },
+      {
+        "from": "host-checks",
+        "to": "engine",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "host-lock",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "host-lock",
+        "type": "blocks"
+      },
+      {
+        "from": "host-lock",
+        "to": "host-core",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-url",
+        "to": "host-core",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle-ports",
+        "to": "recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle-ports",
+        "to": "memory-saver",
+        "type": "blocks"
+      },
+      {
+        "from": "restored-history",
+        "to": "memory-saver",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle-ports",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-url",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "engine",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "engine",
+        "to": "contexts",
+        "type": "blocks"
+      },
+      {
+        "from": "host-checks",
+        "to": "contexts",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "tab-manager",
+        "type": "blocks"
+      },
+      {
+        "from": "contexts",
+        "to": "host-core",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-manager",
+        "to": "host-core",
+        "type": "blocks"
+      },
+      {
+        "from": "net-errors",
+        "to": "host-core",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "host-core",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "popups",
+        "type": "blocks"
+      },
+      {
+        "from": "popups",
+        "to": "recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "recovery",
+        "to": "restore-list",
+        "type": "blocks"
+      },
+      {
+        "from": "restore-list",
+        "to": "memory-saver",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "restore-list",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "memory-saver",
+        "type": "blocks"
+      },
+      {
+        "from": "popups",
+        "to": "restore-list",
+        "type": "blocks"
+      },
+      {
+        "from": "popups",
+        "to": "memory-saver",
+        "type": "blocks"
+      },
+      {
+        "from": "recovery",
+        "to": "memory-saver",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "routes",
+        "type": "blocks"
+      },
+      {
+        "from": "engine",
+        "to": "routes",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "shutdown",
+        "type": "blocks"
+      },
+      {
+        "from": "host-checks",
+        "to": "cli-setup",
+        "type": "blocks"
+      },
+      {
+        "from": "engine",
+        "to": "cli-setup",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "cli-setup",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-setup",
+        "to": "cli-tabs",
+        "type": "blocks"
+      },
+      {
+        "from": "memory-saver",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-setup",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "contexts",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "memory-saver",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-tabs",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "host-checks",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "contexts",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-manager",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "net-errors",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "host-core",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "popups",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "recovery",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "memory-saver",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-setup",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "routes",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

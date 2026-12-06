@@ -19,6 +19,11 @@
  * (the PRD's implementation checkpoint), plus the PAN-5219 issue-sheet reads:
  * rather than hard-code that set, the spec measures it live from /m's own
  * Needs-you tab load before comparing.
+ *
+ * Both sets leave out connection probes — GET /api/health from build-drift
+ * (buildDrift.ts fetchServerBuildCommit) and reachability checks
+ * (connectionState.ts probeServerHealth) — because they fire on stream
+ * events, not page loads, so one can land in either window (PAN-6137).
  */
 
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -107,13 +112,20 @@ async function expectTapTargets(page: Page): Promise<void> {
   }
 }
 
-/** Every `/api/` path this page requested, deduped. */
+/**
+ * buildDrift.ts (fetchServerBuildCommit) and connectionState.ts
+ * (probeServerHealth) both GET /api/health on stream events, so it can
+ * land in either measurement window nondeterministically; excluded here.
+ */
+const CONNECTION_PROBE_PATHS = new Set(['/api/health']);
+
+/** Every `/api/` path this page requested, deduped, without connection probes. */
 function apiPathsOf(requests: string[], baseUrl: string): Set<string> {
   const set = new Set<string>();
   for (const url of requests) {
     if (!url.startsWith(baseUrl)) continue;
     const path = new URL(url).pathname;
-    if (path.startsWith('/api/')) set.add(path);
+    if (path.startsWith('/api/') && !CONNECTION_PROBE_PATHS.has(path)) set.add(path);
   }
   return set;
 }

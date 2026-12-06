@@ -326,6 +326,20 @@ describe('per-repo target branch and merge sha', () => {
     expect(fe.mergeSha).toBe('fe1234567890');
   });
 
+  it('round-trips the uat head assembly pushed, and keeps it through a promote stamp (PAN-5995)', async () => {
+    const db = odb.raw();
+    seedIssue(db, 'MIN-901');
+    seedIssue(db, 'MIN-902');
+    const gen = makePolyrepoGeneration();
+    insertUatGeneration({ ...gen, repos: gen.repos!.map((r) => ({ ...r, headSha: `${r.repoKey}-uat-head` })) });
+
+    markUatGenerationRepoPromoted(gen.name, 'fe', '2026-07-27T10:00:00.000Z', 'fe1234567890');
+
+    expect(getUatGeneration(gen.name)!.repos!.map((r) => [r.repoKey, r.headSha])).toEqual(
+      gen.repos!.map((r) => [r.repoKey, `${r.repoKey}-uat-head`]),
+    );
+  });
+
   it('keeps an existing merge sha when a later stamp omits it', async () => {
     const db = odb.raw();
     seedIssue(db, 'MIN-901');

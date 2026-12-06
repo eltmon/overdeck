@@ -11,6 +11,7 @@ import {
   isBackendInventoryDegraded,
   listBackendPanes,
   parseAgentSessionName,
+  tmuxProbesFromPaneRows,
   type TmuxPaneProbe,
 } from '../backend-inventory.js';
 import { unsupported, type TerminalBackend } from '../../../../lib/terminal-backends/types.js';
@@ -255,6 +256,31 @@ describe('listBackendPanes — tmux fixture', () => {
       listTmuxPanes: async () => TMUX_PROBES,
     });
     expect(first?.agentId).toBe('agent-pan-3917');
+  });
+});
+
+describe('tmuxProbesFromPaneRows (PAN-6174)', () => {
+  it('takes the first row per session, in #{pane_dead}\\t#{pane_activity}\\t#{pane_current_path} order', () => {
+    const rows = [
+      'agent-pan-1-review\t0\t1700000000\t/w/a',
+      'agent-pan-1-review\t1\t1\t/w/b',
+    ].join('\n');
+    const [probe] = tmuxProbesFromPaneRows(['agent-pan-1-review'], rows);
+    expect(probe).toEqual({ session: 'agent-pan-1-review', dead: false, activityMs: 1_700_000_000_000, cwd: '/w/a' });
+  });
+
+  it('marks a session with no row dead, and every session dead when rows are empty', () => {
+    const rows = 'agent-pan-1-review\t0\t1700000000\t/w/a';
+    const probes = tmuxProbesFromPaneRows(['agent-pan-1-review', 'agent-pan-2'], rows);
+    expect(probes).toEqual([
+      { session: 'agent-pan-1-review', dead: false, activityMs: 1_700_000_000_000, cwd: '/w/a' },
+      { session: 'agent-pan-2', dead: true, activityMs: null },
+    ]);
+
+    expect(tmuxProbesFromPaneRows(['agent-pan-1-review', 'agent-pan-2'], '')).toEqual([
+      { session: 'agent-pan-1-review', dead: true, activityMs: null },
+      { session: 'agent-pan-2', dead: true, activityMs: null },
+    ]);
   });
 });
 

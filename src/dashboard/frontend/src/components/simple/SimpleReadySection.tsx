@@ -1,0 +1,131 @@
+/**
+ * PAN-6033 (FR-3) — Simple Home's "Ready when you are": work that waits for a
+ * go-ahead. Subgroups Ready to merge, Plan is written and Just filed, each
+ * with one action and Show more. Renders nothing when all three are empty.
+ * Presentational (D-12).
+ */
+import { GitMerge } from 'lucide-react';
+import type { SimpleIssueDerivation } from '../../lib/simple/derive';
+import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { HomeSection } from '../home/sheet/HomeSection';
+import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
+import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
+import { RowButton } from '../home/sheet/RowButton';
+import { SimpleShowMore } from './SimpleShowMore';
+
+const S = SIMPLE_STRINGS.home;
+
+function formatAge(iso?: string, now = Date.now()): string {
+  const t = Date.parse(iso ?? '');
+  if (!Number.isFinite(t)) return '';
+  const mins = Math.round((now - t) / 60000);
+  if (mins < 60) return `${Math.max(mins, 1)}m ago`;
+  const hours = Math.round(mins / 60);
+  return `${hours}h ago`;
+}
+
+function IssueId({ id }: { id: string }) {
+  return <span className="font-mono-ui text-[11px]">{id}</span>;
+}
+
+export function SimpleReadySection({
+  ready,
+  readyToStart,
+  filed,
+  onOpenIssue,
+}: {
+  ready: SimpleIssueDerivation[];
+  readyToStart: SimpleIssueDerivation[];
+  filed: SimpleIssueDerivation[];
+  onOpenIssue: (issueId: string) => void;
+}) {
+  const actions = useSimpleActions();
+  const total = ready.length + readyToStart.length + filed.length;
+  if (total === 0) return null;
+
+  const mergeRows = ready.map((d) => (
+    <HomeRow
+      key={d.issue.identifier}
+      compact
+      lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      actions={(
+        <>
+          {d.prUrl && (
+            <RowButton onClick={() => window.open(d.prUrl ?? undefined, '_blank', 'noopener')}>See the changes</RowButton>
+          )}
+          <RowButton disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>
+            Merge to main
+          </RowButton>
+        </>
+      )}
+    >
+      <RowMeta><IssueId id={d.issue.identifier} /> · {S.subReadyToMergeSub}</RowMeta>
+    </HomeRow>
+  ));
+
+  const planRows = readyToStart.map((d) => (
+    <HomeRow
+      key={d.issue.identifier}
+      compact
+      tone="waiting"
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      actions={(
+        <RowButton disabled={actions.startWork.isPending} onClick={() => actions.startWork.mutate({ issueId: d.issue.identifier })}>
+          Start work
+        </RowButton>
+      )}
+    >
+      <RowMeta>
+        <IssueId id={d.issue.identifier} />
+        {d.taskProgress ? ` · ${d.taskProgress.total} tasks` : ''}
+      </RowMeta>
+    </HomeRow>
+  ));
+
+  const filedRows = filed.map((d) => {
+    const age = formatAge(d.issue.createdAt);
+    return (
+      <HomeRow
+        key={d.issue.identifier}
+        compact
+        tone="waiting"
+        title={d.issue.title}
+        onOpen={() => onOpenIssue(d.issue.identifier)}
+        actions={(
+          <RowButton disabled={actions.startPlanning.isPending} onClick={() => actions.startPlanning.mutate({ issueId: d.issue.identifier })}>
+            Start planning
+          </RowButton>
+        )}
+      >
+        <RowMeta>
+          <IssueId id={d.issue.identifier} />
+          {age ? ` · filed ${age}` : ''}
+        </RowMeta>
+      </HomeRow>
+    );
+  });
+
+  return (
+    <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={total} subtitle={S.readyWhenYouAreSub}>
+      {ready.length > 0 && (
+        <HomeSubgroup label={S.subReadyToMerge} sub={`${ready.length} · ${S.subReadyToMergeSub}`}>
+          <SimpleShowMore rows={mergeRows} />
+        </HomeSubgroup>
+      )}
+      {readyToStart.length > 0 && (
+        <HomeSubgroup data-testid="simple-ready-to-start" label={S.subPlanWritten} sub={`${readyToStart.length} · ${S.subPlanWrittenSub}`}>
+          <SimpleShowMore rows={planRows} />
+        </HomeSubgroup>
+      )}
+      {filed.length > 0 && (
+        <HomeSubgroup label={S.subJustFiled} sub={`${filed.length} · ${S.subJustFiledSub}`}>
+          <SimpleShowMore rows={filedRows} />
+        </HomeSubgroup>
+      )}
+    </HomeSection>
+  );
+}

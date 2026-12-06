@@ -320,7 +320,8 @@ export async function postMergeLifecycle(
     let dockerRetryReason: string | null = null;
     try {
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-      const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase());
+      // The PR merged, so the stack's volumes go too (PAN-5959).
+      const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase(), { wipeVolumes: true });
       if (teardown.networkRemoved) {
         console.log(`[merge-agent] ✓ Removed Docker stack/network: ${teardown.steps.join('; ')}`);
         logActivity('docker_cleanup', `Removed Docker stack/network for ${issueId}: ${teardown.steps.join('; ')}`);

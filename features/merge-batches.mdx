@@ -21,7 +21,7 @@ is green: when `batch_size` PRs are ready (default 3) or the oldest has waited
 High-priority PRs (strikes, `critical`, `blocks-main`, `P0`, `urgent`, or
 `substrate-improvement` plus `bug`) merge on their own. A PR only you may merge
 (held for UAT, an auto-merge you cancelled, or a Deft human-merge policy) waits
-in its own batch for you. With the switch off, nothing batches: every ready PR that is not held for UAT merges on its own five minutes after it is ready, and a held one waits for you to merge it from the issue page. GitLab and polyrepo projects never merge automatically: their batches wait for you to merge them, and with the switch off you merge each PR yourself.
+in its own batch for you. With the switch off, nothing batches: every ready PR that is not held for UAT merges on its own five minutes after it is ready, and a held one waits for you to merge it from the issue page. Single-repo GitLab projects, and projects spanning several repos that do not set `auto_merge_polyrepo: true`, never merge automatically: their batches wait for you to merge them, and with the switch off you merge each PR yourself. A project spanning several repos that opted in merges each ready change on its own with the switch off; with it on, its batches wait for you to merge them.
 
 Automatic batches need batch CI: a GitHub Actions workflow named `CI` that runs
 on pushes to `uat/**` branches. Without it, a batch waits at most 10 minutes for
@@ -38,9 +38,19 @@ Each card has:
 
 - **A mode chip and a Train switch.** **Auto-merge** projects merge ready work
   on their own; **Holds for UAT** projects wait for you to test and merge a
-  batch. The switch turns the train off for that project. When the train is
+  batch. A project Overdeck cannot merge automatically — single-repo GitLab,
+  several repos without `auto_merge_polyrepo: true`, or automatic merging
+  turned off on the server — shows **Merges by hand**
+  instead: nothing there merges without a click, in any train state.
+  The switch turns the train off for that project. When the train is
   off, a banner says no batches assemble. In a Holds for UAT project held features then wait until the train is on again; in an Auto-merge project each ready PR merges on its own
-  after the cooldown.
+  after the cooldown; in a Merges by hand project nothing merges on its own,
+  so the banner says to use the Merge button on the issue page. Batches that
+  already exist are still kept honest while the train is off: a batch is
+  voided when one of its features merged on its own, its PR was closed or got
+  changes requested, or its branch moved, and finished batches are cleaned
+  up. A feature that is only briefly not ready (checks rerunning,
+  mergeability being recomputed) never voids the batch.
 - **The current batch**, when there is one. It names its members and any
   held-out features with the reason, offers **Open UAT** (a live stack serving
   that exact branch), a per-feature **What to UAT** checklist, and **Merge
@@ -50,7 +60,10 @@ Each card has:
   it, with **show**.
 - **Older batches**, at most three lines, then **show N more**: "Older batch
   `uat/…` · superseded" or "· voided", where **show** opens the full card and
-  the reason it ended. Identical voided rebuilds are one line ("8 rebuilds
+  the reason it ended. Only the current batch has **Merge batch**: a superseded
+  or voided batch can never merge. A voided batch's worktree and branches are
+  removed on the next tick; a superseded batch keeps its UAT stack while you
+  test it, and is removed a day after it was replaced, once no stack runs. Identical voided rebuilds are one line ("8 rebuilds
   voided, … same members"), and voided batches whose features all merged later
   sit behind one **show** line. Voided or merged batches older than a day are
   left off the card.
@@ -58,10 +71,16 @@ Each card has:
   running, flagged by review (with the reviewer's summary), waits for UAT,
   merging, or approved, and a **Merge** button where a merge can start.
 - **The queue**: "Waiting to merge (N)" in an auto project, "Not in a batch
-  yet (N)" in a hold project. Each row has a status pill: cooling down with a
-  countdown and **Cancel**, merging with the step it is on, blocked (with the
-  first reason), last merge failed (with **Retry**), waiting for batch, or
-  ready (with **Merge**). In an auto project with the train on, a line says
+  yet (N)" in a hold project. Each row shows the issue id and the issue's
+  title (the PR title with its issue-id prefix stripped, or the issue title
+  when the PR has none — pipeline PRs are opened titled with the bare issue
+  id, so the row never shows it twice). Each row has a status pill: cooling
+  down with a countdown and **Cancel**, merging with the step it is on,
+  blocked (with the first reason), last merge failed (with **Retry**),
+  waiting for batch, or ready (with **Merge**). "ready N ago" only appears
+  once every check on the head has finished — a still-running check, or a
+  zero-time check completion gh reports for one, hides it instead of showing
+  a bogus age. In an auto project with the train on, a line says
   when the next batch assembles. Expand a row for its branch, PR link, how
   long it has been ready, its merge policy, every blocker, the reviewer's UAT
   notes, and a nine-step merge tracker. On a GitHub-tracked project the merge
@@ -144,8 +163,11 @@ count toward that limit, so the train recovers once the cause is fixed.
 A polyrepo project, one where a single issue's work lands across several member
 repositories, gets batch trains too. There is no separate setting: the
 merge-train flag is the only gate. Polyrepo batches never merge on their own:
-there is no batch window, no automatic batch merge and no per-PR auto-merge, so
-each batch waits for you to test and merge it.
+there is no batch window and no automatic batch merge, so each batch waits for
+you to test and merge it. In a project that sets `auto_merge_polyrepo: true`,
+with the train off or for a high-priority feature, a polyrepo feature merges on
+its own after the cooldown, like a single-repo PR, once every repo's request is
+ready.
 
 A feature is ready there when **every** pull or merge request it has open
 across the member repos is approved, has green checks and can merge. Each
@@ -190,7 +212,11 @@ tree you tested. **Merge alone…** on a batch member merges that one feature
 now, which voids the batch; the confirmation names the batch, and its other
 members wait for the next one. Merging a strike before its bot review asks
 first too. There is no opaque "Ship batch" button: a batch builds itself,
-and nothing reaches `main` until you say so.
+and nothing reaches `main` until you say so. To retire a batch that must not
+merge, run `pan merge void <batch> --reason "<why>"`: the batch is voided with
+your reason, its UAT stack stops, and its worktree and branches are removed on
+the next merge-train tick. With the train on, that tick may build a fresh batch
+from the features that are still ready.
 
 **Merge batch** refuses when the batch needs UAT and its UAT stack is not
 running. A batch needs UAT when its project holds for UAT, or when any member

@@ -43,6 +43,7 @@
 - **One variant per operation in src/lib.** No exported Effect wrapper around in-repo Promise or sync code (Shapes A/B), no sync/async twin without a documented sync caller; `npm run lint:effect-facades` ratchets it. [docs/EFFECT-BRIDGING.md](docs/EFFECT-BRIDGING.md)
 - Curated facts live in `<planHome>/.overdeck/memory/<id>.md` (operator: `~/.overdeck/context/memory/`); the index is rendered at launch into every managed harness and never stored. Write them with `pan memory add`, never into harness-native memory.
 - Managed agents get the `overdeck` MCP server with a per-agent token minted at launch and revoked at stop (PAN-4927); tools proxy dashboard routes, so `route-scopes.ts` stays the authority.
+- Isolated agents (token role not `conversation`/`flywheel`) use their agent token only, never `internal-token`; Claude Code agents run Bash in the sandbox, and verbs needing operator rights go through `POST /api/self/cli` (PAN-5754). `isolatedAgentFence` limits an isolated token to its own issue's sessions; git the dashboard runs ignores repo hooks (`git-repo-exec-guard.ts`). See [docs/AGENT-ISOLATION.md](docs/AGENT-ISOLATION.md).
 
 ## Topic Index
 
@@ -62,8 +63,10 @@
 | Context layers (rules/skills distribution) | [docs/CONTEXT-LAYERS.md](docs/CONTEXT-LAYERS.md) |
 | Jev (TypeSafe) optional judgment client, config and data disclosure | [configuration/jev.mdx](configuration/jev.mdx) |
 | Semgrep (opt-in SAST): managed install, doctor, tiers | [configuration/semgrep.mdx](configuration/semgrep.mdx) |
+| Browser host (server-owned Chromium, tabs, profiles and site settings, pan browser), the browser pane (`/ws/browser` stream) and Design Mode | [docs/BROWSER-ARCHITECTURE.md](docs/BROWSER-ARCHITECTURE.md), [configuration/browser.mdx](configuration/browser.mdx), [features/browser.mdx](features/browser.mdx) |
 | Flywheel page and loop skill | [docs/FLYWHEEL.md](docs/FLYWHEEL.md) |
 | Gauntlet lanes (`pan lane`) | [reference/lanes.mdx](reference/lanes.mdx) |
+| Agent isolation (sandbox, agent tokens, forwarded verbs, peer rule) | [configuration/agent-isolation.mdx](configuration/agent-isolation.mdx), [docs/AGENT-ISOLATION.md](docs/AGENT-ISOLATION.md) |
 | Shared Sessions share service (Cloudflare Worker, Durable Objects, TURN) | [docs/SHARED-SESSIONS.md](docs/SHARED-SESSIONS.md) |
 | MCP relay (Fly TLS passthrough for Public MCP, deploy runbook, CP-3) | [docs/MCP-RELAY.md](docs/MCP-RELAY.md) |
 | Overdeck Anywhere: machine links, secure channel, routes | [docs/ANYWHERE-ARCHITECTURE.md](docs/ANYWHERE-ARCHITECTURE.md) |

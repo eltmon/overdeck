@@ -25,6 +25,7 @@
  */
 
 import { exec } from 'node:child_process';
+import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -572,6 +573,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
     if (useSupervisor) await this.writePtyTokenFor(config.agentId);
 
     const launcherContent = generateLauncherScript({
+      ...(await runtimeLaunchIsolation(config, 'kimi-code')), // PAN-5754 WI-29
       role: 'work',
       workingDir: config.workspace,
       harness: 'kimi-code',

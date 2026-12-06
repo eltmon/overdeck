@@ -1422,7 +1422,12 @@ When CLIProxy holds two or more logins for one provider (for example two ChatGPT
 accounts), the host dashboard routes new sessions to the account whose weekly
 quota resets soonest, so quota is not lost at the reset. Settings → Providers →
 **CLIProxy accounts** shows each account's usage windows, reset times and routing
-rank. See "Account pool and reset-first routing" in `docs/CONFIGURATION.md`.
+rank. It reads the same snapshot as the [Plan usage](/features/usage) widget: the
+dashboard's plan-usage service reads the pool on the usage refresh interval
+(`usage.refresh_minutes`, 5 minutes by default) and applies the routing from that
+same read. Click an account in the usage widget's provider details to pin it:
+routing then ranks that account first until you choose Use automatic order. See
+"Account pool and reset-first routing" in `docs/CONFIGURATION.md`.
 
 ### When to pick which
 
@@ -1476,6 +1481,8 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `skillMention` | How the composer `$` menu inserts a skill: `slash` writes `/<skill-name>` (Claude Code), `dollar` writes `$<skill-name>` (Codex), `null` means no `$` menu. |
 | `conversationSkillApply` | How pack skills added to a running conversation load (`pan skills add`, `add_skills`, **Add skills…**): `hot-reload` re-points the plugin dir and sends `/reload-plugins` (Claude Code); `restart` stores them and loads them on a resume (Codex); `null` means the harness gets no conversation packs, so the dashboard hides **Add skills…** and the route answers 409. |
 | `startupMenuStallSignal` | A launch that shows a blocking menu and has written no transcript 180 s later is reported as a startup stall (`paneQuestion`). Only Claude Code declares it (PAN-4242). |
+| `planAccountRoute` | Which plan sign-in the harness's traffic spends, so a plan-usage account switch can list the conversations still on the old account (PAN-6058): `codex-native` (Codex), `by-model` (Claude Code: OpenAI models through CLIProxy's Codex pool, other models on the Claude Code sign-in), or `null` (every other harness). |
+| `agentIsolation` | How an isolated pipeline agent is kept from the operator credential (PAN-5754): `os-sandbox` (Claude Code: every command runs in its OS sandbox under Overdeck's isolation policy), `write-sandbox` (Codex: writes are confined, operator secrets stay readable), `harness-default` (Muse: its own sandbox, not configured by Overdeck), `none` (every other harness: only the agent token is used). `pan doctor` warns for each configured harness that is not `os-sandbox`. See [Agent isolation](/configuration/agent-isolation). |
 
 The rule for harness-specific code:
 

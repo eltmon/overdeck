@@ -12,6 +12,8 @@ import { DeckDialogsHost } from '../deck/DeckDialogsHost';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
 import { useWorkDockStore } from '../../dock/workDockStore';
+import { useDashboardStore } from '../../../lib/store';
+import { mixedSnapshot } from '../../plan-usage/__tests__/fixtures';
 
 vi.mock('../ConversationsSection', () => ({ ConversationsSection: () => <div data-testid="stub-conversations" /> }));
 vi.mock('../IssuesSection', () => ({ IssuesSection: () => <div data-testid="stub-issues" /> }));
@@ -186,5 +188,16 @@ describe('DeckDialogsHost (PAN-5293 §6.1)', () => {
       window.dispatchEvent(new CustomEvent('overdeck:open-fork-modal', { detail: { conversation: { id: 1, name: 'conv-a' }, mode: 'handoff' } }));
     });
     expect(screen.getByTestId('fork-modal')).toHaveTextContent('conv-a');
+  });
+
+  it('renders the plan-usage widget directly above the footer (PAN-6054)', () => {
+    useDashboardStore.setState({ planUsage: mixedSnapshot() });
+    try {
+      renderShell();
+      const widget = screen.getByTestId('plan-usage-widget');
+      expect(widget.nextElementSibling).toBe(screen.getByTestId('stub-footer'));
+    } finally {
+      useDashboardStore.setState({ planUsage: null });
+    }
   });
 });

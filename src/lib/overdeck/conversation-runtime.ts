@@ -39,7 +39,9 @@ import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../term
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
-import { conversationTokenRole, prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
+import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { validateCwdContainment } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
@@ -78,10 +80,12 @@ import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locat
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { deleteRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { captureTurnSnapshot, deleteTurnSnapshots } from '../conversations/turn-snapshots.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
 import { cleanupConversationAttachments, cleanupUnreferencedConversationAttachments } from '../../dashboard/server/services/conversation-attachments.js';
+import { prepareFirstMessage } from './conversation-first-message.js';
 import { readLauncherPinnedSessionId, resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
 import { closeCompanionTerminalForOwner } from './companion-terminal/index.js';
 import { sendConversationControlCommand, isPiControlChannelHarness, resolveConversationDeliveryMethod } from './conversation-delivery.js';
@@ -720,14 +724,10 @@ export async function spawnConversationSession(
     } else if (behavior.usesCodexHome) {
       const codexHome = join(getOverdeckHome(), 'agents', tmuxSession, 'codex-home-v2');
       const codexConfig = loadConfigSync().config.codex;
-      const codexPermMode = codexConfig?.permissionMode ?? 'workspace';
       codexTransport = codexConfig?.transport ?? 'app-server';
-      const codexApprovalPolicy = codexPermMode === 'full-access' ? 'never' : 'on-request';
-      const codexSandboxMode =
-        codexPermMode === 'full-access' ? 'danger-full-access'
-        : codexPermMode === 'read-only' ? 'read-only'
-        : 'workspace-write';
-      const codexApprovalsReviewer = codexPermMode === 'auto-review' ? 'auto_review' : undefined;
+      // PAN-5754 D-13: a lane conversation (token role worker) is isolated and never gets danger-full-access.
+      const codexIsolated = !!tokenRow && isAgentIsolationActive(conversationTokenRole(tokenRow, role, tmuxSession));
+      const { approvalPolicy: codexApprovalPolicy, sandboxMode: codexSandboxMode, approvalsReviewer: codexApprovalsReviewer } = codexLaunchPermissions(codexConfig?.permissionMode, codexIsolated);
       const { initCodexHome } = await import('../runtimes/codex.js');
       initCodexHome(codexHome, {
         trustedDir: cwd,
@@ -804,8 +804,9 @@ export async function spawnConversationSession(
     writeBridgeToken(tmuxSession);
     await writeChannelsBridgeMcpConfig(channelsBridgeMcpConfig, tmuxSession);
   }
+  // PAN-5754: a lane conversation (token role worker) also gets the isolation fields; a plain one does not.
   const overdeckMcp = tokenRow
-    ? await prepareClaudeOverdeckMcp({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
+    ? await prepareAgentLaunchAccess({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
     : {};
   // PAN-1837 review fix: the tmux-create + session-capture sequence below is
   // wrapped per-bucket (withKimiSessionCaptureLock) for kimi-code conversations
@@ -995,6 +996,7 @@ export interface StartConversationRuntimeDeps {
   waitReady?: typeof waitForConversationRuntimeReady;
   deliver?: typeof deliverAgentMessage;
   stop?: typeof stopConversationRuntime;
+  captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
 }
 /**
  * PAN-4223 D16: the one launch path shared by `POST /api/conversations` and the
@@ -1012,6 +1014,7 @@ export async function startConversationRuntime(
   const waitReady = deps.waitReady ?? waitForConversationRuntimeReady;
   const deliver = deps.deliver ?? deliverAgentMessage;
   const stop = deps.stop ?? stopConversationRuntime;
+  const captureTurnBegin = deps.captureTurnBegin ?? ((c: { tmuxSession: string; cwd: string }) => captureTurnSnapshot(c, 'begin'));
   const caps = getHarnessBehavior(harness).capabilities;
   const contextInFirstMessage = caps.contextChannel === 'initial-message-envelope' && !launchContext.bareContext;
   try {
@@ -1019,6 +1022,7 @@ export async function startConversationRuntime(
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
     await waitReady(tmuxSession, harness, 'spawn');
     if (message || contextInFirstMessage) {
+      await captureTurnBegin({ tmuxSession, cwd }).catch(() => undefined); // PAN-6022: turn 1's begin snapshot; dashboard sends take theirs in conversation-message.ts.
       const method = resolveConversationDeliveryMethod(conv);
       const delivery = contextInFirstMessage
         ? await deliver(
@@ -1044,7 +1048,7 @@ export async function startConversationRuntime(
 }
 export async function handleConversationCreate(
   body: ConversationCreateRequestBody,
-  deps: { generateAiTitle: (name: string, message: string) => Promise<void>; startOrigin?: ConversationStartOrigin },
+  deps: { generateAiTitle: (name: string, message: string) => Promise<void>; startOrigin?: ConversationStartOrigin; startRuntime?: typeof startConversationRuntime },
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
@@ -1065,21 +1069,24 @@ export async function handleConversationCreate(
     }
     let name = generateConversationName();
     for (let i = 0; i < 5 && getConversationByName(name); i++) name = generateConversationName();
+    const first = await prepareFirstMessage({ body, conversationName: name, harness, model }); if (!first.ok) return first.response; // PAN-6034
+    const moved = await first.moveDraft?.(); // before the row: a failed move leaves no row and the draft intact
     const tmuxSession = `conv-${name}`;
     const claudeSessionId = randomUUID();
     console.log(`[conversations] Creating conversation "${name}" with model=${model ?? 'default'} effort=${effort ?? 'default'} cwd=${cwd}`);
     const MAX_TITLE_LEN = 60;
-    const title = message ? message.slice(0, MAX_TITLE_LEN) + (message.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
-    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: message ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) });
+    const { titleText } = first;
+    const title = titleText ? titleText.slice(0, MAX_TITLE_LEN) + (titleText.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
+    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) });
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
-    void startConversationRuntime({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message });
-    if (message) {
-      void deps.generateAiTitle(name, message).catch((err: unknown) => {
+    void (deps.startRuntime ?? startConversationRuntime)({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
+    if (titleText) {
+      void deps.generateAiTitle(name, titleText).catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[TITLE-GEN-FAILED] AI title generation FAILED for "${name}" — NO RETRY, NO FALLBACK:`, msg);
       });
     }
-    return jsonResponse({ ...conv, sessionAlive: false }, { status: 201 });
+    return jsonResponse({ ...conv, sessionAlive: false, ...(moved ? { attachments: moved } : {}) }, { status: 201 });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create conversation failed:', msg);
@@ -1217,6 +1224,7 @@ export async function handleConversationDelete(
     // PAN-5852 FR-9: a superseded /clear row shares the chain head's session, so its refs are the head's.
     if (!isSupersededConversation(conv)) {
       await deleteRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot cleanup failed for ${name}:`, error));
+      await deleteTurnSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] turn snapshot cleanup failed for ${name}:`, error));
     }
     return jsonResponse({ success: true });
   } catch (error: unknown) {

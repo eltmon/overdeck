@@ -1,0 +1,129 @@
+/**
+ * PAN-5754 WI-6: everything one isolated launch needs before its launcher script is written.
+ *
+ * `prepareAgentIsolation(owner)` returns `{}` for an operator conversation, the Flywheel, or
+ * when `agents.isolation.enabled` is false. Otherwise it fails closed (D-12, NFR-2): a missing
+ * sandbox prerequisite or a failed token mint throws, and the caller's spawn fails with it.
+ * `checkIsolatedLaunch` runs every step that can refuse the launch before `finishIsolatedLaunch`
+ * mints anything; `prepareAgentLaunchAccess` runs the check before the MCP token too. A Claude
+ * Code launch gets a PATH without agent-writable entries and with the sandbox binaries first
+ * (`prerequisites.ts`).
+ */
+import { join } from 'node:path';
+
+import type { YamlConfig } from '../config-yaml/schema.js';
+import type { AgentTokenRole } from '../mcp/agent-token.js';
+import type { RuntimeName } from '../runtimes/types.js';
+import { normalizeAgentId } from '../agents/identity.js';
+import { ensureIsolationToken } from '../mcp/agent-token.js';
+import { getHarnessBehavior } from '../runtimes/behavior.js';
+import { writeIsolationFiles } from './claude-settings.js';
+import { isAgentIsolationActive } from './config.js';
+import type { LaunchIsolation } from './launcher-lines.js';
+import { workspaceEnvForLaunch } from '../workspace-env.js';
+import { agentCacheEnv } from './cache-env.js';
+import { assertSharedGitDirsSafe } from './commondir-check.js';
+import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
+import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
+import { resolveIsolationPolicyInput } from './policy-input.js';
+import { claudeSandboxUnavailableMessage, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
+
+/**
+ * The launch an isolation is prepared for: the fields of `OverdeckMcpLaunchOwner` it reads.
+ * Declared here, not imported, so the runtime modules that use this file gain no import edge
+ * to `mcp/agent-injection.ts` (lint:circular).
+ */
+export interface IsolationLaunchOwner {
+  agentId: string;
+  agentKind: 'agent' | 'conversation';
+  role: AgentTokenRole;
+  harness: RuntimeName;
+  cwd: string;
+}
+
+export interface AgentIsolationDeps extends SandboxPrerequisiteDeps {
+  /** The global config layer; defaults to ~/.overdeck/config.yaml. */
+  config?: YamlConfig | null;
+}
+
+/** What `checkIsolatedLaunch` settled; `finishIsolatedLaunch` mints and writes from it. */
+export interface CheckedIsolatedLaunch {
+  owner: IsolationLaunchOwner;
+  id: string;
+  isClaudeCode: boolean;
+  policy: IsolationPolicy;
+  pathPrepend: string[];
+  pathFilterRoots: string[];
+}
+
+/**
+ * Every step of an isolated launch that can refuse it, and none that mints a credential: the role
+ * and switch, the shared git dir, the policy, the sandbox binaries and their PATH directories.
+ * Null when the launch is not isolated.
+ */
+export async function checkIsolatedLaunch(
+  owner: IsolationLaunchOwner,
+  deps: AgentIsolationDeps = {},
+): Promise<CheckedIsolatedLaunch | null> {
+  if (!isAgentIsolationActive(owner.role, deps.config)) return null;
+
+  const isClaudeCode = getHarnessBehavior(owner.harness).launchCommandKind === 'claude-code';
+  const id = owner.agentKind === 'agent' ? normalizeAgentId(owner.agentId) : owner.agentId;
+  // A commondir that is not Overdeck's placeholder fails closed, before any token is minted.
+  await assertSharedGitDirsSafe(owner.cwd);
+  const input = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
+  const policy = buildIsolationPolicy(input);
+  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, pathPrepend: [], pathFilterRoots: [] };
+
+  // The sandbox binaries, and the directories that put them first on PATH, come only from where
+  // the agent cannot write; any failure here refuses the launch before a token exists.
+  const binaries = await sandboxFinder()({ install: true, writableRoots: policy.allowWrite }, deps);
+  if (binaries.missing.length > 0) throw new Error(claudeSandboxUnavailableMessage(binaries));
+  const pathPrepend = await sandboxPathEntries(binaries, join(isolationOwnerDir(owner.agentKind, id), 'sandbox-bin'), policy.allowWrite);
+  return { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite) };
+}
+
+/** Mint the isolation token and write the settings for a launch `checkIsolatedLaunch` accepted. */
+export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Promise<{ isolation: LaunchIsolation }> {
+  const { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots } = checked;
+  const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
+
+  // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
+  // runs outside the sandbox and must keep using the shared caches the agent cannot write. So does
+  // the opted-in workspace .env, which the agent can write: the launcher never exports it here.
+  const written = isClaudeCode
+    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
+      ...workspaceEnvForLaunch(owner.cwd),
+      ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
+    })
+    : undefined;
+  const settingsFile = written?.settingsFile;
+
+  return {
+    isolation: {
+      ...(settingsFile ? { settingsFile } : {}),
+      env: {
+        [OVERDECK_AGENT_TOKEN_FILE]: tokenFile,
+        [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),
+        [OVERDECK_ISOLATED]: '1',
+        NODE_USE_ENV_PROXY: '1',
+        ...(written ? { CLAUDE_ENV_FILE: written.bashEnvFile } : {}),
+      },
+      unsetEnv: ['OVERDECK_INTERNAL_TOKEN'],
+      ...(isClaudeCode ? { pathFilterRoots } : {}),
+      ...(pathPrepend.length > 0 ? { pathPrepend } : {}),
+      mkdirs: policy.mkdirBeforeLaunch,
+      ...(isClaudeCode ? { touchFiles: policy.createBeforeLaunch } : {}),
+      rootFile: join(isolationRootsDir(), `${id}.json`),
+    },
+  };
+}
+
+/** `checkIsolatedLaunch` then `finishIsolatedLaunch`; `{}` when the launch is not isolated. */
+export async function prepareAgentIsolation(
+  owner: IsolationLaunchOwner,
+  deps: AgentIsolationDeps = {},
+): Promise<{ isolation?: LaunchIsolation }> {
+  const checked = await checkIsolatedLaunch(owner, deps);
+  return checked ? finishIsolatedLaunch(checked) : {};
+}

@@ -4,8 +4,9 @@
  * Branch, model, tokens and harness go into the line's tooltip.
  */
 
-import { getRuntimeBehavior, normalizeHarnessName, type ConversationChangeTotals } from '@overdeck/contracts';
+import { getRuntimeBehavior, normalizeHarnessName, type ConversationChangeTotals, type DisplayCurrency } from '@overdeck/contracts';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { formatCost } from '../../lib/displayCurrency';
 import { shortModel } from './modelLabels';
 
 /** Compact token count, e.g. 1234 → "1.2k", 2_500_000 → "2.5M". */
@@ -52,6 +53,8 @@ export interface ConversationMeta {
  * does not import ConversationList (ConversationRow imports this module).
  */
 export interface MetaConversation {
+  /** PAN-6057: the usage-limit hold holds this conversation's session. */
+  usageLimited?: boolean;
   pendingInputCount?: number;
   isWorking?: boolean;
   sessionAlive: boolean;
@@ -67,13 +70,14 @@ export interface MetaConversation {
 }
 
 function stateWord(conv: MetaConversation, now: Date): string {
+  if (conv.usageLimited) return 'Limited';
   if ((conv.pendingInputCount ?? 0) > 0) return 'Needs you';
   if (conv.isWorking) return 'Working';
   const since = formatRelativeTime(conv.lastActivityAt ?? conv.lastAttachedAt ?? conv.createdAt, now);
   return conv.sessionAlive ? `Idle ${since}` : since;
 }
 
-export function conversationMetaParts(conv: MetaConversation, now: Date): ConversationMeta {
+export function conversationMetaParts(conv: MetaConversation, now: Date, display?: DisplayCurrency): ConversationMeta {
   const parts: ConversationMetaPart[] = [{ key: 'state', text: stateWord(conv, now) }];
 
   const changes = conv.changeTotals;
@@ -99,7 +103,7 @@ export function conversationMetaParts(conv: MetaConversation, now: Date): Conver
   if (conv.totalCost !== undefined && conv.totalCost > 0) {
     parts.push({
       key: 'cost',
-      text: conv.totalCost < 0.01 ? '<$0.01' : `$${conv.totalCost.toFixed(2)}`,
+      text: formatCost(conv.totalCost, undefined, display),
       title: 'Total cost (cache-discount aware)',
     });
   }

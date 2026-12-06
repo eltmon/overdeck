@@ -1,7 +1,7 @@
 /**
- * PAN-5615: role prompts must escalate with `pan tell conv-flywheel`, never
- * the retired `flywheel-orchestrator` session name — a target nothing has
- * listened on since PAN-3964 and that silently swallows the escalation.
+ * PAN-5615: role prompts never name the retired `flywheel-orchestrator` session
+ * as a tell target — nothing has listened on it since PAN-3964. PAN-5754: the
+ * pipeline roles escalate with `pan ask`, since their tell to the Flywheel is refused.
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -88,11 +88,14 @@ describe('rendered role prompts never tell the dead flywheel-orchestrator target
     expect(renderedCount).toBeGreaterThan(0);
   });
 
-  it('escalates plan, review, test, work and strike through conv-flywheel', () => {
+  // PAN-5754: these roles are isolated, and an isolated agent's tell to the Flywheel is refused, so
+  // they escalate with pan ask (the Needs-you list the Flywheel reads).
+  it('escalates plan, review, test, work and strike with pan ask, never a tell to the Flywheel', () => {
     for (const role of ['plan', 'review', 'test', 'work', 'strike']) {
       roleSystemPromptInjection(join(packageRoot, 'roles', `${role}.md`));
       const rendered = readFileSync(join(tempHome, 'role-prompts', `${role}.md`), 'utf8');
-      expect(rendered).toContain(`pan tell ${FLYWHEEL_CONVERSATION_SESSION} "`);
+      expect(rendered, role).toMatch(/pan ask (?:<ISSUE-ID>|PAN-\d+) "/);
+      expect(rendered, role).not.toContain(`pan tell ${FLYWHEEL_CONVERSATION_SESSION}`);
     }
   });
 });

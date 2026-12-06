@@ -1,0 +1,36 @@
+/** PAN-6033 WI-10a — Simple Needs you lists every card, in order, never truncated. */
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
+import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { makeActions } from './__tests__/sheetFixtures';
+import { SimpleNeedsYouSection } from './SimpleNeedsYouSection';
+
+vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
+
+afterEach(cleanup);
+
+function card(key: string): SimpleNeedsYouCard {
+  return {
+    item: { key, kind: 'decision', title: `Decision ${key}`, ask: 'Pick one', open: vi.fn() },
+    derivation: undefined,
+    card: 'item',
+    title: `Decision ${key}`,
+  };
+}
+
+describe('SimpleNeedsYouSection', () => {
+  it('renders every card in order with no Show more', () => {
+    render(<SimpleNeedsYouSection cards={[card('decision:a'), card('decision:b'), card('decision:c')]} onOpenIssue={vi.fn()} />);
+    const keys = screen.getAllByTestId('simple-needs-you-card').map((el) => el.getAttribute('data-needs-you-key'));
+    expect(keys).toEqual(['decision:a', 'decision:b', 'decision:c']);
+    expect(screen.queryByRole('button', { name: /Show/ })).not.toBeInTheDocument();
+    expect(document.getElementById('home-needs')).not.toBeNull();
+  });
+
+  it('shows the empty state when nothing needs you', () => {
+    render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeInTheDocument();
+    expect(document.getElementById('home-needs')).not.toBeNull();
+  });
+});

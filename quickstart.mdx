@@ -52,10 +52,11 @@ Agents run in the Herdr terminal backend, and `overdeck up` does not install it.
 - **Node.js 22.16 or later** and **git** are required.
 - **Claude Code**, signed in, runs the agents in the default setup. The **Get set up** card checks the sign-in. Overdeck can also run agents on other coding-agent CLIs; see [Harnesses](/configuration/harnesses).
 - **Herdr**, the default terminal backend, is installed by `overdeck install`.
+- **socat** and **bubblewrap** are needed on Linux by the Claude Code sandbox that agent isolation uses. `overdeck install` and `overdeck sync` install socat into `~/.overdeck/bin/isolation` from a build Overdeck publishes, after checking it against a pinned checksum. bubblewrap must come from your distribution's package: when agent isolation is on, `overdeck install` in a terminal installs it with your package manager as its last step, and sudo asks for your password once. `overdeck sync`, and `overdeck install` without a terminal, never ask for a password: when bubblewrap is missing, they print the command to run, and while agent isolation is on, the **Get set up** card shows the same command. macOS needs neither.
 - **tmux** is needed only for plain terminals in the dashboard, and for agents when `terminal.backend: tmux`.
 - **Docker** and the **GitHub CLI** (`gh`) are optional. Without Docker, workspace containers are unavailable.
 
-The **Get set up** card on Home lists what is still missing and shows the command that fixes each item. It never installs anything for you.
+The **Get set up** card on Home lists what is still missing and shows the command that fixes each item. `overdeck install` installs the tools Overdeck needs; the card itself runs nothing. The card stays at the top of Home while something required is missing. Once every required check passes, it becomes one line at the bottom of Home, with a **Re-check** button. There is no Hide button: the card goes away by itself when setup is done.
 
 ## What happens next
 
@@ -91,7 +92,7 @@ To set up every tool at once, for example on a shared dev machine:
 
 ```bash
 npm install -g @overdeck/core
-overdeck install   # check prerequisites; install Herdr, mkcert, ttyd and ast-grep
+overdeck install   # check prerequisites; install Herdr, mkcert, ttyd, ast-grep and, on Linux, socat and bubblewrap
 overdeck sync      # sync skills and render managed launch context
 overdeck up        # start the dashboard (and Traefik if enabled)
 ```

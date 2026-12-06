@@ -345,6 +345,18 @@ describe('ConversationsPage endpoint selection', () => {
     });
   });
 
+  it('renders the Min cost filter chip through the money formatter (ac2)', async () => {
+    renderPage(makeClient());
+
+    fireEvent.click(screen.getByText('Filters'));
+    await waitFor(() => expect(capturedOnChange).not.toBeNull());
+    act(() => {
+      capturedOnChange!('minCost', '5');
+    });
+
+    expect(await screen.findByText('Min cost: $5.00')).toBeInTheDocument();
+  });
+
   it('wires tag, tool, and file filters into keyword feed search payloads', async () => {
     renderPage(makeClient());
 

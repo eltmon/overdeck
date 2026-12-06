@@ -17,6 +17,7 @@
 
 import { appendCostEvent, type CostEvent } from '../costs/events.js';
 import { calculateCost, getPricing, type AIProvider, type TokenUsage } from '../cost.js';
+import { accountKeyFromEnv } from '../costs/account-key.js';
 import type { BackgroundAiFeature } from './features.js';
 
 const BACKGROUND_COST_AGENT_ID = 'background';
@@ -78,6 +79,7 @@ export function recordBackgroundAiCost(input: RecordBackgroundAiCostInput): numb
     cacheWrite: usage.cacheWriteTokens ?? 0,
     cost,
     requestId: input.requestId,
+    accountKey: accountKeyFromEnv(process.env, provider),
   };
 
   try {

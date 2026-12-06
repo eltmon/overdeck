@@ -74,6 +74,9 @@ export function MergeTrainBatchingSection() {
         While the merge train is on (the switch on the Flywheel page), normal-priority PRs wait and merge together as one
         batch once the batch&apos;s CI is green. Strikes and issues labeled critical, blocks-main, P0, urgent, or both
         substrate-improvement and bug still merge on their own. With the train off, every ready PR merges on its own.
+        Single-repo GitLab projects, projects spanning several repos that do not set auto_merge_polyrepo: true, and
+        servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own: you merge their PRs by hand or promote
+        their batches. A batch in a project spanning several repos always waits for you to merge it.
         Batching needs a CI workflow that runs on uat/** pushes; without one, PRs merge one at a time.
       </p>
       {error ? (

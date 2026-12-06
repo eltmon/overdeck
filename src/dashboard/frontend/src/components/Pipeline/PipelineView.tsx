@@ -1,19 +1,28 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
+import { currencySymbol } from '@overdeck/contracts';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 
 import { useCostStream, type CostEvent } from '../../hooks/useCostStream';
+import { useRollingSpend } from '../../hooks/useRollingSpend';
 import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
 import {
+  agentActivityByIssue,
+  agentPhaseVerb,
   comparePipelineIssues,
   derivedForIssue,
   firstAgentByIssueId,
   getPipelineIssuePhase,
   hasActualPendingQuestion,
-  isAgentRunningStatus,
+  hasReleasedLabel,
   isOutsidePipeline,
   issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
   reviewPhaseVerb,
+  workAgentByIssue,
+  type AgentPhaseFacts,
+  type IssueAgentActivity,
   type PipelineIssuePhase,
+  type WorkAgentRecord,
 } from '../../lib/pipeline-state';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { cn } from '../../lib/utils';
@@ -22,6 +31,7 @@ import MetricStrip from '../primitives/MetricStrip';
 import PhaseHeader from '../primitives/PhaseHeader';
 import IssueRow, { type IssueRowPriority } from '../primitives/IssueRow';
 import { AutoMergeToggle } from '../AutoMergeToggle';
+import { Money } from '../shared/Money';
 import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
@@ -50,13 +60,6 @@ type ProjectOption = {
   id: string;
   name: string;
 };
-
-function costEventsTotal(eventsByIssue: Record<string, CostEvent[]>) {
-  return Object.values(eventsByIssue).reduce(
-    (total, events) => total + events.reduce((sum, event) => sum + event.cost, 0),
-    0,
-  );
-}
 
 function priorityForIssue(priority: number): IssueRowPriority {
   return PRIORITY_MAP[priority] ?? 'low';
@@ -142,18 +145,6 @@ function filterMatchesShipModifier(filter: PipelineFilterState, derived?: Derive
   return true;
 }
 
-function isRunningAgent(agent: Agent) {
-  return isAgentRunningStatus(agent.status);
-}
-
-function formatCost(value: number) {
-  if (value >= 100) return `$${value.toFixed(0)}`;
-  if (value >= 10) return `$${value.toFixed(1)}`;
-  if (value >= 1) return `$${value.toFixed(2)}`;
-  if (value > 0) return `$${value.toFixed(3)}`;
-  return '$0';
-}
-
 function formatDuration(ms: number) {
   if (!Number.isFinite(ms) || ms < 0) return '—';
   const safeMs = Math.max(0, ms);
@@ -167,11 +158,10 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean) {
+function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
   if (phase === 'ship') return <VerbBadge variant="READY TO MERGE" />;
   if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
-  if (phase === 'work') return <VerbBadge variant="WORK RUNNING" />;
-  if (phase === 'plan') return <VerbBadge variant="PLANNING" />;
+  if (phase === 'work' || phase === 'plan') return <VerbBadge variant={agentPhaseVerb(phase, agentFacts)} />;
   if (phase === 'ready') return <VerbBadge variant="READY" />;
   return <VerbBadge variant="QUEUED FOR PLAN" />;
 }
@@ -194,20 +184,23 @@ type PipelineIssueRowProps = {
   focused?: boolean;
   derived?: DerivedIssueState;
   reviewerLive: boolean;
+  activity?: IssueAgentActivity;
+  workAgent?: WorkAgentRecord;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive, activity, workAgent }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
     runtime: agent?.startedAt
       ? formatDuration(now.getTime() - new Date(agent.startedAt).getTime())
       : undefined,
-    cost: costSum > 0 ? formatCost(costSum) : undefined,
+    cost: costSum > 0 ? <Money usd={costSum} mode="compact" /> : undefined,
   };
+  const agentFacts: AgentPhaseFacts = { activity, workAgent, planComplete: issue.planningComplete === true, released: hasReleasedLabel(issue) };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive);
+  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive, agentFacts);
 
   return (
     <IssueRow
@@ -232,6 +225,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
 }
 
 export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisabled = false }: PipelineViewProps = {}) {
+  const { formatCost, display } = useMoneyFormat();
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
@@ -248,7 +242,11 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   // PAN-1234: keyboard navigation focus target on the Pipeline lens.
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const { eventsByIssue } = useCostStream({ limit: 500 });
+  const { totalCost: spend24h } = useRollingSpend();
   const now = useSharedTick(30000);
+  // PAN-6067: plain consts, like liveReviewerIssueIds above — React Compiler memoizes.
+  const agentActivity = agentActivityByIssue(Object.values(backendPanesById));
+  const workAgents = workAgentByIssue(agents, now.getTime());
   const phaseRefs = useRef<Record<PipelineIssuePhase, HTMLElement | null>>({
     ship: null,
     review: null,
@@ -410,16 +408,15 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     // Definition-of-Ready lanes below (PAN-1966).
     return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
   }).length;
-  const metricTilesWorkRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
+  const metricTilesWorkRunning = Array.from(agentActivity.values()).filter((activity) => activity.workActive).length;
   const metricTilesReadyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
-  const metricTilesSpend = costEventsTotal(eventsByIssue);
 
   const metricTiles = [
     { id: 'active', eyebrow: 'Active issues', value: metricTilesActiveIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
-    { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
+    { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'issues with a working agent', icon: <MetricIcon label="▶" />, signal: 'info' as const },
     { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
     { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
-    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
+    { id: 'spend', eyebrow: 'Spend', value: spend24h === undefined ? '—' : formatCost(spend24h, { mode: 'compact' }), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },
   ];
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
@@ -597,6 +594,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
                 onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
                 derived={derivedForIssue(derivedByIssueId, issue)}
                 reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
+                activity={agentActivity.get(issue.identifier.toUpperCase())}
+                workAgent={workAgents.get(issue.identifier.toUpperCase())}
               />
             ))}
           </section>

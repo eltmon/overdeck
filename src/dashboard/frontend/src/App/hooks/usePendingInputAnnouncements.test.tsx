@@ -13,6 +13,7 @@ const toastDismiss = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { info: toastInfo, dismiss: toastDismiss } }));
 
 import { usePendingInputAnnouncements, type ConvAskUserQuestionRow } from './usePendingInputAnnouncements';
+import { issueTitlesByIdentifier } from '../../lib/selectors/issueTitlesByIdentifier';
 import { useLivePendingAgentInputs } from './useLivePendingAgentInputs';
 import {
   NOTHING_SETTLED,
@@ -148,6 +149,68 @@ describe('usePendingInputAnnouncements unit cases', () => {
     });
 
     expect(toastInfo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('issue titles in pending-input announcements (PAN-6118)', () => {
+  it('keys issueTitlesByIdentifier by the upper-case identifier, never the tracker-internal id', () => {
+    const rows = [{ id: 'github-eltmon-overdeck-5604', identifier: 'PAN-5604', title: 'Close stale toasts' }];
+    const map = issueTitlesByIdentifier(rows);
+    expect(map['PAN-5604']).toBe('Close stale toasts');
+    expect(map['github-eltmon-overdeck-5604']).toBeUndefined();
+  });
+
+  function renderWithTitles(
+    props: {
+      agentsWithAskUserQuestion: AgentSnapshot[];
+      agentsWithProposedPlan: AgentSnapshot[];
+      convRows: ConvAskUserQuestionRow[];
+    },
+    issueTitleById: Record<string, string | undefined>,
+  ) {
+    return renderHook(
+      (p: typeof props) => usePendingInputAnnouncements({ ...p, issueTitleById, onOpen: vi.fn() }),
+      { initialProps: props },
+    );
+  }
+
+  it('names the issue by id and title in an agent AskUserQuestion toast', () => {
+    renderWithTitles(
+      { agentsWithAskUserQuestion: [agentWithQuestion('agent-1', 'tool-1')], agentsWithProposedPlan: [], convRows: [] },
+      { 'PAN-5604': 'Close stale toasts' },
+    );
+
+    expect(toastInfo).toHaveBeenCalledWith(
+      'PAN-5604 (Close stale toasts) is waiting on you',
+      expect.objectContaining({ id: 'agent::agent-1::tool-1' }),
+    );
+  });
+
+  it('names the issue by id and title in an agent proposed-plan toast', () => {
+    const agent: AgentSnapshot = {
+      id: 'agent-1',
+      issueId: 'PAN-5604',
+      status: 'running',
+      pendingProposedPlan: { toolUseId: 'plan-1', askedAt: '2026-11-23T00:00:00.000Z', plan: 'Do the thing' },
+    };
+    renderWithTitles(
+      { agentsWithAskUserQuestion: [], agentsWithProposedPlan: [agent], convRows: [] },
+      { 'PAN-5604': 'Close stale toasts' },
+    );
+
+    expect(toastInfo).toHaveBeenCalledWith(
+      'PAN-5604 (Close stale toasts) has a plan awaiting approval',
+      expect.objectContaining({ id: 'agent-plan::agent-1::plan-1' }),
+    );
+  });
+
+  it('falls back to the bare id when the title map has nothing for it', () => {
+    renderWithTitles(
+      { agentsWithAskUserQuestion: [agentWithQuestion('agent-1', 'tool-1')], agentsWithProposedPlan: [], convRows: [] },
+      {},
+    );
+
+    expect(toastInfo).toHaveBeenCalledWith('PAN-5604 is waiting on you', expect.objectContaining({ id: 'agent::agent-1::tool-1' }));
   });
 });
 

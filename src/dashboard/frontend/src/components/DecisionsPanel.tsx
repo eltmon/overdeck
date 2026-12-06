@@ -22,6 +22,7 @@ import { ConnectorNoticeCard } from './ConnectorNoticeCard';
 import { HarnessUpdateCard } from './HarnessUpdateCard';
 import { BackendRestartCard } from './BackendRestartCard';
 import { UsageLimitHoldCard } from './UsageLimitHoldCard';
+import { PlanUsageAlertCard } from './plan-usage/PlanUsageAlertCard';
 import { McpSignInCard } from './McpSignInCard';
 import { ConnectorRequestCard } from './ConnectorRequestCard';
 import { AwaitingInputIndicator } from './AwaitingInputIndicator';
@@ -78,6 +79,7 @@ function DecisionRow({ decision, onOpenSubject }: { decision: Decision; onOpenSu
     decision.pendingAskUserQuestion?.questions?.[0]?.question ??
     (decision.pendingProposedPlan ? 'A plan is ready for your review.' : enrichmentTitle ?? decision.permissionSummary ?? heldPrompt ?? describePendingInput(decision.kinds, decision.turnEndAssessment));
   const issueRef = formatIssueRef(decision.issueId, decision.issueTitle);
+  const permissionOnly = decision.permissionView !== undefined && !decision.pendingAskUserQuestion && !decision.pendingProposedPlan;
   const deftChips = deftEscalationChips(decision);
 
   return (
@@ -132,7 +134,12 @@ function DecisionRow({ decision, onOpenSubject }: { decision: Decision; onOpenSu
         </button>
       )}
       {!heldOnly && !decision.remote && (
-        <button type="button" className={styles.answer} onClick={() => requestReopen(decision.id)}>
+        <button
+          type="button"
+          className={styles.answer}
+          // PAN-6014: a permission prompt is answered in its conversation view, not a dialog.
+          onClick={() => (permissionOnly ? navigateToDecisionSubject(decision) : requestReopen(decision.id))}
+        >
           Answer
         </button>
       )}
@@ -163,6 +170,9 @@ function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint:
           // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
           : d.usageLimitHold
           ? <UsageLimitHoldCard key="usage-limit-hold" decision={d} />
+          // PAN-6057: a plan window near its limit — non-blocking, Open usage or Dismiss.
+          : d.planUsageAlert
+          ? <PlanUsageAlertCard key={d.id} decision={d} />
           // PAN-5091: conversations a terminal-backend restart stopped, with Resume all.
           : d.backendRestart
           ? <BackendRestartCard key="backend-restart" decision={d} />

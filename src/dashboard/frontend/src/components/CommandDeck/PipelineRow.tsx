@@ -1,5 +1,6 @@
 import { cn } from '../../lib/utils';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import {
   formatAge,
   homeStageTag,
@@ -26,10 +27,11 @@ export interface PipelineRowProps {
  * The stuck reason and per-issue spend stay one hover away in `title`.
  */
 export function PipelineRow({ entry, lane, needsYou, issueCosts, onSelectFeature }: PipelineRowProps) {
+  const { formatCost } = useMoneyFormat();
   const { feature } = entry;
   const tag = homeStageTag(entry, needsYou);
   const cost = issueCosts[feature.issueId];
-  const tooltip = cost === undefined ? sublineFor(entry) : `${sublineFor(entry)} · spent $${cost.toFixed(2)}`;
+  const tooltip = cost === undefined ? sublineFor(entry) : `${sublineFor(entry)} · spent ${formatCost(cost)}`;
   const last = lastActivityAt(entry);
   const now = Date.now();
   const age = last > 0 ? formatAge(now - last) : '—';

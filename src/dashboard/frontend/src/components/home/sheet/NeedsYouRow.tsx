@@ -1,0 +1,190 @@
+/**
+ * PAN-6033 — one Needs-you row, shared by Simple (a HomeRow) and Advanced (a
+ * TableRow). One row per `SimpleNeedsYouCard`, so Home lists exactly what the
+ * top bar counts (PAN-5371). Each row keeps one action:
+ *  - a question answers inline;
+ *  - one structured Channels permission request offers Allow once (D-1), ahead
+ *    of the question branch unless an AskUserQuestion payload is pending;
+ *  - start-work, stuck and problems keep today's nudge buttons;
+ *  - anything else (a Flywheel row, a decision, a pane-detected prompt) is Open only.
+ * Open on a Flywheel row lands on its card on the Flywheel page; the row's
+ * external target, when it has one, is a secondary link beside it.
+ */
+import { useState, type ReactNode } from 'react';
+import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
+import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
+import { useDashboardStore } from '../../../lib/store';
+import { targetHostLabel } from '../../../lib/needsYouTarget';
+import { HomeRow, RowDot, RowKind } from './HomeRow';
+import { RowButton } from './RowButton';
+import { TableRow } from './TableRow';
+
+const S = SIMPLE_STRINGS.home;
+const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
+
+export type NeedsYouRowVariant = 'simple' | 'advanced';
+
+export function NeedsYouRow({
+  card,
+  variant,
+  onOpenIssue,
+  agentLabel,
+  waiting,
+}: {
+  card: SimpleNeedsYouCard;
+  variant: NeedsYouRowVariant;
+  onOpenIssue: (issueId: string) => void;
+  agentLabel?: string;
+  waiting?: string;
+}) {
+  const actions = useSimpleActions();
+  const agentsById = useDashboardStore((s) => s.agentsById);
+  const [text, setText] = useState('');
+  const { item, derivation } = card;
+  const subject = item.subject;
+
+  // PAN-6014: a permission prompt is answered in the session's conversation
+  // view (its terminal for an agent); the issue page can't answer it.
+  const open = () => {
+    if (derivation && !subject?.permissionView) onOpenIssue(derivation.issue.identifier);
+    else item.open();
+  };
+
+  const issueId = derivation?.issue.identifier ?? item.issueId;
+  const title = derivation?.issue.title ?? card.title;
+  const allow = allowOnceTarget(subject);
+  const agent = derivation?.primaryAgent;
+  const busy = actions.tell.isPending || actions.recover.isPending || actions.startWork.isPending || actions.allowOnce.isPending;
+
+  let word: string | undefined;
+  let tone: 'needs-you' | 'stuck' = 'needs-you';
+  let body: string | undefined = item.ask;
+  let primary: ReactNode = null;
+  let answer: ReactNode = null;
+
+  const allowButton = allow ? (
+    <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
+      {S.allowOnce}
+    </RowButton>
+  ) : null;
+
+  // A Channels permission request on an issue's agent gets card kind
+  // 'question' (simpleNeedsYouCards), so Allow once is checked first; only a
+  // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
+  if (allow && !subject?.pendingAskUserQuestion) {
+    word = 'Permission';
+    primary = allowButton;
+  } else if (card.card === 'question' && derivation) {
+    const subjectAgentId = subject?.agentId;
+    const isConversation = !!(subjectAgentId && !agentsById?.[subjectAgentId]);
+    const agentId = subjectAgentId ?? derivation.pendingInputAgent?.id;
+    const send = () => {
+      const trimmed = text.trim();
+      if (trimmed && agentId && !actions.answer.isPending) actions.answer.mutate({ agentId, text: trimmed, isConversation });
+    };
+    word = 'Question';
+    body = subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
+    answer = (
+      <div className="mt-2.5 flex max-w-[560px] gap-2 max-sm:flex-col">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
+          placeholder={SIMPLE_STRINGS.issue.answerPlaceholder}
+          aria-label="Your answer"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground outline-none focus:border-ring"
+        />
+        <RowButton variant="primary" disabled={!text.trim() || !agentId || actions.answer.isPending} onClick={send}>
+          {derivation.display.primaryAction ?? 'Answer'}
+        </RowButton>
+      </div>
+    );
+  } else if (allow) {
+    word = 'Permission';
+    primary = allowButton;
+  } else if (derivation && card.card === 'start-work') {
+    word = derivation.display.title;
+    body = derivation.display.sentence;
+    primary = (
+      <RowButton disabled={busy} onClick={() => actions.startWork.mutate({ issueId: derivation.issue.identifier })}>
+        {derivation.display.primaryAction ?? 'Start work'}
+      </RowButton>
+    );
+  } else if (derivation && card.card === 'stuck') {
+    word = 'Stuck';
+    tone = 'stuck';
+    body = derivation.display.sentence;
+    primary = (
+      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
+        {variant === 'advanced' ? 'Recover' : 'Get it unstuck'}
+      </RowButton>
+    );
+  } else if (derivation && card.card === 'problems') {
+    word = 'Problems found';
+    body = derivation.display.sentence;
+    primary = (
+      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
+        {S.fixThem}
+      </RowButton>
+    );
+  }
+
+  const rowActions = (
+    <>
+      {primary}
+      {item.target && (
+        <a
+          href={item.target}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="needs-you-row-target"
+          className="inline-flex h-7 items-center whitespace-nowrap rounded-md border border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          {targetHostLabel(item.target)}
+        </a>
+      )}
+      <RowButton variant="quiet" onClick={open}>Open</RowButton>
+    </>
+  );
+
+  if (variant === 'advanced') {
+    return (
+      <TableRow
+        data-testid="advanced-needs-you-row"
+        data-needs-you-key={item.key}
+        lead={<RowDot tone={tone} />}
+        id={issueId ?? '—'}
+        title={title}
+        onOpen={open}
+        sub={(
+          <>
+            {word && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{word}: </span>}
+            {body}
+          </>
+        )}
+        who={agentLabel}
+        when={waiting}
+        actions={rowActions}
+      >
+        {answer}
+      </TableRow>
+    );
+  }
+
+  return (
+    <HomeRow
+      data-testid="simple-needs-you-card"
+      data-needs-you-key={item.key}
+      tone={tone}
+      kind={<RowKind word={word} wordTone={tone} id={issueId} />}
+      title={title}
+      onOpen={open}
+      body={body}
+      actions={rowActions}
+    >
+      {answer}
+    </HomeRow>
+  );
+}

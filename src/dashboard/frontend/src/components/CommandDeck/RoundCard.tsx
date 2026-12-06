@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 
 /**
  * <RoundCard round active onClick /> — 140-wide mini card for a review round.
@@ -46,13 +47,9 @@ function fmtDuration(seconds: number | null | undefined): string {
   return `${Math.round(seconds / 3600)}h`;
 }
 
-function fmtCost(cost: number | null | undefined): string {
-  if (cost == null) return '—';
-  return `$${cost.toFixed(2)}`;
-}
-
 export function RoundCard({ round, active = false, onClick, className }: RoundCardProps) {
   const [hover, setHover] = useState(false);
+  const { formatCost } = useMoneyFormat();
   const verdictColor = VERDICT_COLOR[round.verdict];
   const interactive = !!onClick;
   const baseClass = active ? 'anim-round-active' : '';
@@ -131,7 +128,7 @@ export function RoundCard({ round, active = false, onClick, className }: RoundCa
             <span data-testid="round-card-duration">{fmtDuration(round.duration)}</span>
           )}
           {round.cost != null && (
-            <span data-testid="round-card-cost">{fmtCost(round.cost)}</span>
+            <span data-testid="round-card-cost">{formatCost(round.cost)}</span>
           )}
         </div>
       )}

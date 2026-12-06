@@ -2,7 +2,8 @@
  * One project's merge-train card (PAN-4753 WI-10, FR-19).
  *
  * Header: project name (a button opening the project when `onOpenProject` is
- * given, else plain text), mode chip (Auto-merge / Holds for UAT),
+ * given, else plain text), mode chip (Auto-merge / Holds for UAT, or Merges
+ * by hand for an auto project a manual-merge reason applies to, PAN-5965),
  * `repo · forge` and the project's Train switch. Then, in order: the intro line and any
  * train-off banner, the hero batch and older batch rows, the strike lane, the
  * queue, and the recent merges strip.
@@ -33,17 +34,19 @@ import { RecentMergesStrip } from './RecentMergesStrip';
 import { StrikeLane } from './StrikeLane';
 import { TrainCarRow } from './TrainCarRow';
 import {
-  MODE_CHIP,
   HIDE_LABEL,
+  MANUAL_MERGE_REASON,
   RETRY_ASSEMBLY_LABEL,
   SHOW_FEWER_OLDER_LABEL,
   SHOW_LABEL,
   TRAIN_SWITCH_LABEL,
   TRAIN_SWITCH_TITLE_OFF,
   TRAIN_SWITCH_TITLE_ON,
+  TRAIN_SWITCH_TITLE_ON_MANUAL,
   coveredVoidedLine,
   introLine,
   masterOffBanner,
+  modeChip,
   nextBatchLine,
   queueHeading,
   shortName,
@@ -94,7 +97,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
   const hero = sections.hero;
   const cars = project.cars.filter((car) => !inLiveHeroBatch(car, project.batches));
   const nextLine = nextBatchLine(project.window, now);
-  const banner = !masterEnabled ? masterOffBanner(project.mode) : !project.enabled ? trainOffBanner(project.mode) : null;
+  const banner = !masterEnabled ? masterOffBanner(project) : !project.enabled ? trainOffBanner(project) : null;
   // merge-next refuses while the train is off, so Merge buttons hide then.
   const trainOn = masterEnabled && project.enabled;
   const [olderExpanded, setOlderExpanded] = useState(false);
@@ -165,13 +168,17 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
               </button>
             ) : project.projectName}
           </h3>
-          <Pill tone={project.mode === 'hold' ? 'warning' : 'muted'} testId={`mode-chip-${project.projectKey}`}>{MODE_CHIP[project.mode]}</Pill>
+          <Pill
+            tone={project.mode === 'hold' || project.manualMerge ? 'warning' : 'muted'}
+            title={project.manualMerge ? MANUAL_MERGE_REASON[project.manualMerge] : undefined}
+            testId={`mode-chip-${project.projectKey}`}
+          >{modeChip(project)}</Pill>
           <span className="ml-auto">
             <ToggleSwitch
               label={TRAIN_SWITCH_LABEL}
               checked={switchOn}
               disabled={trainSwitch.isPending}
-              title={switchOn ? TRAIN_SWITCH_TITLE_ON : TRAIN_SWITCH_TITLE_OFF}
+              title={switchOn ? (project.manualMerge ? TRAIN_SWITCH_TITLE_ON_MANUAL : TRAIN_SWITCH_TITLE_ON) : TRAIN_SWITCH_TITLE_OFF}
               testId={`merge-train-switch-${project.projectKey}`}
               onChange={(next) => trainSwitch.mutate(next)}
             />
@@ -270,6 +277,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
                   run={runs?.get(car.issueId.toUpperCase())}
                   mergeEnabled={trainOn}
                   onNavigateIssue={onNavigateIssue}
+                  manualMerge={project.manualMerge}
                 />
               ))}
             </section>

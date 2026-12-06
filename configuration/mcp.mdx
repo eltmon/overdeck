@@ -30,6 +30,7 @@ There is no second path to any operation.
 | Tool | What it does | Scope the token needs |
 | --- | --- | --- |
 | `list_machines` | Lists this machine and its linked machines with their state, load and capability tags. | `read:state` |
+| `get_plan_usage` | Reads plan usage: 5-hour, weekly and model-scoped limits, resets and credits for the Claude and Codex accounts ([Plan usage](/features/usage)). Account emails are left out. Makes no model call. | `read:state` |
 | `list_conversations` | Lists recent conversations with status, harness, model and pending input. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations by title and content. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
 | `read_conversation` | Reads one conversation's messages. Pass a page cursor as `before` for older messages, with an optional `limit` of 1 to 500 rows. | `read:conversations` |
@@ -52,7 +53,7 @@ There is no second path to any operation.
 | `archive_conversation` | Archives a conversation, as the dashboard's conversation menu does: stops its agent session and hides it from the conversation list. Undo with `unarchive_conversation`. `conversation` (`@<machine>/<name>` for one on a linked machine). | `operate` |
 | `unarchive_conversation` | Restores an archived conversation to the conversation list. It is not restarted; use `resume_conversation` for that. `conversation` (`@<machine>/<name>` for one on a linked machine). | `operate` |
 | `add_skills` | Loads skill packs or pack skills into a conversation, by default the caller's own. Claude Code loads them in place (from the caller's own conversation they arrive when its current turn ends); Codex and native skills need a restart. `conversation` (omit for your own), `packs` (pack ids; every non-opt-in skill), `skills` (`pack/skill` ids), `restart` (restart a named conversation that cannot load them in place). | `operate` |
-| `list_skill_packs` | Lists the known skill packs and pack groups: which are added, which an agent can add (`dashboardAddable`), and the CLI command for the others. | `read:state` |
+| `list_skill_packs` | Lists the known skill packs and pack groups: which are added, which an agent can add (`dashboardAddable`), and the CLI command for the others. An optional `query` finds packs by id, name, author or alias (`poteto` finds `pstack`) or by skill name, and each returned pack then lists its matching skill ids. | `read:state` |
 | `preview_skill_pack` | Fetches a known pack (`id`) and shows its commit, license, skills, executables, MCP servers and disclosure. Registers nothing. | `operate` |
 | `add_skill_pack` | Adds a known pack at the `commit` a preview returned. Adding trusts that commit and turns nothing on. A moved ref answers `commit-changed`; preview again. | `operate` |
 | `set_skill_pack` | Turns a `pack`, or every pack of a `group`, `on`, `off` or `inherit` for this machine, a `project` or an `issue`, from the next launch. A group with a pack that is not added writes nothing. | `operate` |
@@ -77,8 +78,8 @@ No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 
 `tools/list` shows only the tools whose scope the token holds, so a
-`read:state` token sees only `list_machines` and the four order-book read
-tools. Calling a tool the token cannot see answers `Unknown tool <name>`.
+`read:state` token sees only `list_machines`, `get_plan_usage`, the four
+order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
 Tools for managed agents are listed only to agent tokens.
 
 The order-book tools write the same files the Order books page writes. Like
@@ -154,8 +155,14 @@ of asking in chat, so the value never enters its transcript.
 - The `secrets/` directory is deleted when the agent stops, is killed, exits
   or is closed out.
 - A request expires after 10 minutes by default (`timeoutMs` allows 1 to 60
-  minutes). A dashboard restart forgets every pending request, and the agent
-  must call `request_secret` again.
+  minutes). A pending request survives a restart of the primary dashboard: it
+  shows in **Needs you** again, and the agent waits on the same request. A
+  `secret_wait` call cut off by the restart fails; the agent calls it again
+  with the same request id once the dashboard is back. The time the dashboard
+  was down counts toward the expiry. Overdeck keeps only the request's details
+  in `~/.overdeck/overdeck.db`, never the value. A peer dashboard
+  (`OVERDECK_DISABLE_DEACON=1`) keeps requests in memory only, so a peer
+  restart ends the wait with `unknown-request` and the agent must ask again.
 - The value never appears in a tool result, the transcript, the activity feed
   or the dashboard log. The agent reads the file straight into the program
   that needs it, for example `KEY="$(cat <file>)" some-command`, and never
@@ -186,8 +193,11 @@ transcript.
 - Only the card's dialog answers a request. A link made any other way (`pan
   machines link`, the Machines panel, the SSH or Fly dialogs, or the command
   palette) does not; dismiss the card instead.
-- A request expires after 24 hours. A dashboard restart forgets every pending
-  request, and the agent must call `link_machine` again.
+- A request expires after 24 hours. A pending request survives a restart of
+  the primary dashboard. A `link_machine_wait` call cut off by the restart
+  fails; the agent calls it again with the same request id once the dashboard
+  is back. A peer dashboard (`OVERDECK_DISABLE_DEACON=1`) keeps requests in
+  memory only, so a peer restart ends the wait with `unknown-request`.
 - An agent may hold 20 pending requests, secret and machine-link requests
   together. Asking again with the same hint (ignoring case and outer spaces)
   answers the pending request.

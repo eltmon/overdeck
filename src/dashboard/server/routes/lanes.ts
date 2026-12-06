@@ -37,12 +37,25 @@ import { getConversationByName, LANE_ROLES, markConversationEnded, type LaneRole
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { SENDER_HEADER } from '../linked-conversation-proxy.js';
+import { invalidateConversationMergeContext } from '../services/conversation-list-merged.js';
 import { followRemoteLane } from '../services/remote-lane-follower.js';
 import { conversationArchiveDependencies } from './conversations.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
 import { defaultFleetSpawnDeps, fleetCaller, type FleetCaller, type FleetSpawnDeps, ownerRefusal, parseNeeds, postWorkDoor } from './fleet-work.js';
 import { readJsonResponse } from './machines-work.js';
 import { validateOrigin } from './origin-validation.js';
+
+/**
+ * Drops the lane view memo and the conversation list's remote-lane context after
+ * a remote lane is launched or reaped, so the next GET /api/conversations nests or
+ * drops its stand-in at once (PAN-5805). Local lane changes keep the context: it
+ * holds only remote lanes, and dropping it makes the next list request wait for a
+ * full rebuild.
+ */
+function invalidateRemoteLaneCaches(): void {
+  invalidateLaneViews();
+  invalidateConversationMergeContext();
+}
 
 const STRING_FIELDS = ['parent', 'run', 'key', 'for', 'role', 'project', 'model', 'harness', 'effort', 'brief', 'briefSource', 'title', 'branch', 'from', 'at', 'machine'] as const;
 const BOOLEAN_FIELDS = ['reuse', 'replace', 'force'] as const;
@@ -143,12 +156,12 @@ export async function handleRemoteLaneReap(
   const answer = await postWorkDoor(deps, owner.link, `/api/machines/work/lanes/${encodeURIComponent(name)}/reap`, options, caller);
   if (answer.status === 200) {
     if (!options.keep) await markRemoteLaneArchived(name, deps.now().toISOString());
-    invalidateLaneViews();
+    invalidateRemoteLaneCaches();
     return jsonResponse(answer.json);
   }
   if (answer.status === 404 && (answer.json as { code?: unknown } | null)?.code === 'unknown-lane') {
     await markRemoteLaneArchived(name, deps.now().toISOString());
-    invalidateLaneViews();
+    invalidateRemoteLaneCaches();
     const warning = `the lane is gone from ${remote.facts.label}; archived it here`;
     return jsonResponse({ removed: false, archived: true, parkedPatch: null, warnings: [warning] });
   }
@@ -211,8 +224,12 @@ export async function handleLaneLaunch(
 ): Promise<HttpServerResponse.HttpServerResponse> {
   try {
     const result = await deps.launch(request, { resolveMachine: laneMachineResolver(context, deps) });
-    invalidateLaneViews();
-    if (result.machine) deps.follow(result.conversation.name);
+    if (result.machine) {
+      invalidateRemoteLaneCaches();
+      deps.follow(result.conversation.name);
+    } else {
+      invalidateLaneViews();
+    }
     return jsonResponse(result, { status: 201 });
   } catch (error: unknown) {
     return errorResponse(error, 'launch');

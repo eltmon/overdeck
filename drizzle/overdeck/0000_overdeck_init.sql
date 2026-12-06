@@ -209,7 +209,8 @@ CREATE TABLE `cost_events` (
 	`cost` real,
 	`request_id` text,
 	`source_file` text,
-	`effort` text
+	`effort` text,
+	`account_key` text
 );
 --> statement-breakpoint
 CREATE INDEX `cost_issue_idx` ON `cost_events` (`issue_id`);--> statement-breakpoint

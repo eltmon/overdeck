@@ -1,0 +1,154 @@
+{
+  "generatedAt": "2026-12-05T17:00:19.196Z",
+  "refreshMinutes": 5,
+  "claudePolling": true,
+  "providers": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "plan": "Max 20x",
+      "planLong": "Claude Max 20x",
+      "manageUsageUrl": "https://claude.ai/settings/usage",
+      "activeAccountKey": "claude:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "claude:native",
+          "provider": "claude",
+          "label": "Claude Code sign-in",
+          "email": "dana@example.com",
+          "isNative": true,
+          "plan": "Max 20x",
+          "status": "error",
+          "error": "HTTP 500 from provider",
+          "stale": true,
+          "source": "oauth",
+          "checkedAt": "2026-12-05T16:48:19.196Z",
+          "lastGoodAt": "2026-12-05T16:48:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-05T20:20:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": false
+            },
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly",
+              "shortLabel": "Wk",
+              "usedPercent": 21,
+              "resetsAt": "2026-12-08T17:00:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": {
+            "title": "Usage credits",
+            "enabled": false,
+            "currency": "USD",
+            "used": 0,
+            "limit": null,
+            "balance": null,
+            "unlimited": false,
+            "percent": 0
+          },
+          "breakdown": [
+            {
+              "key": "claude_code",
+              "label": "Claude Code",
+              "percentOfLimit": 16
+            },
+            {
+              "key": "chat",
+              "label": "Chats",
+              "percentOfLimit": 2
+            },
+            {
+              "key": "cowork",
+              "label": "Cowork",
+              "percentOfLimit": 0
+            },
+            {
+              "key": "other",
+              "label": "Other",
+              "percentOfLimit": 0
+            }
+          ],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "plan": "Pro 200",
+      "planLong": "ChatGPT Pro 200",
+      "manageUsageUrl": "https://chatgpt.com/#settings/Usage",
+      "activeAccountKey": "codex:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "codex:native",
+          "provider": "codex",
+          "label": "Codex sign-in",
+          "email": "dana@example.com",
+          "isNative": true,
+          "plan": "Pro 200",
+          "status": "ok",
+          "error": null,
+          "stale": false,
+          "source": "oauth",
+          "checkedAt": "2026-12-05T16:58:19.196Z",
+          "lastGoodAt": "2026-12-05T16:58:19.196Z",
+          "windows": [
+            {
+              "id": "session",
+              "kind": "session",
+              "label": "5-hour",
+              "shortLabel": "5h",
+              "usedPercent": 100,
+              "resetsAt": "2026-12-05T18:35:19.196Z",
+              "windowMinutes": 300,
+              "modelScope": null,
+              "limitReached": true
+            },
+            {
+              "id": "weekly",
+              "kind": "weekly",
+              "label": "Weekly",
+              "shortLabel": "Wk",
+              "usedPercent": 61,
+              "resetsAt": "2026-12-09T17:00:19.196Z",
+              "windowMinutes": 10080,
+              "modelScope": null,
+              "limitReached": false
+            }
+          ],
+          "credits": {
+            "title": "Credits",
+            "enabled": true,
+            "currency": null,
+            "used": null,
+            "limit": null,
+            "balance": 1200,
+            "unlimited": false,
+            "percent": null
+          },
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    }
+  ]
+}

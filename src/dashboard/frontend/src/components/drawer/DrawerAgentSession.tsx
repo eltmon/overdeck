@@ -33,6 +33,7 @@ import { XTerminal } from '../XTerminal';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { agentDisplayName, agentToConversation, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
+import { Money } from '../shared/Money';
 import { selectAgentById, useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
@@ -304,7 +305,7 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
       {(outcome ?? SESSION_ENDED_FALLBACK).label} — no live terminal to attach.
     </div>
   ) : (
-    <XTerminal key={agent.id} sessionName={agent.id} />
+    <XTerminal key={agent.id} sessionName={agent.id} focusKey={agent.id} />
   );
 
   if (layout === 'conversation-header') {
@@ -328,7 +329,7 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
       branchChip,
       <span>{getFriendlyModelName(agent.model)}{harness ? ` · ${harness}` : ''}</span>,
       typeof cost === 'number' && cost > 0 ? (
-        <span data-testid="drawer-agent-cost" className="font-mono-ui tabular-nums text-signal-cost-foreground">{`$${cost.toFixed(2)}`}</span>
+        <span data-testid="drawer-agent-cost" className="font-mono-ui tabular-nums text-signal-cost-foreground"><Money usd={cost} /></span>
       ) : null,
       <span className="font-mono-ui">{agent.id}</span>,
       startedValid ? (

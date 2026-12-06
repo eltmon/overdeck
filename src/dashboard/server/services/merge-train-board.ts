@@ -26,6 +26,7 @@ import { resolve } from 'node:path';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksPass } from '../../../lib/cloister/member-ci.js';
+import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
 import type { PipelineJournalEntry } from '../../../lib/cloister/pipeline-journal.js';
 import type { PendingAutoMerge, UatGeneration } from '../../../lib/overdeck/merge-types.js';
 import type { TrackerType } from '../../../lib/tracker/interface.js';
@@ -46,11 +47,12 @@ import type {
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { approvalProvenAtHead } from '../../../lib/cloister/approval-at-head.js';
 import { autoMergeFromLabels } from '../../../lib/cloister/auto-merge-eligibility.js';
-import { projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
+import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
 import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js';
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
 import { recentMergesForProject } from './recent-merges.js';
+import { stripIssueIdPrefix } from '../../../lib/review-artifact-title.js';
 
 /** One open PR or MR on a `feature/<id>` or `strike/<id>` branch, normalized across forges. */
 export interface OpenPr {
@@ -106,6 +108,8 @@ export interface BoardDeps {
   batchSize(): number;
   batchWaitMinutes(): number;
   now(): number;
+  /** Read for the `OVERDECK_DISABLE_AUTO_MERGE=1` kill switch; `process.env` when omitted. */
+  env?: NodeJS.ProcessEnv;
 }
 
 const ROW_LOOKBACK_MS = 7 * 24 * 60 * 60_000;
@@ -119,6 +123,14 @@ const CAR_ORDER: readonly CarState[] = ['merging', 'cooldown', 'ready', 'held', 
 
 function iso(msValue: number | null | undefined): string | null {
   return typeof msValue === 'number' && Number.isFinite(msValue) ? new Date(msValue).toISOString() : null;
+}
+
+/**
+ * The board's title for a car or strike (PAN-6130): the PR title without its
+ * issue-id prefix when it has one, else the issue title, else the bare id.
+ */
+export function carTitle(issueId: string, prTitle: string | null | undefined, issueTitle: string | null | undefined): string {
+  return stripIssueIdPrefix(prTitle ?? '', issueId) || issueTitle?.trim() || issueId;
 }
 
 function stepOf(run: MergeRun | undefined): MergeStepKey | null {
@@ -180,12 +192,20 @@ function projectIdentity(key: string, config: ProjectConfig, deps: BoardDeps, ma
     forge = null;
   }
   const mode: 'auto' | 'hold' = shouldHoldForUat(undefined, projectAutoMergeDefault(config), deps.requireUat()) ? 'hold' : 'auto';
+  // D8: an unreadable forge reads as GitHub, as forgeForProject does for an unknown project.
+  const manualMerge = manualMergeReason({
+    env: deps.env ?? process.env,
+    workspaceType: config.workspace?.type,
+    forge: () => forge ?? 'github',
+    polyrepoAutoMerge: polyrepoAutoMergeOptedIn(config),
+  });
   return {
     projectKey: key,
     projectName: config.name ?? key,
     repo: config.github_repo ?? config.gitlab_repo ?? null,
     forge,
     polyrepo,
+    manualMerge,
     enabled: master && deps.projectEnabled(config),
     override: config.merge_train ?? null,
     mode,
@@ -324,7 +344,7 @@ async function boardProject(
 
     cars.push({
       issueId,
-      title: pr?.title ?? deps.issueTitle(issueId) ?? issueId,
+      title: carTitle(issueId, pr?.title, deps.issueTitle(issueId)),
       branch,
       // FR-20: one link per member repo for a polyrepo issue.
       prs: identity.polyrepo && pr
@@ -434,7 +454,7 @@ async function strikeOf(
 
   return {
     issueId: pr.issueId,
-    title: pr.title ?? deps.issueTitle(pr.issueId) ?? pr.issueId,
+    title: carTitle(pr.issueId, pr.title, deps.issueTitle(pr.issueId)),
     branch: pr.branch,
     prNumber: pr.number,
     prUrl: pr.url ?? '',
@@ -484,6 +504,7 @@ async function readBoard(options: { projectKey?: string }, d: BoardDeps): Promis
       } catch {
         identity = {
           projectKey: key, projectName: config.name ?? key, repo: null, forge: null, polyrepo: null,
+          manualMerge: null,
           enabled: false, override: null, mode: 'auto', cooldownMinutes: AUTO_MERGE_COOLDOWN_MS / 60_000,
         };
       }

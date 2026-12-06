@@ -1,0 +1,244 @@
+{
+  "version": "1",
+  "issueId": "PAN-832",
+  "created": "2026-12-05T11:11:37.641Z",
+  "updated": "2026-12-05T14:49:47.724Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T14:13Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-05T14:13:47.575Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T14:49Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-05T14:49:47.723Z"
+    }
+  ],
+  "items": {
+    "ledger-run-cost-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:11:37.641Z",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "live-figures-resolver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:17:03.829Z",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "live-figures-resolver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:12.115Z"
+    },
+    "drop-spawn-zero-cost-writes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:30:25.993Z",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "drop-spawn-zero-cost-writes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "drop-spawn-zero-cost-writes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "drop-spawn-zero-cost-writes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:37:14.858Z"
+    },
+    "api-agents-live-fields": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:37:33.682Z",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "api-agents-live-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "api-agents-live-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "api-agents-live-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "pan-status-live-fields": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T11:52:54.884Z",
+      "doneAt": "2026-12-05T12:09:30.207Z"
+    },
+    "pan-status-live-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:09:30.207Z"
+    },
+    "pan-status-live-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:09:30.207Z"
+    },
+    "pan-status-live-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:09:30.207Z"
+    },
+    "headline-live-cost-from-ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T12:09:44.515Z",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "headline-live-cost-from-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "headline-live-cost-from-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "headline-live-cost-from-ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "live-figures-event-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T12:25:09.739Z",
+      "doneAt": "2026-12-05T12:32:59.424Z"
+    },
+    "live-figures-event-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:59.424Z"
+    },
+    "live-figures-event-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:59.424Z"
+    },
+    "live-figures-event-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:59.424Z"
+    },
+    "live-figures-event-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:59.424Z"
+    },
+    "publish-live-figures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T12:33:25.520Z",
+      "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "publish-live-figures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "publish-live-figures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "publish-live-figures.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "publish-live-figures.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "publish-live-figures.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:42:28.388Z"
+    },
+    "active-agent-spend-dash": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T13:18:20.231Z",
+      "doneAt": "2026-12-05T13:21:50.567Z"
+    },
+    "active-agent-spend-dash.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:21:50.567Z"
+    },
+    "active-agent-spend-dash.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:21:50.567Z"
+    },
+    "docs-per-agent-figures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-832",
+      "claimedAt": "2026-12-05T13:21:58.024Z",
+      "doneAt": "2026-12-05T13:24:34.177Z"
+    },
+    "docs-per-agent-figures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:24:34.177Z"
+    },
+    "docs-per-agent-figures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:24:34.177Z"
+    },
+    "docs-per-agent-figures.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:24:34.177Z"
+    },
+    "docs-per-agent-figures.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:24:34.177Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T14:13:47Z",
+      "markdownBody": "# CI Failure Feedback for PAN-832\n\nPull request: https://github.com/eltmon/overdeck/pull/6092 (head `415f73a6`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145701317057/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47528844940/job/145701317057  \n```\nin/main)\n\n$ npm run lint:hook-bundles\n\n> @overdeck/core@0.93.0 lint:hook-bundles\n> node scripts/check-hook-bundles.mjs\n\n✖ sync-sources/hooks/record-cost-event.js is stale — run 'npm run build:scripts' and commit the result (PAN-5879).\n    first difference at line 15813:\n    committed: /** New — agent created in database */\n    rebuilt:   /**\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/e356535b-397f-4b4f-8b22-4a2eb9a0cd98' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T14:49:47Z",
+      "markdownBody": "# CodeRabbit findings for PAN-832 (PR #6092)\n\nCodeRabbit posted 9 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4811512538 · .overdeck/context/codebase/concerns.md:1037 [Minor]: The Claude Code hazard describes a bundle that the head no longer contains.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512538\n- Thread 4811512542 · .pan/drafts/pan-832.md:404 [Minor]: AC-4 and the WI-4 heading require `phase`, which D-8 excludes.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512542\n- Thread 4811512551 · changelog.d/pan-832.md:3 [Minor]: Correct the active-agent panel claim in the changelog.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512551\n- Thread 4811512557 · features/costs.mdx:141 [Minor]: Qualify the absent-ledger case for Codex.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512557\n- Thread 4811512563 · features/costs.mdx:143 [Minor]: Update the Claude Code bundle caveat.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512563\n- Thread 4811512565 · packages/contracts/src/event-reducers.ts:436 [Minor]: Figures can be dropped when they share a deferred drain with agent creation.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512565\n- Thread 4811512568 · packages/contracts/src/event-reducers.ts:449 [Minor]: Delayed live-figures events can move `lastActivity` backward after a stop.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512568\n- Thread 4811512570 · src/cli/commands/__tests__/status-live-figures.test.ts:111 [Minor]: Pin the display locale for this assertion.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512570\n- Thread 4811512572 · src/lib/overdeck/cost-agent-stats.ts:61 [Minor]: Avoid an unbounded OR tree for the agent batch.\n  https://github.com/eltmon/overdeck/pull/6092#discussion_r4811512572\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6092/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-832 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6092 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

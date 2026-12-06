@@ -37,6 +37,13 @@ export function resolveReposForIssue(issueId: string): ResolvedProjectRepo[] {
   return resolveProjectReposFromResolvedIssue(issueId, resolvedProject) ?? [];
 }
 
+/**
+ * PAN-5966: the longest a merge-queue computation (its git ref refreshes and
+ * probes) may run. The reconciler reads the queue every tick, with the train
+ * on or off; a hung git child rejects the read instead of holding the tick.
+ */
+export const MERGE_QUEUE_DEADLINE_MS = 120_000;
+
 /** The ready set ordered per member repo, each item with its repo contributions. */
 export async function orderPolyrepoQueue(
   projectPath: string,
@@ -53,7 +60,7 @@ export async function orderPolyrepoQueue(
       getPrUrl: resolveMergeQueuePrUrl,
       ...(options.onExcluded ? { onExcluded: options.onExcluded } : {}),
       onRefreshUnavailable: (repoPaths) => { unavailableRepos = repoPaths; },
-    }).pipe(Effect.provide(nodeServicesLayer)),
+    }).pipe(Effect.timeout(MERGE_QUEUE_DEADLINE_MS), Effect.provide(nodeServicesLayer)),
   );
   if (unavailableRepos.length > 0) throw new PolyrepoRefsUnavailableError(unavailableRepos);
   return queue;

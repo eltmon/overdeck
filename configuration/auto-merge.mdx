@@ -173,6 +173,12 @@ feature has exactly one of these two merge paths: a feature auto-merge will
 merge never also joins a batch.
 
 - **Merge train off:** every ready PR is auto-merged on its own. Nothing batches.
+  In a single-repo GitLab project, a project spanning several repos that has
+  not set `auto_merge_polyrepo: true`, or with `OVERDECK_DISABLE_AUTO_MERGE=1`,
+  nothing merges on its own: merge each PR from its issue page. The merge
+  train card shows these projects as **Merges by hand**. A project spanning
+  several repos that opted in merges the whole change once every repo's PR or
+  MR is ready.
 - **Merge train on:** normal-priority PRs batch (this needs a workflow named
   `CI` that runs on `uat/**` pushes; without one, a batch waits at most 10
   minutes for CI, then dissolves and its PRs merge one at a time, and batching

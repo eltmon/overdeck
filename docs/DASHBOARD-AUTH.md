@@ -109,10 +109,10 @@ fresh (`readActiveAccessTokenRecord`, `revokeAccessTokensMatching`), never the
 in-memory snapshot, so it works in CLI processes too.
 
 - **Token file.** `ensureAgentMcpToken(owner)` writes the plaintext to
-  `<owner dir>/mcp-token`, mode `0600`, by temp file plus rename. The owner
-  directory is `~/.overdeck/agents/<agentId>/` for agents and
-  `~/.overdeck/conversations/conv-<name>/` (`conversationStateDir`) for
-  conversations. It reuses the file's token while that token is active, names
+  `~/.overdeck/agent-tokens/<kind>/<id>/mcp-token` (directory `0700`, file
+  `0600`), by temp file plus rename (PAN-5754 D-4: outside the owner's state
+  dir, so an isolated agent's sandbox hides every other owner's token). Revoke
+  also unlinks the pre-PAN-5754 `<owner dir>/mcp-token`. It reuses the file's token while that token is active, names
   the same owner and role, and has exactly the role's scopes; otherwise it
   revokes the owner's tokens and mints one. A mint the registry lost to another
   process's write is minted once more, then the call throws.
@@ -227,12 +227,12 @@ does not list needs `admin` (D-6):
 | Scope | `METHOD path` |
 | --- | --- |
 | `read:events` | `GET /events/stream`, `GET /events/version`, RPC `pan.replayEvents` (PAN-4835) |
-| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342) |
+| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342), `GET /api/plan-usage` (PAN-6054; account emails redacted) |
 | `read:conversations` | `GET /api/conversations`, `GET /api/conversations/:id`, `GET /api/conversations/:name/messages`, `GET /api/conversations/:name/about`, `GET /api/palette/search`, `GET /api/conversations/pending-input` (explicit row, PAN-4835), `GET /api/conversations/archived`, `GET /api/conversations/auto-settle-on-merge`, `GET /api/conversations/:name/diffs/full`, `GET /api/conversations/:name/diffs/vs-main` (explicit rows, PAN-5747), `GET /api/needs-you` (PAN-4944), `GET /api/conversations/:name/pull-requests` (PAN-4943 W-PR1), `GET /api/backend-restart-recovery` (PAN-5091), `GET /api/conversations/:name/rewind/options` (PAN-5852) |
 | `tell` | `POST /api/agents/:id/message`, `POST /api/agents/:id/tell`, `POST /api/conversations/:name/message`, `POST /api/conversations/:name/delete-image` (the undo of `upload-image`, PAN-4835), `PUT /api/phones/self/push-key`, `PUT /api/phones/self/notification-preferences` (PAN-5019), `DELETE /api/phones/self` (PAN-4835), `POST /api/conversations/:name/pull-requests`, `DELETE /api/conversations/:name/pull-requests`, `POST /api/conversations/:name/pull-requests/sync` (PAN-4943 W-PR1), `POST /api/self/lanes/report` (PAN-4938) |
-| `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here) |
+| `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here), `POST /api/plan-usage/refresh` (PAN-6054) |
 | `approve` | `POST /api/conversations/:id/permission`, `POST /api/conversations/:id/pane-choice`, `POST /api/conversations/:id/pi-ask-answer`, `POST /api/conversations/:id/codex-approval`, `POST /api/conversations/:name/plan-action`, `POST /api/agents/:id/answer-question`, `POST /api/agents/:id/plan-action`, `POST /api/agents/:id/permissions/:requestId/respond` |
-| `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso`; explicit rows for `POST /api/shutdown`, `POST /api/shutdown/cancel`, `POST /api/shutdown/force-stop`, `POST /api/shutdown/force-all` (PAN-5342) |
+| `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso`, `/ws/browser` (PAN-6038); explicit rows for `POST /api/shutdown`, `POST /api/shutdown/cancel`, `POST /api/shutdown/force-stop`, `POST /api/shutdown/force-all` (PAN-5342) |
 
 The rows PAN-4835 added are not phone-exclusive (D-8): they widen the same
 scope for a linked machine's operator token and any API token holding that
@@ -281,6 +281,30 @@ an unknown one. `pan mcp serve` takes the token from `OVERDECK_MCP_TOKEN` or a
 server per `POST`, no session); `GET /mcp` and `DELETE /mcp` answer 405 with
 `Allow: POST`. Over Tailscale Funnel, `/mcp` accepts only OAuth tokens (403 `public MCP accepts only OAuth sign-ins` otherwise) and is rate limited; see "Public MCP (PAN-4947)". See [configuration/mcp.mdx](../configuration/mcp.mdx).
 
+### The agent socket (PAN-5754)
+
+The primary dashboard also serves its HTTP app on
+`~/.overdeck/agent-api/dashboard.sock` (directory `0700`, socket `0600`,
+`src/dashboard/server/agent-api-socket.ts`). A Unix-socket request has no
+peer address, so it is never a trusted local caller and passes the gate only
+with a credential. An isolated agent's CLI uses it with its agent token
+(`dashboardFetch`), falling back to TCP only when the socket is missing,
+refused or blocked.
+
+### Hook and self-report routes (PAN-5754 D-16)
+
+The routes hooks and in-pane helpers call (`POST /api/agents/:id/heartbeat`,
+`work-complete`, `stuck`, `plan-checklist`, the internal permission request,
+`/api/hooks/*`, the memory hook routes, conversation `control-ack`) accept the
+internal token or an agent token that speaks for itself: the path `:id`, or the
+owner of the body's `session_id` (`routes/self-or-internal.ts`). A token for
+another agent gets **403** `{ "code": "not-self" }`; a session with no owner is
+refused for agent tokens. `complete-planning` admits an agent token only as the
+issue's own planner, and any other credential needs `admin`. Specialists
+`auto-complete` admits an agent token only as a review or test agent of the
+body's issue. `classify-completion` has no handler auth, so its `tell` row
+admits any `tell`-scoped token (it only classifies text).
+
 ### `/api/self/*` (PAN-4927)
 
 A self route acts for the agent that calls it. The route-scope table admits it
@@ -295,6 +319,13 @@ no `state.json` (or an empty workspace), or whose conversation has no row,
 gets **404** `{ "code": "agent-gone" }`. The agent always comes from the
 token; a self route never reads an agent, issue or conversation from the body,
 query or headers.
+
+`POST /api/self/cli` (`read:state`, PAN-5754 D-7) runs a forwarded `pan` verb
+for an isolated agent: `{ argv, stdin? }` is matched against the closed table in
+`services/self-cli-verbs/`; a role the row does not list gets **403**
+`role-not-allowed`, an argv no row matches **404** `verb-not-forwarded`, and a
+disallowed flag, another issue or a path outside the caller's workspace **400**.
+The job keeps whole stdout and stderr up to 4 MiB; `longRunning` rows get 24 h.
 
 Self routes that run a CLI-only operation start a **job**
 (`src/dashboard/server/services/self-jobs.ts`). A job runs one verb from a
@@ -376,10 +407,13 @@ agent's pending request for the same name. An agent may hold 20 pending
 requests (**429** `too-many-requests`). `GET /api/self/secret-requests/:id/wait`
 (`read:state`) blocks at most 50 s and answers `pending` with `next`,
 `delivered` with `file` (a path, never the value), `declined` or `expired`.
-Only the requesting agent can wait on its request. Requests live in dashboard
-memory (`src/dashboard/server/services/agent-requests.ts`), so after a restart
-a wait answers **404** `unknown-request`, as it does for another agent's id,
-and the agent calls `request_secret` again. The MCP tools over these routes
+Only the requesting agent can wait on its request. Requests survive a dashboard
+restart: the store (`src/dashboard/server/services/agent-requests.ts`) writes
+them through to `overdeck.db` (`agent_requests`, metadata only, never a value)
+and reloads pending and recently ended ones on first use (PAN-5986). A wait on
+a request that expired while the dashboard was down, ended over an hour ago,
+or belongs to another agent answers **404** `unknown-request`, and the agent
+calls `request_secret` again. The MCP tools over these routes
 are `request_secret` and `secret_wait`.
 
 Pull request watches and links (PAN-4943, W-PR1) are self routes too.
@@ -587,7 +621,7 @@ each host needs its own mint.
 `authorizeDashboardUpgrade(headers, method, requiredScope = 'admin')`
 (`src/dashboard/server/ws-auth.ts`) is the single chokepoint all four raw
 upgrades route through — `/ws/terminal`, `/ws/rpc`, `/ws/voice`,
-`/ws/autopreso`. The one upgrade that happens **before** any credential is
+`/ws/autopreso`, `/ws/browser`. The one upgrade that happens **before** any credential is
 `/ws/link` (PAN-4645): it only carries the secure channel's own handshake, which
 is the authentication, and the raw-TCP channel on the dashboard port is the
 same thing without HTTP (`channel-listener.ts` reads the first byte; `0x00` is
@@ -615,7 +649,8 @@ checks in order:
 4. **Scope** — the credential's scopes must satisfy `requiredScope`, or the
    upgrade is rejected with **403** (`Forbidden: missing scope <scope>`).
    `/ws/terminal` passes `operate`; `/ws/rpc` (it carries `terminalWrite` and
-   `writeFileAtPath`), `/ws/voice` and `/ws/autopreso` keep `admin`.
+   `writeFileAtPath`), `/ws/voice`, `/ws/autopreso` and `/ws/browser` (it drives a
+   browser tab, PAN-6038) keep `admin`.
 
 On success `authorizeDashboardUpgrade` returns the credential, so the handler
 can close a device's or token's socket when it is revoked.
@@ -693,6 +728,9 @@ revoking:
 - `/ws/rpc` runs inside Effect's RPC server, which owns the socket: revocation
   interrupts the handler, and Effect's release closes the socket without a
   close code. The client's reconnect then gets 401.
+- `/ws/browser` is an Effect route wrapped in `withRpcRevocation`: revocation
+  closes the socket with code `4401`, and the client stops after three refused
+  reconnects.
 - `/events/stream` ends through `Stream.interruptWhen`
   (`endStreamOnDeviceRevocation`).
 
@@ -1016,6 +1054,20 @@ reach any route at all:
    as the mint): pass. With `require_token_mint`, a literal-loopback peer that
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
+   Agent isolation (PAN-5754) narrows this rule twice:
+   - **Peer rule (D-10).** On Linux, for a literal-loopback request with no
+     credential, `ensurePeerIdentityFresh` resolves once per connection whether
+     a process in a live isolated launcher's tree owns the connection
+     (`src/dashboard/server/isolated-peer.ts`: `/proc/net/tcp{,6}` inode, the
+     roots in `~/.overdeck/isolation/roots/`, `/proc/<pid>/fd`). Such a
+     connection is not a trusted local caller and never mints a session.
+     `POST /api/agents/:id/lifecycle` with `x-overdeck-pty-token` is exempt
+     (its handler checks the PTY token). With no live roots nothing in `/proc`
+     is read; without `/proc/net/tcp` (macOS) the rule is off.
+   - **Traefik (D-11).** While `agents.isolation.enabled` is true, a
+     Traefik-forwarded request is never a trusted local caller; the mint
+     answers **401** `{ "code": "isolation-sign-in" }`. A browser with the
+     session cookie authenticates by credential and is unaffected.
 5. Otherwise: **401** `{ "error": "unauthorized" }`.
 
 The gate normalizes the path before deciding (query, absolute-form target,

@@ -14,6 +14,8 @@ import { SessionDetail } from './SessionDetail';
 import { ScanButton } from './ScanButton';
 import { FacetPanel } from './FacetPanel';
 import { useDashboardStore, selectScanProgress } from '../../lib/store';
+import { useMoneyFormat } from '../../lib/displayCurrency';
+import { Money } from '../shared/Money';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
 import { accumulateFeedPages } from './feedPages';
 
@@ -342,6 +344,7 @@ async function triggerScan(): Promise<ScanResult> {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function ConversationsPage({ initialSessionKey = null }: ConversationsPageProps) {
+  const { formatCost } = useMoneyFormat();
   const queryClient = useQueryClient();
   const scanProgress = useDashboardStore(selectScanProgress);
   const [query, setQuery] = useState('');
@@ -465,8 +468,8 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
     filters.since ? { key: 'since', label: `Since: ${filters.since}` } : null,
     filters.managed ? { key: 'managed', label: 'Managed' } : null,
     filters.enriched ? { key: 'enriched', label: 'Enriched' } : null,
-    filters.minCost ? { key: 'minCost', label: `Min cost: $${filters.minCost}` } : null,
-    filters.maxCost ? { key: 'maxCost', label: `Max cost: $${filters.maxCost}` } : null,
+    filters.minCost ? { key: 'minCost', label: `Min cost: ${formatCost(Number(filters.minCost))}` } : null,
+    filters.maxCost ? { key: 'maxCost', label: `Max cost: ${formatCost(Number(filters.maxCost))}` } : null,
     filters.enrichmentLevel ? { key: 'enrichmentLevel', label: `Enrichment: L${filters.enrichmentLevel}` } : null,
   ].filter((chip): chip is { key: string; label: string } => chip !== null);
 
@@ -517,7 +520,7 @@ export function ConversationsPage({ initialSessionKey = null }: ConversationsPag
             <span><span className="text-foreground font-mono">{stats.total}</span> indexed</span>
             <span><span className="text-success font-mono">{stats.enriched}</span> enriched</span>
             <span><span className="text-primary font-mono">{stats.managedCount}</span> managed</span>
-            <span><span className="text-signal-cost-foreground font-mono">${(cost?.totalCost ?? 0).toFixed(4)}</span> est. cost</span>
+            <span><span className="text-signal-cost-foreground font-mono"><Money usd={cost?.totalCost ?? 0} /></span> est. cost</span>
           </div>
         )}
 

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { ExternalLink, User, Play, Eye, DollarSign, ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
+import { ExternalLink, User, Play, Eye, ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
 import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '../../../lib/store';
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
@@ -20,6 +20,8 @@ import { CostBreakdownModal } from '../../CostBreakdownModal';
 import type { WorkspaceData } from '../../CommandDeck/ZoneCOverviewTabs/queries';
 import { DifficultyBadge, TrackerShadowBadges } from '../badges';
 import { avatarGradient, cardAvatarInitials, formatCost, formatRuntime, getCostColor } from '../kanban-utils';
+import { useMoneyFormat } from '../../../lib/displayCurrency';
+import { Money } from '../../shared/Money';
 import type { ComplexityLevel, IssueCost, PlanningState } from '../types';
 import { StartAgentCta } from '../../issue-view';
 import { DeftScopeSummary } from '../../deft/DeftScopeSummary';
@@ -273,6 +275,7 @@ export function ListIssueRow({
   const isSelected = selectedIssue === issue.identifier;
   const canonical = STATUS_LABELS[issue.status] || 'backlog';
   const rowRef = useRef<HTMLDivElement>(null);
+  const { display } = useMoneyFormat();
 
   // Auto-scroll into view when selected via search
   useEffect(() => {
@@ -377,7 +380,7 @@ export function ListIssueRow({
         )}
         {cost && cost.totalCost > 0 && (
           <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 ${getCostColor(cost.totalCost)}`}>
-            {formatCost(cost.totalCost)}
+            {formatCost(cost.totalCost, display)}
           </span>
         )}
 
@@ -685,8 +688,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
               className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${getCostColor(cost.totalCost)}`}
               data-testid={`card-cost-${issue.identifier}`}
             >
-              <DollarSign className="h-3 w-3" />
-              {formatCost(cost.totalCost).slice(1)}
+              <Money usd={cost.totalCost} mode="compact" />
             </button>
           </div>
         )}

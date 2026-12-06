@@ -16,6 +16,14 @@ const STATIC_SLASH_COMMANDS: SlashCommand[] = [
     insert: '/handoff ',
     category: 'Conversation',
   },
+  {
+    // PAN-6057: answered by the dashboard (an inline banner), never sent to the agent.
+    id: 'usage-limits',
+    label: '/usage-limits',
+    description: 'Show plan usage limits for this conversation',
+    insert: '/usage-limits',
+    category: 'Conversation',
+  },
 ];
 
 /** Dashboard-owned `/pan` help entry (PAN-5348): the CLI registry excludes `help`. */
@@ -27,27 +35,54 @@ const OVERDECK_HELP_SLASH_COMMAND: SlashCommand = {
   category: 'Overdeck',
 };
 
-const OVERDECK_SLASH_COMMANDS: SlashCommand[] = COMPOSER_COMMAND_MANIFEST.map(entry => {
+/**
+ * A generated row and whether it acts on the conversation it is typed in
+ * (PAN-6034): `/pan handoff …` and `/pan fork …`, whose manifest path starts
+ * with `handoff` or `fork`. The flag stays out of `SlashCommand`.
+ */
+type GeneratedRow = readonly [conversationOnly: boolean, command: SlashCommand];
+
+function isConversationOnlyPath(path: readonly string[]): boolean {
+  return path[0] === 'handoff' || path[0] === 'fork';
+}
+
+const OVERDECK_SLASH_COMMANDS: GeneratedRow[] = COMPOSER_COMMAND_MANIFEST.map(entry => {
   const commandPath = entry.path.join(' ');
-  return {
+  return [isConversationOnlyPath(entry.path), {
     id: entry.id,
     label: entry.display,
     description: entry.description,
     insert: COMPOSER_COMMAND_INSERT_OVERRIDES[commandPath]
       ?? `${entry.display}${entry.args.length > 0 ? ' ' : ''}`,
     category: 'Overdeck',
-  };
+  }];
 });
 
-const CURATED_OVERDECK_VARIANTS: SlashCommand[] = COMPOSER_COMMAND_VARIANTS.map(variant => ({
+const CURATED_OVERDECK_VARIANTS: GeneratedRow[] = COMPOSER_COMMAND_VARIANTS.map(variant => [isConversationOnlyPath(variant.path), {
   id: variant.id,
   label: variant.display,
   description: variant.description,
   insert: variant.insert,
   category: 'Overdeck',
-}));
+}]);
 
-export function getSlashCommands(harness: HarnessName, skillCommands: readonly SlashCommand[] = []): SlashCommand[] {
+export interface SlashCommandOptions {
+  /**
+   * Home (PAN-6034 FR-1): leave out what needs an open conversation — the
+   * dashboard's own entries (`/handoff`, and `/usage-limits`, which the
+   * conversation composer answers) and every `/pan handoff …` and
+   * `/pan fork …` row.
+   */
+  excludeConversationOnly?: boolean;
+}
+
+export function getSlashCommands(
+  harness: HarnessName,
+  skillCommands: readonly SlashCommand[] = [],
+  options: SlashCommandOptions = {},
+): SlashCommand[] {
+  const exclude = options.excludeConversationOnly === true;
+  const generated = (rows: readonly GeneratedRow[]) => rows.filter(([conversationOnly]) => !(exclude && conversationOnly)).map(([, command]) => command);
   const behavior = getHarnessBehavior(harness);
   const nativeCommands = (behavior.nativeCommands ?? []).map(command => ({
     id: `native-${harness}-${command.name.slice(1)}`,
@@ -58,10 +93,10 @@ export function getSlashCommands(harness: HarnessName, skillCommands: readonly S
   }));
   return [
     ...nativeCommands,
-    ...STATIC_SLASH_COMMANDS,
+    ...(exclude ? [] : STATIC_SLASH_COMMANDS),
     OVERDECK_HELP_SLASH_COMMAND,
-    ...OVERDECK_SLASH_COMMANDS,
-    ...CURATED_OVERDECK_VARIANTS,
+    ...generated(OVERDECK_SLASH_COMMANDS),
+    ...generated(CURATED_OVERDECK_VARIANTS),
     ...(behavior.capabilities.skillSlashCommands ? skillCommands : []),
   ];
 }

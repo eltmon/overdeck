@@ -4,7 +4,7 @@ import { Schema } from 'effect'
 import { toast } from 'sonner'
 import type { DashboardSnapshot, DomainEvent } from '@overdeck/contracts'
 import { applyEvent, DomainEvent as DomainEventSchema, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts'
-import { BOOTSTRAP_TIMEOUT_MS, EventRouter, eventRouterReconnectDelayMs } from './EventRouter'
+import { BOOTSTRAP_TIMEOUT_MS, bootstrapTimeoutMs, EventRouter, eventRouterReconnectDelayMs, NATIVE_BOOTSTRAP_TIMEOUT_MS } from './EventRouter'
 import { useDashboardStore } from '../lib/store'
 import { deriveConnectionPhase, useConnectionState } from '../lib/connectionState'
 import { installStrictFetchMock } from '../test-utils/strictFetchMock'
@@ -43,8 +43,12 @@ vi.mock('../lib/wsTransport', () => ({
   resetTransport: wsTransport.resetTransport,
 }))
 
+const snapshotCacheEntry = vi.hoisted(() => ({
+  current: null as { data: DashboardSnapshot; timestamp: string; issuesStripped: boolean } | null,
+}))
+
 vi.mock('../lib/snapshotCache', () => ({
-  loadSnapshotCacheEntry: () => null,
+  loadSnapshotCacheEntry: () => snapshotCacheEntry.current,
   saveSnapshotToCache: vi.fn(),
 }))
 
@@ -73,6 +77,8 @@ function resetConnectionState() {
     restarting: false,
     hasSnapshot: false,
     lastLiveAt: null,
+    liveSnapshot: false,
+    cachedIssuesStripped: false,
     reconnect: null,
   })
 }
@@ -156,6 +162,26 @@ function agentEnrichmentClearedEvent(sequence: number, agentId: string): DomainE
   }) as DomainEvent
 }
 
+/** PAN-832: a live agent.created event, dispatched through the WS path (unlike the fixture above). */
+function agentCreatedEvent(sequence: number, agentId: string): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.created',
+    sequence,
+    timestamp: '2026-05-16T12:00:00.000Z',
+    payload: { agentId, issueId: 'PAN-5099', agent: { id: agentId, issueId: 'PAN-5099', status: 'running' } },
+  }) as DomainEvent
+}
+
+/** PAN-832: an emitOnly (sequence -1) live-figures update. */
+function agentLiveFiguresChangedEvent(agentId: string, costSoFar: number): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.live_figures_changed',
+    sequence: -1,
+    timestamp: '2026-05-16T12:00:01.000Z',
+    payload: { agentId, costSoFar },
+  }) as DomainEvent
+}
+
 /** PAN-5604: mounted next to <EventRouter /> to watch agent pending input through the gate. */
 function PendingInputProbe(props: { askLengths: number[] }) {
   const inputs = useLivePendingAgentInputs()
@@ -197,6 +223,7 @@ describe('EventRouter memory updates', () => {
     resetDashboardStore()
     resetConnectionState()
     useAgentPendingInputGate.setState({ held: NOTHING_SETTLED })
+    snapshotCacheEntry.current = null
   })
 
   afterEach(async () => {
@@ -222,6 +249,40 @@ describe('EventRouter memory updates', () => {
     })
 
     expect(useDashboardStore.getState().observationsByIssueId['PAN-1052']?.[0]?.id).toBe('obs-live')
+  })
+
+  it('a stripped cache entry marks cachedIssuesStripped (PAN-6156 D-4)', async () => {
+    snapshotCacheEntry.current = { data: { ...snapshot, sequence: 1 }, timestamp: '2026-05-16T12:00:00.000Z', issuesStripped: true }
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(useConnectionState.getState().cachedIssuesStripped).toBe(true)
+  })
+
+  it('applies a same-batch agent.live_figures_changed after agent.created, never dropping it (PAN-832)', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(wsTransport.subscribed).not.toBeNull()
+
+    // Both land in the same debounced drain batch. Sorting by raw sequence
+    // would put the -1 figures event first (before its agent exists); the
+    // reducer would then silently discard it.
+    act(() => {
+      wsTransport.subscribed!(agentLiveFiguresChangedEvent('agent-pan-5099', 2.5))
+      wsTransport.subscribed!(agentCreatedEvent(1, 'agent-pan-5099'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16)
+    })
+
+    expect(useDashboardStore.getState().agentsById['agent-pan-5099']?.costSoFar).toBe(2.5)
   })
 
   it('does not show the fallback-expired overlay after bootstrap succeeds', async () => {
@@ -869,6 +930,40 @@ describe('EventRouter memory updates', () => {
 
     random.mockRestore()
     error.mockRestore()
+  })
+
+  it('bootstrapTimeoutMs is 20000 in the browser and 60000 when __OVERDECK_NATIVE__ is true', () => {
+    expect(bootstrapTimeoutMs()).toBe(BOOTSTRAP_TIMEOUT_MS)
+    expect(bootstrapTimeoutMs()).toBe(20_000)
+    ;(globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true
+    expect(bootstrapTimeoutMs()).toBe(NATIVE_BOOTSTRAP_TIMEOUT_MS)
+    expect(bootstrapTimeoutMs()).toBe(60_000)
+    delete (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__
+  })
+
+  it('a native bootstrap still pending at 20 s does not fail', async () => {
+    (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    request.mockReturnValue(new Promise<DashboardSnapshot>(() => {}))
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_001)
+    })
+    expect(error).not.toHaveBeenCalledWith('[EventRouter] bootstrap failed:', expect.anything())
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NATIVE_BOOTSTRAP_TIMEOUT_MS - 20_001 + 1)
+    })
+    expect(error).toHaveBeenCalledWith('[EventRouter] bootstrap failed:', expect.anything())
+
+    error.mockRestore()
+    delete (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__
   })
 
   it('keeps polling past three minutes without an overlay when getSnapshot keeps failing', async () => {

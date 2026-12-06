@@ -16,8 +16,6 @@ import {
   INITIAL_READ_MODEL_STATE,
   applyEvent as applyEventReducer,
   createIssueDelta,
-  getMaxTurnDiffSummariesPerAgent,
-  isTerminalTurnDiffSummaryStatus,
   trimTurnDiffSummaries,
   withPaneLivenessAlias,
 } from '@overdeck/contracts';
@@ -107,9 +105,7 @@ export function mergeIssuesByIdentifier(
   return [...unidentified, ...merged.values()];
 }
 
-export function shouldSkipCheckpointReconciliation(agent: Pick<AgentSnapshot, 'status' | 'workspace'>): boolean {
-  return !agent.workspace || isTerminalTurnDiffSummaryStatus(agent.status)
-}
+export { shouldSkipCheckpointReconciliation } from './checkpoint-reconciliation.js';
 
 // ─── Cached event store reference (avoids async dynamic import on each pushUpdated) ──
 let _cachedEventStore: any = null;
@@ -403,6 +399,8 @@ export const ReadModelServiceLive = Layer.effect(
         restartGate: state.restartGate ?? undefined,
         // PAN-4264: GitHub quota view, pushed by github_quota.changed (emitOnly).
         githubQuota: state.githubQuota ?? undefined,
+        // PAN-6054: plan usage, pushed by plan_usage.changed (emitOnly).
+        planUsage: state.planUsage ?? undefined,
         // PAN-3751: in-flight deploys, derived server-side from runtime files.
         deployByProjectKey: state.deployByProjectKey,
         shutdown: state.shutdown,
@@ -542,86 +540,21 @@ export const ReadModelServiceLive = Layer.effect(
       // ── Checkpoint reconciliation (deferred — non-blocking) ──────────────────
       // Fire-and-forget: scan workspaces for git checkpoints in the background
       // so the ReadModel layer resolves immediately and the dashboard starts fast.
+      // PAN-6151: two git spawns per agent (checkpoint-reconciliation.ts).
       void (async () => {
         try {
-          const { listCheckpoints, diffCheckpointFiles, getCheckpointTimestamp, deleteLegacyCheckpointRefs } = await import('../../lib/checkpoint/checkpoint-manager.js');
-
-          const agents = Object.values(state.agentsById);
-
-          // One-time: clean up unscoped legacy refs from before per-agent namespacing.
-          // Run against the first agent's workspace (all worktrees share the same parent .git).
-          const firstAgentWithWorkspace = agents.find(a => a.workspace);
-          if (firstAgentWithWorkspace?.workspace) {
-            const deleted = await deleteLegacyCheckpointRefs(firstAgentWithWorkspace.workspace);
-            if (deleted > 0) {
-              console.log(`[ReadModel] Deleted ${deleted} legacy unscoped checkpoint refs`);
-            }
-          }
-          let reconciled = 0;
-          for (const agent of agents) {
-            if (shouldSkipCheckpointReconciliation(agent)) continue;
-
-            const workspace = agent.workspace;
-            if (!workspace) continue;
-            const existingSummaries = state.turnDiffSummariesByAgentId[agent.id];
-            if (existingSummaries && existingSummaries.length > 0) continue;
-
-            try {
-              const checkpoints = await Effect.runPromise(listCheckpoints(workspace, agent.id));
-              if (checkpoints.length === 0) continue;
-
-              const maxRetainedSummaries = getMaxTurnDiffSummariesPerAgent();
-              const retainedCheckpoints = checkpoints.length > maxRetainedSummaries
-                ? checkpoints.slice(-maxRetainedSummaries)
-                : checkpoints;
-              const checkpointOffset = checkpoints.length - retainedCheckpoints.length;
-
-              const summaries: Array<{
-                turnId: string;
-                completedAt: string;
-                files: Array<{ path: string; kind?: string; additions?: number; deletions?: number }>;
-                checkpointRef?: string;
-                assistantMessageId?: string;
-                checkpointTurnCount?: number;
-              }> = [];
-
-              for (let i = 0; i < retainedCheckpoints.length; i++) {
-                const absoluteIndex = checkpointOffset + i;
-                const turnId = retainedCheckpoints[i];
-                if (!turnId) continue;
-                const prevTurnId = absoluteIndex > 0 ? checkpoints[absoluteIndex - 1] ?? null : null;
-                let files: Array<{ path: string; kind?: string; additions?: number; deletions?: number }> = [];
-                if (prevTurnId) {
-                  try {
-                    files = await Effect.runPromise(diffCheckpointFiles(workspace, agent.id, prevTurnId, turnId));
-                  } catch { /* checkpoint might be stale */ }
-                }
-                const completedAt = await Effect.runPromise(getCheckpointTimestamp(workspace, agent.id, turnId));
-                summaries.push({
-                  turnId,
-                  completedAt,
-                  files,
-                  checkpointRef: `refs/pan/turn/${agent.id}/${turnId}`,
-                  checkpointTurnCount: absoluteIndex + 1,
-                });
-              }
-
-              if (summaries.length > 0) {
-                state = {
-                  ...state,
-                  turnDiffSummariesByAgentId: {
-                    ...state.turnDiffSummariesByAgentId,
-                    [agent.id]: trimTurnDiffSummaries(summaries),
-                  },
-                };
-                reconciled++;
-              }
-            } catch { /* agent workspace may not be a git repo */ }
-          }
-
-          if (reconciled > 0) {
-            console.log(`[ReadModel] Reconciled checkpoints for ${reconciled} agent(s)`);
-          }
+          const { reconcileCheckpointSummaries } = await import('./checkpoint-reconciliation.js');
+          const reconciled = await reconcileCheckpointSummaries(
+            Object.values(state.agentsById),
+            (agentId) => (state.turnDiffSummariesByAgentId[agentId]?.length ?? 0) > 0,
+            (agentId, summaries) => {
+              state = {
+                ...state,
+                turnDiffSummariesByAgentId: { ...state.turnDiffSummariesByAgentId, [agentId]: trimTurnDiffSummaries(summaries) },
+              };
+            },
+          );
+          if (reconciled > 0) console.log(`[ReadModel] Reconciled checkpoints for ${reconciled} agent(s)`);
         } catch (err) {
           console.warn('[ReadModel] Checkpoint reconciliation failed:', err);
         }

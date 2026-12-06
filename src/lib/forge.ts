@@ -83,6 +83,38 @@ export interface CreateReviewArtifactResult extends ReviewArtifactRef {
   created: boolean;
   /** Merged lookups: the artifact's head commit when the forge reports it. */
   headSha?: string;
+  /**
+   * Merged lookups (GitHub PAN-5964, GitLab PAN-5990): the PR's or MR's base
+   * branch, its merge commit, and whether it came from a fork, when the forge
+   * reports them. The closed-issue reaper refuses a merge it cannot prove with
+   * all three (`mergedIntoTargetRefusal`, PAN-5979).
+   */
+  baseRefName?: string;
+  mergeCommitOid?: string;
+  isCrossRepository?: boolean;
+}
+
+/** `gh` returns `mergeCommit` as `{ oid }`; REST returns the bare sha. */
+function ghMergeCommitOid(mergeCommit: unknown): string | undefined {
+  if (typeof mergeCommit === 'string') return mergeCommit || undefined;
+  const oid = (mergeCommit as { oid?: unknown } | null | undefined)?.oid;
+  return typeof oid === 'string' && oid.length > 0 ? oid : undefined;
+}
+
+type GhMergedPr = {
+  url?: string; number?: number; state?: string; mergedAt?: string | null;
+  headRefOid?: string; baseRefName?: string; headRefName?: string;
+  mergeCommit?: { oid?: string } | string | null; isCrossRepository?: boolean | null;
+};
+
+/** The merged-lookup facts of a `gh` PR row. */
+function ghMergedFacts(pr: GhMergedPr): Pick<CreateReviewArtifactResult, 'headSha' | 'baseRefName' | 'mergeCommitOid' | 'isCrossRepository'> {
+  return {
+    headSha: pr.headRefOid,
+    baseRefName: pr.baseRefName,
+    mergeCommitOid: ghMergeCommitOid(pr.mergeCommit),
+    isCrossRepository: typeof pr.isCrossRepository === 'boolean' ? pr.isCrossRepository : undefined,
+  };
 }
 
 export interface MergeReviewArtifactInput extends ReviewArtifactRef {
@@ -94,6 +126,12 @@ export interface MergeReviewArtifactInput extends ReviewArtifactRef {
    * caller's last read then fails the merge instead of landing unseen code.
    */
   matchHeadCommit?: string;
+  /**
+   * PAN-6070: an automatic merge needs a pipeline that ran. A GitLab head
+   * pipeline that is `manual` or `skipped` then reads as pending, not ready,
+   * in `readMergeReadiness` and in the merge's own wait.
+   */
+  requirePipelineRun?: boolean;
 }
 
 /** The pinned head as a CLI-safe SHA, or null when none was asked for. */
@@ -287,6 +325,8 @@ async function findMergedGitHubArtifact(
         created: false,
         url: state.url ?? input.artifactUrl,
         id: String(state.number),
+        headSha: state.headSha || undefined,
+        baseRefName: state.baseBranch,
       };
     }
 
@@ -297,6 +337,10 @@ async function findMergedGitHubArtifact(
           forge: 'github', created: false,
           url: pr.url ?? `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}/pull/${pr.number}`,
           id: String(pr.number),
+          headSha: pr.headSha ?? undefined,
+          mergeCommitOid: pr.mergeCommit ?? undefined,
+          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          isCrossRepository: false,
         };
       }
       const state = await getPullRequestState(parsedRepo.owner, parsedRepo.repo, pr.number);
@@ -304,7 +348,16 @@ async function findMergedGitHubArtifact(
         sourceBranch: input.sourceBranch,
         targetBranch: state.baseBranch,
         headSha: state.headSha,
-      })) return { forge: 'github', created: false, url: state.url ?? pr.url, id: String(pr.number) };
+      })) {
+        return {
+          forge: 'github', created: false, url: state.url ?? pr.url, id: String(pr.number),
+          headSha: state.headSha || undefined,
+          baseRefName: state.baseBranch,
+          mergeCommitOid: pr.mergeCommit ?? undefined,
+          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          isCrossRepository: false,
+        };
+      }
     }
     return null;
   }
@@ -312,30 +365,28 @@ async function findMergedGitHubArtifact(
   if (Number.isFinite(exactNumber)) {
     const target = input.artifactUrl || input.artifactId!;
     const { stdout } = await execAsync(
-      `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName`,
+      `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
       { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
     );
-    const pr = JSON.parse(stdout.trim()) as {
-      url?: string; number?: number; state?: string; mergedAt?: string | null;
-      headRefOid?: string; baseRefName?: string; headRefName?: string;
-    };
+    const pr = JSON.parse(stdout.trim()) as GhMergedPr;
     if (!pr.mergedAt || !matchesCurrentArtifact(input, {
       sourceBranch: pr.headRefName,
       targetBranch: pr.baseRefName,
       headSha: pr.headRefOid,
     })) return null;
-    return { forge: 'github', created: false, url: pr.url, id: pr.number ? String(pr.number) : input.artifactId };
+    return {
+      forge: 'github', created: false, url: pr.url,
+      id: pr.number ? String(pr.number) : input.artifactId, ...ghMergedFacts(pr),
+    };
   }
 
   const { stdout } = await execAsync(
-    `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName`,
+    `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
     { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
   );
-  const parsed = JSON.parse(stdout.trim() || '[]') as Array<{
-    url?: string; number?: number; mergedAt?: string | null;
-    headRefOid?: string; baseRefName?: string; headRefName?: string;
-  }>;
-  const merged = parsed.find((pr) => pr.mergedAt && matchesCurrentArtifact(input, {
+  const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
+  // PAN-5964: `--head` also matches a fork's branch of the same name.
+  const merged = parsed.find((pr) => pr.mergedAt && pr.isCrossRepository !== true && matchesCurrentArtifact(input, {
     sourceBranch: pr.headRefName,
     targetBranch: pr.baseRefName,
     headSha: pr.headRefOid,
@@ -343,6 +394,7 @@ async function findMergedGitHubArtifact(
   return merged ? {
     forge: 'github', created: false, url: merged.url,
     id: merged.number ? String(merged.number) : undefined,
+    ...ghMergedFacts(merged),
   } : null;
 }
 
@@ -362,23 +414,39 @@ async function findMergedGitLabArtifact(
     encoding: 'utf-8',
     timeout: FORGE_OBSERVATION_TIMEOUT_MS,
   });
-  const artifacts = target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]') as Array<{
-    iid?: number; web_url?: string; state?: string; source_branch?: string;
-    target_branch?: string; sha?: string;
-  }>;
-  const merged = artifacts.find((artifact: {
-    iid?: number; web_url?: string; state?: string; source_branch?: string;
-    target_branch?: string; sha?: string;
-  }) => artifact.state === 'merged' && matchesCurrentArtifact(input, {
-    sourceBranch: artifact.source_branch,
-    targetBranch: artifact.target_branch,
-    headSha: artifact.sha,
-  }));
+  const artifacts = (target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]')) as GlabMergedMr[];
+  // PAN-5990: a fork's MR can share the branch name, as with GitHub; a listed
+  // MR known to come from another project is dropped, as `gh pr list` rows are.
+  const merged = artifacts.find((artifact) => artifact.state === 'merged'
+    && (target !== undefined || glabIsCrossProject(artifact) !== true)
+    && matchesCurrentArtifact(input, {
+      sourceBranch: artifact.source_branch,
+      targetBranch: artifact.target_branch,
+      headSha: artifact.sha,
+    }));
   return merged ? {
     forge: 'gitlab', created: false, url: merged.web_url,
     id: merged.iid ? String(merged.iid) : input.artifactId,
     headSha: merged.sha,
+    baseRefName: merged.target_branch,
+    // A merge-commit MR records `merge_commit_sha`; a fast-forward squash
+    // records only `squash_commit_sha`. Either is the commit on the target.
+    mergeCommitOid: merged.merge_commit_sha || merged.squash_commit_sha || undefined,
+    isCrossRepository: glabIsCrossProject(merged),
   } : null;
+}
+
+type GlabMergedMr = {
+  iid?: number; web_url?: string; state?: string; source_branch?: string;
+  target_branch?: string; sha?: string;
+  merge_commit_sha?: string | null; squash_commit_sha?: string | null;
+  source_project_id?: number | null; target_project_id?: number | null;
+};
+
+/** Whether the MR comes from another project (a fork), or undefined when GitLab does not say. */
+function glabIsCrossProject(mr: GlabMergedMr): boolean | undefined {
+  if (typeof mr.source_project_id !== 'number' || typeof mr.target_project_id !== 'number') return undefined;
+  return mr.source_project_id !== mr.target_project_id;
 }
 
 function delay(ms: number): Promise<void> {
@@ -404,8 +472,8 @@ const githubForgeAdapter: ForgeAdapter = {
     return withBodyFile(input.body, 'pan-gh-pr-body', async (bodyFile) => {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : '';
       const { stdout } = await execAsync(
-        `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "${input.title}"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8' }
+        `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "$PAN_PR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
       );
       const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
       // The PR exists now; a failed follow-up lookup must not lose it (PAN-4263).
@@ -525,9 +593,15 @@ const githubForgeAdapter: ForgeAdapter = {
     return { state: 'ready' };
   },
 
-  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel.
-  async cancelAutoMerge() {
-    return 'not-armed';
+  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel. PAN-6070 review: it still
+  // reads whether the PR merged, so a polyrepo cleanup can tell a half-landed set; a failed read throws.
+  async cancelAutoMerge(input) {
+    const { stdout } = await execAsync(
+      `gh pr view ${buildGitHubReviewTarget(input)}${buildRepositoryFlag(input.repository)} --json state,mergedAt`,
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+    );
+    const pr = JSON.parse(stdout.trim()) as { state?: string; mergedAt?: string | null };
+    return pr.mergedAt || (pr.state ?? '').toUpperCase() === 'MERGED' ? 'merged' : 'not-armed';
   },
 
   async commentOnArtifact(input) {
@@ -570,8 +644,8 @@ const gitlabForgeAdapter: ForgeAdapter = {
     let stdout: string;
     try {
       ({ stdout } = await execAsync(
-        `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "${input.title}"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, ...bodyEnv }, shell: '/bin/bash' }
+        `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "$PAN_MR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
       ));
     } catch (error: any) {
       const message = String(error?.message ?? error);
@@ -600,11 +674,12 @@ const gitlabForgeAdapter: ForgeAdapter = {
     await mergeGitLabMrNow(gitLabMrTarget(input), {
       squash: input.method === 'squash' || !input.method,
       pin: pinnedHeadSha(input),
+      requirePipelineRun: input.requirePipelineRun,
     });
   },
 
   async readMergeReadiness(input) {
-    return gitLabMergeReadiness(await viewGitLabMr(gitLabMrTarget(input)), pinnedHeadSha(input));
+    return gitLabMergeReadiness(await viewGitLabMr(gitLabMrTarget(input)), pinnedHeadSha(input), { requirePipelineRun: input.requirePipelineRun });
   },
 
   async cancelAutoMerge(input) {

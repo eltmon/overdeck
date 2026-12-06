@@ -89,4 +89,37 @@ describe('readySinceFromRollup', () => {
     expect(readySinceFromRollup({ statusCheckRollup: [{ state: 'SUCCESS' }] })).toBeNull();
     expect(readySinceFromRollup({})).toBeNull();
   });
+
+  it('is null while every check is still in progress, even at the Go zero time (PAN-6130)', () => {
+    expect(readySinceFromRollup({
+      statusCheckRollup: [
+        { status: 'IN_PROGRESS', completedAt: '0001-01-01T00:00:00Z' },
+        { status: 'IN_PROGRESS', completedAt: '0001-01-01T00:00:00Z' },
+      ],
+    })).toBeNull();
+  });
+
+  it('is null while any check is still pending or queued', () => {
+    expect(readySinceFromRollup({
+      statusCheckRollup: [
+        { status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-11-14T10:00:00Z' },
+        { status: 'QUEUED', completedAt: '0001-01-01T00:00:00Z' },
+      ],
+    })).toBeNull();
+    expect(readySinceFromRollup({
+      statusCheckRollup: [
+        { status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-11-14T10:00:00Z' },
+        { state: 'PENDING' },
+      ],
+    })).toBeNull();
+  });
+
+  it('ignores a zero-time completion and returns the real one', () => {
+    expect(readySinceFromRollup({
+      statusCheckRollup: [
+        { status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '0001-01-01T00:00:00Z' },
+        { status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-11-14T10:00:00Z' },
+      ],
+    })).toBe(Date.parse('2026-11-14T10:00:00Z'));
+  });
 });

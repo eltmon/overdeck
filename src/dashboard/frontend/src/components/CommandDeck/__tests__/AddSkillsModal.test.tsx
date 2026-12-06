@@ -155,5 +155,6 @@ describe('outcomeSentence', () => {
     expect(outcomeSentence('sent', 2, 'Alpha')).toBe('Added 2 skills to Alpha and sent /reload-plugins; the reload was not confirmed. Check the conversation.');
     expect(outcomeSentence('queued', 2, 'Alpha')).toBe('Added 2 skills to Alpha. The reload runs when its current turn ends.');
     expect(outcomeSentence('next-launch', 2, 'Alpha')).toBe('Saved 2 skills on Alpha. They load when it resumes.');
+    expect(outcomeSentence('unchanged', 0, 'Alpha')).toBe('Alpha already has these skills.');
   });
 });

@@ -16,12 +16,13 @@
  */
 
 import { execFile } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { copyFileAtomicSync } from './atomic-copy.js';
 import {
   applyOverdeckHookRegistrations,
   HOOK_SCRIPT_NAMES,
@@ -100,8 +101,7 @@ export async function provisionClaudeHooks(
       if (!existsSync(sourcePath)) {
         return { ok: false, reason: `hook script missing from install: ${sourcePath}`, ...none };
       }
-      copyFileSync(sourcePath, join(binDir, scriptName));
-      chmodSync(join(binDir, scriptName), 0o755);
+      copyFileAtomicSync(sourcePath, join(binDir, scriptName), 0o755);
       binariesSynced++;
     }
 

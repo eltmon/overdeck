@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop page · mockup notes (PAN-6143)</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { padding: 40px 24px 80px; }
+  .doc { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+  h2 { margin: 36px 0 8px; font-size: 15px; font-weight: 600; }
+  p, li { color: var(--body-foreground); max-width: 76ch; }
+  ul, ol { padding-left: 20px; } li { margin: 4px 0; }
+  .states { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .states a { font-size: 12px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 4px; color: var(--body-foreground); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-top: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 500; color: var(--muted-foreground); font-size: 12px; }
+  td:first-child { color: var(--foreground); font-weight: 500; width: 26%; }
+  td { color: var(--body-foreground); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>Loop: Issues → Queue → PRs</h1>
+  <p>One page that shows Overdeck's basic loop across every project: pick an issue, answer what its agents ask, merge the pull request that comes out. It is built only from data the dashboard already has. It stores nothing new. (<a class="linkish" href="https://github.com/eltmon/overdeck/issues/6143">PAN-6143</a>)</p>
+  <div class="states">
+    <a href="loop.html#busy">Busy day</a><a href="loop.html#quiet">Nothing waiting</a><a href="loop.html#fresh">Fresh install</a>
+    <a href="loop.html?theme=dark#busy">Dark</a>
+  </div>
+  <p class="muted" style="font-size:12px">Try the keyboard: ← → moves between columns, ↑ ↓ (or J K) moves between rows, Enter opens, S starts an issue, 1–3 picks an answer, A approves a plan or allows a command, R types a reply, Esc goes back. Narrow the window below 1180 px to see the columns turn into tabs.</p>
+
+  <h2>Proposed decisions</h2>
+  <ol>
+    <li><b>A new page, not a new Home.</b> Home stays the one sheet the operator approved on 2026-12-04. "Loop" is a new page at <span class="code">/loop</span>, second in the left navigation (under Home) with the Needs-you count beside it, and <span class="keycap">G L</span> opens it from anywhere. A three-column Home was already looked at for PAN-6033 (direction B, and a swim-lane board) and set aside.</li>
+    <li><b>Issues column.</b> Every open issue from every connected tracker, in four groups: <b>Needs you</b> (an item in the queue names it), <b>In progress</b> (the derived state is planning, working, in review, changes requested or ready to merge), <b>Todo</b> (a plan is written, or the issue carries the "ready" label the Pipeline uses), <b>Backlog</b> (everything else open, in backlog-sequence order). Backlog shows 50 rows at a time and has a filter, because there are about 980 open issues today.</li>
+    <li><b>One Start action.</b> <span class="keycap">S</span> or Start does what <span class="code">pan start</span> does: a planned issue starts work; an unplanned one is planned first, then work starts by itself.</li>
+    <li><b>Queue column = the Needs-you list.</b> Same selector as the top bar, so the counts always agree. Questions, plan approvals and structured permission requests are answered in place. A permission prompt that only exists in a terminal, a secret request and a Flywheel row open where they are answered today (PAN-6014 rule).</li>
+    <li><b>PRs column.</b> One row per issue with a pull request, grouped by stage: Ready to merge, In review, Needs fixes, Being built, Outside the pipeline, Merged this week. Opening one opens the existing issue view. Merge is a button with a confirm, never one key.</li>
+    <li><b>Same page in Simple and Advanced.</b> The words are already plain. The only difference: Open goes to the simple issue page in Simple mode and to the issue drawer in Advanced mode, as everywhere else.</li>
+    <li><b>The queue shares one answer component with the phone.</b> The phone's Needs-you question card already answers every transport (agent, conversation, Codex approval). The Loop queue and <span class="code">/m</span> use one extracted component, so a fix lands in both.</li>
+  </ol>
+
+  <h2>What is new, and what stays</h2>
+  <table>
+    <tr><th>Surface today</th><th>After this change</th></tr>
+    <tr><td>Home sheet</td><td>Unchanged. It keeps the composer and its summary of what needs you, what is ready, working and finished. Its status line gets a "See the loop" link.</td></tr>
+    <tr><td>Pipeline page</td><td>Unchanged. It stays the dense, filterable, per-phase list with cost and analytics. Nothing moves off it, so the no-loss rule (<span class="code">docs/THE-CUT.md</span>) is not triggered.</td></tr>
+    <tr><td>Needs-you menu in the top bar</td><td>Unchanged; it and the queue read the same list.</td></tr>
+    <tr><td>Backlog (tracker issues not yet in the pipeline)</td><td>New on a main page: today it is only on the Board and the Backlog sequencer, split by project.</td></tr>
+    <tr><td>Keyboard answering</td><td>New: answer, approve and allow without the mouse, from one list across all projects.</td></tr>
+    <tr><td>PRs by stage across projects</td><td>New: today you see a PR's checks and review only per issue (issue view, Pipeline badges).</td></tr>
+  </table>
+
+  <h2>Data sources (all existing)</h2>
+  <ul>
+    <li>Issues: the store's tracker issues (<span class="code">issuesRaw</span>) plus derived issue state (<span class="code">derivedIssueStateByIssueId</span>) and the backlog sequence.</li>
+    <li>Queue: <span class="code">useNeedsYouItems()</span>, the one Needs-you selector.</li>
+    <li>PRs: <span class="code">derived.pr</span> (number, checks, review state, mergeable, draft) and <span class="code">prOutsidePipeline</span>.</li>
+  </ul>
+  <p class="muted" style="font-size:12px">Issue titles, IDs and counts in the mockup are realistic but illustrative.</p>
+</div>
+<script>if (new URLSearchParams(location.search).get('theme') === 'dark') document.documentElement.classList.add('dark');</script>
+</body>
+</html>

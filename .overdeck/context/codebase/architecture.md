@@ -10,6 +10,7 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
 | --- | --- |
 | `src/cli/` | Commander-based CLI. `index.ts` declares all verbs/flags; `commands/` holds per-verb modules (doctor, install, memory, task…). |
 | `src/lib/` | Core domain logic shared by CLI and server. The big ones below. |
+| `src/lib/browser/` | Server-owned Chromium browser host (PAN-6037, epic PAN-6035): `ServerBrowser` Effect service (`server-browser.ts`) owning the engine, tabs (conversation / issue / floating owners), popups, crash recovery, Memory Saver and the `browser_tabs` restore list in `overdeck.db`; routes in `dashboard/server/routes/browser.ts`, CLI `pan browser`. P2 (PAN-6038) streams a tab over `GET /ws/browser` (`routes/browser-stream.ts`; `viewer.ts`, `viewer-input.ts`, `session-control.ts`, page prompts) to the stream-viewer pane `frontend/.../Stage/panes/BrowserPane.tsx` + `panes/browser/*`. Ports of t3code/Orca carry provenance headers (`scripts/upstream-ports.json`). See `docs/BROWSER-ARCHITECTURE.md`. |
 | `src/dashboard/server/` | Effect.js HTTP server + raw WebSocket terminal streaming. Entry `main.ts`, routes in `routes/`, services in `services/`. Runs ONLY as built `dist/dashboard/server.js` under Node 22. |
 | `src/dashboard/server/sharing/` | Shared Sessions host WebRTC (PAN-4474): `peer-hub.ts` (one werift peer per host-admitted viewer, five channels, reads only `control`), `conversation-bridge.ts`, `terminal-bridge.ts` (PAN-4477: a watching viewer's read-only terminal from a Herdr observe stream or a tmux hub listener), `channel-writer.ts`; owned by `ShareManager` in `services/share-host.ts`. Viewer side: `services/share-join.ts` + frontend `components/chat/sharing/` (`SharedTerminalView.tsx` for the terminal). Terminal PTYs: `pty-hub.ts` (tmux, one PTY per session, many `/ws/terminal` clients plus read-only listeners) and `pty-hub-attach.ts` (hub PTY start, `subscribeToTmuxHub`) vs per-client Herdr bridges in `ws-terminal.ts`. See `docs/SHARED-SESSIONS.md`. |
 | `src/dashboard/frontend/` | React + Zustand + Vite SPA. Components under `src/components/`. |
@@ -108,6 +109,18 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   (`rest-meter.ts`), the cross-process pause gate, the GraphQL `rateLimit`
   sampler (REST `/rate_limit` for the REST bucket) and the quota snapshot.
   Policy: `docs/PIPELINE-GATES.md` "GitHub quota policy".
+- `plan-usage/` (PAN-6054, PAN-6055) — Claude/Codex plan-usage parsers, clients, the `usage:` config and
+  live drops, plus the twelve-provider table (`providers.ts`), one collector per other provider
+  (`collector.ts` interface), usage access (`access.ts`), the usage credential store
+  (`credentials.ts`), config writes (`config-write.ts`) and HTTP quota sources (`http-source.ts`);
+  `src/dashboard/server/services/plan-usage-service.ts` polls them (collector, hub and HTTP units in
+  `plan-usage-collectors.ts`), applies pool reset-first routing and emits `plan_usage.changed`.
+  PAN-6058 adds `codex-account-rpc.ts` (short-lived Codex app-server for rate limits and
+  reset-credit redeem) and `preferred-accounts.ts` (the pinned account in
+  `usage.preferred_accounts`), plus the services `plan-usage-reset-credits.ts` (Codex credits
+  overlay and redeem) and `plan-usage-affected.ts` (conversations left on an old account), and the
+  routes `plan-usage-accounts.ts`, `plan-usage-credits.ts` and `plan-usage-readouts.ts`.
+  See `docs/DASHBOARD-ARCHITECTURE.md` "Plan usage".
 - `agents/permission-prompt.ts` + `overdeck/conversation-permission*.ts` (PAN-4278) —
   parse Claude Code's terminal permission prompt from a pane, the in-memory
   PermissionRequest hook registry, the conversation `pendingPermission` feed field,
@@ -148,7 +161,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   claude-code, `ohmypi-parser.ts`, `codex-parser.ts`, legacy `pi-parser.ts`),
   `cost.ts` (pricing table, `getPricing`), `overdeck/cost.ts` (the two-door
   CostWriter: `record()` dedupes by requestId/sourceFile → append-only archive →
-  `cost_events` SQLite; `reconcile({source})` sweeps per-agent session dirs),
+  `cost_events` SQLite; `recordAll()` is the batched, paced form: archive written
+  once per 1,000-event chunk, no bus emit; `reconcile({source})` sweeps per-agent
+  session dirs through `recordAll()`), `overdeck/cost-batch.ts` (the
+  `BEGIN IMMEDIATE` transaction primitive, the lock-hold pacer and
+  `toCostEventRow`, PAN-6109),
   `overdeck/cost-issue-rollup.ts` (trigger-maintained `cost_issue_rollup` table read by
   `getCostsByIssue`, PAN-4724).
   Live triggers: claude via WAL/transcript sync, ohmypi via
@@ -336,6 +353,16 @@ lanes, and for everything on **Resume all now**; a conversation with a queued
 scheduled message gets it through `deliverScheduledHeadNow` in the tick module.
 Routes `GET /api/usage-limit-hold`, `POST /api/usage-limit-hold/resume-all|stop`;
 the frontend shows one Needs-you row (`UsageLimitHoldCard`).
+PAN-6057: the hold covers every harness with a detection kind
+(`usage-limit-hold-sources.ts`: `pane-menu`, `transcript`, `pane-text`), keys
+entries by `limitKey`, continues conversations too when `usage.auto_continue`
+is on (per-entry `POST /api/usage-limit-hold/:id/auto-continue|resume`, cancels
+persisted by `usage-limit-hold-store.ts`), and notifies once per new hold.
+`services/plan-usage-alerts.ts` turns `plan_usage.changed` into near-limit and
+used-up activity entries; `services/idle-compaction.ts` is the opt-in
+before-cache-expiry `/compact` patrol; `routes/conversation-compact-send.ts` is
+the compact-and-send door. The frontend reads the hold for the limit card,
+Limited row marks and toasts (`lib/useUsageLimitHoldEntry.ts`).
 
 ## Conversation triage: settle and snooze (PAN-4639)
 
@@ -357,7 +384,7 @@ activity in the idle-settle sweep; `manual` and `merge` settles never do.
 
 ## Dashboard auth (verified 2026-11-01)
 
-No per-route auth middleware; two global gates plus opt-in route checks (`rejectUnauthorizedDashboardRequest`, `rejectUnsafeDashboardMutationRequest` in `routes/dashboard-auth.ts`). `resolveDashboardCredential` is the one credential check: internal token, the root-derived `overdeck_session` cookie, or an `odk_` registry credential from `src/lib/access-tokens.ts` (`~/.overdeck/access-tokens.json`; PAN-3762 paired devices, `kind: 'device'`; PAN-4645 linked machines, `kind: 'machine'`, which resolve only inside a secure channel whose proved key matches the record: `resolveDashboardCredential(headers, channel)`, channel marker from `channel-peer.ts`). `remote-request-gate.ts` is a global middleware requiring a credential on `/api/*` and `/events/*` unless allowlisted or a loopback peer; `ws-auth.ts` `authorizeDashboardUpgrade` gates every `/ws/*` upgrade. The session mint alone trusts `isLoopbackPeer` (off under `dashboard.require_token_mint`, read by `src/lib/remote-access/config.ts`). The server binds `0.0.0.0`. PAN-2351 adds scoped `kind: 'token'` credentials enforced at both gates from one route-scope table (`route-scopes.ts`, default `admin`). PAN-4645 adds the secure channel: `channel-listener.ts` demuxes a `0x00` first byte on the dashboard port (and `/ws/link`) into a Noise channel handed to the HTTP server; `channel` requests are never loopback; `/ws/rpc` gets a scope-restricted RPC group for non-admin credentials (`ws-rpc-auth.ts`); `require_token_mint` is on whenever remote access exists (`remote-access/config.ts`). Machine identity is `src/lib/environment-identity.ts`. See `docs/DASHBOARD-AUTH.md`.
+No per-route auth middleware; two global gates plus opt-in route checks (`rejectUnauthorizedDashboardRequest`, `rejectUnsafeDashboardMutationRequest` in `routes/dashboard-auth.ts`). `resolveDashboardCredential` is the one credential check: internal token, the root-derived `overdeck_session` cookie, or an `odk_` registry credential from `src/lib/access-tokens.ts` (`~/.overdeck/access-tokens.json`; PAN-3762 paired devices, `kind: 'device'`; PAN-4645 linked machines, `kind: 'machine'`, which resolve only inside a secure channel whose proved key matches the record: `resolveDashboardCredential(headers, channel)`, channel marker from `channel-peer.ts`). `remote-request-gate.ts` is a global middleware requiring a credential on `/api/*` and `/events/*` unless allowlisted or a loopback peer; `ws-auth.ts` `authorizeDashboardUpgrade` gates every `/ws/*` upgrade. The session mint alone trusts `isLoopbackPeer` (off under `dashboard.require_token_mint`, read by `src/lib/remote-access/config.ts`). The server binds `0.0.0.0` (`HOST` overrides; the desktop app's embedded server binds `127.0.0.1`, `src/lib/dashboard-bind-host.ts`). PAN-2351 adds scoped `kind: 'token'` credentials enforced at both gates from one route-scope table (`route-scopes.ts`, default `admin`). PAN-4645 adds the secure channel: `channel-listener.ts` demuxes a `0x00` first byte on the dashboard port (and `/ws/link`) into a Noise channel handed to the HTTP server; `channel` requests are never loopback; `/ws/rpc` gets a scope-restricted RPC group for non-admin credentials (`ws-rpc-auth.ts`); `require_token_mint` is on whenever remote access exists (`remote-access/config.ts`). Machine identity is `src/lib/environment-identity.ts`. See `docs/DASHBOARD-AUTH.md`.
 
 ## Agent MCP tokens and self routes (PAN-4927 epic)
 
@@ -383,7 +410,7 @@ The MCP tool module is `src/lib/mcp/` (`server.ts` `ALL_TOOLS` = read, write, sc
 
 Overdeck connector (PAN-4927 W-CONN1/W-CONN2): the machine side is `src/dashboard/server/connector-pairing.ts` (in-memory pairing intents by pairingId) and `routes/connectors.ts` (`/api/connectors/{pairing,exchange,self}`, list and revoke; `kind: 'connector'` records bound to the connector's link key, resolving only inside its link channel). The pairing string helpers are `packages/contracts/src/connector-pairing.ts`. The connector process (`pan mcp connector connect|login|pair|serve|status|logout`, PAN-4950; `connect` is PAN-5069's one resumable command for bots, ending in an `OVERDECK_CONNECT <json>` status line from `connect-output.ts`) lives in `src/lib/mcp/connector/` with CLI registration in `src/cli/commands/mcp-connector.ts`; it keeps its own home (`OVERDECK_CONNECTOR_HOME`, default `~/.overdeck-connector`), never touches `~/.overdeck`, joins the directory as a `platform: 'node'` client and reaches the machine through `RtcTransport` + `linkFetch` with its own `LinkRouteSource`. Fleet spawn routes admit a connector for this-machine targets only (403 `connector-local-only`). Docs: `configuration/bots.mdx` (bot guide and connector), `cli/mcp.mdx` (command reference).
 
-Secret requests (PAN-4941, W-SEC1): `services/agent-requests.ts` is the in-memory agent request store (kinds `secret` and, from W-LINK1, `machine-link`; lazy expiry, owner-only waits) plus `writeAgentSecretFile` (`<owner dir>/secrets/<NAME>`, 0600 in 0700). `routes/self-requests.ts` serves the agent side (`POST /api/self/secret-requests`, `GET …/:id/wait`; MCP tools `request_secret`/`secret_wait` in `src/lib/mcp/tools-self.ts`); `routes/agent-requests.ts` serves the operator side (`GET /api/agent-requests`; root-only `POST …/:id/secret` and `…/decline`, no scope row). `revokeAgentMcpTokens` deletes `secrets/`. Frontend: `useDecisions` (`secretRequest` kind) and `components/AgentRequestCard.tsx`.
+Secret requests (PAN-4941, W-SEC1): `services/agent-requests.ts` is the agent request store (in memory, written through to `overdeck.db` `agent_requests` by the door `src/lib/overdeck/agent-request-records.ts` and reloaded on first use, PAN-5986; peer dashboards stay memory-only) (kinds `secret` and, from W-LINK1, `machine-link`; lazy expiry, owner-only waits) plus `writeAgentSecretFile` (`<owner dir>/secrets/<NAME>`, 0600 in 0700). `routes/self-requests.ts` serves the agent side (`POST /api/self/secret-requests`, `GET …/:id/wait`; MCP tools `request_secret`/`secret_wait` in `src/lib/mcp/tools-self.ts`); `routes/agent-requests.ts` serves the operator side (`GET /api/agent-requests`; root-only `POST …/:id/secret` and `…/decline`, no scope row). `revokeAgentMcpTokens` deletes `secrets/`. Frontend: `useDecisions` (`secretRequest` kind) and `components/AgentRequestCard.tsx`.
 
 Machine-link requests (PAN-4942, W-LINK1): the same store's `createMachineLink` (24 h expiry, same-hint dedupe, the shared limit of 20; `result.machine`). Agent side in `routes/self-requests.ts` (`POST /api/self/machine-link-requests`, `GET …/:id/wait`; each wait route answers only its own kind) with MCP tools `link_machine`/`link_machine_wait` in `src/lib/mcp/tools-self.ts`; operator side adds root-only `POST /api/agent-requests/:id/linked` (reads only `environmentId`, finds the active link via `src/lib/anywhere/link-store.ts` `listLinks`, label from the link record) and `…/decline` for either kind. Frontend: `useDecisions` `machineLink` kind, `AgentRequestCard` `MachineLinkRequestBody`, and `Settings/anywhere/anywhereDialogStore.ts` `agentRequestId`, which `AnywhereDialogHost` hands to `LinkMachineDialog` to post the resolve (`machinesApi.markAgentRequestLinked`).
 

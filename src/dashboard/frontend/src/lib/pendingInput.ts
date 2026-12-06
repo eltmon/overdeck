@@ -42,7 +42,9 @@ export type PendingInputKind =
   /** PAN-5091: conversations stopped when the terminal backend restarted; PAN-5342: sessions `pan shutdown` stopped. */
   | 'backendRestart'
   /** PAN-5070 — a bot connector just paired with this machine. */
-  | 'connectorConnected';
+  | 'connectorConnected'
+  /** PAN-6057 — a plan window at or above usage.warn_percent; nothing waits on it. */
+  | 'planUsageAlert';
 
 /** Short label for a single kind (used in tooltips, joined by comma). */
 export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
@@ -67,6 +69,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   harnessUpdateFailed: 'Coding agent update failed',
   backendRestart: 'Stopped by a restart or shutdown',
   connectorConnected: 'Bot connected',
+  planUsageAlert: 'Plan near its usage limit',
 };
 
 /** PAN-4371 — replaces "Answer the agent" when Jev read the turn end with confidence. */

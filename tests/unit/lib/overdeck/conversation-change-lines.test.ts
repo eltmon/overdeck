@@ -42,9 +42,11 @@ import {
   resetConversationChangesCachesForTests,
   type ConversationChangesDependencies,
 } from '../../../../src/lib/overdeck/conversation-changes.js';
+import { resetTurnEvidenceCacheForTests } from '../../../../src/lib/overdeck/conversation-turn-evidence.js';
 import type { ConversationDiffParseResult } from '../../../../src/lib/overdeck/conversation-diffs.js';
 import { createConversation } from '../../../../src/lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../../src/lib/overdeck/infra.js';
+import { captureTurnSnapshot, resetTurnSnapshotState } from '../../../../src/lib/conversations/turn-snapshots.js';
 
 const gitEnv: NodeJS.ProcessEnv = {
   ...process.env,
@@ -145,6 +147,8 @@ afterAll(() => {
 beforeEach(() => {
   resetConversationChangesCachesForTests();
   resetConversationChangedLinesCacheForTests();
+  resetTurnEvidenceCacheForTests();
+  resetTurnSnapshotState();
 });
 
 const TEN = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`);
@@ -174,6 +178,30 @@ describe('getConversationChangedLines', () => {
     s.setParsed(parse([edit(shared, 'base\n', 'base\nmine one\nmine two\nmine three\nmine four\n')]));
 
     expect(await lines(s, 'docs/shared.md')).toEqual([2, 3, 4, 5]);
+  });
+
+  it('marks shell-written lines from turn evidence and invalidates the cache on a new snapshot', async () => {
+    const s = setup();
+    commit(s.repo, 'shell.txt', 'base\n');
+    const beginMs = Date.parse('2020-01-01T11:01:00Z');
+    const endMs = Date.parse('2020-01-01T11:11:00Z');
+    await captureTurnSnapshot({ cwd: s.repo, tmuxSession: s.session }, 'begin', {}, { now: () => beginMs });
+    writeFileSync(join(s.repo, 'shell.txt'), 'base\nshell one\nshell two\n');
+    await captureTurnSnapshot({ cwd: s.repo, tmuxSession: s.session }, 'end', {}, { now: () => endMs });
+    const blame = vi.fn(async (repo: string, file: string) => git(repo, ['blame', '--porcelain', '--', file]) + '\n');
+
+    expect(await lines(s, 'shell.txt', { blame })).toEqual([2, 3]);
+    expect(await lines(s, 'shell.txt', { blame })).toEqual([2, 3]);
+    expect(blame).toHaveBeenCalledTimes(1);
+
+    await captureTurnSnapshot(
+      { cwd: s.repo, tmuxSession: s.session },
+      'begin',
+      {},
+      { now: () => Date.parse('2020-01-01T11:20:00Z') },
+    );
+    expect(await lines(s, 'shell.txt', { blame })).toEqual([2, 3]);
+    expect(blame).toHaveBeenCalledTimes(2);
   });
 
   it("marks every uncommitted line when attribution is 'file'", async () => {

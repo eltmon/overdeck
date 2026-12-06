@@ -737,7 +737,7 @@ describe('IssueDrawer', () => {
     expect(screen.getByTestId('active-agent-panel')).toHaveClass('border-l-[3px]', 'border-l-signal-review');
     expect(within(screen.getByTestId('active-agent-panel')).getByText('agent-PAN-1')).toHaveClass('font-mono', 'text-[13px]');
     expect(screen.getByText('WORK RUNNING').closest('[data-component="verb-badge"]')).toHaveClass('text-[9px]');
-    expect(screen.getByText(/GPT-5\.5 · claude-code · spend loading/)).toHaveClass('text-right', 'font-mono');
+    expect(screen.getByText(/GPT-5\.5 · claude-code · spend —/)).toHaveClass('text-right', 'font-mono');
     // PAN-2908 C-DETAIL: the stream-excerpt box and its "No recent stream
     // output" state are deleted — the conversation pane is the live view.
     expect(screen.queryByTestId('active-agent-panel-stream')).not.toBeInTheDocument();

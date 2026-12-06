@@ -17,10 +17,22 @@
  * Every request has a 15-second timeout (AbortController + setTimeout, so
  * Vitest fake timers drive it). A failed usage read marks only that account.
  *
- * Leaf module: it imports only `./cliproxy.js` and built-ins.
+ * PAN-6055 (D-8): `readPool({ baseUrl, managementKey, readGrok })` reads an
+ * external CLIProxy hub instead, read-only: the given key is used (the local
+ * key is never read), every request refuses redirects (a redirect would
+ * bypass the source URL rule), Grok/xAI accounts are read through the Grok
+ * billing request, and a refused list says whether the key was rejected.
+ *
+ * Imports `./cliproxy.js`, the per-provider usage parsers in
+ * `./plan-usage/claude.js` and `./plan-usage/codex.js` (PAN-6054: one parser
+ * per provider, shared with the native readers), contract types and built-ins.
  */
 
+import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageResetCredits, PlanUsageWindow } from '@overdeck/contracts';
 import { CLIPROXY_BASE_URL, CliproxyError, readManagementKey } from './cliproxy.js';
+import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage } from './plan-usage/claude.js';
+import { CODEX_WHAM_USAGE_URL, parseCodexWhamUsage } from './plan-usage/codex.js';
+import { GROK_BILLING_URL, parseGrokBilling } from './plan-usage/grok.js';
 
 export type PoolProvider = 'codex' | 'claude' | string;
 
@@ -45,16 +57,28 @@ export interface PoolAccount {
   windows: PoolWindow[];
   weeklyResetsAt: string | null;
   exhausted: boolean;
+  /** PAN-6054: the full plan-usage reading behind `windows`; null until usage is read. */
+  usage: PoolUsage | null;
   /** Short reason when usage could not be read; never contains upstream body text. */
   error: string | null;
   /** False for providers whose usage is not read (gemini, …) and for disabled accounts. */
   usageRead: boolean;
 }
 
+export interface PoolUsage {
+  windows: PlanUsageWindow[];
+  credits: PlanUsageCredits | null;
+  breakdown: PlanUsageBreakdownRow[];
+  /** PAN-6058: Claude's banked reset credits (cedar_ember); null for Codex wham readings. */
+  resetCredits: PlanUsageResetCredits | null;
+}
+
 export interface PoolSnapshot {
   checkedAt: string;
   managementAvailable: boolean;
   accounts: PoolAccount[];
+  /** Hub reads only (PAN-6055): why the management API was unavailable. */
+  managementError?: 'rejected' | 'unreachable';
 }
 
 export interface PoolAccountList {
@@ -65,27 +89,36 @@ export interface PoolAccountList {
 export const POOL_REQUEST_TIMEOUT_MS = 15_000;
 const USAGE_READ_CONCURRENCY = 4;
 
-const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
-const CLAUDE_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
-const CLAUDE_USAGE_USER_AGENT = 'claude-code/2.1.273';
-
-const WEEKLY_MIN_SECONDS = 6 * 86_400;
-const FIVE_HOUR_MAX_SECONDS = 6 * 3_600;
-
-function managementUrl(path: string): string {
-  return `${CLIPROXY_BASE_URL}/v0/management/${path}`;
+/** Where and how one pool read talks to a management API: the local CLIProxy, or a hub (PAN-6055). */
+interface ManagementTarget {
+  baseUrl: string;
+  /** Hubs refuse redirects, so a redirect cannot carry the key elsewhere. */
+  hub: boolean;
+  /** Aborts every request of this read (the hub unit's read cap). */
+  signal?: AbortSignal;
 }
 
-/** fetch with a 15-second abort. Resolves null on a network error or timeout. */
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response | null> {
+function managementUrl(path: string, baseUrl: string = CLIPROXY_BASE_URL): string {
+  return `${baseUrl}/v0/management/${path}`;
+}
+
+/**
+ * fetch with a 15-second abort, also aborted by `outer` (a hub read's cap).
+ * Resolves null on a network error, a refused redirect, a timeout or an abort.
+ */
+async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal): Promise<Response | null> {
+  if (outer?.aborted) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), POOL_REQUEST_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  outer?.addEventListener('abort', onAbort, { once: true });
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -130,6 +163,7 @@ function decodeAuthFile(row: unknown): ListedAccount | null {
       windows: [],
       weeklyResetsAt: null,
       exhausted: false,
+      usage: null,
       error: null,
       usageRead: false,
     },
@@ -137,12 +171,20 @@ function decodeAuthFile(row: unknown): ListedAccount | null {
   };
 }
 
-async function listAccounts(managementKey: string): Promise<ListedAccount[] | null> {
-  const response = await fetchWithTimeout(managementUrl('auth-files'), {
+async function listAccounts(
+  managementKey: string,
+  target?: ManagementTarget,
+  onRefused?: (status: number | null) => void,
+): Promise<ListedAccount[] | null> {
+  const response = await fetchWithTimeout(managementUrl('auth-files', target?.baseUrl), {
     method: 'GET',
     headers: { Authorization: `Bearer ${managementKey}` },
-  });
-  if (!response || !response.ok) return null;
+    ...(target?.hub ? { redirect: 'error' as const } : {}),
+  }, target?.signal);
+  if (!response || !response.ok) {
+    onRefused?.(response ? response.status : null);
+    return null;
+  }
   let body: unknown;
   try {
     body = await response.json();
@@ -155,8 +197,13 @@ async function listAccounts(managementKey: string): Promise<ListedAccount[] | nu
     .filter((entry): entry is ListedAccount => entry !== null);
 }
 
-function usageReadable(account: PoolAccount): boolean {
-  return !account.disabled && (account.provider === 'codex' || account.provider === 'claude');
+function isGrokProvider(provider: string): boolean {
+  return provider === 'xai' || provider === 'grok';
+}
+
+function usageReadable(account: PoolAccount, readGrok = false): boolean {
+  if (account.disabled) return false;
+  return account.provider === 'codex' || account.provider === 'claude' || (readGrok && isGrokProvider(account.provider));
 }
 
 /**
@@ -180,10 +227,13 @@ function usageRequest(entry: ListedAccount): { url: string; header: Record<strin
       Originator: 'Codex Desktop',
     };
     if (entry.chatgptAccountId) header['Chatgpt-Account-Id'] = entry.chatgptAccountId;
-    return { url: CODEX_USAGE_URL, header };
+    return { url: CODEX_WHAM_USAGE_URL, header };
+  }
+  if (isGrokProvider(entry.account.provider)) {
+    return { url: GROK_BILLING_URL, header: { Authorization: 'Bearer $TOKEN$' } };
   }
   return {
-    url: CLAUDE_USAGE_URL,
+    url: CLAUDE_OAUTH_USAGE_URL,
     header: {
       Authorization: 'Bearer $TOKEN$',
       'anthropic-beta': 'oauth-2025-04-20',
@@ -192,83 +242,54 @@ function usageRequest(entry: ListedAccount): { url: string; header: Record<strin
   };
 }
 
-interface UsageResult {
-  windows: PoolWindow[];
-  weeklyResetsAt: string | null;
-  exhausted: boolean;
-  plan: string | null;
-}
+/** Window kinds whose exhaustion blocks the whole account; a full model-scoped window does not. */
+const ACCOUNT_WIDE_KINDS: ReadonlySet<PlanUsageWindow['kind']> = new Set(['session', 'weekly', 'monthly']);
 
-function codexWindow(raw: unknown, slot: 'primary' | 'secondary'): PoolWindow | null {
-  if (!isRecord(raw)) return null;
-  const usedPercent = numberOrNull(raw.used_percent);
-  if (usedPercent === null) return null;
-  const windowSeconds = numberOrNull(raw.limit_window_seconds);
-  const resetAt = numberOrNull(raw.reset_at);
-  let label: string = slot;
-  if (windowSeconds !== null && windowSeconds >= WEEKLY_MIN_SECONDS) label = 'weekly';
-  else if (windowSeconds !== null && windowSeconds <= FIVE_HOUR_MAX_SECONDS) label = '5-hour';
-  return {
-    label,
-    usedPercent,
-    resetsAt: resetAt === null ? null : new Date(resetAt * 1000).toISOString(),
-    windowSeconds,
-  };
-}
-
-function parseCodexUsage(body: unknown): UsageResult | null {
-  if (!isRecord(body)) return null;
-  const rateLimit = isRecord(body.rate_limit) ? body.rate_limit : {};
-  const windows = [
-    codexWindow(rateLimit.primary_window, 'primary'),
-    codexWindow(rateLimit.secondary_window, 'secondary'),
-  ].filter((window): window is PoolWindow => window !== null);
-
-  let weekly: PoolWindow | null = null;
+/**
+ * Adapt a plan-usage reading to the pool's display windows, so routing and
+ * the CLIProxy accounts panel keep working unchanged. `weeklyResetsAt` is the
+ * weekly window's reset, else the longest window's. `exhausted` counts only
+ * account-wide windows plus `accountLimitReached` (the provider's own flag).
+ */
+export function toPoolWindows(
+  windows: readonly PlanUsageWindow[],
+  accountLimitReached: boolean,
+): { windows: PoolWindow[]; weeklyResetsAt: string | null; exhausted: boolean } {
+  const pool = windows.map((window): PoolWindow => ({
+    label: window.kind === 'session' ? '5-hour' : window.kind === 'weekly' ? 'weekly' : window.label,
+    usedPercent: window.usedPercent,
+    resetsAt: window.resetsAt,
+    windowSeconds: window.windowMinutes === null ? null : window.windowMinutes * 60,
+  }));
+  let longest: PlanUsageWindow | null = null;
   for (const window of windows) {
-    if (window.windowSeconds === null) continue;
-    if (!weekly || window.windowSeconds > (weekly.windowSeconds ?? 0)) weekly = window;
+    if (window.windowMinutes === null) continue;
+    if (!longest || window.windowMinutes > (longest.windowMinutes ?? 0)) longest = window;
   }
-
-  const exhausted = rateLimit.limit_reached === true
-    || rateLimit.allowed === false
-    || windows.some((window) => window.usedPercent >= 100);
+  const weekly = windows.find((window) => window.kind === 'weekly') ?? longest;
   return {
-    windows,
+    windows: pool,
     weeklyResetsAt: weekly?.resetsAt ?? null,
-    exhausted,
-    plan: stringOrNull(body.plan_type),
+    exhausted: accountLimitReached || windows.some((window) =>
+      ACCOUNT_WIDE_KINDS.has(window.kind) && (window.limitReached || window.usedPercent >= 100)),
   };
 }
 
-function claudeWindow(raw: unknown, label: string, windowSeconds: number): PoolWindow | null {
-  if (!isRecord(raw)) return null;
-  const usedPercent = numberOrNull(raw.utilization);
-  if (usedPercent === null) return null;
-  return { label, usedPercent, resetsAt: stringOrNull(raw.resets_at), windowSeconds };
+/** A Grok billing body as a usage reading (no credits, breakdown or provider limit flag). */
+function grokReading(body: unknown) {
+  const reading = parseGrokBilling(body);
+  return reading ? { windows: reading.windows, credits: null, limitReached: false } : null;
 }
 
-function parseClaudeUsage(body: unknown): UsageResult | null {
-  if (!isRecord(body)) return null;
-  const fiveHour = claudeWindow(body.five_hour, '5-hour', 5 * 3_600);
-  const sevenDay = claudeWindow(body.seven_day, 'weekly', 7 * 86_400);
-  const windows = [fiveHour, sevenDay].filter((window): window is PoolWindow => window !== null);
-  return {
-    windows,
-    weeklyResetsAt: sevenDay?.resetsAt ?? null,
-    exhausted: windows.some((window) => window.usedPercent >= 100),
-    plan: 'Claude subscription',
-  };
-}
-
-async function readUsage(managementKey: string, entry: ListedAccount): Promise<PoolAccount> {
+async function readUsage(managementKey: string, entry: ListedAccount, target?: ManagementTarget): Promise<PoolAccount> {
   const account: PoolAccount = { ...entry.account, usageRead: true };
   const { url, header } = usageRequest(entry);
-  const response = await fetchWithTimeout(managementUrl('api-call'), {
+  const response = await fetchWithTimeout(managementUrl('api-call', target?.baseUrl), {
     method: 'POST',
     headers: { Authorization: `Bearer ${managementKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ auth_index: entry.account.authIndex, method: 'GET', url, header }),
-  });
+    ...(target?.hub ? { redirect: 'error' as const } : {}),
+  }, target?.signal);
   if (!response) return { ...account, error: 'usage request failed or timed out' };
   if (!response.ok) return { ...account, error: `HTTP ${response.status} from management API` };
 
@@ -291,14 +312,21 @@ async function readUsage(managementKey: string, entry: ListedAccount): Promise<P
   } catch {
     return { ...account, error: 'unreadable usage response' };
   }
-  const usage = account.provider === 'codex' ? parseCodexUsage(body) : parseClaudeUsage(body);
-  if (!usage) return { ...account, error: 'unreadable usage response' };
+  const reading = account.provider === 'codex'
+    ? parseCodexWhamUsage(body)
+    : isGrokProvider(account.provider)
+      ? grokReading(body)
+      : parseClaudeOAuthUsage(body, Date.now());
+  if (!reading) return { ...account, error: 'unreadable usage response' };
+  const breakdown = 'breakdown' in reading ? reading.breakdown : [];
+  // Codex keeps the raw plan_type the panel already shows; Claude rows carry no plan.
+  const plan = account.provider === 'codex' && isRecord(body) ? stringOrNull(body.plan_type) ?? account.plan : account.plan;
   return {
     ...account,
-    windows: usage.windows,
-    weeklyResetsAt: usage.weeklyResetsAt,
-    exhausted: usage.exhausted,
-    plan: usage.plan ?? account.plan,
+    // Codex's limitReached carries the wham limit_reached/allowed flag; Claude's is derived from windows only.
+    ...toPoolWindows(reading.windows, account.provider === 'codex' && reading.limitReached),
+    usage: { windows: reading.windows, credits: reading.credits, breakdown, resetCredits: 'resetCredits' in reading ? reading.resetCredits ?? null : null },
+    plan,
   };
 }
 
@@ -323,15 +351,38 @@ async function mapWithConcurrency<T, R>(
  * Read the whole pool: every account, plus usage windows for enabled `codex`
  * and `claude` accounts (at most 4 usage reads at once).
  */
-export async function readPool(): Promise<PoolSnapshot> {
+export interface ReadPoolOptions {
+  /** PAN-6054: accounts whose usage is not read upstream (they duplicate a login read elsewhere). */
+  skipUsage?: (account: PoolAccount) => boolean;
+  /** PAN-6055: an external hub's base URL; its requests refuse redirects. */
+  baseUrl?: string;
+  /** PAN-6055: the hub's management key; when given, the local key is not read. */
+  managementKey?: string;
+  /** PAN-6055: also read Grok/xAI accounts (hubs only). */
+  readGrok?: boolean;
+  /** PAN-6055: aborts every request of a hub read (with `baseUrl` only). */
+  signal?: AbortSignal;
+}
+
+export async function readPool(options: ReadPoolOptions = {}): Promise<PoolSnapshot> {
   const checkedAt = new Date().toISOString();
-  const managementKey = await readManagementKey();
+  const managementKey = options.managementKey ?? await readManagementKey();
   if (!managementKey) return { checkedAt, managementAvailable: false, accounts: [] };
-  const listed = await listAccounts(managementKey);
-  if (!listed) return { checkedAt, managementAvailable: false, accounts: [] };
+  const target: ManagementTarget | undefined = options.baseUrl === undefined
+    ? undefined
+    : { baseUrl: options.baseUrl, hub: true, ...(options.signal ? { signal: options.signal } : {}) };
+  let refusedStatus: number | null = null;
+  const listed = await listAccounts(managementKey, target, (status) => { refusedStatus = status; });
+  if (!listed) {
+    if (!target) return { checkedAt, managementAvailable: false, accounts: [] };
+    const rejected = refusedStatus === 401 || refusedStatus === 403;
+    return { checkedAt, managementAvailable: false, accounts: [], managementError: rejected ? 'rejected' : 'unreachable' };
+  }
 
   const accounts = await mapWithConcurrency(listed, USAGE_READ_CONCURRENCY, (entry) =>
-    usageReadable(entry.account) ? readUsage(managementKey, entry) : Promise.resolve(entry.account),
+    usageReadable(entry.account, options.readGrok === true) && !options.skipUsage?.(entry.account)
+      ? readUsage(managementKey, entry, target)
+      : Promise.resolve(entry.account),
   );
   return { checkedAt, managementAvailable: true, accounts };
 }

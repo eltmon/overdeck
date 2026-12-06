@@ -1,0 +1,128 @@
+/**
+ * PAN-6143 (WI-3, D-8) — the shared AskUserQuestion answer form.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
+import { PendingQuestionForm, type PendingQuestion } from '../PendingQuestionForm';
+
+function question(toolUseId = 'tool-1', labels = ['Postgres', 'SQLite', 'MySQL']): PendingQuestion {
+  return {
+    toolUseId,
+    askedAt: '2026-12-05T10:00:00.000Z',
+    questions: [{ question: 'Which database?', options: labels.map((label) => ({ label })) }],
+  } as PendingQuestion;
+}
+
+function okFetch() {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function lastCall(fetchMock: ReturnType<typeof vi.fn>): { url: string; body: unknown } {
+  const [url, init] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
+  return { url, body: JSON.parse(String(init.body)) };
+}
+
+const agentTarget = { kind: 'agent' as const, id: 'agent-pan-1', harness: null };
+
+beforeEach(() => {
+  useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('PendingQuestionForm', () => {
+  it.each(['phone', 'desk'] as const)('posts the clicked option through the agent transport (%s)', async (density) => {
+    const fetchMock = okFetch();
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density={density} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /SQLite/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastCall(fetchMock)).toEqual({ url: '/api/agents/agent-pan-1/answer-question', body: expect.objectContaining({ answers: ['SQLite'] }) });
+    expect(useAskUserQuestionUiStore.getState().answeredToolUseIds.has('tool-1')).toBe(true);
+  });
+
+  it('sends typed text instead of the selected option', async () => {
+    const fetchMock = okFetch();
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Postgres/ }));
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Use DuckDB' } });
+    expect(screen.getByRole('button', { name: /Postgres/ }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastCall(fetchMock).body).toEqual(expect.objectContaining({ answers: ['Use DuckDB'] }));
+  });
+
+  it.each(['phone', 'desk'] as const)('renders no typed answer for a Codex approval (%s)', (density) => {
+    render(<PendingQuestionForm target={agentTarget} pending={question('codex-approval:abc', ['Approve', 'Deny'])} error={undefined} onError={vi.fn()} density={density} />);
+
+    expect(screen.queryByLabelText('Your answer')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Type an answer' })).toBeNull();
+  });
+
+  it('reports a failed post and un-marks the question', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'agent gone' }), { status: 500 })));
+    const onError = vi.fn();
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={onError} density="desk" />);
+
+    fireEvent.click(screen.getByRole('button', { name: /SQLite/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(onError).toHaveBeenLastCalledWith('tool-1', expect.stringContaining('agent gone')));
+    expect(useAskUserQuestionUiStore.getState().answeredToolUseIds.has('tool-1')).toBe(false);
+  });
+
+  it('shows the error it is given', () => {
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error="Could not deliver" onError={vi.fn()} density="desk" />);
+    expect(screen.getByRole('alert').textContent).toBe('Could not deliver');
+  });
+
+  it('selects the picked option in desk density', () => {
+    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={null} />);
+    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
+
+    expect(screen.getByRole('button', { name: /SQLite/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /Postgres/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('ignores a pick that was already there at mount', () => {
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
+    // A pick already present at mount was made for another row.
+    expect(screen.getByRole('button', { name: /SQLite/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('numbers the first question\'s options in desk density', () => {
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" />);
+    expect(screen.getByRole('button', { name: /SQLite/ }).textContent).toContain('2');
+  });
+
+  it('focuses the typed answer when focusReplyNonce changes', () => {
+    const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" focusReplyNonce={0} />);
+    rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" focusReplyNonce={1} />);
+    expect(document.activeElement).toBe(screen.getByLabelText('Your answer'));
+  });
+
+  it('sends on a new sendNonce when complete, and calls onCannotSend when not', async () => {
+    const fetchMock = okFetch();
+    const onCannotSend = vi.fn();
+    const props = { target: agentTarget, pending: question(), error: undefined, onError: vi.fn(), density: 'desk' as const, onCannotSend };
+    const { rerender } = render(<PendingQuestionForm {...props} sendNonce={0} />);
+
+    rerender(<PendingQuestionForm {...props} sendNonce={1} />);
+    await waitFor(() => expect(onCannotSend).toHaveBeenCalledTimes(1));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /MySQL/ }));
+    rerender(<PendingQuestionForm {...props} sendNonce={2} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastCall(fetchMock).body).toEqual(expect.objectContaining({ answers: ['MySQL'] }));
+  });
+});

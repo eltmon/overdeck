@@ -1,0 +1,573 @@
+// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)
+// upstream: apps/web/src/browser/ServerBrowserSurface.tsx @ c60c07ab2a1
+/**
+ * The stream stage of a browser pane (PAN-6038, FR-3, FR-11, PRD §6.6): the canvas the tab's
+ * frames paint into and the input mapping from it to page CSS px. Hover moves and wheel ticks
+ * are coalesced to one per animation frame; keys, IME composition and paste go through a
+ * zero-width sentinel `<textarea>`; the pane size follows to the page (Fill, D-8), throttled to
+ * 150 ms; the frame-size cap is the container size × `devicePixelRatio` and only grows. Input
+ * reaches the page only while this viewer controls the tab.
+ *
+ * Ported from t3code's `ServerBrowserSurface.tsx` (`pagePoint`, the rAF coalescing, the click
+ * counter, the size observer, the keyboard sentinel) without touch gestures and the mobile
+ * keyboard probe (P15), the agent cursor (P6), clipboard copy-out and downloads (P3), and with
+ * Overdeck's pane UI in place of t3code's components.
+ *
+ * PAN-6039 (P3): optional handlers run before the stream's own handling: Ctrl/⌘+wheel (zoom),
+ * Ctrl/⌘+C and X (edit commands), rich paste and dropped files; the handle exposes the canvas.
+ */
+import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
+
+import {
+  browserStreamModifiers,
+  createBrowserFramePainter,
+  createBrowserStreamClient,
+  type BrowserStreamClient,
+  type BrowserStreamControl,
+  type BrowserStreamUnavailable,
+} from '../../../../lib/browserStream'
+import styles from './BrowserPane.module.css'
+
+export const RESIZE_THROTTLE_MS = 150
+export const MULTI_CLICK_MS = 500
+const MULTI_CLICK_SLOP_PX = 4
+export const WHEEL_LINE_PX = 16
+/** The server answers a new viewer with a still within seconds, so silence means Chromium is not painting. */
+export const NO_FRAME_TIMEOUT_MS = 10_000
+const INPUT_SENTINEL = '​'
+const BACKSPACE = { key: 'Backspace', code: 'Backspace', keyCode: 8 } as const
+const DELETE = { key: 'Delete', code: 'Delete', keyCode: 46 } as const
+
+type MouseButton = Extract<BrowserStreamInput, { type: 'mouse' }>['button']
+type MouseInput = Extract<BrowserStreamInput, { type: 'mouse' }>
+type WheelInput = Extract<BrowserStreamInput, { type: 'wheel' }>
+
+interface Viewport {
+  readonly width: number
+  readonly height: number
+}
+
+/** A page box mapped to px within the stream element (letterbox included). */
+export interface StreamBox {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface BrowserStreamHandle {
+  /** Sends one input; false when it was dropped (not connected, or not the controller). */
+  readonly send: (input: BrowserStreamInput) => boolean
+  /** Maps a page box to px within the stream element, for menus drawn over the page; null before the first frame. */
+  readonly pageBoxToLocal: (box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => StreamBox | null
+  /** PAN-6039: the canvas the frames paint into (picture-in-picture). */
+  readonly canvas: () => HTMLCanvasElement | null
+}
+
+export interface BrowserStreamViewProps {
+  readonly tabId: string
+  readonly ref?: Ref<BrowserStreamHandle>
+  readonly onOutput?: (output: BrowserViewerOutput) => void
+  readonly onControl?: (control: BrowserStreamControl | null) => void
+  readonly onConnectedChange?: (connected: boolean) => void
+  readonly onGone?: () => void
+  readonly onUnavailable?: (unavailable: BrowserStreamUnavailable) => void
+  readonly onUnauthorized?: () => void
+  /** Prompts and menus drawn over the stream (WI-17, WI-18, WI-19). */
+  readonly overlay?: ReactNode
+  // PAN-6039 chrome handlers; each runs before the stream's own handling.
+  /** Ctrl/⌘+wheel; true when handled, so no `wheel` is sent. */
+  readonly onCtrlWheel?: (deltaY: number) => boolean
+  /** Ctrl/⌘+C or X while controlling; true when handled, so no key is sent. */
+  readonly onEditShortcut?: (command: 'copy' | 'cut') => boolean
+  /** A paste; true when handled, so no `text` is sent. */
+  readonly onRichPaste?: (data: DataTransfer) => boolean
+  /** Files dropped on the stream, at a page point. */
+  readonly onDropFiles?: (files: File[], point: { readonly x: number; readonly y: number }) => void
+  /** Files are dragged over the stream, or left it. */
+  readonly onDragState?: (over: boolean) => void
+}
+
+const buttonOf = (button: number): MouseButton =>
+  button === 0 ? 'left' : button === 1 ? 'middle' : button === 2 ? 'right' : 'none'
+const pressedButtonOf = (buttons: number): MouseButton =>
+  buttons & 1 ? 'left' : buttons & 2 ? 'right' : buttons & 4 ? 'middle' : 'none'
+// Mouse thumb buttons: `button === 3` is Back, `button === 4` is Forward.
+const historyDeltaOf = (button: number): -1 | 1 | null => (button === 3 ? -1 : button === 4 ? 1 : null)
+
+export function BrowserStreamView({
+  tabId,
+  ref,
+  onOutput,
+  onControl,
+  onConnectedChange,
+  onGone,
+  onUnavailable,
+  onUnauthorized,
+  overlay,
+  onCtrlWheel,
+  onEditShortcut,
+  onRichPaste,
+  onDropFiles,
+  onDragState,
+}: BrowserStreamViewProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  /** The key whose keydown went out as an edit command; its keyup is not sent either. */
+  const editKeyRef = useRef<string | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const clientRef = useRef<BrowserStreamClient | null>(null)
+  const controlRef = useRef<BrowserStreamControl | null>(null)
+  const viewportRef = useRef<Viewport | null>(null)
+  const hasFrameRef = useRef(false)
+  const sizeRef = useRef<Viewport | null>(null)
+  const pendingMoveRef = useRef<MouseInput | null>(null)
+  const pendingWheelRef = useRef<WheelInput | null>(null)
+  const inputFrameRef = useRef<number | null>(null)
+  const mouseButtonsRef = useRef(0)
+  const mouseClicksRef = useRef<Record<MouseButton, number>>({ left: 1, middle: 1, right: 1, back: 1, forward: 1, none: 1 })
+  const lastClickRef = useRef<{ button: MouseButton; time: number; x: number; y: number; count: number } | null>(null)
+  const keySentRef = useRef(false)
+  const [control, setControl] = useState<BrowserStreamControl | null>(null)
+  const [cap, setCap] = useState<Viewport | null>(null)
+  const [stalled, setStalled] = useState(false)
+
+  const send = (input: BrowserStreamInput) => clientRef.current?.send(input) ?? false
+
+  const clearInput = () => {
+    if (inputFrameRef.current !== null) cancelAnimationFrame(inputFrameRef.current)
+    inputFrameRef.current = null
+    pendingMoveRef.current = pendingWheelRef.current = null
+    mouseButtonsRef.current = 0
+    mouseClicksRef.current = { left: 1, middle: 1, right: 1, back: 1, forward: 1, none: 1 }
+    lastClickRef.current = null
+    keySentRef.current = false
+    if (inputRef.current) inputRef.current.value = INPUT_SENTINEL
+  }
+
+  const flushInput = () => {
+    if (inputFrameRef.current !== null) cancelAnimationFrame(inputFrameRef.current)
+    inputFrameRef.current = null
+    const move = pendingMoveRef.current
+    const wheel = pendingWheelRef.current
+    pendingMoveRef.current = null
+    pendingWheelRef.current = null
+    if (move) send(move)
+    if (wheel) send(wheel)
+  }
+
+  const scheduleFlush = () => {
+    if (inputFrameRef.current === null) inputFrameRef.current = requestAnimationFrame(flushInput)
+  }
+
+  /** The letterboxed image box inside the canvas element, in client px. */
+  const imageBox = (): (StreamBox & { readonly viewport: Viewport }) | null => {
+    const canvas = canvasRef.current
+    const viewport = viewportRef.current
+    if (!canvas || !viewport || !hasFrameRef.current || !canvas.width || !canvas.height) return null
+    const rect = canvas.getBoundingClientRect()
+    const fit = Math.min(rect.width / canvas.width, rect.height / canvas.height)
+    const width = canvas.width * fit
+    const height = canvas.height * fit
+    if (!(width > 0 && height > 0)) return null
+    return { left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2, width, height, viewport }
+  }
+
+  const pagePoint = (clientX: number, clientY: number, clamp: boolean) => {
+    if (controlRef.current?.controller !== 'you') return null
+    const box = imageBox()
+    if (!box) return null
+    const x = (clientX - box.left) * (box.viewport.width / box.width)
+    const y = (clientY - box.top) * (box.viewport.height / box.height)
+    const inside = x >= 0 && y >= 0 && x <= box.viewport.width && y <= box.viewport.height
+    if (!inside && !clamp) return null
+    return { x: Math.min(Math.max(x, 0), box.viewport.width), y: Math.min(Math.max(y, 0), box.viewport.height) }
+  }
+
+  const countClick = (button: MouseButton, x: number, y: number, time: number) => {
+    const last = lastClickRef.current
+    const count =
+      last && last.button === button && time - last.time < MULTI_CLICK_MS && Math.hypot(x - last.x, y - last.y) < MULTI_CLICK_SLOP_PX
+        ? last.count + 1
+        : 1
+    lastClickRef.current = { button, time, x, y, count }
+    return Math.min(count, 3)
+  }
+
+  useImperativeHandle(ref, () => ({
+    send,
+    canvas: () => canvasRef.current,
+    // Port of t3code's `selectMenuAnchor`; the canvas fills the stream element.
+    pageBoxToLocal: (pageBox) => {
+      const box = imageBox()
+      const rect = canvasRef.current?.getBoundingClientRect()
+      if (!box || !rect) return null
+      const scaleX = box.width / box.viewport.width
+      const scaleY = box.height / box.viewport.height
+      return {
+        left: box.left - rect.left + pageBox.x * scaleX,
+        top: box.top - rect.top + pageBox.y * scaleY,
+        width: pageBox.width * scaleX,
+        height: pageBox.height * scaleY,
+      }
+    },
+  }))
+
+  // Measures the stage: Fill sends the controller's size to the page; the frame cap only grows.
+  useEffect(() => {
+    const element = canvasRef.current?.parentElement
+    if (!element) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let capTimer: ReturnType<typeof setTimeout> | null = null
+    const growCap = () => {
+      capTimer = null
+      const size = sizeRef.current
+      if (!size) return
+      const ratio = window.devicePixelRatio || 1
+      const width = Math.round(size.width * ratio)
+      const height = Math.round(size.height * ratio)
+      setCap((current) =>
+        current !== null && current.width >= width && current.height >= height
+          ? current
+          : { width: Math.max(width, current?.width ?? 0), height: Math.max(height, current?.height ?? 0) },
+      )
+    }
+    const measure = () => {
+      timer = null
+      const rect = element.getBoundingClientRect()
+      if (rect.width < 1 || rect.height < 1) return
+      const size = { width: Math.round(rect.width), height: Math.round(rect.height) }
+      const previous = sizeRef.current
+      if (previous?.width === size.width && previous.height === size.height) return
+      sizeRef.current = size
+      if (controlRef.current?.controller === 'you') clientRef.current?.send({ type: 'resize', ...size })
+      // Growing the cap reconnects the stream; wait until resizing settles.
+      if (capTimer !== null) clearTimeout(capTimer)
+      capTimer = setTimeout(growCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2)
+    }
+    const schedule = () => {
+      if (timer !== null) return
+      timer = setTimeout(measure, sizeRef.current === null ? 0 : RESIZE_THROTTLE_MS)
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(element)
+    schedule()
+    return () => {
+      observer?.disconnect()
+      if (timer !== null) clearTimeout(timer)
+      if (capTimer !== null) clearTimeout(capTimer)
+    }
+  }, [])
+
+  const outputEvent = useEffectEvent((output: BrowserViewerOutput) => onOutput?.(output))
+  const controlEvent = useEffectEvent((next: BrowserStreamControl | null) => onControl?.(next))
+  const connectedEvent = useEffectEvent((connected: boolean) => onConnectedChange?.(connected))
+  const goneEvent = useEffectEvent(() => onGone?.())
+  const unavailableEvent = useEffectEvent((unavailable: BrowserStreamUnavailable) => onUnavailable?.(unavailable))
+  const unauthorizedEvent = useEffectEvent(() => onUnauthorized?.())
+
+  // Opens the stream for this tab at the current frame cap and paints its frames.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!cap || !canvas) return
+    let noFrameTimer: ReturnType<typeof setTimeout> | null = null
+    const clearNoFrameTimer = () => {
+      if (noFrameTimer !== null) clearTimeout(noFrameTimer)
+      noFrameTimer = null
+    }
+    const setControlState = (next: BrowserStreamControl | null) => {
+      const previous = controlRef.current
+      controlRef.current = next
+      setControl(next)
+      controlEvent(next)
+      if (next?.controller !== 'you') clearInput()
+      else if (previous?.controller !== 'you' && sizeRef.current) client.send({ type: 'resize', ...sizeRef.current })
+    }
+    const painter = createBrowserFramePainter(canvas, () => {
+      if (hasFrameRef.current) return
+      hasFrameRef.current = true
+      clearNoFrameTimer()
+      setStalled(false)
+    })
+    const client = createBrowserStreamClient(
+      { tabId, maxWidth: cap.width, maxHeight: cap.height },
+      {
+        onFrame: (jpeg) => painter.paint(jpeg),
+        onOutput: (output) => {
+          if (output.type === 'viewport') viewportRef.current = { width: output.width, height: output.height }
+          if (output.type === 'control') setControlState(output)
+          outputEvent(output)
+        },
+        onConnectedChange: (connected) => {
+          clearNoFrameTimer()
+          connectedEvent(connected)
+          if (connected) {
+            if (!hasFrameRef.current) noFrameTimer = setTimeout(() => setStalled(true), NO_FRAME_TIMEOUT_MS)
+            return
+          }
+          setControlState(null)
+        },
+        onGone: () => goneEvent(),
+        onUnavailable: (unavailable) => unavailableEvent(unavailable),
+        onUnauthorized: () => unauthorizedEvent(),
+      },
+    )
+    clientRef.current = client
+    return () => {
+      painter.stop()
+      clearNoFrameTimer()
+      client.stop()
+      if (clientRef.current === client) clientRef.current = null
+      controlRef.current = null
+      setControl(null)
+      clearInput()
+    }
+  }, [cap, tabId])
+
+  // Registered natively: React's wheel listener is passive and cannot stop the pane scrolling.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const onWheel = (event: WheelEvent) => {
+      const point = pagePoint(event.clientX, event.clientY, false)
+      if (!point) return
+      event.preventDefault()
+      if ((event.ctrlKey || event.metaKey) && onCtrlWheel?.(event.deltaY)) return
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? (viewportRef.current?.height ?? 0) : 1
+      const pending = pendingWheelRef.current
+      pendingWheelRef.current = {
+        type: 'wheel',
+        x: point.x,
+        y: point.y,
+        deltaX: (pending?.deltaX ?? 0) + event.deltaX * unit,
+        deltaY: (pending?.deltaY ?? 0) + event.deltaY * unit,
+        modifiers: browserStreamModifiers(event),
+      }
+      scheduleFlush()
+    }
+    canvas.addEventListener('wheel', onWheel, { passive: false })
+    return () => canvas.removeEventListener('wheel', onWheel)
+  })
+
+  useEffect(
+    () => () => {
+      if (inputFrameRef.current !== null) cancelAnimationFrame(inputFrameRef.current)
+    },
+    [],
+  )
+
+  const handlePointer = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (controlRef.current?.controller !== 'you') return
+    // Thumb buttons drive this tab's history in handleMouseUp, never the page.
+    if (historyDeltaOf(event.button) !== null) return
+    const { type, pointerId, clientX, clientY } = event
+    const cancelled = type === 'pointercancel'
+    const previous = mouseButtonsRef.current
+    if ((cancelled || type === 'pointerup') && previous === 0) return
+    if (cancelled || type === 'pointerup') mouseButtonsRef.current = cancelled ? 0 : event.buttons & 7
+    const point = pagePoint(
+      clientX,
+      clientY,
+      type !== 'pointerdown' && (cancelled || type === 'pointerup' || previous !== 0 || event.buttons !== 0),
+    )
+    if (!point) return
+    const at = { x: point.x, y: point.y, modifiers: browserStreamModifiers(event) }
+    const mouse = (action: 'down' | 'up', button: MouseButton, buttons: number) => {
+      if (action === 'down') mouseClicksRef.current[button] = countClick(button, clientX, clientY, event.timeStamp)
+      send({ type: 'mouse', action, ...at, button, buttons, clickCount: mouseClicksRef.current[button] })
+    }
+    if (type === 'pointerdown') {
+      inputRef.current?.focus({ preventScroll: true })
+      event.currentTarget.setPointerCapture?.(pointerId)
+      flushInput()
+      mouseButtonsRef.current = event.buttons & 7
+      mouse('down', buttonOf(event.button), event.buttons)
+    } else if (type === 'pointerup') {
+      flushInput()
+      mouse('up', buttonOf(event.button), event.buttons)
+    } else {
+      // Chords arrive as pointermove. Cancellation releases every held button.
+      const next = cancelled ? 0 : event.buttons & 7
+      const changed = previous ^ next
+      if (previous !== 0 && changed !== 0) {
+        flushInput()
+        let buttons = previous
+        for (const bit of [1, 2, 4]) {
+          if (!(changed & bit)) continue
+          buttons ^= bit
+          mouse(next & bit ? 'down' : 'up', pressedButtonOf(bit), buttons)
+        }
+        mouseButtonsRef.current = next
+      }
+      if (cancelled) return
+      pendingMoveRef.current = { type: 'mouse', action: 'move', ...at, button: pressedButtonOf(event.buttons), buttons: event.buttons, clickCount: 0 }
+      scheduleFlush()
+    }
+  }
+
+  // Chromium runs a thumb button's back/forward on mouseup in this document, which would move
+  // the dashboard. Cancel it and send the press to the tab, as the toolbar does.
+  const handleMouseUp = (event: MouseEvent<HTMLDivElement>) => {
+    const delta = historyDeltaOf(event.button)
+    if (delta === null) return
+    event.preventDefault()
+    send({ type: 'history', delta })
+  }
+
+  const resetInput = (textarea: HTMLTextAreaElement) => {
+    keySentRef.current = false
+    textarea.value = INPUT_SENTINEL
+    textarea.setSelectionRange(INPUT_SENTINEL.length, INPUT_SENTINEL.length)
+  }
+
+  const sendKeyPress = (key: typeof BACKSPACE | typeof DELETE) => {
+    send({ type: 'key', action: 'down', ...key, modifiers: 0 })
+    send({ type: 'key', action: 'up', ...key, modifiers: 0 })
+  }
+
+  const handleKey = (action: 'down' | 'up', event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (controlRef.current?.controller !== 'you') return
+    keySentRef.current = false
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Unidentified') return
+    // Shift+Escape leaves the page, so keyboard users are never trapped.
+    if (event.key === 'Escape' && event.shiftKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (action === 'down') event.currentTarget.blur()
+      return
+    }
+    const shortcut = event.ctrlKey || event.metaKey
+    // Paste arrives as a paste event and becomes a `text` input.
+    if (shortcut && event.key.toLowerCase() === 'v') return
+    // PAN-6039 D-10: a copy or cut the chrome sends as an edit command sends neither key event.
+    if (action === 'up' && editKeyRef.current === event.code) {
+      editKeyRef.current = null
+      event.preventDefault()
+      return
+    }
+    const edit = shortcut && !event.altKey ? ({ c: 'copy', x: 'cut' } as const)[event.key.toLowerCase() as 'c' | 'x'] : undefined
+    if (action === 'down' && edit && onEditShortcut?.(edit)) {
+      editKeyRef.current = event.code
+      event.preventDefault()
+      return
+    }
+    if (event.shiftKey && event.key === 'Insert') return
+    // Enter carries "\r" like Puppeteer's key table, so forms submit and textareas break lines.
+    const text = shortcut ? undefined : [...event.key].length === 1 ? event.key : event.key === 'Enter' ? '\r' : undefined
+    send({
+      type: 'key',
+      action,
+      key: event.key,
+      code: event.code,
+      ...(event.keyCode ? { keyCode: event.keyCode } : {}),
+      ...(action === 'down' && text !== undefined ? { text } : {}),
+      modifiers: browserStreamModifiers(event),
+    })
+    // Some Android keyboards edit the textarea even when keydown is prevented.
+    keySentRef.current = action === 'down' && !shortcut && (text !== undefined || event.key === 'Backspace' || event.key === 'Delete')
+    if (shortcut) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  const handleInput = (event: FormEvent<HTMLTextAreaElement>) => {
+    const native = event.nativeEvent
+    if (native instanceof InputEvent && native.isComposing) return
+    const textarea = event.currentTarget
+    const inputType = native instanceof InputEvent ? native.inputType : ''
+    if (keySentRef.current) keySentRef.current = false
+    else if (inputType === 'deleteContentBackward') sendKeyPress(BACKSPACE)
+    else if (inputType === 'deleteContentForward') sendKeyPress(DELETE)
+    else {
+      const text = textarea.value.replace(/^​/u, '')
+      if (text) send({ type: 'text', text })
+    }
+    resetInput(textarea)
+  }
+
+  return (
+    <div
+      className={styles.stream}
+      data-browser-stream={tabId}
+      onMouseUp={handleMouseUp}
+      onDragOver={(event) => {
+        if (!onDropFiles || !event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        onDragState?.(true)
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+        onDragState?.(false)
+      }}
+      onDrop={(event) => {
+        if (!onDropFiles) return
+        event.preventDefault()
+        onDragState?.(false)
+        const point = pagePoint(event.clientX, event.clientY, true)
+        const files = [...event.dataTransfer.files]
+        if (point && files.length > 0) onDropFiles(files, point)
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        className={styles.canvas}
+        aria-hidden="true"
+        onPointerDown={handlePointer}
+        onPointerMove={handlePointer}
+        onPointerUp={handlePointer}
+        onPointerCancel={handlePointer}
+        onMouseDown={(event) => event.preventDefault()}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+      <textarea
+        ref={inputRef}
+        aria-label="Browser page"
+        aria-description="Press Shift+Escape to leave the browser page."
+        autoCapitalize="off"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        disabled={control?.controller !== 'you'}
+        defaultValue={INPUT_SENTINEL}
+        onFocus={(event) => resetInput(event.currentTarget)}
+        className={styles.keyInput}
+        onKeyDown={(event) => handleKey('down', event)}
+        onKeyUp={(event) => handleKey('up', event)}
+        onInput={handleInput}
+        onCompositionEnd={(event) => {
+          const text = event.data.replace(/^​/u, '')
+          if (text) send({ type: 'text', text })
+          resetInput(event.currentTarget)
+        }}
+        onPaste={(event) => {
+          event.preventDefault()
+          if (onRichPaste?.(event.clipboardData)) return
+          const text = event.clipboardData.getData('text/plain')
+          if (text) send({ type: 'text', text: text.slice(0, 10_000) })
+        }}
+      />
+      {stalled ? (
+        <div className={styles.stalled} role="status">
+          <span>No picture from the page yet.</span>
+          <button type="button" className={styles.textButton} onClick={() => send({ type: 'reload' })}>
+            Reload
+          </button>
+        </div>
+      ) : null}
+      {overlay}
+    </div>
+  )
+}

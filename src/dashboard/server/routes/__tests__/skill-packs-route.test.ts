@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   listAvailablePacks: vi.fn(),
   previewKnownPack: vi.fn(),
   addKnownPack: vi.fn(),
+  listPackCatalog: vi.fn(),
 }));
 
 vi.mock('../../../../lib/skill-packs/known.js', async importOriginal => ({
@@ -18,6 +19,10 @@ vi.mock('../../../../lib/skill-packs/known.js', async importOriginal => ({
   listAvailablePacks: mocks.listAvailablePacks,
   previewKnownPack: mocks.previewKnownPack,
   addKnownPack: mocks.addKnownPack,
+}));
+
+vi.mock('../../../../lib/skill-overrides/catalog.js', () => ({
+  listPackCatalog: mocks.listPackCatalog,
 }));
 
 import type { PackPreview } from '../../../../lib/skill-packs/sources.js';
@@ -79,6 +84,7 @@ beforeEach(() => {
   mocks.listAvailablePacks.mockResolvedValue(LISTING);
   mocks.previewKnownPack.mockResolvedValue(PREVIEW);
   mocks.addKnownPack.mockResolvedValue(PREVIEW);
+  mocks.listPackCatalog.mockResolvedValue([]);
 });
 
 describe('GET /api/skills/packs/available', () => {
@@ -95,6 +101,44 @@ describe('GET /api/skills/packs/available', () => {
     const res = await request('/api/skills/packs/available');
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'config unreadable', code: 'internal' });
+  });
+
+  it('filters by q and lists each returned pack\'s matching skills (PAN-6152)', async () => {
+    mocks.listAvailablePacks.mockResolvedValue({
+      packs: [{
+        id: 'pstack', url: 'https://github.com/eltmon/plugins', ref: 'a'.repeat(40), adapter: 'claude-plugin',
+        disclosure: null, displayName: 'pstack', author: 'poteto', aliases: ['poteto', 'pstack'], summary: 'pstack skills.',
+        added: true, dashboardAddable: true, reason: null, addCommand: 'pan skills pack add pstack', groups: [],
+      }, ...LISTING.packs],
+      groups: LISTING.groups,
+    });
+    mocks.listPackCatalog.mockResolvedValue([{
+      id: 'pstack', url: 'https://github.com/eltmon/plugins', ref: 'main', commit: 'a'.repeat(40), adapter: 'claude-plugin',
+      cached: true, manifest: { ...PREVIEW.manifest, skills: [
+        { name: 'unslop', dir: 'skills/unslop', description: 'Remove filler.', optIn: false },
+        { name: 'poteto-mode', dir: 'skills/poteto-mode', description: 'Work in poteto mode.', optIn: false },
+      ] },
+    }]);
+    const res = await request('/api/skills/packs/available?q=poteto');
+    expect(res.status).toBe(200);
+    expect(res.body.packs.map((pack: { id: string }) => pack.id)).toEqual(['pstack']);
+    expect(res.body.packs[0].skills).toEqual(['pstack/poteto-mode', 'pstack/unslop']);
+    expect(res.body.groups).toEqual([]);
+  });
+
+  it('answers without skills when q is absent or blank', async () => {
+    for (const path of ['/api/skills/packs/available', '/api/skills/packs/available?q=%20']) {
+      const res = await request(path);
+      expect(res.status).toBe(200);
+      expect(res.body.packs[0]).not.toHaveProperty('skills');
+    }
+    expect(mocks.listPackCatalog).not.toHaveBeenCalled();
+  });
+
+  it('rejects a q longer than 200 characters', async () => {
+    const res = await request(`/api/skills/packs/available?q=${'x'.repeat(201)}`);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'q is too long', code: 'bad-request' });
   });
 
   it('requires read:state scope for remote credentials (PAN-5683)', () => {

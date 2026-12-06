@@ -279,8 +279,18 @@ await groups.register('integrate');
 await groups.register('semgrep');
 // pan computer — desktop computer use (PAN-5452)
 await groups.register('computer');
+// pan browser — Overdeck's server-owned browser (PAN-6037)
+await groups.register('browser');
 
 await groups.register('review');
+
+// pan usage — plan usage for Claude and Codex accounts (PAN-6054)
+program
+  .command('usage')
+  .description('Show plan usage (5-hour, weekly and model limits) for Claude and Codex accounts')
+  .option('--json', 'Print the usage snapshot as JSON')
+  .option('--refresh', 'Ask the dashboard to refresh before printing')
+  .action(lazyAction(() => import('./commands/usage.js'), 'usageCommand'));
 
 program.command('staffing <id>').description('Show the work model and swarm policy in effect for an issue').action(lazyAction(() => import('./commands/staffing.js'), 'staffingCommand'));
 
@@ -1069,6 +1079,9 @@ await groups.finish();
 // PAN-3917: durable-write-drain.ts (journal writes plus the state worktree's
 // commit flush) is gone with the state layer — there is nothing left to drain
 // before exit, so runCliWithTelemetry's drain hook is a no-op.
+// PAN-5754 D-7: an isolated agent forwards verbs that need operator rights to the dashboard.
+const forwardedExit = await import('./isolated-forward.js').then((m) => m.maybeForwardIsolatedVerb());
+if (forwardedExit !== null) process.exit(forwardedExit);
 // PAN-5151: decide the Claude permission default once per home before any verb can launch Claude Code.
 await import('../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) process.stderr.write(`${r.notice}\n`); }).catch(() => undefined);
 await runCliWithTelemetry(() => program.parseAsync(process.argv, { from: 'node' }), async () => {});

@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
+import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
+import { BOTS_ACCESS_REQUESTS_QUERY_KEY } from '../../components/Settings/anywhere/botsApi';
 import { useDashboardStore } from '../store';
 import { useDecisions, usePendingInputSubjects, type ConversationPendingInputRow } from '../useDecisions';
 
@@ -46,6 +48,8 @@ function renderWithRows<T>(hook: () => T, rows: ConversationPendingInputRow[]) {
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, null); // PAN-5108
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null); // PAN-5091
+  queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, null); // PAN-5856
+  queryClient.setQueryData(BOTS_ACCESS_REQUESTS_QUERY_KEY, []); // PAN-5686
   return renderHook(hook, {
     wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children),
   });
@@ -91,11 +95,32 @@ describe('pendingPermission decisions', () => {
     });
   });
 
+  it('a prompt the card cannot show says to answer in the terminal (PAN-6014)', () => {
+    const row = permissionRow('conv-a', '2026-09-27T15:32:21.000Z');
+    row.pendingPermission!.clipped = true;
+    const { result } = renderWithRows(() => useDecisions(), [row]);
+    expect(result.current[0]).toMatchObject({
+      permissionSummary: 'Subagent: Research Orca onboarding flow · Bash · answer in the terminal',
+      permissionView: 'terminal',
+    });
+  });
+
   it('permissionCommand is the first line of the input preview', () => {
     const row = permissionRow('conv-a', '2026-09-27T15:32:21.000Z');
     row.pendingPermission!.inputPreview = 'S=/tmp/x; O=$S/od-cands\ncd $S;';
     const { result } = renderWithRows(() => useDecisions(), [row]);
     expect(result.current[0]).toMatchObject({ permissionCommand: 'S=/tmp/x; O=$S/od-cands' });
+  });
+
+  // PAN-6014: the row says where the prompt is answered, so Needs you opens the right view.
+  it('a short prompt is answered inline; a safety warning in the terminal', () => {
+    const warned = permissionRow('conv-warn', '2026-09-27T15:32:21.000Z');
+    warned.pendingPermission!.reason = 'Dangerous rm operation on possibly-empty variable path: queue/*';
+    const { result } = renderWithRows(() => useDecisions(), [permissionRow('conv-a', '2026-09-27T16:00:00.000Z'), warned]);
+    expect(result.current.find((d) => d.id === 'conv-a')).toMatchObject({ permissionView: 'inline' });
+    expect(result.current.find((d) => d.id === 'conv-warn')).toMatchObject({ permissionView: 'terminal' });
+    const subjects = renderWithRows(() => usePendingInputSubjects(), [warned]);
+    expect(subjects.result.current[0]).toMatchObject({ permissionView: 'terminal' });
   });
 
   it('oldest permission sorts first', () => {

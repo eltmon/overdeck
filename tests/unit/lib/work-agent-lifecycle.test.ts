@@ -47,7 +47,7 @@ vi.mock('../../../src/lib/tmux.js', () => ({
   sessionExists: vi.fn(),
 }));
 
-import { getWorkAgentLifecycleState, issueOwesRework } from '../../../src/lib/work-agent-lifecycle.js';
+import { assertCanResumeSession, getWorkAgentLifecycleState, issueOwesRework } from '../../../src/lib/work-agent-lifecycle.js';
 
 describe('issueOwesRework', () => {
   beforeEach(() => {
@@ -105,5 +105,64 @@ describe('getWorkAgentLifecycleState after handoff (PAN-3334)', () => {
 
     expect(state.handedOff).toBe(false);
     expect(state.canResumeSession).toBe(true);
+  });
+});
+
+describe('assertCanResumeSession with no session to resume (PAN-6068)', () => {
+  const stuckLaunch = {
+    id: 'agent-pan-5986',
+    issueId: 'PAN-5986',
+    workspace: '/tmp',
+    harness: 'claude-code',
+    role: 'work',
+    model: 'claude-opus-5-5',
+    status: 'starting',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getAgentState.mockReturnValue(stuckLaunch);
+    mocks.getAgentRuntimeStateSync.mockReturnValue(null);
+    // The launcher pinned a session id, but the harness never wrote its transcript.
+    mocks.getLatestSessionId.mockReturnValue('d326160e-1369-4dd2-8b80-ca460f20eed0');
+    mocks.claudeSessionTranscriptExists.mockReturnValue(false);
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'no-session' });
+    mocks.hasCompletionMarkerForAgent.mockReturnValue(false);
+    mocks.getPrFacts.mockResolvedValue({ changesRequested: false });
+  });
+
+  it('refuses a launch stuck at starting with the reason and the pan start command', async () => {
+    const error = await assertCanResumeSession('agent-pan-5986').catch((err: unknown) => err as Error);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe(
+      "Agent agent-pan-5986 has no harness session to resume (status=starting, no live pane, and its saved session wrote no transcript). Run 'pan start PAN-5986' to launch it fresh.",
+    );
+  });
+
+  it('names pan start after the launch was settled as stopped', async () => {
+    mocks.getAgentState.mockReturnValue({ ...stuckLaunch, status: 'stopped' });
+
+    const error = await assertCanResumeSession('agent-pan-5986').catch((err: unknown) => err as Error);
+
+    expect(error.message).toContain('jsonl-missing');
+    expect(error.message).toContain("Run 'pan start PAN-5986' to launch it fresh.");
+  });
+
+  it('names pan plan for a planning agent', async () => {
+    mocks.getAgentState.mockReturnValue({ ...stuckLaunch, id: 'planning-botstogether-1', issueId: 'BOTSTOGETHER-1', role: 'plan' });
+
+    const error = await assertCanResumeSession('planning-botstogether-1').catch((err: unknown) => err as Error);
+
+    expect(error.message).toContain("Run 'pan plan BOTSTOGETHER-1' to launch it fresh.");
+  });
+
+  it('names no fresh-launch command while the launch still has a live pane', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+
+    const error = await assertCanResumeSession('agent-pan-5986').catch((err: unknown) => err as Error);
+
+    expect(error.message).toContain('its pane is still live');
+    expect(error.message).not.toContain('pan start');
   });
 });

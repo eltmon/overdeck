@@ -177,7 +177,9 @@ WebRTC data channel (`rtc://<environment id>`, `rtc+turn://<environment id>`; PA
    approval request with that id; in connector-request mode, no room for a new request or an
    expired request), `04` busy (the responder has 32 handshakes pending). A machine older than
    PAN-5686 does not know mode `04` and closes without a refusal; the initiator reports that
-   close, while it waits for message 2, as `unsupported`.
+   close, while it waits for message 2, as `unsupported`. In link mode a responder that closes
+   before message 2 is reported as `identity-refused` with `detail.cause: 'responder-closed'`; a
+   machine holding another key and a closed or replaced connection both look like that (PAN-6156).
 3. After the last handshake message both ends build the `SecretStream` synchronously in
    the same tick; leftover bytes are handed to the stream.
 
@@ -225,12 +227,35 @@ link comes back and the machine view's stream is not live, the shell reconnects 
 (`installLinkRecovery`), so held composer messages send. Definitive refusals (`unknown-peer`, `pairing-refused`, `identity-refused`,
 `unsupported`) and `busy` keep the connection. A web bundle built with
 `VITE_OVERDECK_DEBUG_ERRORS=1` appends the code to the on-screen text, for example
-"Could not open a secure channel to desk. (timeout)".
+"Could not open a secure channel to desk. (timeout)". The phone retries a `responder-closed`
+open once on a new peer connection on the same route. A responder-closed failure never shows
+"did not prove the identity"; a second one shows "Could not open a secure channel". The identity
+text is kept for a message 2 that does not decrypt (PAN-6156).
 
-Opening a machine reloads the page and a resume reconnects the directory socket, so a dial waits up
-to 10 s for an off or connecting socket before it reports "Not connected to overdeck.ai."
-(`DIRECTORY_WAIT_MS`). The shell's failure text over the machine view clears on the next dial that
-succeeds; before PAN-5018 one failed dial kept its text on screen while later dials worked.
+Opening a machine reloads the page and a resume reconnects the directory socket. `start()` reports
+state `connecting` at once, before it awaits the account token, so `off` means only "stopped" or
+"no account token". A dial waits 10 s, then reports "Not connected to overdeck.ai." only once a
+connection attempt has actually failed (re-checked on every later state notification), or 30 s
+regardless (`DIRECTORY_WAIT_MS`, `DIRECTORY_MAX_WAIT_MS`; PAN-6156 D-8). The shell's failure text
+over the machine view clears on the next dial that succeeds; before PAN-5018 one failed dial kept
+its text on screen while later dials worked.
+
+### Phone diagnostics (PAN-6156)
+
+Two closed-domain PostHog events, phone-only, current machine only: `phone_channel_open` (one
+`openLink` attempt's outcome — result, route, first or retry) and `phone_snapshot_loaded` (the
+machine view's first cached or live data — source, bucketed issue counts, bucketed wait, route).
+Session ids, raw counts and exact waits never leave the phone; they go to the console and the
+machine log only. A failed, retried or successful secure open logs the peer connection's session
+id on the phone (`secure open failed over <route> session <s8> (<code>): …`, the retry line gains
+`(closed session <s8>)`, a success logs `secure channel open over <route> session <s8> after <ms>
+ms`). The machine logs the same session ids: a replacing offer logs `rtc closing session <old8>
+for <peer8>: a new offer (session <new8>) replaced it (age <s>s, <state>, channel opened:
+<yes|no>)`, and a closed or timed-out link handshake on an RTC raw channel is logged at the
+always-on level with its session (other transports stay at debug, PAN-5018 D-3). A phone
+credential's `/ws/rpc` connection also logs `[ws-rpc] phone <tokenId8> rpc tags: <allowed>;
+omitted <n>`. To correlate a phone console session id with the machine log, match its first 8 hex
+characters against the machine's `rtc session <s8>` and `closing session <s8>` lines.
 
 ## One session per connection; the same port (D-4645-3, D-4645-4)
 
@@ -290,7 +315,9 @@ best to worst `lan < tailnet < ssh < public < direct < relay`, and a source, ran
   (`src/lib/anywhere/endpoints.ts`): `lan` for non-internal RFC 1918 IPv4 on real interfaces
   (container bridges and `tailscale*` skipped), `tailnet` for `100.64.0.0/10`, and the
   Tailscale Serve name as `wss://<name>/ws/link` when `tailscale status --json` names this
-  machine and `https://<name>/api/environment` answers with our environment id. Discovery is
+  machine and `https://<name>/api/environment` answers with our environment id — only
+  addresses the bind host accepts (`bindHostAcceptsAddress`); a loopback-only bind, the
+  desktop default, advertises none (PAN-5758). Discovery is
   cached and refreshed every 10 min; `endpointsHash` (first 16 hex of SHA-256 over the sorted
   URLs) rides in every heartbeat so a peer refetches the descriptor only when something
   changed. Advertised routes the peer no longer lists are dropped; pairing and manual routes stay.

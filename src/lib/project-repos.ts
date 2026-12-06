@@ -143,7 +143,7 @@ export function resolveConfiguredRepos(
     sourceBranch: getRepoSourceBranch(repo, issueId),
     targetBranch: getRepoTargetBranch(repo, projectConfig),
     mergeOrder: index,
-    required: repo.readonly !== true,
+    required: repo.readonly !== true && repo.link_type !== 'symlink',
     ...(repo.ci === 'none' ? { ciNone: true } : {}),
   }));
 }

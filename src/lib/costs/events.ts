@@ -10,18 +10,20 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readFileSync,
-  readSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
+  writeSync,
 } from 'fs';
 import { open } from 'fs/promises';
 import { join } from 'path';
 import { homedir } from 'os';
 import type { EffortLevel } from '@overdeck/contracts';
 import { insertCostEvent } from '../overdeck/cost-sync.js';
+import type { SqliteDatabase } from '../database/driver.js';
 import { appendToWal } from './wal.js';
+import { JSONL_SCAN_CHUNK_BYTES, scanJsonlLinesSync, type JsonlScanOptions, type JsonlScanResult } from './jsonl-line-scan.js';
 
 // ============== Types ==============
 
@@ -48,6 +50,12 @@ export interface CostEvent {
 
   /** Effort the request ran at (PAN-4259); absent on legacy rows. */
   effort?: EffortLevel;
+
+  /** Which account served the request (PAN-6056, `costs/account-key.ts`); absent on legacy rows. */
+  accountKey?: string;
+
+  /** Set when the model had no price row at record time and `cost` is 0 (PAN-6056). */
+  warnings?: Array<{ type: 'unpriced-model'; provider: string | null; model: string; reason: string }>;
 }
 
 export interface EventMetadata {
@@ -78,85 +86,8 @@ function getEventsFile(): string {
   return join(getCostsDir(), 'events.jsonl');
 }
 
-const EVENT_READ_CHUNK_BYTES = 64 * 1024;
-
-type EventLineVisitor = (line: string, lineNumber: number, endOffset: number) => boolean | void;
-
-interface EventScanResult {
-  lineCount: number;
-  byteOffset: number;
-  lastLine: string | null;
-}
-
-/**
- * Scan the append-only event log with memory bounded by one chunk and one line.
- * Hot dashboard reads must never materialize the whole log: on a mature install
- * events.jsonl is hundreds of megabytes, and readFileSync + split retained roughly
- * 200 MB of garbage per request until V8 happened to run a major GC.
- */
-function scanEventLinesSync(options: {
-  startOffset?: number;
-  startLine?: number;
-  includeTrailingLine?: boolean;
-  visitor?: EventLineVisitor;
-} = {}): EventScanResult {
-  const eventsFile = getEventsFile();
-  const startOffset = Math.max(0, options.startOffset ?? 0);
-  const startLine = Math.max(0, options.startLine ?? 0);
-  if (!existsSync(eventsFile)) {
-    return { lineCount: startLine, byteOffset: startOffset, lastLine: null };
-  }
-
-  const fd = openSync(eventsFile, 'r');
-  const readBuffer = Buffer.allocUnsafe(EVENT_READ_CHUNK_BYTES);
-  let carry = Buffer.alloc(0);
-  let carryOffset = startOffset;
-  let position = startOffset;
-  let lineCount = startLine;
-  let byteOffset = startOffset;
-  let lastLine: string | null = null;
-  let stopped = false;
-
-  const visit = (lineBuffer: Buffer, endOffset: number): void => {
-    byteOffset = endOffset;
-    const line = lineBuffer.toString('utf8');
-    if (!line.trim()) return;
-
-    const lineNumber = lineCount;
-    lineCount += 1;
-    lastLine = line;
-    if (options.visitor?.(line, lineNumber, endOffset) === false) stopped = true;
-  };
-
-  try {
-    while (!stopped) {
-      const bytesRead = readSync(fd, readBuffer, 0, readBuffer.length, position);
-      if (bytesRead === 0) break;
-      position += bytesRead;
-
-      const chunk = readBuffer.subarray(0, bytesRead);
-      const data = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
-      let lineStart = 0;
-      for (let index = 0; index < data.length; index += 1) {
-        if (data[index] !== 0x0a) continue;
-        visit(data.subarray(lineStart, index), carryOffset + index + 1);
-        lineStart = index + 1;
-        if (stopped) break;
-      }
-
-      if (stopped) break;
-      carry = Buffer.from(data.subarray(lineStart));
-      carryOffset += lineStart;
-    }
-
-    if (!stopped && options.includeTrailingLine && carry.length > 0) {
-      visit(carry, carryOffset + carry.length);
-    }
-  } finally {
-    closeSync(fd);
-  }
-
-  return { lineCount, byteOffset, lastLine };
+function scanEventLinesSync(options: JsonlScanOptions = {}): JsonlScanResult {
+  return scanJsonlLinesSync(getEventsFile(), options);
 }
 
 function eventTimestampFromLine(line: string | null): string | null {
@@ -235,6 +166,17 @@ function ensureEventsFile(): void {
 
 // ============== Event Writing ==============
 
+export interface AppendCostEventOptions {
+  /**
+   * PAN-5879: the connection for the SQLite row. Omitted, the row goes through
+   * the shared door (getOverdeckDatabase). The cost hook passes an insert-only
+   * connection from openOverdeckDatabaseForInsert (overdeck/insert-only-db.ts),
+   * or null when overdeck.db does not exist; null skips the SQLite write and
+   * the JSONL line stays the record.
+   */
+  readonly db?: SqliteDatabase | null;
+}
+
 /**
  * Append a cost event to the log
  *
@@ -248,7 +190,7 @@ function ensureEventsFile(): void {
  * 2. Event timestamps provide ordering
  * 3. Aggregation is commutative (order doesn't affect totals)
  */
-export function appendCostEvent(event: CostEvent): void {
+export function appendCostEvent(event: CostEvent, options: AppendCostEventOptions = {}): void {
   ensureEventsFile();
 
   // Validate required fields
@@ -262,7 +204,8 @@ export function appendCostEvent(event: CostEvent): void {
 
   // Dual-write to SQLite (best-effort — JSONL remains canonical)
   try {
-    insertCostEvent(event);
+    if (options.db === undefined) insertCostEvent(event);
+    else if (options.db !== null) insertCostEvent(event, options.db);
   } catch (err) {
     console.error('[cost-events] SQLite write failed (continuing with JSONL):', err);
   }
@@ -346,7 +289,7 @@ export async function readEventsSince(startDate: string): Promise<CostEvent[]> {
     return events;
   }
   try {
-    const readBuffer = Buffer.allocUnsafe(EVENT_READ_CHUNK_BYTES);
+    const readBuffer = Buffer.allocUnsafe(JSONL_SCAN_CHUNK_BYTES);
     let carry = Buffer.alloc(0);
     let position = 0;
     for (;;) {
@@ -466,61 +409,93 @@ export function replaceEventsFile(events: CostEvent[]): void {
  *
  * Returns the number of duplicate events removed.
  */
+const DEDUP_WRITE_FLUSH_BYTES = 1024 * 1024;
+
 export function deduplicateEvents(): number {
-  if (!existsSync(getEventsFile())) {
+  const eventsFile = getEventsFile();
+  if (!existsSync(eventsFile)) {
     return 0;
   }
 
-  const content = readFileSync(getEventsFile(), 'utf-8');
-  const lines = content.split('\n').filter(line => line.trim());
+  const tempFile = `${eventsFile}.tmp`;
+  const fd = openSync(tempFile, 'w');
+  let pending: string[] = [];
+  let pendingChars = 0;
+  const flush = () => {
+    if (pending.length === 0) return;
+    // writeSync can return fewer bytes than requested (e.g. a nearly full
+    // disk); loop until every byte of the batch (at most ~1 MiB) lands.
+    const buffer = Buffer.from(pending.join(''), 'utf-8');
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += writeSync(fd, buffer, offset, buffer.length - offset);
+    }
+    pending = [];
+    pendingChars = 0;
+  };
 
-  const kept: CostEvent[] = [];
+  let total = 0;
+  let kept = 0;
   // requestId-based dedup: exact match (precise, PAN-238)
   const seenRequestIds = new Set<string>();
   // Legacy heuristic: (key → earliest timestamp ms) for events without requestId
   const seen = new Map<string, number>();
 
-  for (const line of lines) {
-    let event: CostEvent;
-    try {
-      event = JSON.parse(line) as CostEvent;
-    } catch {
-      // Preserve malformed lines by skipping them (they won't be re-written,
-      // which is intentional — replaceEventsFileSync only writes valid events)
-      continue;
-    }
+  try {
+    scanEventLinesSync({
+      includeTrailingLine: true,
+      visitor: (line) => {
+        total += 1; // the scanner already skips blank lines
+        let event: CostEvent;
+        try {
+          event = JSON.parse(line) as CostEvent;
+        } catch {
+          // Preserve malformed lines by skipping them (they won't be
+          // re-written, which is intentional — only valid events are kept)
+          return;
+        }
 
-    // Primary: requestId-based dedup — precise, no time-window needed
-    if (event.requestId) {
-      if (seenRequestIds.has(event.requestId)) {
-        continue; // Duplicate
-      }
-      seenRequestIds.add(event.requestId);
-      kept.push(event);
-      continue;
-    }
+        // Primary: requestId-based dedup — precise, no time-window needed
+        if (event.requestId) {
+          if (seenRequestIds.has(event.requestId)) {
+            return; // Duplicate
+          }
+          seenRequestIds.add(event.requestId);
+        } else {
+          // Fallback: 60-second window heuristic for events without requestId
+          const key = `${event.agentId}|${event.issueId}|${event.model}|${event.input}|${event.output}|${event.cacheRead}|${event.cacheWrite}`;
+          const tsMs = new Date(event.ts).getTime();
 
-    // Fallback: 60-second window heuristic for events without requestId
-    const key = `${event.agentId}|${event.issueId}|${event.model}|${event.input}|${event.output}|${event.cacheRead}|${event.cacheWrite}`;
-    const tsMs = new Date(event.ts).getTime();
+          // Compare to the last KEPT event for this key.
+          // Two events are duplicates if they have the same token fields and
+          // timestamps within 60 seconds of the most recently kept event
+          // (race condition window). Strict < preserves events exactly 60
+          // seconds apart as legitimate.
+          const lastKeptMs = seen.get(key);
+          if (lastKeptMs !== undefined && Math.abs(tsMs - lastKeptMs) < 60_000) {
+            return; // Duplicate within 60-second window
+          }
+          seen.set(key, tsMs);
+        }
 
-    // Compare to the last KEPT event for this key.
-    // Two events are duplicates if they have the same token fields and timestamps
-    // within 60 seconds of the most recently kept event (race condition window).
-    // Strict < preserves events exactly 60 seconds apart as legitimate.
-    const lastKeptMs = seen.get(key);
-    if (lastKeptMs !== undefined && Math.abs(tsMs - lastKeptMs) < 60_000) {
-      continue; // Duplicate within 60-second window
-    }
-
-    seen.set(key, tsMs);
-    kept.push(event);
+        const out = `${JSON.stringify(event)}\n`;
+        pending.push(out);
+        pendingChars += out.length;
+        kept += 1;
+        if (pendingChars >= DEDUP_WRITE_FLUSH_BYTES) flush();
+      },
+    });
+    flush();
+  } catch (err) {
+    closeSync(fd);
+    rmSync(tempFile, { force: true });
+    throw err;
   }
+  closeSync(fd);
 
-  const removed = lines.length - kept.length;
-  if (removed > 0) {
-    replaceEventsFile(kept);
-  }
+  const removed = total - kept;
+  if (removed > 0) renameSync(tempFile, eventsFile);
+  else rmSync(tempFile, { force: true });
   return removed;
 }
 

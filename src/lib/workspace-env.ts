@@ -89,24 +89,34 @@ function resolveWorkspaceEnvDir(workingDir: string, project: ProjectConfig | nul
   }
 }
 
-/**
- * `export KEY=value` launcher-script lines for the opted-in workspace .env, in
- * shell-safe form.
- */
-export function workspaceEnvLauncherLines(
+/** The opted-in workspace .env an agent launched in `workingDir` gets, or `{}`. */
+export function workspaceEnvForLaunch(
   workingDir: string,
   findProject: (workspacePath: string) => ProjectConfig | null = findProjectByPath,
-): string[] {
+): Record<string, string> {
   // A malformed projects.yaml must not make launcher script generation fatal
   // over an opt-in convenience feature.
   let project: ProjectConfig | null;
   try {
     project = findProject(workingDir);
   } catch {
-    return [];
+    return {};
   }
   const envDir = resolveWorkspaceEnvDir(workingDir, project);
-  if (!envDir) return [];
-  const env = loadWorkspaceEnvForProject(project, envDir);
-  return Object.entries(env).map(([k, v]) => `export ${k}=${shellQuote(v)}`);
+  if (!envDir) return {};
+  return loadWorkspaceEnvForProject(project, envDir);
+}
+
+/**
+ * `export KEY=value` launcher-script lines for the opted-in workspace .env, in
+ * shell-safe form. Never used for an isolated launch: the agent can write the
+ * .env, and the launcher's environment reaches Claude Code, its hooks and its
+ * MCP servers, which run outside the sandbox (PAN-5754). An isolated Claude
+ * Code agent gets the values in its sandboxed Bash only (`CLAUDE_ENV_FILE`).
+ */
+export function workspaceEnvLauncherLines(
+  workingDir: string,
+  findProject: (workspacePath: string) => ProjectConfig | null = findProjectByPath,
+): string[] {
+  return Object.entries(workspaceEnvForLaunch(workingDir, findProject)).map(([k, v]) => `export ${k}=${shellQuote(v)}`);
 }

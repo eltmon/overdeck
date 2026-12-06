@@ -1,0 +1,379 @@
+{
+  "generatedAt": "2026-12-05T17:00:19.196Z",
+  "refreshMinutes": 5,
+  "claudePolling": true,
+  "providers": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://claude.ai/settings/usage",
+      "activeAccountKey": "claude:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "claude:native",
+          "provider": "claude",
+          "label": "Claude Code sign-in",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": true
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://chatgpt.com/#settings/Usage",
+      "activeAccountKey": "codex:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "codex:native",
+          "provider": "codex",
+          "label": "Codex sign-in",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": true
+        }
+      ]
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi Code",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "kimi:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "kimi:native",
+          "provider": "kimi",
+          "label": "Kimi Code",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "grok:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "grok:native",
+          "provider": "grok",
+          "label": "Grok",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "zai",
+      "name": "z.ai",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://z.ai/manage-apikey/subscription",
+      "activeAccountKey": "zai:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "zai:native",
+          "provider": "zai",
+          "label": "z.ai",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "opencode-go",
+      "name": "OpenCode Go",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "opencode-go:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "opencode-go:native",
+          "provider": "opencode-go",
+          "label": "OpenCode Go",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://cursor.com/dashboard?tab=usage",
+      "activeAccountKey": "cursor:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "cursor:native",
+          "provider": "cursor",
+          "label": "Cursor",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "Copilot",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://github.com/settings/copilot",
+      "activeAccountKey": "copilot:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "copilot:native",
+          "provider": "copilot",
+          "label": "Copilot",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "minimax",
+      "name": "MiniMax",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://platform.minimax.io/user-center/payment/coding-plan",
+      "activeAccountKey": "minimax:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "minimax:native",
+          "provider": "minimax",
+          "label": "MiniMax",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": "https://platform.deepseek.com/usage",
+      "activeAccountKey": "deepseek:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "deepseek:native",
+          "provider": "deepseek",
+          "label": "DeepSeek",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "antigravity:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "antigravity:native",
+          "provider": "antigravity",
+          "label": "Antigravity",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    },
+    {
+      "id": "muse",
+      "name": "Muse",
+      "plan": null,
+      "planLong": null,
+      "manageUsageUrl": null,
+      "activeAccountKey": "muse:native",
+      "preferredAccountKey": null,
+      "accounts": [
+        {
+          "key": "muse:native",
+          "provider": "muse",
+          "label": "Muse",
+          "email": null,
+          "isNative": true,
+          "plan": null,
+          "status": "not_configured",
+          "error": null,
+          "stale": false,
+          "source": null,
+          "checkedAt": null,
+          "lastGoodAt": null,
+          "windows": [],
+          "credits": null,
+          "breakdown": [],
+          "routingRank": null,
+          "resetCredits": null,
+          "needsSignIn": false
+        }
+      ]
+    }
+  ]
+}

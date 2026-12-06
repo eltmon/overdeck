@@ -832,3 +832,21 @@ describe('chat ModelPicker dropdown portal (PAN-4266)', () => {
     await waitFor(() => expect(screen.queryByTestId('model-picker-dropdown')).not.toBeInTheDocument());
   });
 });
+
+describe('chat ModelPicker trigger tooltip (PAN-6168)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installFetchMock();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sets the trigger title to the full model label', () => {
+    render(<ModelPicker value="claude-fable-5" onChange={vi.fn()} />);
+
+    const trigger = screen.getByText('Claude Fable 5 (1M context)').closest('button');
+    expect(trigger).toHaveAttribute('title', 'Claude Fable 5 (1M context)');
+  });
+});

@@ -3,6 +3,7 @@
 
 /* The Stage is a row: the main column, then the work dock (PAN-5289 B-D2). */
 .stage {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: row;
@@ -605,13 +606,6 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-}
-
-.browserFrame {
-  width: 100%;
-  height: 100%;
-  border: none;
-  background: var(--background);
 }
 
 /* Sub-toggle panes (e.g. PlanPane, DocsPane) */

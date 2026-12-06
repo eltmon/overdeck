@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ResourceHistoryRange } from '../../../types';
+import { useMoneyFormat } from '../../../lib/displayCurrency';
 import {
   clusterMarkers,
   findGaps,
@@ -88,6 +89,7 @@ function Swatch({ series }: { series: SeriesDef }) {
 }
 
 export function HistoryChart({ history, range, visible, onMarkerActivate }: HistoryChartProps) {
+  const { formatCost, display } = useMoneyFormat();
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(FALLBACK_WIDTH);
@@ -153,9 +155,9 @@ export function HistoryChart({ history, range, visible, onMarkerActivate }: Hist
       top: last.top + last.height + PANEL_GAP,
       height: smallHeight,
       max,
-      title: 'Dollars per hour',
+      title: 'Cost per hour',
       ticks: [0, max / 2, max],
-      tickLabel: (value) => `$${value.toFixed(2)}`,
+      tickLabel: (value) => formatCost(value),
     });
   }
   const lastPanel = panels[panels.length - 1]!;
@@ -374,12 +376,12 @@ export function HistoryChart({ history, range, visible, onMarkerActivate }: Hist
           </div>
           {shown.map(({ series, points }) => {
             const point = nearestPoint(points, hoverT, resolutionMs);
-            const peak = point && point.max > point.value ? ` · peak ${formatValue(series, point.max)}` : '';
+            const peak = point && point.max > point.value ? ` · peak ${formatValue(series, point.max, display)}` : '';
             return (
               <div key={series.id} className="flex items-center gap-2" data-readout-series={series.id}>
                 <Swatch series={series} />
                 <span className="text-foreground">{series.label}</span>
-                <span className="ml-auto font-medium tabular-nums text-foreground">{formatValue(series, point?.value ?? null)}{peak}</span>
+                <span className="ml-auto font-medium tabular-nums text-foreground">{formatValue(series, point?.value ?? null, display)}{peak}</span>
               </div>
             );
           })}

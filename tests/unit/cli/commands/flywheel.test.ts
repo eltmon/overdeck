@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   resolveFlywheelProjectRoot: vi.fn(),
   readFlywheelReportFile: vi.fn(),
   computeSubstrateStats: vi.fn(),
+  cliHeadroomWarnings: vi.fn(async (): Promise<string[]> => []),
 }));
+vi.mock('../../../../src/lib/plan-usage/headroom.js', () => ({ cliHeadroomWarnings: mocks.cliHeadroomWarnings }));
 
 vi.mock('../../../../src/lib/flywheel/actions.js', () => ({
   startFlywheel: mocks.startFlywheel,
@@ -96,6 +98,26 @@ describe('pan flywheel verbs (PAN-3964 FR-6)', () => {
     mocks.startFlywheel.mockResolvedValue({ session: 'conv-flywheel', harness: 'claude-code', model: 'm', prompt: '/pan-flywheel b1', cwd: '/r' });
     await run('start', '--orders', 'b1', '--fresh');
     expect(mocks.startFlywheel).toHaveBeenCalledWith(expect.objectContaining({ orders: 'b1', fresh: true }));
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  // PAN-6057 preflight-flywheel.ac3
+  it('start prints each headroom line in yellow after the start confirmation', async () => {
+    const line = 'Headroom: Claude weekly limit at 84% (resets Sat 4:00 PM). The run starts anyway.';
+    mocks.cliHeadroomWarnings.mockResolvedValueOnce([line]);
+    mocks.startFlywheel.mockResolvedValue({ session: 'conv-flywheel', harness: 'claude-code', model: 'm', prompt: '/pan-flywheel', cwd: '/r' });
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((text: unknown) => void logged.push(String(text)));
+    try {
+      await run('start');
+    } finally {
+      spy.mockRestore();
+    }
+    const started = logged.findIndex((text) => text.includes('Flywheel started'));
+    const warned = logged.findIndex((text) => text.includes(line));
+    expect(started).toBeGreaterThanOrEqual(0);
+    expect(warned).toBeGreaterThan(started);
+    expect(mocks.cliHeadroomWarnings).toHaveBeenCalledWith('flywheel');
     expect(process.exitCode).toBeUndefined();
   });
 

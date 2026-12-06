@@ -7,6 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { formatDisplayCost } from './currency/display.js';
 import { COSTS_DIR } from './paths.js';
 
 // ============== Types ==============
@@ -632,7 +633,7 @@ export function generateReport(startDate: string, endDate: string): string {
     '',
     '## Summary',
     '',
-    `- **Total Cost:** $${summary.totalCost.toFixed(2)}`,
+    `- **Total Cost:** ${formatDisplayCost(summary.totalCost)}`,
     `- **Total Entries:** ${summary.entryCount}`,
     `- **Total Tokens:** ${summary.totalTokens.total.toLocaleString()}`,
     `  - Input: ${summary.totalTokens.input.toLocaleString()}`,
@@ -643,7 +644,7 @@ export function generateReport(startDate: string, endDate: string): string {
   ];
 
   for (const [provider, cost] of Object.entries(summary.byProvider)) {
-    lines.push(`- **${provider}:** $${cost.toFixed(2)}`);
+    lines.push(`- **${provider}:** ${formatDisplayCost(cost)}`);
   }
 
   lines.push('');
@@ -651,7 +652,7 @@ export function generateReport(startDate: string, endDate: string): string {
   lines.push('');
 
   for (const [model, cost] of Object.entries(summary.byModel)) {
-    lines.push(`- **${model}:** $${cost.toFixed(2)}`);
+    lines.push(`- **${model}:** ${formatDisplayCost(cost)}`);
   }
 
   if (Object.keys(summary.byIssue).length > 0) {
@@ -663,19 +664,9 @@ export function generateReport(startDate: string, endDate: string): string {
       .sort(([, a], [, b]) => b - a);
 
     for (const [issue, cost] of sortedIssues.slice(0, 10)) {
-      lines.push(`- **${issue}:** $${cost.toFixed(2)}`);
+      lines.push(`- **${issue}:** ${formatDisplayCost(cost)}`);
     }
   }
 
   return lines.join('\n');
-}
-
-/**
- * Format cost for display
- */
-export function formatCost(cost: number, currency: string = 'USD'): string {
-  if (currency === 'USD') {
-    return `$${cost.toFixed(4)}`;
-  }
-  return `${cost.toFixed(4)} ${currency}`;
 }

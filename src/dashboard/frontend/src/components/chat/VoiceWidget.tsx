@@ -13,7 +13,8 @@ export function VoiceWidget({
   onStateChange,
   autoStartToken = 0,
 }: {
-  conversation: Conversation;
+  /** Absent on Home, before any conversation exists (PAN-6032); only the header label uses it. */
+  conversation?: Pick<Conversation, 'name'>;
   onInsert: (text: string) => void;
   onSendDirect: (text: string) => void;
   onStateChange?: (state: { isListening: boolean; error: string | null }) => void;
@@ -96,7 +97,7 @@ export function VoiceWidget({
       <div className={styles.voiceWidgetHeader}>
         <div>
           <div className={styles.voiceWidgetTitle}>Voice input</div>
-          <div className={styles.voiceWidgetMeta}>{conversation.name}</div>
+          <div className={styles.voiceWidgetMeta}>{conversation?.name ?? 'New conversation'}</div>
         </div>
         <div className={styles.voiceModeToggle} role="group" aria-label="Voice send mode">
           <button

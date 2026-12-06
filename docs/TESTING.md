@@ -208,6 +208,16 @@ job).
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
+### CPU-bound differential corpora over the 5 s default
+
+A differential test that runs every variant of every route through the gate and the router grows
+with routes × table rows, so it can pass locally and time out on a loaded CI runner as routes are
+added. Build each lookup once (a `Map` keyed by the same string the scan compared, keeping the
+first row for a key) and memoize pure per-target lookups by their input, then give the case an
+explicit `it(name, { timeout: 30_000 }, fn)`. Never memoize a production lookup keyed by request
+input. Example: the PAN-5747 case in `src/dashboard/server/__tests__/route-auth-policy.test.ts`
+(PAN-6160).
+
 ### Real-I/O tests over the 5 s default
 
 A case that runs many real subprocesses (git, a bare remote, several clones) can pass locally
@@ -231,6 +241,84 @@ env state is reused, or a separate process per attempt. Remove fixture directori
 writes do not fail cleanup with `ENOTEMPTY`.
 
 Example: `tests/unit/lib/vault/two-machine.e2e.test.ts` (PAN-5783).
+
+### Fake timers over real I/O
+
+`vi.advanceTimersByTimeAsync()` fires fake timers and yields a few event-loop turns. It does
+not wait for real filesystem, database or network work. A test whose subject does real I/O
+after a faked timer fires must await that work's completion directly: wrap the injected
+factory to record the promise the timer's callback returns (as the vault-service integration
+test wraps the real `createSyncLoop`), await it, and only then advance to the next timer.
+While awaiting, keep advancing the clock in small steps and yield a short real-time wait
+through a `setTimeout` captured before fake timers are installed (`settleWithRealIo` in
+`vault-service.test.ts`). Pace it with real time: a loop of fake advances alone can starve
+real I/O and push the faked `Date.now()` hours or days ahead.
+
+Teardown that awaits real work against a budget timer on the fake clock never ends on its
+own. Advance the clock past the budget before awaiting (`const stopped = stop(); await
+vi.advanceTimersByTimeAsync(budget); await stopped;`). If the stop call gives up on in-flight
+work when its budget runs out, also wait for that work to finish before restoring the
+environment or deleting fixtures, or it runs on into the next test. A hook that times out
+keeps running; its later `vi.useRealTimers()` turns off the retry's fake timers, and the
+retry fails with `A function to advance timers was called but the timers APIs are not mocked`
+(PAN-5953).
+
+A unit test of a function that takes a deps object passes every field. A missed field falls
+back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `journalctl`) or
+read the shared worker home. Guard the file with the spawn ledger and an `afterEach` that
+expects no records.
+
+Examples: `tests/unit/dashboard/server/services/vault-service.test.ts` and
+`tests/unit/lib/cloister/memory-pressure-patrol.test.ts` (PAN-5953).
+
+### Reproducing a CI runner stall
+
+A CI stall does not reproduce by looping the test. Slow down only the operation under
+suspicion. For a spawned host tool, put a shim earlier on `PATH` that sleeps before acting:
+
+```sh
+#!/bin/sh
+echo "fake journalctl $*" >> "${FAKE_JLOG:-/dev/null}"
+sleep "${FAKE_JSLEEP:-3}"
+exit 0
+```
+
+For real filesystem I/O, pass `NODE_OPTIONS="--import <file>"` with a preload that wraps
+`fs.promises` calls in a real delay and calls `syncBuiltinESMExports()` (the Vitest fork
+inherits `NODE_OPTIONS`):
+
+```js
+// Probe only (do not commit): delay async fs/promises calls on matching paths by real wall-clock
+// time, optionally only after the first SLOW_FS_AFTER matching calls, to simulate a CI I/O stall.
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const realSetTimeout = globalThis.setTimeout;
+const ms = Number(process.env.SLOW_FS_MS ?? '200');
+const after = Number(process.env.SLOW_FS_AFTER ?? '0');
+const match = new RegExp(process.env.SLOW_FS_MATCH ?? '.');
+const log = process.env.SLOW_FS_LOG === '1';
+let seen = 0;
+const names = ['open', 'readFile', 'writeFile', 'stat', 'lstat', 'readdir', 'mkdir', 'rm', 'rename', 'appendFile', 'copyFile', 'unlink', 'access'];
+for (const name of names) {
+  const orig = fs.promises[name];
+  if (typeof orig !== 'function') continue;
+  fs.promises[name] = async function (...args) {
+    if (match.test(String(args[0]))) {
+      seen++;
+      if (log) process.stderr.write(`[slow-fs] #${seen} ${name} ${String(args[0])}\n`);
+      if (seen > after) await new Promise((r) => realSetTimeout(r, ms));
+    }
+    return orig.apply(this, args);
+  };
+}
+syncBuiltinESMExports();
+```
+
+Run with `CI=true` so the retry runs, because retry poisoning only shows on the second
+attempt: a timed-out first attempt's abandoned hook or body can keep running and corrupt the
+retry's environment or module-level state (see "Real-I/O tests over the 5 s default" above).
+Both shims are scratch-only: keep them in the session scratchpad, never commit them to the
+repo or leave them in `/tmp`.
 
 ### Signals and fixture PIDs
 
@@ -284,6 +372,7 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - Browser specs under `tests/e2e/*.spec.ts` run inside the default unit shards. Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767). Moving these specs to a serial lane is PAN-4733.
 - Every browser spec that starts its own Vite dev server takes three things from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). `issue-tree.spec.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
+- A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
 - A spec whose isolated dashboard runs Resume all (restart recovery) passes `OVERDECK_RESTART_RECOVERY_IN_PEER: '1'` in `env` to start the service in a peer dashboard (`OVERDECK_DISABLE_DEACON=1`, which the fixture sets) at all, and `OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'` so the resume does not wait for the resource governor on a loaded runner; without the `_IN_PEER` switch, the service never starts and `_ADMIT_ALL` has nothing to override. The governor wait itself is covered by the fake-timer unit test in `backend-restart-recovery.test.ts` (PAN-5836).
 
 **Playwright patterns:**

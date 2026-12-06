@@ -16,6 +16,7 @@ import { WRITE_TOOLS } from '../../../../src/lib/mcp/tools-write.js';
 
 const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_machines: { method: 'GET', path: '/api/fleet/machines' },
+  get_plan_usage: { method: 'GET', path: '/api/plan-usage' },
   list_conversations: { method: 'GET', path: '/api/conversations' },
   search_conversations: { method: 'GET', path: '/api/palette/search' },
   read_conversation: { method: 'GET', path: '/api/conversations/conv-a/messages' },

@@ -22,11 +22,13 @@ import { getEventStore } from '../event-store.js';
 import { getAgentRuntimeState, getAgentState, listRunningAgents, type AgentState } from '../../../lib/agents.js';
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
-import { hasDashboardInternalToken } from './dashboard-auth.js';
+import { resolveRequestCredential } from './dashboard-auth.js';
+import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
 import { ReadModelService } from '../read-model.js';
 import { clearConversationFailureState, getConversationByClaudeSessionId, getConversationByTmuxSession, markConversationActive, updateConversationTitle, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { memoryIdentityForConversation } from '../../../lib/memory/conversation-identity.js';
 import { derivePromptTitle } from '../../../lib/conversations/transcript-summary.js';
+import { captureTurnSnapshot, TURN_BEGIN_DEDUP_MS } from '../../../lib/conversations/turn-snapshots.js';
 import { generateAiTitle, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { handleTurnComplete } from '../../../lib/overdeck/title-refinement.js';
 import { clearPermissionRequest, listPermissionRequests, recordPermissionRequest } from '../../../lib/overdeck/conversation-permission-registry.js';
@@ -421,12 +423,27 @@ async function resolveWithTimeout<T>(
   }
 }
 
+/** PAN-5754 D-16: the internal token, or an agent token whose agent or conversation owns the body's session. */
+function authorizeHookSession(
+  request: HttpServerRequest.HttpServerRequest,
+  body: Record<string, unknown>,
+  resolveAgentIdBySessionId: (sessionId: string) => Promise<string | null>,
+  bodyNamesAgent: boolean,
+): Promise<SelfAuthResult> {
+  return authorizeInternalOrSessionOwner(
+    request,
+    bodyString(body, 'session_id', 'sessionId'),
+    resolveAgentIdBySessionId,
+    bodyNamesAgent ? bodyString(body, 'agentId') : null,
+  );
+}
+
 const postMemoryInjectRoute = HttpRouter.add(
   'POST',
   '/api/memory/inject',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (!hasDashboardInternalToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    if (!hasInternalOrAgentToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
     const rawBody = yield* request.text;
 
     let body: Record<string, unknown>;
@@ -438,6 +455,8 @@ const postMemoryInjectRoute = HttpRouter.add(
 
     const readModel = yield* ReadModelService;
     const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
+    const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
+    if (!auth.ok) return auth.response;
     const result = yield* Effect.promise(() => handleMemoryInjectFastPathBody(body, {
       resolveAgentIdBySessionId,
       docsConfig: loadConfigSync().config.docs,
@@ -451,7 +470,7 @@ const postMemorySessionStartRoute = HttpRouter.add(
   '/api/memory/session/start',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (!hasDashboardInternalToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    if (!hasInternalOrAgentToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
     const rawBody = yield* request.text;
 
     let body: Record<string, unknown>;
@@ -462,9 +481,10 @@ const postMemorySessionStartRoute = HttpRouter.add(
     }
 
     const readModel = yield* ReadModelService;
-    const result = yield* Effect.promise(() => handleMemorySessionStartBody(body, {
-      resolveAgentIdBySessionId: async (sessionId) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId)),
-    }));
+    const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
+    const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
+    if (!auth.ok) return auth.response;
+    const result = yield* Effect.promise(() => handleMemorySessionStartBody(body, { resolveAgentIdBySessionId }));
     if (result.status === 'subagent' || result.status === 'disabled') {
       return HttpServerResponse.text('', { status: 204 });
     }
@@ -492,7 +512,7 @@ const postMemoryTurnRoute = HttpRouter.add(
   '/api/memory/turn',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (!hasDashboardInternalToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    if (!hasInternalOrAgentToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
     const rawBody = yield* request.text;
 
     let body: Record<string, unknown>;
@@ -503,9 +523,10 @@ const postMemoryTurnRoute = HttpRouter.add(
     }
 
     const readModel = yield* ReadModelService;
-    const result = yield* Effect.promise(() => handleMemoryTurnBody(body, {
-      resolveAgentIdBySessionId: async (sessionId) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId)),
-    }));
+    const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
+    const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
+    if (!auth.ok) return auth.response;
+    const result = yield* Effect.promise(() => handleMemoryTurnBody(body, { resolveAgentIdBySessionId }));
     if (result.status === 'subagent' || result.status === 'disabled') return HttpServerResponse.text('', { status: 204 });
     if (result.status === 'error') return jsonResponse({ ok: false, error: result.error }, { status: result.statusCode });
 
@@ -527,6 +548,13 @@ const postPermissionEventRoute = HttpRouter.add(
       return jsonResponse({ error: 'invalid JSON' }, { status: 400 });
     }
 
+    // PAN-5754 D-16: an agent token may report only its own session's permission events.
+    // Requests with no agent token keep today's behaviour (the gate already admitted them).
+    if (agentTokenIdentity(resolveRequestCredential(request)) !== null) {
+      const readModel = yield* ReadModelService;
+      const auth = yield* Effect.promise(() => authorizeHookSession(request, body, async (sessionId) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId)), false));
+      if (!auth.ok) return auth.response;
+    }
     return jsonResponse(yield* Effect.promise(() => handlePermissionEventBody(body)));
   })),
 );
@@ -612,7 +640,11 @@ export async function handlePermissionEventBody(
 export interface HandleUserPromptSubmitBodyOptions {
   resolveSessionFile?: (conv: LegacyConversation) => Promise<string | null>;
   generateAiTitle?: typeof generateAiTitle;
+  /** PAN-6022: the turn's begin snapshot, awaited before the hook is answered. */
+  captureTurnBegin?: (conv: LegacyConversation) => Promise<unknown>;
 }
+
+const defaultCaptureTurnBegin = (conv: LegacyConversation) => captureTurnSnapshot(conv, 'begin', { budgetMs: 3_000, skipIfBeganWithinMs: TURN_BEGIN_DEDUP_MS });
 
 export async function handleUserPromptSubmitBody(
   body: Record<string, unknown>,
@@ -630,6 +662,8 @@ export async function handleUserPromptSubmitBody(
   }
 
   healFailedForkVerdictOnLiveActivity(conv);
+  // PAN-6022: Claude Code blocks on this hook, so a snapshot taken here precedes the turn's first tool call.
+  await (options.captureTurnBegin ?? defaultCaptureTurnBegin)(conv).catch(() => undefined);
 
   if (conv.titleSource === 'default') {
     const derivedTitle = derivePromptTitle(prompt);
@@ -651,7 +685,7 @@ const postUserPromptSubmitRoute = HttpRouter.add(
   '/api/hooks/user-prompt-submit',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (!hasDashboardInternalToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    if (!hasInternalOrAgentToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
     const rawBody = yield* request.text;
 
     let body: Record<string, unknown>;
@@ -661,6 +695,9 @@ const postUserPromptSubmitRoute = HttpRouter.add(
       return jsonResponse({ error: 'invalid JSON' }, { status: 400 });
     }
 
+    const readModel = yield* ReadModelService;
+    const auth = yield* Effect.promise(() => authorizeHookSession(request, body, async (sessionId) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId)), false)); // PAN-5754 D-16
+    if (!auth.ok) return auth.response;
     const result = yield* Effect.promise(() => handleUserPromptSubmitBody(body));
     return jsonResponse(result);
   })),
@@ -694,7 +731,7 @@ const postTurnCompleteRoute = HttpRouter.add(
   '/api/hooks/turn-complete',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (!hasDashboardInternalToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    if (!hasInternalOrAgentToken(request)) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
     const rawBody = yield* request.text;
 
     let body: Record<string, unknown>;
@@ -704,6 +741,9 @@ const postTurnCompleteRoute = HttpRouter.add(
       return jsonResponse({ error: 'invalid JSON' }, { status: 400 });
     }
 
+    const readModel = yield* ReadModelService;
+    const auth = yield* Effect.promise(() => authorizeHookSession(request, body, async (sessionId) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId)), false)); // PAN-5754 D-16
+    if (!auth.ok) return auth.response;
     const result = yield* Effect.promise(() => handleTurnCompleteBody(body));
     return jsonResponse(result);
   })),

@@ -8,6 +8,17 @@ import {
   type SpawnRestart,
   type SupervisorWatchdogConfig,
 } from '../watchdog.js';
+import type { CpuPressureVerdict } from '../../lib/cloister/cpu-pressure.js';
+function cpuVerdict(saturated: boolean): CpuPressureVerdict {
+  return {
+    saturated,
+    signal: 'psi-some-avg60',
+    reading: saturated ? 54.09 : 10.47,
+    threshold: 50,
+    psiSomeAvg10: saturated ? 46.76 : 6.44,
+  };
+}
+
 const originalOverdeckHome = process.env.OVERDECK_HOME;
 let testHome: string;
 
@@ -17,6 +28,7 @@ const config: SupervisorWatchdogConfig = {
   pollMs: 10_000,
   failThreshold: 1,
   busyFailThreshold: 12,
+  starvedMaxMs: 15 * 60_000,
   maxRestarts: 3,
   windowMs: 5 * 60_000,
   requestTimeoutMs: 2_000,
@@ -41,6 +53,7 @@ function makeWatchdog(overrides: Partial<{
   spawnRestart: SpawnRestart;
   config: SupervisorWatchdogConfig;
   evictPortHoldersFn: (port: number) => Promise<{ pids: number[]; error: string | null }>;
+  assessCpuPressureFn: () => Promise<CpuPressureVerdict>;
 }> = {}): SupervisorWatchdog {
   const spawns = overrides.spawns ?? { count: 0 };
   const logs = overrides.logs ?? [];
@@ -61,6 +74,8 @@ function makeWatchdog(overrides: Partial<{
       return { pid: 1000 + spawns.count, error: null };
     }),
     evictPortHoldersFn: overrides.evictPortHoldersFn,
+    // Never read the real host's /proc/pressure/cpu in tests.
+    assessCpuPressureFn: overrides.assessCpuPressureFn ?? (async () => cpuVerdict(false)),
     fetchFn: overrides.fetchFn ?? (async (input) => {
       if (input.endsWith('/api/deacon/status')) {
         return {
@@ -112,9 +127,11 @@ describe('SupervisorWatchdog', () => {
     await watchdog.checkOnce();
 
     expect(spawns.count).toBe(1);
+    // PAN-5974: the predecessor's streak does not carry over to the successor.
     expect(watchdog.status()).toMatchObject({
       healthy: false,
-      consecutiveFailures: 3,
+      consecutiveFailures: 0,
+      consecutiveHardFailures: 0,
       gaveUp: false,
     });
   });
@@ -165,7 +182,8 @@ describe('SupervisorWatchdog', () => {
     await watchdog.checkOnce();
 
     expect(spawns.count).toBe(1);
-    expect(watchdog.status().consecutiveHardFailures).toBe(3);
+    // PAN-5974: a spawned restart resets the streak for the successor.
+    expect(watchdog.status().consecutiveHardFailures).toBe(0);
     expect(logs.some((msg) => msg.includes('dashboard unreachable'))).toBe(true);
   });
 
@@ -310,8 +328,8 @@ describe('SupervisorWatchdog', () => {
     expect(spawns.count).toBe(1);
     expect(watchdog.status()).toMatchObject({
       healthy: false,
-      consecutiveFailures: 1,
-      consecutiveHardFailures: 1,
+      consecutiveFailures: 0,
+      consecutiveHardFailures: 0,
     });
     expect(watchdog.status().lastError).toContain('mode=peer');
   });
@@ -334,8 +352,8 @@ describe('SupervisorWatchdog', () => {
     expect(spawns.count).toBe(1);
     expect(watchdog.status()).toMatchObject({
       healthy: false,
-      consecutiveFailures: 1,
-      consecutiveHardFailures: 1,
+      consecutiveFailures: 0,
+      consecutiveHardFailures: 0,
     });
     expect(watchdog.status().lastError).toContain('/other-repo');
   });
@@ -432,7 +450,7 @@ describe('SupervisorWatchdog', () => {
     expect(spawns.count).toBe(1);
     expect(watchdog.status()).toMatchObject({
       healthy: false,
-      consecutiveFailures: 3,
+      consecutiveFailures: 0,
       consecutiveHardFailures: 0,
     });
     expect(watchdog.status().lastError).toContain('deacon patrol heartbeat stale');
@@ -809,5 +827,230 @@ describe('SupervisorWatchdog', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// PAN-5974: restart storm under host CPU contention. Only Date is faked: each
+// poll is driven by awaiting checkOnce(), so the watchdog's real file I/O
+// (state, restart lock) always finishes before the clock moves on.
+describe('SupervisorWatchdog under CPU starvation (PAN-5974)', () => {
+  const POLL_MS = 10_000;
+  const START = Date.parse('2026-12-03T20:20:00.000Z');
+
+  beforeEach(() => {
+    testHome = join(tmpdir(), `overdeck-watchdog-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    process.env.OVERDECK_HOME = testHome;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(START);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalOverdeckHome === undefined) {
+      delete process.env.OVERDECK_HOME;
+    } else {
+      process.env.OVERDECK_HOME = originalOverdeckHome;
+    }
+    rmSync(testHome, { recursive: true, force: true });
+  });
+
+  async function poll(watchdog: SupervisorWatchdog, times = 1): Promise<void> {
+    for (let i = 0; i < times; i += 1) {
+      vi.setSystemTime(Date.now() + POLL_MS);
+      await watchdog.checkOnce();
+    }
+  }
+
+  const starvationConfig: SupervisorWatchdogConfig = {
+    ...config,
+    failThreshold: 3,
+    busyFailThreshold: 12,
+    bootGraceMs: 300_000,
+    starvedMaxMs: 15 * 60_000,
+  };
+
+  it('does not restart a timing-out dashboard while host CPU is saturated', async () => {
+    const spawns = { count: 0 };
+    const logs: string[] = [];
+    const pressure = vi.fn(async () => cpuVerdict(true));
+    const watchdog = makeWatchdog({
+      spawns,
+      logs,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      assessCpuPressureFn: pressure,
+    });
+
+    // Past the supervisor's own boot grace, then 10 minutes of timeouts.
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 60);
+
+    expect(spawns.count).toBe(0);
+    expect(pressure).toHaveBeenCalled();
+    expect(watchdog.status()).toMatchObject({
+      healthy: false,
+      consecutiveFailures: 60,
+      restartInProgress: false,
+      restartBlockedReason: 'host CPU saturated (psi-some-avg60 54.09 >= 50): dashboard starved, not dead',
+      gaveUp: false,
+    });
+    expect(logs.filter((msg) => msg.includes('host CPU saturated'))).toHaveLength(1);
+  });
+
+  it('restarts a starved dashboard once the saturated timeout streak outlasts starvedMaxMs', async () => {
+    const spawns = { count: 0 };
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      assessCpuPressureFn: async () => cpuVerdict(true),
+    });
+
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 89);
+    expect(spawns.count).toBe(0);
+
+    // The streak began on the first poll; poll 91 is 15 minutes after it.
+    await poll(watchdog, 2);
+    expect(spawns.count).toBe(1);
+  });
+
+  it('restarts a dead dashboard at once even while host CPU is saturated', async () => {
+    const spawns = { count: 0 };
+    const pressure = vi.fn(async () => cpuVerdict(true));
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      config: { ...starvationConfig, bootGraceMs: 0 },
+      assessCpuPressureFn: pressure,
+    });
+
+    // fetchOk false and no timeout: every probe is a 503, i.e. a hard failure.
+    await poll(watchdog, 3);
+
+    expect(spawns.count).toBe(1);
+    expect(pressure).not.toHaveBeenCalled();
+  });
+
+  it('restarts a timing-out dashboard when the host is not saturated', async () => {
+    const spawns = { count: 0 };
+    const logs: string[] = [];
+    const pressure = vi.fn(async () => cpuVerdict(false));
+    const watchdog = makeWatchdog({
+      spawns,
+      logs,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      assessCpuPressureFn: pressure,
+    });
+
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 11);
+    expect(spawns.count).toBe(0);
+
+    await poll(watchdog);
+    expect(spawns.count).toBe(1);
+    expect(pressure).toHaveBeenCalledTimes(1);
+    expect(logs.some((msg) => msg.includes('sustained timeouts — dashboard starved'))).toBe(true);
+  });
+
+  it('treats an unreadable CPU pressure reading as not saturated', async () => {
+    const spawns = { count: 0 };
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      assessCpuPressureFn: async () => { throw new Error('config unreadable'); },
+    });
+
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 12);
+
+    expect(spawns.count).toBe(1);
+  });
+
+  it('gives a restarted successor its full grace window before a timeout restart', async () => {
+    const spawns = { count: 0 };
+    const logs: string[] = [];
+    const watchdog = makeWatchdog({
+      spawns,
+      logs,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      // `pan restart` saw the successor answer once and exited 0 at once,
+      // as the three 20 s-apart restarts at 20:41 did.
+      spawnRestart: () => {
+        spawns.count += 1;
+        return { pid: 3_070_000 + spawns.count, error: null, done: Promise.resolve() };
+      },
+    });
+
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 12);
+    expect(spawns.count).toBe(1);
+    const restartedAt = Date.now();
+    expect(watchdog.status().consecutiveFailures).toBe(0);
+
+    // Before the fix the next timeout restarted again (12 → 13 → 14).
+    await poll(watchdog, 29);
+    expect(Date.now() - restartedAt).toBe(290_000);
+    expect(spawns.count).toBe(1);
+    expect(watchdog.status()).toMatchObject({
+      consecutiveFailures: 29,
+      restartBlockedReason: 'boot grace active for the restarted dashboard: sustained timeouts',
+      restartBlockedUntil: new Date(restartedAt + 300_000).toISOString(),
+    });
+    expect(logs.filter((msg) => msg.includes('inside its boot grace'))).toHaveLength(1);
+
+    await poll(watchdog);
+    expect(spawns.count).toBe(2);
+  });
+
+  it('arms the successor grace even when pan restart fails its own health wait', async () => {
+    const spawns = { count: 0 };
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      // As at 20:46:21: the child ran, left the new dashboard running, exited 1.
+      spawnRestart: () => {
+        spawns.count += 1;
+        return {
+          pid: 3_222_343,
+          error: null,
+          done: Promise.reject(new Error('pan restart --dashboard exited 1')),
+        };
+      },
+    });
+
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 12);
+    expect(spawns.count).toBe(1);
+
+    await poll(watchdog, 20);
+    expect(spawns.count).toBe(1);
+    expect(watchdog.status().restartBlockedReason).toBe('boot grace active for the restarted dashboard: sustained timeouts');
+  });
+
+  it('holds timeout restarts during the supervisor startup grace window', async () => {
+    const spawns = { count: 0 };
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+    });
+
+    await poll(watchdog, 29);
+    expect(spawns.count).toBe(0);
+
+    await poll(watchdog);
+    expect(spawns.count).toBe(1);
   });
 });

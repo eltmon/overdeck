@@ -22,6 +22,7 @@ import {
 } from "./types"
 import { DerivedIssueState } from "./derived-issue-state"
 import { GitHubQuotaSnapshot } from "./github-quota"
+import { PlanUsageSnapshot } from "./plan-usage"
 import { ConversationSearchActivitySnapshot } from "./conversation-search-activity"
 import { PullRequestLink } from "./pull-request-links"
 import { BackendPane } from "./backend-pane"
@@ -149,6 +150,21 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
   payload: GitHubQuotaSnapshot,
 })
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
+
+/**
+ * The subscription plan-usage view changed (PAN-6054).
+ *
+ * The payload is the complete snapshot, so the reducer is a plain replace.
+ * The plan-usage service emits it in-memory only, like `github_quota.changed`:
+ * it is never persisted and never replayed at boot.
+ */
+export const PlanUsageChangedEvent = Schema.Struct({
+  type: Schema.Literal("plan_usage.changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: PlanUsageSnapshot,
+})
+export type PlanUsageChangedEvent = typeof PlanUsageChangedEvent.Type
 
 /**
  * The set of in-flight project deploys changed (PAN-3751).
@@ -371,6 +387,23 @@ export const AgentEnrichmentChangedEvent = Schema.Struct({
   }),
 })
 export type AgentEnrichmentChangedEvent = typeof AgentEnrichmentChangedEvent.Type
+
+/**
+ * PAN-832 — derived per-agent spend/activity, pushed by the dashboard
+ * enrichment poller through `emitOnly` (never persisted, never replayed).
+ * null clears the field; undefined (payload key absent) leaves it alone.
+ */
+export const AgentLiveFiguresChangedEvent = Schema.Struct({
+  type: Schema.Literal("agent.live_figures_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    agentId: AgentId,
+    costSoFar: Schema.optional(Schema.NullOr(Schema.Number)),
+    lastActivity: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+})
+export type AgentLiveFiguresChangedEvent = typeof AgentLiveFiguresChangedEvent.Type
 
 /** New — agent created in database */
 export const AgentCreatedEvent = Schema.Struct({
@@ -1586,11 +1619,13 @@ export const DomainEvent = Schema.Union([
   ProjectCiHeadObservedEvent,
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
+  PlanUsageChangedEvent,
   ProjectDeployChangedEvent,
   SystemShutdownChangedEvent,
   ConversationSearchActivityChangedEvent,
   AgentCreatedEvent,
   AgentEnrichmentChangedEvent,
+  AgentLiveFiguresChangedEvent,
   AgentStartedEvent,
   AgentStoppedEvent,
   AgentHeartbeatDeadEvent,

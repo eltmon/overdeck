@@ -21,6 +21,7 @@ import { buildNeedsYouItems, isSubjectUnresolved, type NeedsYouSources } from '.
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
 import { buildProjectResolver } from '../projectOf'
 import { useRestartRecoveryDialogStore } from '../../restartRecoveryDialogStore'
+import { consumePendingReveal } from '../../flywheelReveal'
 
 const projectOf = buildProjectResolver(
   [
@@ -140,18 +141,20 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(items.map((i) => i.key)).toEqual(['issue:PAN-12', 'flywheel:merge-pan-12'])
   })
 
-  it('strips the target from ask and opens it in a new tab', () => {
+  it('strips the target from ask and opens the row\'s Flywheel card, not the target', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     const target = 'https://example.com/decide'
     const [item] = buildNeedsYouItems(sources({ flywheelRows: [row(`decide X <${target}>`)] }))
     expect(item.ask).not.toContain('<')
     expect(item.target).toBe(target)
     item.open()
-    expect(openSpy).toHaveBeenCalledWith(target, '_blank', 'noopener,noreferrer')
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(window.location.pathname).toBe('/flywheel')
+    expect(consumePendingReveal()).toEqual({ rowKey: needsYouItemKey(`decide X <${target}>`) })
     openSpy.mockRestore()
   })
 
-  it('treats a malformed target as absent, falling back to the issue instead of a dead window.open (review finding)', () => {
+  it('treats a malformed target as absent and still opens the Flywheel card (review finding)', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     const pushState = vi.spyOn(window.history, 'pushState')
     const [item] = buildNeedsYouItems(sources({ flywheelRows: [row('Review PAN-12 <https://%>')] }))
@@ -159,7 +162,7 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(item.issueId).toBe('PAN-12')
     item.open()
     expect(openSpy).not.toHaveBeenCalled()
-    expect(window.location.pathname).toBe('/issues/PAN-12')
+    expect(window.location.pathname).toBe('/flywheel')
     openSpy.mockRestore()
     pushState.mockRestore()
   })
@@ -172,15 +175,19 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(item.title).toBe('Flywheel')
   })
 
-  it('opens the issue page for a row without a target, and the Flywheel page for a row without an id', () => {
+  it('opens the row\'s Flywheel card whether or not the row names an issue', () => {
     const pushState = vi.spyOn(window.history, 'pushState')
+    window.history.pushState({}, '', '/')
     const [withId] = buildNeedsYouItems(sources({ flywheelRows: [row('Merge PAN-12 needs you')] }))
     withId.open()
-    expect(window.location.pathname).toBe('/issues/PAN-12')
+    expect(window.location.pathname).toBe('/flywheel')
+    expect(consumePendingReveal()).toEqual({ rowKey: needsYouItemKey('Merge PAN-12 needs you') })
 
+    window.history.pushState({}, '', '/')
     const [withoutId] = buildNeedsYouItems(sources({ flywheelRows: [row('Approve the restart')] }))
     withoutId.open()
     expect(window.location.pathname).toBe('/flywheel')
+    expect(consumePendingReveal()).toEqual({ rowKey: needsYouItemKey('Approve the restart') })
     pushState.mockRestore()
   })
 
@@ -245,18 +252,39 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
   })
 
   it('opens a pending-input item by navigating to its subject and reopening its dialog', () => {
+    window.history.replaceState(null, '', '/')
     const s = subject('agent-pan-12', { issueId: 'PAN-12', pendingAskUserQuestion: auq('tu-1', 'Which way?') })
     const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
     item.open()
-    expect(navigateToDecisionSubject).toHaveBeenCalledWith({ id: 'agent-pan-12', source: 'agent', issueId: 'PAN-12' })
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-12')
     expect(requestReopen).toHaveBeenCalledWith('agent-pan-12')
   })
 
-  it('sends a non-answerable conversation permission straight to the terminal', () => {
-    const s = subject('chat-1', { source: 'conversation', kinds: ['permissionRequest'], permissionAnswerable: false })
+  // PAN-6014: a permission prompt opens the subject's conversation view; no dialog is reopened.
+  it('sends a conversation permission the card cannot show straight to the terminal', () => {
+    window.history.replaceState(null, '', '/')
+    const s = subject('chat-1', { source: 'conversation', kinds: ['permissionRequest'], permissionView: 'terminal' })
     const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
     item.open()
-    expect(navigateToDecisionSubject).toHaveBeenCalledWith({ id: 'chat-1', source: 'conversation', view: 'terminal' })
+    expect(window.location.pathname + window.location.search).toBe('/conv/chat-1?view=terminal')
+    expect(requestReopen).not.toHaveBeenCalled()
+  })
+
+  it('sends a short conversation permission to the conversation view, where its card answers it', () => {
+    window.history.replaceState(null, '', '/')
+    const s = subject('chat-1', { source: 'conversation', kinds: ['permissionRequest'], permissionView: 'inline' })
+    const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
+    item.open()
+    expect(window.location.pathname + window.location.search).toBe('/conv/chat-1')
+    expect(requestReopen).not.toHaveBeenCalled()
+  })
+
+  it("sends an agent's permission prompt to its session terminal in the issue drawer", () => {
+    window.history.replaceState(null, '', '/')
+    const s = subject('planning-pan-6010', { issueId: 'PAN-6010', kinds: ['permissionRequest'], permissionView: 'terminal' })
+    const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
+    item.open()
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-6010?tab=terminal&agent=planning-pan-6010')
     expect(requestReopen).not.toHaveBeenCalled()
   })
 })
@@ -329,5 +357,19 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     item!.open()
     expect(window.location.pathname).toBe('/activity')
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
+  })
+
+  // PAN-6057: a near-limit row has no subject; Open shows the provider's usage details.
+  it('opens the plan-usage details for a near-limit row instead of a subject', () => {
+    const events: unknown[] = []
+    const listener = (event: Event) => void events.push((event as CustomEvent).detail)
+    window.addEventListener('overdeck:open-plan-usage', listener)
+    const window_ = { id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 84, resetsAt: null, windowMinutes: 10080, modelScope: null, limitReached: false }
+    const [item] = buildNeedsYouItems(sources({ decisions: [decision('plan-usage-near:claude:native:weekly:none', { kinds: ['planUsageAlert'], blocking: false, planUsageAlert: { provider: 'claude', providerName: 'Claude', window: window_ } })] }))
+    item!.open()
+    window.removeEventListener('overdeck:open-plan-usage', listener)
+    expect(events).toEqual([{ provider: 'claude' }])
+    expect(navigateToDecisionSubject).not.toHaveBeenCalled()
+    expect(item!.ask).toBe('Plan near its usage limit')
   })
 })

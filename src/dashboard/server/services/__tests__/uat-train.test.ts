@@ -11,6 +11,7 @@ import {
   postUatGenerationPromotePayload,
   resolveUatProjectRoot,
   runUatTrainReconcile,
+  runUatTrainReconcileAllProjects,
   startUatTrainReconciler,
   stopUatTrainReconciler,
 } from '../uat-train.js';
@@ -52,6 +53,8 @@ const mocks = vi.hoisted(() => ({
   pinReadySetToReviewedHeads: vi.fn(async (features: unknown[]) => features),
   reportDroppedMember: vi.fn(),
   orderPolyrepoQueue: vi.fn(),
+  listProjectsSync: vi.fn(),
+  readOpenRepoPullRequests: vi.fn(),
 }));
 
 // PAN-5786: the reviewed-heads checks have their own tests (uat-reviewed-heads.test.ts); here
@@ -94,10 +97,12 @@ vi.mock('../../../../lib/cloister/merge-gate.js', async (importOriginal) => ({
 
 vi.mock('../../../../lib/projects.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../../lib/projects.js')>();
+  mocks.listProjectsSync.mockImplementation(original.listProjectsSync);
   return {
     ...original,
     findProjectByPath: mocks.findProjectByPath,
     resolveProjectFromIssueSync: mocks.resolveProjectFromIssueSync,
+    listProjectsSync: mocks.listProjectsSync,
   };
 });
 
@@ -174,9 +179,15 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../derived-issue-state.js')>();
   return {
     ...original,
-    listReadyIssuesForProject: async () => mocks.listReadyIssuesForProject(),
+    listReadyIssuesForProject: async (...args: unknown[]) => mocks.listReadyIssuesForProject(...args),
     getDerivedIssueState: (...args: unknown[]) => mocks.getDerivedIssueState(...args),
   };
+});
+
+vi.mock('../../../../lib/overdeck/pr-listing.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../lib/overdeck/pr-listing.js')>();
+  mocks.readOpenRepoPullRequests.mockImplementation(original.readOpenRepoPullRequests);
+  return { ...original, readOpenRepoPullRequests: mocks.readOpenRepoPullRequests };
 });
 
 vi.mock('../../../../lib/flywheel-merge-order.js', async (importOriginal) => {
@@ -312,6 +323,19 @@ describe('getUatGenerationsPayload', () => {
       ['uat/pan-voided-1114', 'PAN-1 was merged on its own, outside the batch'],
       ['uat/pan-live-1114', null],
     ]);
+  });
+
+  it('says "partially promoted: resume promote" for a ready batch with a landed repo (PAN-5995)', async () => {
+    const landed = { repoKey: 'fe', repoPath: '/repos/myn/fe', branch: 'uat/pan-half-1203', baseSha: 'a', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-pan-half-1203/fe', mergeOrder: 0, promotedAt: '2026-12-03T10:00:00.000Z', mergeSha: 'm1' };
+    const pending = { ...landed, repoKey: 'api', repoPath: '/repos/myn/api', mergeOrder: 1, promotedAt: null, mergeSha: null };
+    mocks.listUatGenerations.mockReturnValue([
+      { ...gen([]), name: 'uat/pan-half-1203', status: 'ready', repos: [landed, pending] } as UatGeneration,
+    ]);
+    mocks.findXBriefByIssue.mockReturnValue(Effect.succeed(null));
+
+    const payload = await getUatGenerationsPayload('/repos/myn');
+
+    expect(payload.map((p) => [p.name, p.statusReason])).toEqual([['uat/pan-half-1203', 'partially promoted: resume promote']]);
   });
 
   it('scans 50 rows for the board and 10 rows otherwise (PAN-5364)', async () => {
@@ -880,6 +904,31 @@ describe('postUatGenerationPromotePayload', () => {
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' });
   });
 
+  // PAN-5995: a partially promoted batch's members read as merged, so the
+  // normal gate would refuse its resume; the resume gate replaces it.
+  it('never asks the merge gate or the ready set for a partially promoted batch', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo', repos: [{ name: 'fe', path: 'fe' }] } });
+    mocks.getUatGeneration.mockReturnValue({
+      status: 'ready',
+      members: [{ issueId: 'MIN-1', repos: [{ repoKey: 'fe', branch: 'feature/min-1', headSha: 'f1', mergeOrderInRepo: 0 }] }],
+      repos: [{ repoKey: 'fe', branch: 'uat/min-dune-1203', promotedAt: '2026-12-03T10:00:00.000Z', mergeSha: 'm1' }],
+    });
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'myn', projectName: 'MYN', projectPath: '/myn' });
+    mocks.resolveProjectReposFromResolvedIssue.mockReturnValue([{ repoKey: 'fe', repoPath: '/myn/fe', required: true }]);
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'merge-failed', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1203', vi.fn());
+
+    expect(mocks.evaluateIssueMergeGate).not.toHaveBeenCalled();
+    expect(mocks.listReadyIssuesForProject).not.toHaveBeenCalled();
+    // MIN-1 contributed only to fe, which already landed.
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
+  });
+
   it('never asks a monorepo member for polyrepo reviewed heads', async () => {
     mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
@@ -975,10 +1024,21 @@ describe('postUatGenerationPromotePayload', () => {
     expect(result).toEqual({
       success: false,
       reason: 'wrong-status',
-      message: 'uat/pan-cobalt-0703 is invalidated — only a ready or superseded batch can be merged to main',
+      message: 'uat/pan-cobalt-0703 is invalidated — only the current ready batch can be merged to main',
     });
     expect(mocks.evaluateIssueMergeGate).not.toHaveBeenCalled();
     expect(mocks.getDerivedIssueState).not.toHaveBeenCalled();
+    expect(mocks.promoteUatGeneration).not.toHaveBeenCalled();
+  });
+
+  // PAN-5966: the Merge batch route refuses a superseded batch too, before any forge read.
+  it('refuses a superseded generation before any forge read', async () => {
+    mocks.getUatGeneration.mockReturnValue({ status: 'superseded', members: [{ issueId: 'PAN-1' }] });
+
+    const result = await postUatGenerationPromotePayload('uat/min-dune-1128-2', vi.fn());
+
+    expect(result).toMatchObject({ success: false, reason: 'wrong-status' });
+    expect(mocks.evaluateIssueMergeGate).not.toHaveBeenCalled();
     expect(mocks.promoteUatGeneration).not.toHaveBeenCalled();
   });
 });
@@ -1299,6 +1359,96 @@ describe('runUatTrainReconcile — terminal generation cleanup', () => {
 
     expect(mocks.buildUatGenerationStore).not.toHaveBeenCalled();
     expect(result).toEqual({ action: 'idle', invalidated: [] });
+  });
+});
+
+// PAN-5966: turning the merge train off used to freeze live generations — the
+// 60 s tick skipped train-off projects entirely, so a batch whose members had
+// merged elsewhere stayed `ready` and promotable, and nothing was cleaned up.
+describe('runUatTrainReconcileAllProjects — merge train off', () => {
+  const POLY_ROOT = '/repos/myn';
+  const MONO_ROOT = '/repos/overdeck';
+  const polyConfig = { name: 'myn', path: POLY_ROOT, workspace: { type: 'polyrepo' } };
+  const monoConfig = { name: 'overdeck', path: MONO_ROOT };
+  const live = { ...gen([{ issueId: 'MIN-1142', title: 'One', branch: 'feature/min-1142', headSha: 'h1', mergeOrder: 1 }]), name: 'uat/min-dune-1128-3', projectRoot: POLY_ROOT };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isMergeTrainEnabledForProject.mockReturnValue(false);
+    mocks.listReadyIssuesForProject.mockReturnValue([]);
+    mocks.buildUatGenerationStore.mockReturnValue({ insert: vi.fn(), update: vi.fn(), listNames: () => [], listChain: () => [] });
+    mocks.buildPolyrepoGitDeps.mockReturnValue(new Map());
+    mocks.reconcileUatGenerations.mockResolvedValue({ action: 'disabled', invalidated: ['uat/min-dune-1128-3'] });
+    mocks.hasUncleanedTerminalUatGeneration.mockReturnValue(false);
+  });
+
+  it('reaches a train-off project with a live generation and reconciles it with isEnabled false', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'myn', config: polyConfig }]);
+    mocks.findProjectByPath.mockReturnValue(polyConfig);
+    mocks.listUatGenerations.mockReturnValue([live]);
+
+    const results = await runUatTrainReconcileAllProjects();
+
+    expect(results).toEqual([{ projectKey: 'myn', result: { action: 'disabled', invalidated: ['uat/min-dune-1128-3'] } }]);
+    expect(mocks.reconcileUatGenerations).toHaveBeenCalledTimes(1);
+    const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
+    expect(deps.isEnabled()).toBe(false);
+    expect(typeof deps.departureEvidence).toBe('function');
+  });
+
+  it('runs one unfiltered pass for a train-off monorepo, never the batch-window lanes', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: monoConfig }]);
+    mocks.findProjectByPath.mockReturnValue(monoConfig);
+    mocks.listUatGenerations.mockReturnValue([{ ...live, projectRoot: MONO_ROOT }]);
+
+    await runUatTrainReconcileAllProjects({ force: true });
+
+    expect(mocks.reconcileUatGenerations).toHaveBeenCalledTimes(1);
+    const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
+    expect(deps.isEnabled()).toBe(false);
+    expect(deps.laneKey).toBeUndefined();
+    expect(typeof deps.departureEvidence).toBe('function');
+  });
+
+  it('treats an unreadable GitHub PR listing as an unavailable ready set, never an empty one', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: monoConfig }]);
+    mocks.findProjectByPath.mockReturnValue(monoConfig);
+    mocks.listUatGenerations.mockReturnValue([{ ...live, projectRoot: MONO_ROOT }]);
+    await runUatTrainReconcileAllProjects();
+    const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
+    mocks.readOpenRepoPullRequests.mockResolvedValueOnce(null);
+    // The real reader calls the listing override uat-train hands it.
+    mocks.listReadyIssuesForProject.mockImplementationOnce(async (path: string, readDeps: { listPullRequests: (p: string) => Promise<unknown> }) => {
+      await readDeps.listPullRequests(path);
+      return [];
+    });
+
+    await expect(deps.getReadySet()).rejects.toThrow('ready set unavailable');
+  });
+
+  it('makes no forge read for a train-off project with nothing live', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'myn', config: polyConfig }]);
+    mocks.findProjectByPath.mockReturnValue(polyConfig);
+    mocks.listUatGenerations.mockReturnValue([]);
+
+    const results = await runUatTrainReconcileAllProjects();
+
+    expect(results).toEqual([{ projectKey: 'myn', result: { action: 'disabled', invalidated: [] } }]);
+    expect(mocks.listReadyIssuesForProject).not.toHaveBeenCalled();
+    expect(mocks.reconcileUatGenerations).not.toHaveBeenCalled();
+    expect(mocks.buildUatGenerationStore).not.toHaveBeenCalled();
+  });
+
+  it('still cleans up uncleaned terminal generations of a train-off project', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'myn', config: polyConfig }]);
+    mocks.findProjectByPath.mockReturnValue(polyConfig);
+    mocks.listUatGenerations.mockReturnValue([]);
+    mocks.hasUncleanedTerminalUatGeneration.mockReturnValue(true);
+
+    await runUatTrainReconcileAllProjects();
+
+    expect(mocks.buildUatGenerationStore).toHaveBeenCalled();
+    expect(mocks.reconcileUatGenerations).not.toHaveBeenCalled();
   });
 });
 

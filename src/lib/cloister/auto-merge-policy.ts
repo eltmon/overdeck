@@ -11,6 +11,17 @@ import { resolveProjectFromIssueSync, getProjectSync } from '../projects.js';
 
 export type ProjectAutoMergeDefault = 'auto' | 'hold' | undefined;
 
+/** PAN-6070: true when a polyrepo project's config opts in to automatic merge-set merges. */
+export function polyrepoAutoMergeOptedIn(project: { auto_merge_polyrepo?: unknown } | null | undefined): boolean {
+  return project?.auto_merge_polyrepo === true;
+}
+
+/** {@link polyrepoAutoMergeOptedIn} for the issue's project; false when no project claims it. */
+export function issuePolyrepoAutoMergeOptedIn(issueId: string): boolean {
+  const project = resolveProjectFromIssueSync(issueId);
+  return polyrepoAutoMergeOptedIn(project ? getProjectSync(project.projectKey) : null);
+}
+
 /**
  * Returns true when the issue must be held for UAT (not auto-merged). Pure.
  */

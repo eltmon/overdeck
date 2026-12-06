@@ -1,0 +1,1860 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T02:42:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6054: Plan usage S1: usage snapshot, Claude + Codex native readers, lower-left widget, popover and drill-in",
+    "updated": "2026-12-05T04:17:37.879Z"
+  },
+  "plan": {
+    "id": "pan-6054",
+    "title": "Plan usage S1: usage snapshot, Claude + Codex native readers, lower-left widget, popover and drill-in",
+    "status": "running",
+    "uid": "e3b66c2d-6d64-4555-a4ac-e120a1774da6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T02:42:25Z",
+    "updated": "2026-12-05T04:17:37.879Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6054",
+        "label": "PAN-6054",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/2065",
+        "label": "PAN-2065 epic",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6054.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/pan-2065-mockup/index.html",
+        "label": "Approved mockup",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "plan-usage",
+      "dashboard",
+      "frontend",
+      "read-model",
+      "cliproxy",
+      "statusline",
+      "codex",
+      "claude"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator pre-sliced epic PAN-2065 into S1-S5 sibling issues on 2026-12-05 and defined S1 as one shippable unit: its acceptance criteria tie the widget values to pan usage --json and the statusline to the server cache, so the snapshot service, routes, CLI/MCP and the widget must land together. The 22 items are already small vertical steps inside it; splitting further would ship a widget with no data or a service nothing reads.",
+      "canonicalFilename": "2026-12-05-PAN-6054-plan-usage-s1-usage-snapshot-claude-codex-native-readers-lower-left-widget-popover-and-drill-in.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck runs agents on Claude and Codex subscriptions but shows no live plan usage except a CLIProxy panel deep in Settings. The native Claude Code and Codex logins are not read at all, every Claude session polls Anthropic itself from statusline.sh into /tmp, and the fleet can exhaust a 5-hour or weekly window with no warning.",
+      "Proposal": "A primary-dashboard plan-usage service reads Claude (OAuth usage endpoint + statusline live drops) and Codex (wham usage + live rollouts + app-server live drops) for the native logins and every CLIProxy pool account, keeps one snapshot with backoff and last-good retention, drives reset-first routing from the same pool read, writes the Claude body to a cache file statusline.sh reads, and pushes the snapshot through the read-model (plan_usage.changed). GET/POST routes, pan usage and MCP get_plan_usage expose it. The frontend adds the approved lower-left widget (compact/detailed, rail, drawer), the Usage popover, the provider drill-in and Settings -> Usage. Full detail: .pan/drafts/pan-6054.md.",
+      "NonGoals": "- No provider other than Claude and Codex; no consent prompts, hubs, HTTP quota sources, chip templates, empty-state card or one-time notices (S2, PAN-6055)\n- No /usage page, no \"Usage details & history\" link, no Costs page change, no account_key on cost events (S3, PAN-6056)\n- No limit-detection change, auto-continue, fallback model, near-limit alerts, Needs-you rows, TTS or pre-flight headroom (S4, PAN-6057)\n- No account switching, reset-credit redemption, restart-sessions notice, add-account flow, per-machine snapshots, /m view or tray (S5, PAN-6058); drill-in accounts rows are read-only\n- No OAuth token refresh and no write to ~/.claude/.credentials.json, the macOS keychain or ~/.codex/auth.json\n- No new POST route for the statusline; no frontend polling (no refetchInterval in plan-usage components); no utilization history store\n- No change to src/dashboard/server/main.ts, no edit to src/lib/config-yaml/merge.ts, no file-size allowlist raise\n- No model call from any poller; no execSync in server-reachable code\n- No code copied from Orca or T3 Code"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Start the service from startCliproxyWatchdogForDashboard (routes/cliproxy.ts) instead of main.ts",
+        "rationale": "main.ts is exactly at the 1000-line file-size ceiling with no allowlist row; that hook already runs only on host dashboards and the service replaces the routing controller it started."
+      },
+      {
+        "summary": "The plan-usage service is the single timed pool reader and applies reset-first routing from the same read (applyPoolRouting)",
+        "rationale": "Epic X5 says routing reads the snapshot; one reader avoids double upstream reads and routing must rank only on same-tick readings."
+      },
+      {
+        "summary": "Statusline live readings travel as a file drop (live/claude-statusline.json), not POST /api/plan-usage/statusline",
+        "rationale": "Claude Code 2.1.337 statusline stdin carries rate_limits (checkpoint resolved by probing the binary); a file avoids putting an auth token in a shell script and avoids an admin-default write route; the service already ticks every 15 s."
+      },
+      {
+        "summary": "Codex app-server rate-limit updates travel as per-agent file drops",
+        "rationale": "The host runs as a separate process per agent and already reports cost through files (recordAgentActivity); per-agent files avoid write contention."
+      },
+      {
+        "summary": "Display prefs (unit, mode, hidden providers) in localStorage; claude_polling and refresh_minutes in config.yaml usage: block",
+        "rationale": "Only the collector settings are needed by the server; viewer prefs stay per browser like other UI prefs."
+      },
+      {
+        "summary": "GET /api/plan-usage and get_plan_usage use scope read:state, refresh uses operate",
+        "rationale": "Agent MCP tokens never carry read:costs (agent-token.ts D-8), and the Flywheel must read headroom (epic X8)."
+      },
+      {
+        "summary": "Idle pause = no interest (GET/refresh) for 30 min and no running agent or active conversation",
+        "rationale": "There is no connected-client accessor; the widget posts refresh on mount and when the tab becomes visible, which marks interest without frontend polling."
+      },
+      {
+        "summary": "OVERDECK_PLAN_USAGE_FIXTURE fixture mode for deterministic UAT screenshots, allowed in peer dashboards",
+        "rationale": "The service is primary-only, so an isolated test dashboard would otherwise show an empty widget; OVERDECK_VAULT_IN_PEER is the precedent."
+      },
+      {
+        "summary": "Popover footer ships Manage accounts and Usage settings; Usage details & history waits for S3",
+        "rationale": "The /usage page does not exist until PAN-6056 and the Costs page is experimental-only."
+      },
+      {
+        "summary": "Plan-usage config reader is sync and cached like display-config.ts",
+        "rationale": "Its documented sync caller is loadSettingsApi(); the one-variant rule forbids an async twin; it is a cached file read, not a child process."
+      },
+      {
+        "summary": "Codex rollout rate-limit reader lives in src/lib/plan-usage/codex.ts, not in cost-parsers/codex-parser.ts",
+        "rationale": "Departs from the epic PRD wording: the cost parser stays a cost parser and one module owns every Codex usage shape (rollout, app-server, wham)."
+      },
+      {
+        "summary": "Manage usage URLs: Claude https://claude.ai/settings/usage (inferred, checkpoint CP-5 with null fallback), Codex https://chatgpt.com/#settings/Usage (published in T3 Code)",
+        "rationale": "T21 needs external links in S1; they live as data in src/lib/plan-usage/plan-capacity.ts, the FR-14 table S3 extends."
+      },
+      {
+        "summary": "GET /api/plan-usage, pan usage and get_plan_usage return emails as null; emails travel only on the admin-only read-model",
+        "rationale": "read:state tokens include phones and operator-made connectors; the drill-in reads the read-model, so reveal-on-click still works."
+      },
+      {
+        "summary": "A peer dashboard starts the plan-usage service only when OVERDECK_PLAN_USAGE_FIXTURE is set, and UAT runs as such a peer",
+        "rationale": "Fixture mode must work in an isolated dashboard without starting the CLIProxy watchdog or polling real accounts."
+      },
+      {
+        "summary": "statusline.sh writes the live drop only when ANTHROPIC_BASE_URL is unset; unchanged drops do not advance checkedAt",
+        "rationale": "A gateway-routed session may report another account; unchanged drops would otherwise emit every 15 s."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts",
+        "title": "Add PlanUsageSnapshot schema and plan_usage.changed read-model event",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6054",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/plan-usage.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/types.ts",
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/frontend/src/lib/store.ts",
+            "packages/contracts/src/__tests__/plan-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/plan-usage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "claude-reader",
+            "codex-reader",
+            "service",
+            "routes",
+            "format",
+            "widget"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-1: new contracts module with the exact Schema in the PRD, then copy every github_quota.changed site (index export, events union, reducer state/initial/snapshot/case, types snapshot field, server read-model field, frontend selectPlanUsage)."
+        },
+        "items": [
+          {
+            "id": "contracts.ac1",
+            "title": "Given INITIAL_READ_MODEL_STATE, when a plan_usage.changed event with a snapshot payload is applied, then state.planUsage equals that payload and sequence advances",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac2",
+            "title": "Given a read-model snapshot without planUsage, when applied over a state holding a planUsage, then the prior planUsage is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac3",
+            "title": "Schema.decodeUnknownSync(PlanUsageSnapshot) accepts the PRD fixture shape and rejects a window missing usedPercent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac4",
+            "title": "The server read-model snapshot contains planUsage and the frontend selectPlanUsage returns s.planUsage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-reader",
+        "title": "Claude OAuth usage parser, statusline-drop parser, client and token read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/claude.ts",
+            "src/lib/claude-auth.ts",
+            "src/lib/plan-usage/__tests__/claude.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/claude-oauth-usage.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/claude.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-2: parseClaudeOAuthUsage (rules 1-6), parseClaudeStatuslineDrop, fetchClaudeUsage, claudePlanLabel, and readClaudeOAuthToken/readClaudeAccountEmail added to claude-auth.ts reusing its file+keychain read."
+        },
+        "items": [
+          {
+            "id": "claude-reader.ac1",
+            "title": "Given the real sample fixture (five_hour null, limits[] weekly_all 19.9 and weekly_scoped Fable 0.8), parseClaudeOAuthUsage returns exactly a weekly window and a scoped:fable window labelled \"Weekly · Fable\" and no session window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reader.ac2",
+            "title": "Given a body with limits[] kind session and five_hour, the parser returns one session window, not two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reader.ac3",
+            "title": "Given an enterprise body with no 5h/7d windows and a spend limit of 500.00 with 120.00 used, the parser returns a monthly \"Monthly spend\" window at 24 percent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reader.ac4",
+            "title": "Given statusline rate_limits five_hour.used_percentage 61 with epoch-second resets_at, parseClaudeStatuslineDrop returns a session window at 61 with an ISO resetsAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-reader.ac5",
+            "title": "claudePlanLabel('max','default_claude_max_20x') returns plan 'Max 20x' and planLong 'Claude Max 20x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-reader",
+        "title": "Codex wham, app-server and rollout rate-limit parsers, client and native token read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/codex.ts",
+            "src/lib/codex-auth.ts",
+            "src/lib/plan-usage/__tests__/codex.test.ts",
+            "src/lib/plan-usage/__tests__/fixtures/codex-wham-usage.json",
+            "src/lib/plan-usage/__tests__/fixtures/codex-rate-limits-updated.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/codex.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "codex.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-3: classifyCodexWindow, parseCodexWhamUsage, parseCodexRateLimitSnapshot, parseCodexRolloutRateLimits, mergeCodexReading (sparse), readNewestRolloutRateLimits (128 KiB tail), fetchCodexUsage, readNativeCodexToken, codexPlanLabel."
+        },
+        "items": [
+          {
+            "id": "codex-reader.ac1",
+            "title": "Given the existing rollout fixture rollout-nested-single-turn.jsonl, the rollout reader returns a session window at 1 percent and a weekly window at 62 percent with plan \"Pro 200\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reader.ac2",
+            "title": "Given a wham body with a 300-minute primary at 61 and a 10080-minute secondary at 34 plus credits balance \"12.5\", the parser returns session 61, weekly 34 and credits balance 12.5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reader.ac3",
+            "title": "Given a prior reading with session and weekly, mergeCodexReading of an app-server update carrying only primary preserves the weekly window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-reader.ac4",
+            "title": "Given an auth.json holding only OPENAI_API_KEY, readNativeCodexToken returns mode api-key; given no file it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pool-parsers",
+        "title": "Move Claude/Codex usage parsers out of cliproxy-pool.ts (one parser per provider)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cliproxy-pool.ts",
+            "tests/lib/cliproxy-pool.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-pool.test.ts tests/lib/cliproxy-routing.test.ts tests/unit/dashboard/server/routes/cliproxy-accounts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-4: delete the private parsers and URL constants, import them from plan-usage/claude.ts and codex.ts, add PoolAccount.usage, derive the legacy windows/weeklyResetsAt/exhausted fields through toPoolWindows."
+        },
+        "items": [
+          {
+            "id": "pool-parsers.ac1",
+            "title": "cliproxy-pool.ts contains no parseClaudeUsage or parseCodexUsage definition and imports parseClaudeOAuthUsage and parseCodexWhamUsage from src/lib/plan-usage/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-parsers.ac2",
+            "title": "Given a Claude pool usage body with a limits[] weekly_scoped Fable row, readPool returns an account whose usage.windows contains scoped:fable and whose legacy windows still contain weekly",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-parsers.ac3",
+            "title": "Each of the existing cliproxy-pool, cliproxy-routing and cliproxy-accounts route test files passes with no assertion changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config",
+        "title": "usage: config block (claude_polling, refresh_minutes) and settings API wiring",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/config.ts",
+            "src/lib/settings-api-usage.ts",
+            "src/lib/settings-api.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/lib/plan-usage/__tests__/config.test.ts",
+            "src/lib/__tests__/settings-api-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/config.test.ts src/lib/__tests__/settings-api-usage.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-5 and D-5: copy the display-config / settings-api-display pattern (sync cached read, invalidated on save) for a usage: block; one schema.ts line; do not touch config-yaml/merge.ts."
+        },
+        "items": [
+          {
+            "id": "config.ac1",
+            "title": "Given no config.yaml, readPlanUsageConfig returns claudePolling true and refreshMinutes 5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac2",
+            "title": "Given refresh_minutes 7 in config.yaml, readPlanUsageConfig falls back to 5; given claude_polling false it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac3",
+            "title": "Saving settings with usage.refresh_minutes 2 rejects with a validation error naming usage.refresh_minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config.ac4",
+            "title": "Saving settings with usage.refresh_minutes 15 persists a usage: block in config.yaml and preserves other keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-live",
+        "title": "Codex app-server host writes account/rateLimits/updated as a live drop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/live-drop.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/plan-usage/__tests__/live-drop.test.ts",
+            "src/lib/codex/__tests__/app-server-host.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/live-drop.test.ts src/lib/codex/__tests__/app-server-host.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-11 and D-4: new live-drop.ts (liveDropDir, writeLiveDrop atomic best-effort, codexLiveDropName); at most 3 added lines in app-server-host.ts next to recordObservedActivity."
+        },
+        "items": [
+          {
+            "id": "codex-live.ac1",
+            "title": "Given an account/rateLimits/updated notification reaches the host, cache/plan-usage/live/codex-<agentId>.json under OVERDECK_HOME holds the notification rateLimits object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-live.ac2",
+            "title": "writeLiveDrop saves through a temp file and rename, and resolves without throwing when the write fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-live.ac3",
+            "title": "app-server-host.ts stays at or under 1000 lines (lint-file-size passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pool-routing-api",
+        "title": "Expose applyPoolRouting and setPoolSnapshot in cliproxy-routing.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cliproxy-routing.ts",
+            "tests/lib/cliproxy-routing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-routing.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cliproxy-routing.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-6 \"Item pool-routing-api\" and D-2: applyPoolRouting(snapshot) = refreshPool minus its readPool call; refreshPool calls it; setPoolSnapshot stores a snapshot; header comment says the plan-usage service drives routing."
+        },
+        "items": [
+          {
+            "id": "pool-routing-api.ac1",
+            "title": "Given a pool snapshot with two eligible codex accounts in the wrong order, applyPoolRouting sends the priority PATCHes and returns the snapshot with the applied priorities",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-routing-api.ac2",
+            "title": "applyPoolRouting makes no readPool call; refreshPool still reads once and returns the same result as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pool-routing-api.ac3",
+            "title": "After setPoolSnapshot(s), getPoolSnapshot returns s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service",
+        "title": "plan-usage service core: scheduler, backoff, retention, idle pause, per-unit emits, fixture mode",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/lib/plan-usage/plan-capacity.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-service.test.ts passes with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "service-sources",
+            "service-start",
+            "routes",
+            "cli",
+            "mcp",
+            "uat-evidence"
+          ],
+          "parallelSafeReason": "Owns the new service file and plan-capacity.ts; service-sources and service-start that touch the same file are ordered after it by edges."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-6 steps 1, 6-8, 10-12 and D-7, D-8, D-9, D-13, D-14, D-18: module state + deps object like usage-limit-hold.ts, 15 s setTimeout scheduler, three source units, backoff/Retry-After, retention and past-reset dropping, idle pause, initial fetching snapshot, per-unit emits, fixture mode, redactSnapshotEmails export. Fake timers in every test."
+        },
+        "items": [
+          {
+            "id": "service.ac1",
+            "title": "Given the service starts, it emits an initial snapshot with native accounts fetching, then the first tick fetches claude:native, codex:native and the pool once each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac2",
+            "title": "Given the pool read hangs until its timeout, the emit carrying the Claude and Codex native readings happens before the pool settles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac3",
+            "title": "Given a 429 with Retry-After 120, the next attempt waits at least 120 s and the account keeps its last good windows with stale true for up to 24 h; a non-429 failure drops them after 30 min",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac4",
+            "title": "Given no interest for 30 min, no running agent and no active conversation, ticks make no upstream fetch; given OVERDECK_PLAN_USAGE_FIXTURE, the service emits the fixture and makes no fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service.ac5",
+            "title": "redactSnapshotEmails returns a copy in which every account email is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-sources",
+        "title": "plan-usage service sources: Claude/Codex/pool specifics, live drops, statusline cache file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-service.test.ts passes with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-9",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Edits only the service module and its test, after the service core; no other item touches them."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-6 steps 2-5 and 9 plus D-12, D-19, NFR-5: status mapping per source, claude_polling off, rollout merge, live-drop ingestion, codex-primary merge, same-tick routing via applyPoolRouting, atomic claude-native.json cache write."
+        },
+        "items": [
+          {
+            "id": "service-sources.ac1",
+            "title": "Given a 401 from the Claude usage endpoint, claude:native shows status error with \"Sign-in expired — open Claude Code to refresh it\" and keeps its last good windows with stale true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-sources.ac2",
+            "title": "Given claude_polling false, the service makes no request to api.anthropic.com and a fresh live/claude-statusline.json fills claude:native with source statusline; an unchanged drop emits nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-sources.ac3",
+            "title": "Given a successful Claude read, cache/plan-usage/claude-native.json contains the upstream body and contains no \"Bearer\" and no token string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-sources.ac4",
+            "title": "Given a pool with codex-primary.json, the snapshot lists no codex:pool:codex-primary account, codex:native carries its routing rank, and applyPoolRouting receives that same-tick pool reading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-sources.ac5",
+            "title": "Given a fresh live/codex-<agent>.json carrying only primary, codex:native updates its session window and preserves its weekly window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-start",
+        "title": "Start the plan-usage service from the CLIProxy watchdog hook (host, or peer with fixture)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/cliproxy.ts",
+            "tests/unit/dashboard/server/routes/cliproxy-watchdog.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/cliproxy-watchdog.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "cliproxy-watchdog.test.ts passes",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-6 \"Wiring (item service-start)\", D-1 and D-17: startRouting default becomes startPlanUsageService; a peer starts only the service and only when OVERDECK_PLAN_USAGE_FIXTURE is set; main.ts untouched."
+        },
+        "items": [
+          {
+            "id": "service-start.ac1",
+            "title": "Given a host dashboard, startCliproxyWatchdogForDashboard starts the watchdog and the plan-usage service and returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-start.ac2",
+            "title": "Given a peer dashboard without OVERDECK_PLAN_USAGE_FIXTURE, it starts nothing and returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-start.ac3",
+            "title": "Given a peer dashboard with OVERDECK_PLAN_USAGE_FIXTURE set, it starts only the plan-usage service and returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-start.ac4",
+            "title": "src/dashboard/server/main.ts contains no added line (its line count stays 1000)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes",
+        "title": "GET /api/plan-usage and POST /api/plan-usage/refresh with scopes and no-loss rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-usage.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/plan-usage-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-route.test.ts",
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "plan-usage-route.test.ts passes",
+            "telemetry-docs.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-7 and D-6: copy routes/github-quota.ts; GET read:state, POST operate; add both paths to TELEMETRY_PROPERTY_DOMAINS.client_route and docs/TELEMETRY.md; add two no-loss rows."
+        },
+        "items": [
+          {
+            "id": "routes.ac1",
+            "title": "GET /api/plan-usage returns the service snapshot with every account email null and records interest; before the service starts it returns HTTP 200 with providers []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac2",
+            "title": "POST /api/plan-usage/refresh calls refreshPlanUsage with manual true and returns the snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac3",
+            "title": "route-scopes returns read:state for GET /api/plan-usage and operate for POST /api/plan-usage/refresh, and the no-loss matrix contains a row for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli",
+        "title": "pan usage [--json] [--refresh]",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/index.ts",
+            "src/cli/commands/usage.ts",
+            "tests/cli/commands/usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/usage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "usage.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-8: top-level verb through lazyAction; reads GET /api/plan-usage via callDashboard; --json prints the body unchanged; text mode per provider/window; unreachable dashboard exits 1."
+        },
+        "items": [
+          {
+            "id": "cli.ac1",
+            "title": "pan usage --json prints JSON that parses to exactly the GET /api/plan-usage body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac2",
+            "title": "pan usage prints a \"5-hour\" line with \"42% used\" and a reset countdown for a fixture snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac3",
+            "title": "When the dashboard is unreachable, pan usage prints \"Dashboard is not running. Start it with pan up.\" and exits with code 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp",
+        "title": "MCP tool get_plan_usage (read:state)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-read.ts",
+            "tests/unit/lib/mcp/tools-read.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/mcp/visibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/visibility.test.ts"
+          ],
+          "expected_outputs": [
+            "all three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-9: one read tool proxying GET /api/plan-usage, scope read:state, audience any, appended to READ_TOOLS; update the three MCP tests."
+        },
+        "items": [
+          {
+            "id": "mcp.ac1",
+            "title": "get_plan_usage proxies GET /api/plan-usage and returns its body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp.ac2",
+            "title": "Given a read:state-only token, when the tool list is requested, then it contains get_plan_usage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp.ac3",
+            "title": "tool-annotations routes get_plan_usage to GET /api/plan-usage and requiredScopeFor returns the tool scope read:state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "statusline",
+        "title": "statusline.sh reads the server cache, drops live rate_limits, leaves /tmp",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/statusline.sh",
+            "tests/unit/lib/statusline-script.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/statusline-script.test.ts"
+          ],
+          "expected_outputs": [
+            "statusline-script.test.ts passes (no skips)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-10 and D-3: SERVER_CACHE fresh (<=300 s) means no fetch; fallback fetch only when stale/missing into ~/.overdeck/cache/plan-usage/statusline-fetch.json; write stdin rate_limits to live/claude-statusline.json at most every 15 s; read limits[] fallback; no /tmp paths. Behaviour tests with a stub curl on PATH."
+        },
+        "items": [
+          {
+            "id": "statusline.ac1",
+            "title": "Given claude-native.json is fresh, when the script runs, then the stub curl is never invoked and line 3 shows \"7d 20%\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline.ac2",
+            "title": "Given claude-native.json is 10 minutes old and no fallback cache exists, the script invokes curl once and writes statusline-fetch.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline.ac3",
+            "title": "Given stdin with rate_limits.five_hour.used_percentage 61, the script writes live/claude-statusline.json containing that value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline.ac4",
+            "title": "Given the same stdin with ANTHROPIC_BASE_URL set, the script writes no live drop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "statusline.ac5",
+            "title": "A run creates no file under TMPDIR and does not touch /tmp/.claude-usage-cache-<uid>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "format",
+        "title": "usageFormat helpers, display prefs hook and minute ticker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/usageFormat.ts",
+            "src/dashboard/frontend/src/components/plan-usage/usePlanUsagePrefs.ts",
+            "src/dashboard/frontend/src/components/plan-usage/useNow.ts",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/usageFormat.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/usageFormat.test.ts"
+          ],
+          "expected_outputs": [
+            "usageFormat.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-12: pure helpers (rounding, pace, tick, health, durations, clocks, tightest sort, redaction, overage suffix, active account), localStorage prefs via useSyncExternalStore, minute-aligned now."
+        },
+        "items": [
+          {
+            "id": "format.ac1",
+            "title": "shownPercent(19.9,'left') returns 80 and shownPercent(19.9,'used') returns 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "format.ac2",
+            "title": "health returns ok at 79.9, warn at 80, crit at 90, exhausted at 99.5, and exhausted at 40 when limitReached is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "format.ac3",
+            "title": "pace returns ahead for used 70 at 30 percent elapsed, on within plus or minus 5, under below minus 5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "format.ac4",
+            "title": "formatDuration returns \"now\", \"5m\", \"3h 54m\" and \"2d 4h\" for 0.5, 5, 234 and 3120 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "widget",
+        "title": "Lower-left widget: compact/detailed, states, overflow +N, mounted in LeftColumn",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Owns PlanUsageWidget.tsx and the LeftColumn mount; rail, popover and settings-usage that share its files are ordered after it by edges."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-13: match mockup R.widget/chip/detailRow and css/shell.css 100-130; read from selectPlanUsage only; POST refresh on mount and on visible; ResizeObserver overflow rule; hide not_configured and hidden providers."
+        },
+        "items": [
+          {
+            "id": "widget.ac1",
+            "title": "Given a snapshot with Claude 42 and Codex 61, the compact widget renders chips \"42%\" and \"61%\"; with unit left it renders \"58%\" for Claude",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "widget.ac2",
+            "title": "A chip at 85 percent renders its reset countdown; an exhausted chip renders with the warning text class; a stale account renders the stale icon; a fetching account renders \"···\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "widget.ac3",
+            "title": "A not_configured Codex provider renders no chip and a null planUsage renders no widget; with a narrow ResizeObserver width a \"+1\" tag appears and the 85 percent chip stays visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "widget.ac4",
+            "title": "When the widget mounts, it sends one POST to /api/plan-usage/refresh and sends no further fetch over 10 minutes of fake time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "widget.ac5",
+            "title": "LeftColumn renders data-testid plan-usage-widget directly above left-column-footer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rail",
+        "title": "48 px rail variant with usage rings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx"
+          ],
+          "expected_outputs": [
+            "PlanUsageWidget.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-14: mockup R.railWidget — one ring button per visible provider, dashed ring plus ! for error, warning ring when exhausted, tooltip text, click opens the popover."
+        },
+        "items": [
+          {
+            "id": "rail.ac1",
+            "title": "Given collapsed true, the widget renders data-testid plan-usage-widget-rail with one ring button per visible provider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rail.ac2",
+            "title": "Each ring button renders aria-label \"<Name> · NN% used · <window> resets in <duration>\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rail.ac3",
+            "title": "An error account renders a dashed ring with a \"!\" badge; clicking a ring opens the popover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "popover",
+        "title": "Usage popover with sorted rows, unit and mode toggles, footer links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsagePopover.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/PlanUsagePopover.test.tsx"
+          ],
+          "expected_outputs": [
+            "PlanUsagePopover.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-15 and D-11: portal, fixed 440 px anchored to the widget (drawer: left 8 bottom 8), SystemHealthPill close handlers, rows in tightest order, status rows with Set up / Sign in help, footer Manage accounts and Usage settings."
+        },
+        "items": [
+          {
+            "id": "popover.ac1",
+            "title": "Clicking the widget renders role dialog \"Usage\" with provider rows sorted tightest first; Escape closes it and returns focus to the widget",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popover.ac2",
+            "title": "When the unit toggle is clicked, the popover and the widget both show 58% for Claude instead of 42%",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popover.ac3",
+            "title": "Detailed mode renders a pace icon per window; a not_configured provider row renders a \"Set up\" button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popover.ac4",
+            "title": "The footer buttons call openSettingsSection with \"providers\" and \"usage\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drill-in",
+        "title": "Provider drill-in: health bars, countdowns, pace, credits, breakdown, accounts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/ProviderUsageDetail.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsagePopover.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/plan-usage/__tests__/ProviderUsageDetail.test.tsx"
+          ],
+          "expected_outputs": [
+            "ProviderUsageDetail.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-16: mockup R.drill minus reset credits, switching and restart notice (S5); health colour only here; Manage usage link from provider.manageUsageUrl; read-only accounts list with routing rank."
+        },
+        "items": [
+          {
+            "id": "drill-in.ac1",
+            "title": "A window at 85 percent renders the warning bar class and a window at 92 percent renders the critical bar class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drill-in.ac2",
+            "title": "A window resetting in 234 minutes renders \"resets in 3h 54m\" and its pace line \"Even pace: NN% left by now\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drill-in.ac3",
+            "title": "The email renders redacted until clicked, then renders in full",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drill-in.ac4",
+            "title": "Credits render \"$12.34\" and the Manage usage link targets provider.manageUsageUrl; the back button returns to the rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-usage",
+        "title": "Settings → Usage section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/UsageSection.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/UsageSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "UsageSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-17: section id usage before currency; viewer prefs rows (unit, mode, per-provider visibility) and server rows (claude_polling, refresh_minutes) with the PRD copy."
+        },
+        "items": [
+          {
+            "id": "settings-usage.ac1",
+            "title": "When Remaining is selected, localStorage overdeck.ui.planUsage stores unit \"left\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-usage.ac2",
+            "title": "When Codex is unchecked, a rendered PlanUsageWidget shows no Codex chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-usage.ac3",
+            "title": "When 15 min is chosen, onSettingsChange receives usage.refresh_minutes 15; when server checks are turned off, it receives usage.claude_polling false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document plan usage: features/usage.mdx, nav, CLI, MCP, settings, architecture, changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "docs.json",
+            "features/costs.mdx",
+            "configuration/harnesses.mdx",
+            "docs/CONFIGURATION.md",
+            "configuration/mcp.mdx",
+            "cli/core-commands.mdx",
+            "reference/settings.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6054.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-18: every listed doc file with the content the PRD names; docs.json entry after features/costs."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/usage.mdx contains the widget states, popover, drill-in, data-sources table and usage: config keys, and docs.json lists features/usage right after features/costs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "cli/core-commands.mdx contains a pan usage section covering --json and --refresh, and configuration/mcp.mdx contains get_plan_usage with scope read:state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/CONFIGURATION.md states that the plan-usage service reads the pool and applies reset-first routing, and docs/DASHBOARD-ARCHITECTURE.md lists plan_usage.changed and OVERDECK_PLAN_USAGE_FIXTURE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6054.md has a #### New bullet linking #6054 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-evidence",
+        "title": "Playwright screenshots of every widget layout from fixture mode",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T02:42:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6054",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/plan-usage/mixed.json",
+            "tests/fixtures/plan-usage/exhausted.json",
+            ".pan/uat/pan-6054/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "node -e \"JSON.parse(require('fs').readFileSync('tests/fixtures/plan-usage/mixed.json','utf8'))\""
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "fixture parses"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6054.md WI-19 and D-9: isolated dashboard (own OVERDECK_HOME, own port, fresh Playwright profile) with OVERDECK_PLAN_USAGE_FIXTURE; capture eight PNGs; inspect each against the mockup; attach to the PR."
+        },
+        "items": [
+          {
+            "id": "uat-evidence.ac1",
+            "title": "Given a peer dashboard started with OVERDECK_DISABLE_DEACON=1 and OVERDECK_PLAN_USAGE_FIXTURE=tests/fixtures/plan-usage/mixed.json, the widget renders Claude and Codex chips matching the fixture values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac2",
+            "title": ".pan/uat/pan-6054/ contains PNGs of expanded compact, expanded detailed, popover, Claude drill-in, Codex drill-in, rail and drawer (800 px wide), and the PR description shows them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac3",
+            "title": "The exhausted fixture screenshot shows the Codex chip in the warning text colour and the Claude stale icon",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts",
+        "to": "claude-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "codex-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "format",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-reader",
+        "to": "pool-parsers",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-reader",
+        "to": "pool-parsers",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "cli",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "format",
+        "to": "widget",
+        "type": "blocks"
+      },
+      {
+        "from": "widget",
+        "to": "rail",
+        "type": "blocks"
+      },
+      {
+        "from": "widget",
+        "to": "popover",
+        "type": "blocks"
+      },
+      {
+        "from": "popover",
+        "to": "drill-in",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "settings-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "widget",
+        "to": "settings-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "rail",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "drill-in",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "cli",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "drill-in",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-usage",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "drill-in",
+        "to": "settings-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "rail",
+        "to": "popover",
+        "type": "blocks"
+      },
+      {
+        "from": "format",
+        "to": "popover",
+        "type": "blocks"
+      },
+      {
+        "from": "format",
+        "to": "drill-in",
+        "type": "blocks"
+      },
+      {
+        "from": "format",
+        "to": "settings-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "widget",
+        "to": "drill-in",
+        "type": "blocks"
+      },
+      {
+        "from": "popover",
+        "to": "settings-usage",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-reader",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-reader",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "pool-parsers",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "config",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-live",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "pool-routing-api",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "service",
+        "type": "blocks"
+      },
+      {
+        "from": "service",
+        "to": "service-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "service-sources",
+        "to": "service-start",
+        "type": "blocks"
+      },
+      {
+        "from": "service-start",
+        "to": "routes",
+        "type": "blocks"
+      },
+      {
+        "from": "service",
+        "to": "routes",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-reader",
+        "to": "statusline",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

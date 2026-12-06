@@ -52,6 +52,11 @@ describe('PipelineView', () => {
           count: 2,
         }), { status: 200 });
       }
+      if (String(input).startsWith('/api/costs/rolling')) {
+        return new Response(JSON.stringify({
+          project: null, window: 'day', totalCost: 234.91, totalTokens: 0, entryCount: 2608, byModel: {},
+        }), { status: 200 });
+      }
       return new Response(JSON.stringify({}), { status: 200 });
     }));
     useDashboardStore.setState({
@@ -251,7 +256,7 @@ describe('PipelineView', () => {
     ).toEqual(['PAN-6', 'PAN-7', 'PAN-2']);
   });
 
-  it('renders reactive metric tiles from store state and the cost event stream', async () => {
+  it('renders reactive metric tiles from store state and the rolling spend total', async () => {
     renderPipelineView();
 
     const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
@@ -261,20 +266,81 @@ describe('PipelineView', () => {
     expect(within(strip).getByText('Review running')).toBeInTheDocument();
     expect(within(strip).getByText('Ship')).toBeInTheDocument();
     expect(within(strip).getByText('Spend')).toBeInTheDocument();
-    expect(await within(strip).findByText('$1.75')).toBeInTheDocument();
+    expect(await within(strip).findByText('$234.91')).toBeInTheDocument();
 
     const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
     expect(tiles.map((tile) => tile.getAttribute('data-signal'))).toEqual(['info', 'info', 'review', 'success', 'cost']);
     expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)).toEqual([
-      // 7 issues in a non-todo derived state, 1 live work pane, 1 running
-      // reviewer pane (PAN-4's; PAN-5 has an open PR but no pane), 1 ready to merge.
+      // 7 issues in a non-todo derived state, 1 issue with a working work pane
+      // (PAN-2's), 1 running reviewer pane (PAN-4's; PAN-5 has an open PR but
+      // no pane), 1 ready to merge.
       '7',
       '1',
       '1',
       '1',
-      '$1.75',
+      '$234.91',
     ]);
     expect(fetch).toHaveBeenCalledWith('/api/costs/stream?limit=500');
+    expect(within(strip).getByText('issues with a working agent')).toBeInTheDocument();
+  });
+
+  it('shows an em dash in the Spend tile when the rolling total is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/costs/stream')) {
+        return new Response(JSON.stringify({ events: [], byIssue: {}, count: 0 }), { status: 200 });
+      }
+      if (String(input).startsWith('/api/costs/rolling')) {
+        return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }));
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const spendTile = within(strip).getByText('Spend').closest('[data-component="metric-tile"]') as HTMLElement;
+
+    await waitFor(() => {
+      expect(spendTile.querySelector('[data-component="metric-tile-value"]')).toHaveTextContent('—');
+    });
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
+
+  it('an agent record stuck at starting and an idle work pane contribute 0 to the Work running tile (PAN-6067)', () => {
+    useDashboardStore.setState({
+      backendPanesById: {
+        'pane-pan-2': { id: 'pane-pan-2', issue: 'PAN-2', role: 'work', harness: 'claude-code', model: 'opus', state: 'idle' },
+      },
+      agentsById: {
+        'agent-pan-6': {
+          id: 'agent-pan-6', issueId: 'PAN-6', role: 'work', status: 'starting', model: 'opus', runtime: 'claude-code',
+          startedAt: '2026-05-18T01:00:00.000Z', consecutiveFailures: 0, killCount: 0,
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
+
+    expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)[1]).toBe('0');
+  });
+
+  it('counts one issue once even with a work pane and a worker pane both working', () => {
+    useDashboardStore.setState({
+      backendPanesById: {
+        'pane-pan-2': { id: 'pane-pan-2', issue: 'PAN-2', role: 'work', harness: 'claude-code', model: 'opus', state: 'working' },
+        'pane-pan-2-worker': { id: 'pane-pan-2-worker', issue: 'PAN-2', role: 'worker', harness: 'claude-code', model: 'opus', state: 'working' },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
+
+    expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)[1]).toBe('1');
   });
 
   it('a review pane in state done contributes 0 to the Review running tile (PAN-5934)', () => {
@@ -392,6 +458,120 @@ describe('PipelineView', () => {
     });
   });
 
+  describe('the work- and plan-lane verb (PAN-6067)', () => {
+    function verbFor(container: HTMLElement, issueId: string) {
+      return container
+        .querySelector(`[data-component="issue-row"][data-issue-id="${issueId}"] [data-component="verb-badge"]`)
+        ?.getAttribute('data-variant');
+    }
+
+    it('WORK RUNNING for a working work pane, NO AGENT with no pane or record, PLAN READY for a planned issue', () => {
+      const { container } = renderPipelineView();
+
+      expect(verbFor(container, 'PAN-2')).toBe('WORK RUNNING');
+      expect(verbFor(container, 'PAN-6')).toBe('NO AGENT');
+      expect(verbFor(container, 'PAN-3')).toBe('PLAN READY');
+    });
+
+    it('PLAN READY for a finished plan with only plan/worker records, PLAN RELEASED once released', () => {
+      useDashboardStore.setState({
+        issuesRaw: [
+          issue({ identifier: 'PAN-20', title: 'Plan-only branch', status: 'In Progress', state: 'in_progress', planningComplete: true, project: { id: 'ops', name: 'Operations', color: '#fff' } }),
+        ],
+        derivedIssueStateByIssueId: { 'PAN-20': { issueId: 'PAN-20', state: 'working' } },
+        backendPanesById: {},
+        agentsById: {
+          'planning-pan-20': {
+            id: 'planning-pan-20', issueId: 'PAN-20', role: 'plan', status: 'running', model: 'opus', runtime: 'claude-code',
+            startedAt: '2026-05-18T01:00:00.000Z', consecutiveFailures: 0, killCount: 0,
+          },
+          'agent-pan-20-worker-1': {
+            id: 'agent-pan-20-worker-1', issueId: 'PAN-20', role: 'worker', status: 'running', model: 'opus', runtime: 'claude-code',
+            startedAt: '2026-05-18T01:00:00.000Z', consecutiveFailures: 0, killCount: 0,
+          },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container } = renderPipelineView();
+      expect(verbFor(container, 'PAN-20')).toBe('PLAN READY');
+
+      useDashboardStore.setState({
+        issuesRaw: [
+          issue({ identifier: 'PAN-20', title: 'Plan-only branch', status: 'In Progress', state: 'in_progress', planningComplete: true, labels: ['released'], project: { id: 'ops', name: 'Operations', color: '#fff' } }),
+        ],
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container: container2 } = renderPipelineView();
+      expect(verbFor(container2, 'PAN-20')).toBe('PLAN RELEASED');
+    });
+
+    it('WORK STOPPED for a dead launch (34h old starting record), WORK STARTING for a fresh one (1min old)', () => {
+      useDashboardStore.setState({
+        issuesRaw: [
+          issue({ identifier: 'PAN-21', title: 'Dead launch', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
+        ],
+        derivedIssueStateByIssueId: { 'PAN-21': { issueId: 'PAN-21', state: 'working' } },
+        backendPanesById: {},
+        agentsById: {
+          'agent-pan-21': {
+            id: 'agent-pan-21', issueId: 'PAN-21', role: 'work', status: 'starting', model: 'opus', runtime: 'claude-code',
+            startedAt: new Date(Date.now() - 34 * 60 * 60_000).toISOString(), consecutiveFailures: 0, killCount: 0,
+          },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container } = renderPipelineView();
+      expect(verbFor(container, 'PAN-21')).toBe('WORK STOPPED');
+
+      useDashboardStore.setState({
+        issuesRaw: [
+          issue({ identifier: 'PAN-22', title: 'Launching', priority: 3, project: { id: 'pan', name: 'Overdeck', color: '#fff' } }),
+        ],
+        derivedIssueStateByIssueId: { 'PAN-22': { issueId: 'PAN-22', state: 'planned' } },
+        backendPanesById: {},
+        agentsById: {
+          'agent-pan-22': {
+            id: 'agent-pan-22', issueId: 'PAN-22', role: 'work', status: 'starting', model: 'opus', runtime: 'claude-code',
+            startedAt: new Date(Date.now() - 60_000).toISOString(), consecutiveFailures: 0, killCount: 0,
+          },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container: container2 } = renderPipelineView();
+      expect(verbFor(container2, 'PAN-22')).toBe('WORK STARTING');
+    });
+
+    it('PLANNING for a live planner pane, AGENT IDLE for an idle work pane', () => {
+      useDashboardStore.setState({
+        issuesRaw: [
+          issue({ identifier: 'PAN-23', title: 'Live planner', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
+        ],
+        derivedIssueStateByIssueId: { 'PAN-23': { issueId: 'PAN-23', state: 'working' } },
+        backendPanesById: {
+          'pane-pan-23': { id: 'pane-pan-23', issue: 'PAN-23', role: 'plan', harness: 'claude-code', model: 'opus', state: 'working' },
+        },
+        agentsById: {},
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container } = renderPipelineView();
+      expect(verbFor(container, 'PAN-23')).toBe('PLANNING');
+
+      useDashboardStore.setState({
+        issuesRaw: [
+          issue({ identifier: 'PAN-24', title: 'Idle agent', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
+        ],
+        derivedIssueStateByIssueId: { 'PAN-24': { issueId: 'PAN-24', state: 'working' } },
+        backendPanesById: {
+          'pane-pan-24': { id: 'pane-pan-24', issue: 'PAN-24', role: 'work', harness: 'claude-code', model: 'opus', state: 'idle' },
+        },
+        agentsById: {},
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container: container2 } = renderPipelineView();
+      expect(verbFor(container2, 'PAN-24')).toBe('AGENT IDLE');
+    });
+  });
+
   it('opens an overflow action menu from a Pipeline row trailing slot', () => {
     const { container } = renderPipelineView();
     const row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-2"]') as HTMLElement;
@@ -488,7 +668,7 @@ describe('PipelineView', () => {
 
     const pan2Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-2"]') as HTMLElement;
     const pan2Ledger = pan2Row.querySelector('[data-component="issue-row-ledger"]') as HTMLElement;
-    expect(within(pan2Ledger).getByText('$0.500')).toBeInTheDocument();
+    expect(within(pan2Ledger).getByText('$0.50')).toBeInTheDocument();
   });
 
   it('shows empty ledger styling for rows with no agent and no cost events', () => {

@@ -29,6 +29,8 @@ export interface PolyrepoMember {
   cwd: string;
   /** The head the door will merge, pinned. */
   head?: string;
+  /** PAN-6070: an automatic merge needs a pipeline that ran (`manual` / `skipped` read as pending). */
+  requirePipelineRun?: boolean;
 }
 
 export type PolyrepoAdapterFor = (forge: ForgeType) => Pick<ForgeAdapter, 'readMergeReadiness' | 'cancelAutoMerge'>;
@@ -49,6 +51,7 @@ async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapter
       id: member.artifactId,
       cwd: member.cwd,
       matchHeadCommit: member.head,
+      ...(member.requirePipelineRun ? { requirePipelineRun: true } : {}),
     });
   } catch (err) {
     // A failed read is not a verdict; keep waiting, and the timeout reports it.
@@ -59,13 +62,20 @@ async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapter
 /**
  * Wait until every member can merge now. Merges nothing. Returns null when
  * all can, or the refusal to report: the first blocked member(s), or the
- * members still pending when the wait runs out.
+ * members still pending when the wait runs out. PAN-6070 review: an automatic
+ * merge that pushed no target merge passes `timeoutMs: 0` (one check, no
+ * wait), so a pending member defers it instead of holding the executor's tick;
+ * one that pushed a target merge keeps the full wait to land it (D9).
+ * Either way the pending refusal starts with `Cannot merge: after `.
  */
 export async function awaitPolyrepoMergeReady(
   members: readonly PolyrepoMember[],
   adapterFor: PolyrepoAdapterFor,
+  options: { timeoutMs?: number } = {},
 ): Promise<string | null> {
-  const deadline = Date.now() + POLYREPO_READY_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? POLYREPO_READY_TIMEOUT_MS;
+  const waited = timeoutMs >= 60_000 ? `${timeoutMs / 60_000} minutes` : 'one readiness check';
+  const deadline = Date.now() + timeoutMs;
   for (;;) {
     const readings = await Promise.all(members.map(async (member) => ({
       member,
@@ -80,7 +90,7 @@ export async function awaitPolyrepoMergeReady(
     if (pending.length === 0) return null;
     if (Date.now() >= deadline) {
       const why = pending.map(({ member, readiness }) => `${member.repoKey} ${'reason' in readiness ? readiness.reason : ''}`).join('; ');
-      return `Cannot merge: after ${POLYREPO_READY_TIMEOUT_MS / 60000} minutes, ${why}; no repo was merged`;
+      return `Cannot merge: after ${waited}, ${why}; no repo was merged`;
     }
     await delay(POLYREPO_READY_POLL_MS);
   }
@@ -96,6 +106,19 @@ export async function disarmPolyrepoMembers(
   landed: ReadonlySet<string>,
   adapterFor: PolyrepoAdapterFor,
 ): Promise<string> {
+  return (await disarmPolyrepoMembersOutcome(members, landed, adapterFor)).report;
+}
+
+/**
+ * {@link disarmPolyrepoMembers} with the members found merged and those whose
+ * state could not be read (PAN-6070 review: an automatic attempt that finds a
+ * member landed during cleanup is a half-landed set, never a deferral).
+ */
+export async function disarmPolyrepoMembersOutcome(
+  members: readonly PolyrepoMember[],
+  landed: ReadonlySet<string>,
+  adapterFor: PolyrepoAdapterFor,
+): Promise<{ report: string; merged: string[]; unknown: string[] }> {
   const merged: string[] = [];
   const notMerged: string[] = [];
   const cancelled: string[] = [];
@@ -130,5 +153,5 @@ export async function disarmPolyrepoMembers(
   ];
   if (cancelled.length > 0) parts.push(`auto-merge cancelled on: ${cancelled.join(', ')}`);
   if (unknown.length > 0) parts.push(`could not confirm merge state or cancel auto-merge on: ${unknown.join(', ')}`);
-  return parts.join('; ');
+  return { report: parts.join('; '), merged, unknown };
 }

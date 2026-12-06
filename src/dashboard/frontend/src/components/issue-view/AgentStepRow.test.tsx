@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import type { AgentRuntimeSnapshot, SessionNode as SessionNodeType } from '@overdeck/contracts';
 import type { SessionOutcome } from '../../lib/sessionOutcome';
 import { AgentStepRow } from './AgentStepRow';
+import { publishUsageLimitHold } from '../../lib/useUsageLimitHoldEntry';
 import { AGENT_ROW_SECTIONS } from './inventory';
 
 // PAN-4290: `../../lib/store` (below) is mocked to serve only agentRuntimeById,
@@ -452,5 +453,29 @@ describe('AgentStepRow', () => {
 
     expect(screen.getByTestId('status-dot')).not.toHaveAttribute('title', expect.stringContaining('Session ended cleanly'));
     expect(screen.getByTestId('status-dot')).toHaveAttribute('title', expect.stringContaining('Stopped by close-out: Close-out stopped this session after the issue closed.'));
+  });
+});
+
+// PAN-6057 limited-marks.ac3
+describe('AgentStepRow usage-limit mark', () => {
+  it('marks a held agent in its rail row and leaves an unheld one alone', () => {
+    publishUsageLimitHold({
+      entries: [{
+        id: 'agent-pan-821', kind: 'agent', session: 'agent-pan-821', label: 'PAN-821 work', issueId: 'PAN-821', role: 'work',
+        resumeMode: 'auto', window: 'weekly', headline: 'Codex usage limit reached', resetsAt: null, resetsAtText: null,
+        resetSource: null, since: '2026-12-05T11:00:00.000Z', state: 'blocked', detection: 'transcript',
+      }],
+      run: null,
+      autoResumeEnabled: true,
+    });
+    try {
+      const { unmount } = render(<AgentStepRow session={makeSession()} issueId="PAN-821" density="rail" onAction={() => {}} />);
+      expect(screen.getByTestId('usage-limit-mark')).toHaveAttribute('title', 'Usage limit reached · reset time unknown');
+      unmount();
+      render(<AgentStepRow session={makeSession({ sessionId: 'agent-pan-822' })} issueId="PAN-822" density="rail" onAction={() => {}} />);
+      expect(screen.queryByTestId('usage-limit-mark')).toBeNull();
+    } finally {
+      publishUsageLimitHold({ entries: [], run: null, autoResumeEnabled: true });
+    }
   });
 });

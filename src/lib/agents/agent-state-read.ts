@@ -83,6 +83,13 @@ export interface AgentState {
   lastActivity?: string;
   lastResumeAt?: string;
   /**
+   * PAN-6068: when the current launch began, stamped by the save doors every
+   * time a row enters `starting` (a spawn, a resume, a restart). `startedAt`
+   * is the first spawn and `lastResumeAt` is set only once a resume succeeds,
+   * so neither dates a relaunch that is still in progress.
+   */
+  launchStartedAt?: string;
+  /**
    * Tri-state kickoff delivery signal for work-agent lifecycle monitoring:
    * undefined = legacy/pre-feature agent or non-applicable role;
    * false = spawned but kickoff delivery not yet confirmed;
@@ -243,6 +250,18 @@ export function isOperatorPause(state: Pick<AgentState, 'paused' | 'pausedBy'>):
 }
 
 /**
+ * PAN-6068: the command that launches an issue agent fresh when there is no
+ * session to resume: `pan start` for a work agent, `pan plan` for a planning
+ * agent. Null for any other role, whose launch belongs to its pipeline step.
+ */
+export function freshLaunchCommand(state: Pick<AgentState, 'role' | 'issueId'>): string | null {
+  if (!state.issueId) return null;
+  if (state.role === 'work') return `pan start ${state.issueId}`;
+  if (state.role === 'plan') return `pan plan ${state.issueId}`;
+  return null;
+}
+
+/**
  * PAN-5702 (F-15): an agent id is one directory name under `agents/`. Route params arrive
  * URL-decoded, so `..%2F` would otherwise walk out of it; refuse path separators, NUL, `.` and `..`.
  */
@@ -275,6 +294,7 @@ export function cleanAgentState(raw: AgentState): AgentState {
     startedAt: raw.startedAt,
     lastActivity: raw.lastActivity,
     lastResumeAt: raw.lastResumeAt,
+    launchStartedAt: raw.launchStartedAt,
     kickoffDelivered: raw.kickoffDelivered,
     stoppedAt: raw.stoppedAt,
     stoppedByUser: raw.stoppedByUser,

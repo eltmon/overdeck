@@ -14,12 +14,13 @@
  * Everything that shows the operator a decision reads this hook, so a question
  * cannot be visible in one surface and missing from another.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useDashboardStore,
   selectIssues,
   selectPendingInputSubjects,
+  selectPlanUsage,
   type PendingInputSubject,
   type PendingInputSource,
 } from './store';
@@ -28,6 +29,9 @@ import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
 import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
+import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
+import { planUsageAlertDecisions, useDismissedPlanUsageAlerts, type PlanUsageAlert } from './planUsageAlerts';
+import type { SettingsConfig } from '../components/Settings/types';
 import type {
   BackendRestartRecoverySnapshot,
   DiskAlertSnapshot,
@@ -37,7 +41,7 @@ import type {
 } from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
 import type { PendingPaneChoice } from './paneChoice';
-import type { TerminalPendingPermission } from '../components/TerminalPermissionDialog';
+import { permissionPromptView, type PermissionPromptView, type TerminalPendingPermission } from './permissionPromptView';
 import {
   ANYWHERE_STATUS_QUERY_KEY,
   MCP_OAUTH_APPROVALS_QUERY_KEY,
@@ -93,7 +97,8 @@ function conversationKinds(c: ConversationPendingInputRow): string[] {
 function permissionSummary(c: ConversationPendingInputRow): string | undefined {
   const p = c.pendingPermission;
   if (!p) return undefined;
-  const nextStep = p.answerable ? 'click to answer' : 'answer in the terminal';
+  // PAN-6014: a prompt the inline card can't show is answered in the terminal.
+  const nextStep = permissionPromptView(p) === 'inline' ? 'click to answer' : 'answer in the terminal';
   return p.toolName ? `${p.agentLabel} · ${p.toolName} · ${nextStep}` : `${p.agentLabel} · ${nextStep}`;
 }
 
@@ -104,6 +109,11 @@ function permissionCommand(c: ConversationPendingInputRow): string | undefined {
   const previewLine = p.inputPreview?.split('\n').find((line) => line.trim() !== '')?.trim();
   if (previewLine) return previewLine;
   return p.detailLines[0]?.trim() || undefined;
+}
+
+/** PAN-6014 — inline card or terminal, for a conversation's pending permission. */
+function conversationPermissionView(c: ConversationPendingInputRow): PermissionPromptView | undefined {
+  return c.pendingPermission ? permissionPromptView(c.pendingPermission) : undefined;
 }
 
 function conversationSince(c: ConversationPendingInputRow): string {
@@ -132,6 +142,8 @@ export interface Decision {
   permissionSummary?: string;
   /** PAN-4466 (D9) — the command line to show under the summary. */
   permissionCommand?: string;
+  /** PAN-6014 — where the pending permission prompt is answered (see lib/permissionPromptView.ts). */
+  permissionView?: PermissionPromptView;
   /** Oldest blocking timestamp — drives ordering and the age column. */
   since: string;
   /**
@@ -169,6 +181,8 @@ export interface Decision {
   backendRestart?: BackendRestartRecoverySnapshot;
   /** PAN-5856: set on the one usage-limit hold decision; UsageLimitHoldCard renders it. */
   usageLimitHold?: UsageLimitHoldSnapshot;
+  /** PAN-6057: a plan window at or above usage.warn_percent; PlanUsageAlertCard renders it. */
+  planUsageAlert?: PlanUsageAlert;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
   /** PAN-5686 — set on a bot's access request waiting for root's decision. */
@@ -562,6 +576,7 @@ export function fleetDecisions(machines: ReadonlyArray<FleetNeedsYouMachine>): D
         pendingPaneChoice: c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
+        permissionView: conversationPermissionView(c),
         since: conversationSince(c),
         blocking: isBlockingDecision(kinds),
         heldKickoffFocus: c.heldKickoff?.focus,
@@ -619,7 +634,7 @@ export function usePendingInputSubjects(): PendingInputSubject[] {
         permissionRequestIds: [],
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
-        permissionAnswerable: c.pendingPermission?.answerable,
+        permissionView: conversationPermissionView(c),
         conversationTitle: c.title ?? undefined,
         since: conversationSince(c),
       });
@@ -696,6 +711,12 @@ export function useDecisions(): Decision[] {
     refetchInterval: 5000,
     retry: false,
   });
+  useEffect(() => publishUsageLimitHold(usageLimitHold), [usageLimitHold]); // PAN-6057: rows' Limited marks
+  // PAN-6057 D-9: near-limit rows from the snapshot; warn_percent from the cached settings (no fetch here).
+  const planUsage = useDashboardStore(selectPlanUsage);
+  const { data: settingsData } = useQuery<SettingsConfig>({ queryKey: ['settings'], enabled: false });
+  const warnPercent = settingsData?.usage?.warn_percent ?? 80;
+  const dismissedAlerts = useDismissedPlanUsageAlerts();
 
   // PAN-4946 — only a root viewer (this machine's own session or the internal
   // token) can decide an MCP sign-in; a paired device never polls for one.
@@ -753,6 +774,7 @@ export function useDecisions(): Decision[] {
         pendingQuestionPrompt: s.pendingQuestionPrompt,
         pendingQuestionReason: s.pendingQuestionReason,
         turnEndAssessment: s.turnEndAssessment,
+        permissionView: s.permissionView,
       });
     }
 
@@ -775,6 +797,7 @@ export function useDecisions(): Decision[] {
         pendingPaneChoice: heldIds.has(c.name) ? undefined : c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
+        permissionView: conversationPermissionView(c),
         since: conversationSince(c),
         blocking: isBlockingDecision(kinds),
         heldKickoffFocus: c.heldKickoff?.focus,
@@ -786,6 +809,7 @@ export function useDecisions(): Decision[] {
     out.push(...harnessUpdateDecisions(harnessAutoUpdate ?? null));
     out.push(...backendRestartDecisions(backendRestart ?? null));
     out.push(...usageLimitHoldDecisions(usageLimitHold ?? null));
+    out.push(...planUsageAlertDecisions(planUsage, warnPercent, dismissedAlerts));
     // PAN-4946 review — a disabled query still returns its last cached rows
     // (`enabled: false` only stops refetching), so a viewer that just dropped
     // from root to device could otherwise still see a stale approval's detail.
@@ -803,5 +827,5 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
 }

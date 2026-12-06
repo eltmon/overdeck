@@ -66,7 +66,8 @@ export function buildSuspendedAgentEvents(
  * The events for an agent deacon-lite confirmed dead. With a state.json:
  * `agent.heartbeat_dead` then `agent.status_changed` recording the transition
  * from the recorded status to `stopped` with no live pane. Without one: only
- * `agent.heartbeat_dead`. The state.json itself is not changed.
+ * `agent.heartbeat_dead`. The state.json itself is not changed here;
+ * `settleDeadAgentStates` (PAN-6068) settles a dead non-work agent's row later.
  */
 export function buildConfirmedDeadAgentEvents(
   agentId: string,

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelDerivedStatus } from '@overdeck/contracts';
+import { needsYouItemKey } from '@overdeck/contracts';
 
 vi.mock('../../components/flywheel/FlywheelConversationPane', () => ({
   FlywheelConversationPane: () => <div data-testid="flywheel-conversation-pane" />,
@@ -146,6 +147,18 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Merge train' })).toHaveAttribute('aria-checked', 'false'));
   });
 
+  it('the Merge train switch names the manual-merge exception (PAN-5965)', async () => {
+    setup(flywheelStatus());
+    renderWithQuery(<FlywheelPage />);
+    const mergeTrain = await screen.findByRole('switch', { name: 'Merge train' });
+    const title = mergeTrain.getAttribute('title') ?? '';
+    expect(title).toContain('never merge on their own');
+    expect(title).toContain('Single-repo GitLab projects');
+    expect(title).toContain('projects spanning several repos that do not set auto_merge_polyrepo: true');
+    expect(title.indexOf('Off: every ready PR merges on its own.')).toBeLessThan(title.indexOf('never merge on their own'));
+    expect(title.indexOf('never merge on their own')).toBeLessThan(title.indexOf('Batch size and wait are in Settings.'));
+  });
+
   it('the rail shows the all-projects merge train with its summary, not the old cards (PAN-4753 WI-11)', async () => {
     setup(flywheelStatus());
     renderWithQuery(<FlywheelPage />);
@@ -219,6 +232,27 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     requestRevealNeedsYou();
     await waitFor(() => expect(screen.getByRole('tab', { name: 'status' })).toHaveAttribute('aria-selected', 'true'));
     expect(screen.getByTestId('flywheel-status-pane')).toBeInTheDocument();
+  });
+
+  it('a reveal naming a row scrolls to and marks that needs-you card', async () => {
+    const scrolled: Element[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    const text = "install socat: run '! sudo apt-get install socat'";
+    setup(flywheelStatus({
+      lastTick: {
+        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: `decide the scope; ${text}`, at: '2026-09-23T09:59:50.000Z',
+        needsYouItems: [{ text: 'decide the scope' }, { text }],
+      },
+    }));
+    renderWithQuery(<FlywheelPage />);
+    await screen.findAllByTestId('flywheel-needs-you-item');
+
+    requestRevealNeedsYou(needsYouItemKey(text));
+    const card = screen.getAllByTestId('flywheel-needs-you-item')[1]!;
+    await waitFor(() => expect(card).toHaveAttribute('data-revealed', 'true'));
+    expect(scrolled).toContain(card);
+    expect(screen.getAllByTestId('flywheel-needs-you-item')[0]).not.toHaveAttribute('data-revealed');
+    scrollSpy.mockRestore();
   });
 
   it('tabs switch between Status, State, Report, and Stats (PAN-4199 ac3)', async () => {

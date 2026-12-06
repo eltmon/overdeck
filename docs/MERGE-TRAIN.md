@@ -11,10 +11,11 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 
 | Term | Meaning |
 | --- | --- |
-| **Train flag (global)** | `merge_train.enabled` in `app_settings`, read by `isMergeTrainEnabled()`. The **master switch**: off means no project batches, and every ready PR merges on its own. The Flywheel header carries it as **Merge train**. |
+| **Train flag (global)** | `merge_train.enabled` in `app_settings`, read by `isMergeTrainEnabled()`. The **master switch**: off means no project batches, and every ready PR merges on its own — except in a manual-merge project, where nothing does. The Flywheel header carries it as **Merge train**. |
 | **Train flag (project)** | `merge_train: enabled \| disabled` in `projects.yaml`, read by `isMergeTrainEnabledForProject()`. `disabled` turns this project's train off; `enabled` and absent both mean "on while the master switch is on". |
 | **Hold project** | A project whose policy holds merges for UAT (`projectHoldsForUat`): its `auto_merge_default` is `hold`, or it has none and the global `require_uat_before_merge` is on. Shown with the chip **Holds for UAT**. |
-| **Auto project** | Any other project. Shown with the chip **Auto-merge**. |
+| **Auto project** | Any other project. Shown with the chip **Auto-merge**, or **Merges by hand** when it is a manual-merge project. |
+| **Manual-merge project** | A project the per-PR scheduler never schedules and auto-promote never covers: `OVERDECK_DISABLE_AUTO_MERGE=1` is set, it is a polyrepo project whose config does not set `auto_merge_polyrepo: true`, or it is a single-repo project whose forge is GitLab (first match wins; `manualMergeReason`, `src/lib/cloister/manual-merge-reason.ts`). An opted-in polyrepo project's merge sets auto-merge (PAN-6070). Single-repo GitLab waits for a GitLab approval bound to a head (PAN-6075). The board sends the reason as `BoardProject.manualMerge`. Nothing there merges without a click: the operator promotes a batch or uses the issue page's Merge button. |
 | **Issue policy** | The per-issue override carried by tracker labels: `auto-merge` (Auto), `hold-for-uat` (Hold), neither (follow the project). |
 | **Merge route** | Where a ready PR goes, from `mergeRouteFor` (`src/lib/cloister/merge-route.ts`): `per-pr` (the auto-merge scheduler merges it alone after the cooldown) or `batch` (it waits for a batch). |
 | **High priority** | A PR that never waits for a batch: a strike branch `strike/<id>`, or an issue labeled `critical`, `blocks-main`, `P0` or `urgent`, or both `substrate-improvement` and `bug`. |
@@ -22,10 +23,10 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 | **Ready set** | The issues whose PRs are approved, green and mergeable (`listReadyIssuesForProject`, `src/lib/overdeck/ready-set.ts`). Batches are assembled from it and the queue orders it. See [The ready set](#the-ready-set). |
 | **Car** | One issue on the train: an open PR a review approved, or an issue with a live auto-merge row or merge run. |
 | **Batch** (generation) | A `uat/<label>-<codename>-<MMDD>-<n>` branch merging several ready features for joint testing, stored in `uat_generations`. |
-| **Live batch** | A batch with status `assembling`, `ready` or `superseded`. |
-| **Superseded** | A batch a newer one replaced (main moved by a code commit, or its input set changed). Still testable and promotable. |
+| **Live batch** | A batch with status `assembling` or `ready`. Cleanup never touches one. A `superseded` batch is listed with them until cleanup reaps it. |
+| **Superseded** | A batch a newer one replaced (main moved by a code commit, or its input set changed). Since PAN-5966 promote refuses it. It stays testable: cleanup reaps it only once no UAT stack is running for it and it has been superseded for 24 hours (`SUPERSEDED_REAP_AFTER_MS`), then marks it `invalidated`. |
 | **Bookkeeping commit** | A commit that touches only `BOOKKEEPING_PATH_GLOBS` (`.pan/**`, `.overdeck/memory/**`; `src/lib/cloister/bookkeeping-paths.ts`). CI's `paths-ignore` is the same list, and a test fails if the two drift. |
-| **Invalidated** (voided) | A batch whose content can no longer be trusted. Cannot be promoted. |
+| **Invalidated** (voided) | A batch whose content can no longer be trusted, or one the operator voided with `pan merge void`. Cannot be promoted. |
 | **Status reason** | `uat_generations.status_reason`: one sentence saying why a batch became `superseded` or `invalidated`. |
 | **Voided by** | `uat_generations.voided_by`: the name of the batch whose promote voided this one. Promote writes it on every sibling it voids; it is null for any other void and for rows voided before PAN-5364. |
 | **Outcome** | The merged batch the board shows in the hero slot when no live batch remains and nothing was created after its merge except voided rebuilds of its own members. |
@@ -155,10 +156,69 @@ projects (`batchWindowAppliesToProject`). A GitLab or polyrepo project batches
 on today's terms: the batch assembles at once, and the operator tests and
 promotes it.
 
+### Polyrepo merge sets
+
+With the train off (or for a high-priority feature), a polyrepo issue merges
+on its own like a single-repo PR (PAN-6070), but only in a project whose
+config sets `auto_merge_polyrepo: true`: the operator's opt-in, so no existing
+project starts merging on its own when this ships. Without it the scheduler
+skips the project (one log line), the merge-set gate refuses, and the board
+shows **Merges by hand**. The per-PR scheduler lists every
+member repo on its own forge (`listMergeSetCandidates` in
+`auto-merge-scheduler.ts`); if any member's listing cannot be read, the whole
+project gets the "PR listing unavailable" skip and nothing in it is scheduled.
+A draft, a conflict or failing GitHub checks on any member drop the issue,
+naming that member.
+
+The merge-set gate (`evaluateMergeSetGate` in
+`src/dashboard/server/services/merge-set-gate.ts`) judges every active member:
+the server's reviewed heads are read first, then the door's own member
+preflight (`resolveMergeSetMembers`), then each member's forge facts (open, not
+a draft, approved by its forge, checks passing, mergeable) and
+`polyrepoMergeStart`, which pins the member to its reviewed head. One member
+that is not ready holds the whole issue. A GitLab member needs a head pipeline
+that ran on its head. A head pipeline that is `manual` or `skipped` (green for
+the board and a manual merge) holds it, unless the member declares `ci: none`.
+A pipeline that ran on an older commit than the MR head always holds it,
+`ci: none` or not (a merged-results or merge-train pipeline, which runs on a
+merge ref, is exempt). The door's readiness wait and the GitLab merge's own
+wait read `manual` and `skipped` as pending for an automatic merge too
+(`requirePipelineRun`), except on a `ci: none` member. A member with a failed
+browser UAT at its head blocks when UAT is required, as in the one-PR gate. A
+member whose source branch is gone with no merged PR/MR found, but whose
+reviewed head its target does not contain, holds the whole set. The scheduler, the schedule door and
+the executor reach it through `automaticMergeGate` /
+`automaticMergeEligibility`; every other issue still gets the one-PR gate.
+
+The row's `head_sha` is the merge-set head, `sha1(anchor)` of the reviewed
+anchor (40 hex), and its `pr_url` is the set's stable artifact: the first
+member by `mergeOrder` that has an artifact, landed or not
+(`mergeSetPrimaryArtifact`). Neither moves when a member lands. The merge-set
+head changes only when a review approval records different member heads (a
+new approval of the same commits records the same anchor, so the same head).
+So a failed automatic merge, including one that landed some members before
+another failed, stays failed until the reviewed commits change; until then the
+operator merges it by hand. A blocked one re-arms when the gate passes again.
+
+Forge approval is required for every member and is never waived. A GitHub
+member's verdict marker stops counting once the PR head is newer than it, and
+the door's own target merge makes such a commit. So an automatic attempt that
+pushed a target merge must land it in the same run: it waits (up to 15
+minutes) for the pushed head's checks, while an attempt that pushed nothing
+checks readiness once and defers if a member is pending, so it does not hold
+the executor's tick. If a pushed head's checks outlast the wait, or the
+attempt stops for another reason (deferred or retryable), the next gate read
+says `<repo>: PR is not approved` and the row blocks until a new review.
+
+With the train on, a normal-priority polyrepo feature still routes to a batch,
+and a polyrepo batch is never auto-promoted, so it waits for the operator.
+
 ## Batches and their status reason
 
-A batch moves `assembling` → `ready` → (`superseded`) → `promoted`, or ends
-`invalidated` or `failed`. Every write of `superseded` or `invalidated` stores
+A batch moves `assembling` → `ready` → `promoted`, or ends `superseded`
+(then `invalidated` once cleanup reaps it), `invalidated` or `failed`. Only a
+`ready` batch can be promoted (PAN-5966): the promote route and the board's
+Merge batch button both refuse every other status. Every write of `superseded` or `invalidated` stores
 `status_reason` in the same update:
 
 | Writer | Reason |
@@ -166,7 +226,9 @@ A batch moves `assembling` → `ready` → (`superseded`) → `promoted`, or end
 | Engine supersede (`uat-generation-engine.ts`, `uat-polyrepo-engine.ts`) | `replaced by <name>` |
 | Promote (`uat-promote.ts`), for every other live batch | `<name> was merged to main`, and sets `voided_by` to `<name>` |
 | Reconciler (`uat-reconciler.ts`, `isStale`) | `<ID> was merged on its own, outside the batch`, `<ID> is no longer ready to merge`, `<ID> branch gained commits`, or `<ID> merges through the per-PR auto-merge train` |
-| Chain trim (`cleanupUatGenerations`) | `trimmed: older than the newest <N> batches` |
+| Reconciler, train off (`staleWhileOff`) | `<ID> was merged on its own, outside the batch`, `<ID> has no open PR or MR any more (closed or merged)`, `<ID> had changes requested`, or `<ID> branch gained commits` (`… in <repo>` for a polyrepo member) |
+| Cleanup of a superseded batch (`cleanupUatGenerations`) | its replaced-by reason plus `; cleaned up: a superseded batch can no longer merge` |
+| Operator void (`pan merge void`, `uat-generation-void.ts`) | `voided by the operator: <reason>`, or `voided by the operator` without one |
 | Auto-promote drop or dissolve (`batch-auto-promote.ts`) | the drop reason, e.g. `combined CI failed on <name> (<checks>); <ID> merges on its own` |
 
 The "merged on its own" reason needs to know which members merged. The
@@ -212,8 +274,9 @@ every voided batch stays reachable through a **show** control.
 
 ### When a batch is rebuilt
 
-Each tick, the reconciler assembles a new batch only when no live batch
-answers the ready set. A live batch answers it when its members, held-out
+Each tick, the reconciler assembles a new batch only when no `ready` batch
+answers the ready set (a superseded batch never answers it, since it cannot
+merge). A ready batch answers it when its members, held-out
 features and branch heads match the ready set, and its base is still main's
 head. Main moving past the base counts as no change (PAN-5356) when all
 three of these hold:
@@ -235,6 +298,166 @@ bookkeeping commits come in with it.
 Before this rule, a writer pushing bookkeeping commits every one to three
 minutes rebuilt the batch each time. No batch lived long enough for its
 roughly 25-minute combined CI to finish.
+
+### Cleanup
+
+`cleanupUatGenerations` (`uat-generation-engine.ts`) reaps exactly the
+statuses in `CLEANABLE_STATUSES`: `superseded`, `invalidated`, `promoted` and
+`failed`, each once (`cleaned_at` marks it done). An `invalidated`, `promoted`
+or `failed` batch is reaped on the next tick. A `superseded` batch is reaped
+only when no UAT stack is running for it (`stack_started_at` is null) and its
+`updated_at`, the supersede write, is at least 24 hours old, so a batch an
+operator is testing keeps its stack. For each batch it reaps, cleanup stops the
+UAT stack, removes the `workspaces/uat-*` worktree (per member repo in a
+polyrepo project, then the wrapper folder) and deletes the `uat/*` branch
+locally and on origin. It never touches an `assembling` or `ready` batch, or a
+batch a promote is merging. Two guards in
+`uat-generation-deps.ts` refuse anything else before git runs:
+`safeBranchName(…, 'uat')` accepts only `uat/<name>`, so a `feature/*` branch is
+never deleted, and `safeGenerationWorktreePath` accepts only a `uat-*` folder
+under `workspaces/`, so a `feature-*` workspace is never removed. Every cleanup
+git call has a 60-second timeout (`CLEANUP_GIT_TIMEOUT_MS`). A step succeeds
+only when git succeeds or says the target is already gone (`removeOrAlreadyGone`:
+"remote ref does not exist", "branch … not found", or git's exact LC_ALL=C line
+`fatal: '<path>' is not a working tree`). Any other failure, including a
+timeout, leaves `cleaned_at` unset, so a later tick retries and no origin
+`uat/*` branch is silently leaked. A failed attempt backs that batch off
+(PAN-5995): `cleanup_attempts` counts the failures and
+`cleanup_next_attempt_at` holds the next try, 1 minute after the first failure,
+doubling per failure, capped at 1 hour (`cleanupBackoffMs`). A success clears
+both. Neither write moves `updated_at`, so a failing cleanup never restarts a
+superseded batch's 24-hour grace period. A failed stack teardown skips that
+batch's worktree and branch removal for the tick, so the worktree is never
+removed under a running `compose down`. For a polyrepo batch, a member repo
+the batch never recorded (a failed assembly) has its leftover
+`<wrapper>/<repo>` worktree removed before its branch is deleted. That sweep
+refuses to run when any such repo key is not one plain path segment (it
+contains `/`, `\` or `..`), so a key can never reach outside its own
+`workspaces/uat-*` folder. Stack teardown in
+the reconciler and in cleanup is bounded at 120 seconds
+(`UAT_TEARDOWN_DEADLINE_MS`), below compose's own 300-second cap.
+
+**Promotes in flight.** `promoteUatGeneration` marks its generation in an
+in-process set (`uat-promote-inflight.ts`) for its whole run. The reconciler
+neither stamps nor invalidates a marked generation, cleanup does not reap it,
+and the void verb refuses it, so promote's final `promoted` write never
+overwrites a void.
+
+**Partially promoted batches (PAN-5995).** The in-process set is lost when the
+dashboard restarts. A polyrepo promote publishes one member repo at a time and
+stamps each repo's `promoted_at` as it lands, so the durable record of a
+half-finished promote is a batch that is not `promoted` but has at least one
+repo with `promoted_at` (`isUatGenerationPartiallyPromoted`). Whatever the train
+setting or the departure evidence, such a batch is never invalidated by the
+reconciler, superseded by a new assembly, voided by another batch's promote or
+by `pan merge void` (409), or reaped by cleanup. While a `ready` one exists the
+reconciler assembles nothing for the project, even when forced (action
+`partially-promoted`); the hold lifts once the row reads `promoted`. The
+reconciler logs it and the board shows it as "partially promoted: resume
+promote".
+
+To finish it, merge the batch again. The normal member gate cannot pass: a
+member whose repo already landed reads as merged and leaves the ready set. So
+for a partially promoted batch, and only for one, `uat-promote-members.ts`
+replaces that gate, and the promote checks the rest:
+
+- every stamped repo is confirmed merged on its target (`findLandedMerge`
+  finds a merge containing the `uat/*` head assembly recorded; a current tip
+  that differs from that head, a rewritten branch, never counts as landed, and
+  a repo with no recorded head cannot be proven, so the resume refuses);
+- every pending repo's `uat/*` branch on origin is still at the head assembly
+  recorded (`uat_generation_repos.head_sha`, PAN-5995; a row without one is
+  refused);
+- in every pending repo, each member's PR or MR is open, has no changes
+  requested (GitHub `CHANGES_REQUESTED`, GitLab `requested_changes`), and is
+  at the head the batch bundled. A PR that is no longer open passes only when
+  its repo already landed without its stamp (`findLandedMerge` finds the merge:
+  a push the remote accepted before a crash or a timeout). Promote's recovery
+  then stamps that repo before anything else runs;
+- a member with work in a pending repo still lands only at the heads its
+  review approved (the PAN-5786 reviewed-heads check, which reads review
+  records rather than the PR). The merge gate (approval and CI per PR) and
+  the ready-set check are not used: they judge PRs the landed repos merged;
+- each pending repo's target is unchanged over the batch's files and the
+  trial merge is clean (the normal phase A checks).
+
+Any failure refuses with the reason and publishes nothing. Otherwise the
+promote skips the stamped repos, lands the rest, finalizes the batch and runs
+the normal per-member post-merge path. The reconciler never stamps a
+partially promoted batch `promoted` on containment evidence, even when every
+repo landed: the resumed promote finalizes it, so post-merge runs.
+`uatBranchHead` fetches the `uat/*` ref before it reads it, and the trial merge
+merges that verified SHA, not the ref name, so a fetch in between cannot swap
+what lands. A batch assembled before PAN-5995 has no recorded head, so its
+resume is refused.
+
+If a partially promoted batch cannot be resumed (a remaining PR was closed for
+good, a target moved over the batch's files, the `uat/*` branch moved), the
+operator abandons it: `pan merge void <generation> --abandon-partial --reason
+<text>` (see "Voiding a batch"). Nothing else ends a partially promoted batch.
+
+### When the train is off
+
+Turning the train off stops new batches; it does not freeze the existing ones
+(PAN-5966). The 60-second tick (`runUatTrainReconcileAllProjects`) visits every
+tracked project. For a train-off project it reads only the database until a
+live batch or an uncleaned terminal batch exists, so an idle project costs no
+forge or git read. With a live batch it runs the reconciler with
+`isEnabled() === false`, which:
+
+- stamps a batch whose branch is contained in main `promoted`;
+- invalidates a batch, and stops its stack, only on positive evidence that a
+  member left it. A member in the ready set right now is never departed
+  (PAN-5995: checked before the merged-ids evidence, so an older merged PR on a
+  reused `feature/<id>` branch cannot void it). Otherwise: the member merged outside the batch, its PR or MR is no
+  longer open, changes were requested, or its branch head moved
+  (`departureEvidence`, `uat-departure-evidence.ts`, reading the same cached
+  listings as the ready set). A member that is merely not ready right now
+  (GitHub `mergeable` unknown after main moved, GitLab `checking` or
+  `ci_still_running`, a CI rerun) keeps the batch, because nothing rebuilds a
+  batch while the train is off. So does a head that cannot be read (`unknown`,
+  or a polyrepo anchor with a `<repo>@unknown` segment), and a PR missing from a
+  GitHub open listing at its 100-row cap, which may be truncated;
+- runs cleanup, then returns `disabled`. It never assembles, even when
+  `POST /api/merge-train/assemble` forces it.
+
+Per-PR ownership is not consulted while the train is off. With the train off
+every normal feature reads as per-PR owned, so asking would void every live
+batch the moment the train was switched off. A member the per-PR scheduler then
+merges leaves the ready set, and the batch is invalidated with the "merged on
+its own" reason. An unreadable GitHub PR listing skips the tick; it is never
+read as an empty ready set.
+
+### Voiding a batch
+
+`pan merge void <generation> [--reason <text>]` posts
+`POST /api/merge-train/generations/:name/void`. The route is operator only: it
+has no row in `route-scopes.ts`, so it keeps the `admin` scope that no agent
+token holds. It voids a `ready` or `superseded` batch: the row becomes
+`invalidated` with the reason as its status reason, the UAT stack stops (the
+answer waits at most 120 seconds for that), and an activity entry journals the
+void. The journal entry is written before the teardown. Voiding a batch that is
+already `invalidated` succeeds and changes nothing (`alreadyVoided: true`), so
+a retry after a lost answer is safe. It refuses an `assembling` batch, because
+the engine's final write would overwrite the void; a batch a promote is
+merging, for the same reason; a partially promoted batch (PAN-5995), whose
+promote must be resumed; and a `promoted` or `failed` batch.
+
+`--abandon-partial` (PAN-5995, needs `--reason`; body `{ abandonPartial: true,
+reason }` on the same admin-only route) is the operator's exit for a partially
+promoted batch that cannot be resumed. It never reverts a landed repo and
+never touches a target branch. It writes the activity entry first and is
+refused (503, nothing changed) when that write fails, since the entry is the
+record of what was left landed. The row then becomes `invalidated` with a reason
+naming the landed and the unlanded repos; the landed repos keep their
+`promoted_at` and merge SHA rows as the record. An `invalidated` row no longer
+counts as partially promoted, so the assembly hold lifts, and cleanup reaps
+the batch's `uat/*` branches and worktrees like any voided batch. The activity
+entry says it was abandoned and what landed. The next tick's
+cleanup removes the worktree and branches, whether the train is on or off.
+With the train on, that same tick may assemble a fresh batch from the features
+that are still ready: a void retires that tree, and does not hold the
+features back. Nothing in the system calls it on its own.
 
 ## Strikes
 
@@ -281,7 +504,15 @@ row; carries `mergeAt` and the row id for Cancel), `held` (batch-routed, in
 the ready set, not in a live `ready`/`assembling` batch), `ready`. A member of
 a live batch carries `liveBatch`; the UI shows it inside the batch, not as a
 row. `readyAt` is the D4 ready-since clock (newest check completion on the
-head), shown only once the PR is approved. A ready car the scheduler skipped
+head), shown only once the PR is approved; it is null while any check on the
+head is still running, and ignores a `0001-01-01` zero-time `completedAt`
+that `gh` reports for a check that has not finished (PAN-6130) — without
+either rule a still-running head could report a stale, arbitrarily old
+`readyAt`. A car's (and strike's) title is the PR title with its issue-id
+prefix stripped (`PAN-1: Fix x` or `[PAN-1] Fix x` → `Fix x`), falling back to
+the issue title when the PR has none, and to the bare issue id when neither
+is known — pipeline PRs are opened titled with the bare issue id, so the
+board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
 skipped whole (PAN-5036) carries it in the card's `notices`.
 
@@ -440,7 +671,9 @@ process still shows after the 5 second board cache TTL.
 ## The master switch
 
 `isMergeTrainEnabledForProject` returns false whenever the global flag is off,
-whatever the project says. The flag gates batching and the post-merge roll.
+whatever the project says. The flag gates batch assembly and the post-merge
+roll; existing batches are still invalidated and cleaned up while it is off
+(see [When the train is off](#when-the-train-is-off)).
 It no longer pauses the scheduler or the executor: off means per-PR merges.
 `OVERDECK_DISABLE_AUTO_MERGE=1` stays the switch that stops every automatic
 merge.
@@ -455,6 +688,7 @@ merge.
 | `POST /api/merge-train/assemble` | Assemble a batch now |
 | `POST /api/merge-train/merge-next` | Merge one or N ready features of a project (per-row Merge, Merge alone) |
 | `POST /api/merge-train/strikes/:issueId/merge` | The operator's strike merge door (PAN-4750) |
+| `POST /api/merge-train/generations/:name/void` | Void a ready or superseded batch so it can never merge; operator only (PAN-5966) |
 | `POST /api/merge-train/policy/:issueId` | Set the issue policy (`auto`, `hold`, `default`) through tracker labels; operator only, 501 off GitHub (PAN-5321) |
 | `GET/POST /api/merge-train/config` | Policies: `merge_train_enabled`, `batch_size`, `batch_wait_minutes`, and the Flywheel switches |
 | `GET /api/merge-train/auto-merge`, `/auto-merge/pending`, `/auto-merge/problems` | Per-issue policy map, cooldown queue, stuck rows |

@@ -64,8 +64,10 @@ export function fileMentionInsert(rootRelativePath: string): string {
   return `@${rootRelativePath} `;
 }
 
+const SKILL_TRIGGER_PREFIX = '$';
+
 export function skillMentionInsert(name: string, form: HarnessSkillMention): string {
-  return form === 'slash' ? `/${name} ` : `$${name} `;
+  return form === 'slash' ? `/${name} ` : `${SKILL_TRIGGER_PREFIX}${name} `;
 }
 
 /** Rows for the $ menu from the / menu's skill commands (label '/<name>'), name-substring filtered. */
@@ -86,9 +88,48 @@ export function toSkillMentionItems(
       description: command.description,
       insert,
       category: 'Skills',
+      ...(command.tag ? { tag: command.tag } : {}),
     });
   }
   return rows;
+}
+
+export const RECENT_SKILLS_CATEGORY = 'Recently used';
+export const ALL_SKILLS_CATEGORY = 'All skills';
+
+/** PAN-6034: the bare skill name of a `/` menu skill row (`skill-<name>`) or `$` menu row (`mention-<name>`). */
+export function skillNameOfRow(row: SlashCommand): string | null {
+  if (row.id.startsWith('skill-')) return row.id.slice('skill-'.length);
+  if (row.id.startsWith('mention-')) return row.id.slice('mention-'.length);
+  return null;
+}
+
+function recencyRank(row: SlashCommand, recents: readonly string[]): number {
+  const name = skillNameOfRow(row);
+  return name === null ? -1 : recents.indexOf(name);
+}
+
+/** PAN-6034 FR-8: the `$` menu with an empty filter — recent skills first, then the rest under "All skills". */
+export function groupMentionSkillsByRecency(rows: readonly SlashCommand[], recents: readonly string[]): SlashCommand[] {
+  const recent = rows
+    .filter((row) => recencyRank(row, recents) >= 0)
+    .sort((a, b) => recencyRank(a, recents) - recencyRank(b, recents))
+    .map((row) => ({ ...row, category: RECENT_SKILLS_CATEGORY }));
+  const rest = rows
+    .filter((row) => recencyRank(row, recents) < 0)
+    .map((row) => ({ ...row, category: ALL_SKILLS_CATEGORY }));
+  return [...recent, ...rest];
+}
+
+/** PAN-6034 FR-8: the `/` menu with an empty filter — recent skills first inside the Skills group, which stays last. */
+export function orderSlashSkillsByRecency(commands: readonly SlashCommand[], recents: readonly string[]): SlashCommand[] {
+  const isSkill = (command: SlashCommand) => command.id.startsWith('skill-');
+  const skills = commands.filter(isSkill);
+  const recent = skills
+    .filter((command) => recencyRank(command, recents) >= 0)
+    .sort((a, b) => recencyRank(a, recents) - recencyRank(b, recents));
+  const rest = skills.filter((command) => recencyRank(command, recents) < 0);
+  return [...commands.filter((command) => !isSkill(command)), ...recent, ...rest];
 }
 
 /** Rows for the @ menu: label baseName(path), description parentPath(path), insert fileMentionInsert(path). */
@@ -103,10 +144,14 @@ export function toFileMentionItems(paths: readonly string[]): SlashCommand[] {
 }
 
 /** The default composer placeholder: 'Ask anything', then the supported triggers in @, $, / order. */
-export function composerPromptHint(triggers: { files: boolean; skills: boolean; commands: boolean }): string {
+export function composerPromptHint(
+  triggers: { files: boolean; skills: boolean; commands: boolean },
+  /** PAN-6034: Home leads with "Ask anything, or describe what to build". */
+  lead = 'Ask anything',
+): string {
   const parts: string[] = [];
   if (triggers.files) parts.push('@ files');
   if (triggers.skills) parts.push('$ skills');
   if (triggers.commands) parts.push('/ commands');
-  return parts.length === 0 ? 'Ask anything' : `Ask anything. ${parts.join(', ')}`;
+  return parts.length === 0 ? lead : `${lead}. ${parts.join(', ')}`;
 }

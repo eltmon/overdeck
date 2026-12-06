@@ -19,6 +19,7 @@ import { PHASES, phaseLabel, type Phase, type PhaseStepState } from '../../lib/s
 import { isEndedAgent } from '../../lib/agentConversation';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
+import { Money } from '../shared/Money';
 import { isClosedIssue } from '../../lib/pipeline-state';
 import { useBackendPanes } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -156,7 +157,7 @@ function PipelineRow({ phase, state, agent, pane, now, cost, onOpenAgentConversa
       </td>
       <td className="py-[7px] pr-[12px] text-muted-foreground">{outcomeText}</td>
       <td data-testid={`drawer-details-cost-${phase}`} className="py-[7px] pr-[12px] text-right font-mono-ui text-[12px] tabular-nums text-signal-cost-foreground">
-        {cost > 0 ? `$${cost.toFixed(2)}` : ''}
+        {cost > 0 ? <Money usd={cost} /> : ''}
       </td>
       <td className="py-[7px] text-right">
         {agent ? (
@@ -261,7 +262,7 @@ export function IssueDrawerDetails({
                     title="Whole issue, including agents not listed above"
                     className="py-[7px] pr-[12px] text-right font-mono-ui text-[12px] tabular-nums text-signal-cost-foreground"
                   >
-                    ${totalCost.toFixed(2)}
+                    <Money usd={totalCost} />
                   </td>
                   <td />
                 </tr>

@@ -25,6 +25,8 @@ interface ReauthSession {
   terminalToken: string;
   statusToken: string;
   createdAt: number;
+  /** PAN-6058: a plan-usage sign-in terminal; the Codex re-auth route never adopts one. */
+  purpose: 'codex-reauth' | 'plan-usage-sign-in';
 }
 
 const reauthSessions = new Map<string, ReauthSession>();
@@ -51,11 +53,13 @@ function isHeadlessHost(): boolean {
   return process.platform !== 'darwin' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
 }
 
-function generateReauthSession(): { sessionName: string; terminalToken: string; statusToken: string } {
+function generateReauthSession(
+  purpose: ReauthSession['purpose'] = 'codex-reauth',
+): { sessionName: string; terminalToken: string; statusToken: string } {
   const sessionName = `reauth-${randomUUID()}`;
   const terminalToken = randomUUID();
   const statusToken = randomUUID();
-  reauthSessions.set(sessionName, { terminalToken, statusToken, createdAt: Date.now() });
+  reauthSessions.set(sessionName, { terminalToken, statusToken, createdAt: Date.now(), purpose });
   return { sessionName, terminalToken, statusToken };
 }
 
@@ -170,9 +174,33 @@ async function getExistingLiveReauthSession(): Promise<{ sessionName: string; se
   cleanupExpiredReauthSessions();
   const sessions = await Effect.runPromise(listSessionNames());
   for (const [sessionName, session] of reauthSessions.entries()) {
-    if (sessions.includes(sessionName)) return { sessionName, session };
+    if (session.purpose === 'codex-reauth' && sessions.includes(sessionName)) return { sessionName, session };
   }
   return null;
+}
+
+/**
+ * PAN-6058: open a dashboard terminal running a fixed sign-in command (the
+ * CLI's own login writes its credentials; Overdeck never does). The session
+ * keeps the `reauth-` prefix, so `/ws/terminal` admits it only with the
+ * one-time cookie this returns. `command` must be built on the server from a
+ * fixed table; no request text may reach it.
+ */
+export async function startAuthTerminal(command: string): Promise<{ sessionName: string; cookie: string }> {
+  cleanupExpiredReauthSessions();
+  const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in');
+  try {
+    await Effect.runPromise(createSession(sessionName, homedir(), command, { env: { PATH: process.env.PATH || '' } }));
+  } catch (err) {
+    reauthSessions.delete(sessionName);
+    throw err;
+  }
+  return { sessionName, cookie: buildTerminalCookie(sessionName, terminalToken) };
+}
+
+/** The same headless test the Codex re-auth route uses (PAN-6058 sign-in commands). */
+export function isHeadlessAuthHost(): boolean {
+  return isHeadlessHost();
 }
 
 const postCodexReauthRoute = HttpRouter.add(

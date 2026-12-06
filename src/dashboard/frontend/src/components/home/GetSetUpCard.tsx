@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import { useUiMode } from '../../lib/simple/uiMode';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { AnywhereSetUpRow } from './AnywhereSetUpRow';
@@ -14,8 +14,8 @@ import {
 /**
  * GetSetUpCard (PAN-4282 D7, D8, D10) — the Home-page "Get set up" checklist.
  *
- * Never blocks and never runs installs: every row shows a copyable command
- * for the user to run themselves. Shares the `['prerequisites']` query key
+ * Never blocks and runs nothing itself (`pan install` installs the tools
+ * Overdeck needs): every row shows a copyable command for what is still missing. Shares the `['prerequisites']` query key
  * with SetupChecklistBanner (D10) so a Re-check here also updates the banner
  * on other tabs, and vice versa.
  */
@@ -42,18 +42,24 @@ interface MemoryCheck {
   low: boolean;
 }
 
-interface GetSetUpReport extends PrerequisitesReport {
+/** PAN-6073: Linux only; the rows show only while agent isolation will be used (`inUse`). */
+interface IsolationCheck {
+  inUse: boolean;
+  ready: boolean;
+  bubblewrap: { found: boolean; command: string | null };
+  socat: { ready: boolean; command: string | null };
+}
+
+export interface GetSetUpReport extends PrerequisitesReport {
   auth?: { claude: AuthCheck; gh: GhLoginCheck };
   backend?: BackendCheck;
   memory?: MemoryCheck | null;
+  isolation?: IsolationCheck | null;
 }
-
-const DISMISS_KEY = 'overdeck:get-set-up-dismissed';
 
 interface SetupStrings {
   title: string;
   subtitle: string;
-  hide: string;
   setUp: string;
   recheck: string;
   claudeDone: string;
@@ -66,6 +72,10 @@ interface SetupStrings {
   terminalsTodo: string;
   dockerDone: string;
   dockerTodo: string;
+  bubblewrapDone: string;
+  bubblewrapTodo: string;
+  socatDone: string;
+  socatTodo: string;
   memoryPrefix: string;
   memoryLow: string;
   runThis: string;
@@ -81,6 +91,10 @@ const ADVANCED_SETUP_STRINGS: SetupStrings = {
   terminalsTodo: 'Install tmux (plain terminals)',
   dockerDone: 'Docker is installed',
   dockerTodo: 'Docker (optional)',
+  bubblewrapDone: 'bubblewrap is installed (agent isolation)',
+  bubblewrapTodo: 'Install bubblewrap (agent isolation)',
+  socatDone: 'socat is installed (agent isolation)',
+  socatTodo: 'Install socat (agent isolation)',
 };
 
 interface Row {
@@ -144,6 +158,23 @@ function buildRows(
     });
   }
 
+  // PAN-6073: the dashboard cannot ask for a sudo password, so it shows the exact command.
+  const isolation = report.isolation;
+  if (isolation?.inUse) {
+    rows.push({
+      id: 'bubblewrap',
+      done: isolation.bubblewrap.found,
+      label: isolation.bubblewrap.found ? strings.bubblewrapDone : strings.bubblewrapTodo,
+      commands: isolation.bubblewrap.found || !isolation.bubblewrap.command ? [] : [isolation.bubblewrap.command],
+    });
+    rows.push({
+      id: 'socat',
+      done: isolation.socat.ready,
+      label: isolation.socat.ready ? strings.socatDone : strings.socatTodo,
+      commands: isolation.socat.ready || !isolation.socat.command ? [] : [isolation.socat.command],
+    });
+  }
+
   const dockerCheck = findCheck(report.checks, 'docker');
   if (dockerCheck) {
     rows.push({
@@ -157,28 +188,37 @@ function buildRows(
   return rows;
 }
 
-/** A failing required row keeps the card visible even after dismissal (D7). */
-function hasRequiredFailing(report: GetSetUpReport): boolean {
+/**
+ * A failing required row shows the full card at the top of Home; once every
+ * required row passes, Home shows the one-line SetupStrip instead (PAN-6033).
+ */
+export function hasRequiredFailing(report: GetSetUpReport): boolean {
   if (report.checks.some((check) => check.required && !check.found)) return true;
   if (report.backend && !report.backend.available) return true;
   if (report.auth && !report.auth.claude.ok) return true;
+  // PAN-6073: while agent isolation will be used, isolated agents cannot start without these.
+  if (report.isolation?.inUse && !report.isolation.ready) return true;
   return false;
 }
 
-export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
-  const mode = useUiMode((state) => state.mode);
-  const strings = mode === 'simple' ? SIMPLE_STRINGS.setup : ADVANCED_SETUP_STRINGS;
-  const queryClient = useQueryClient();
-  const [dismissed, setDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(DISMISS_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
-  const [isRefreshing, setIsRefreshing] = useState(false);
+export interface GetSetUpReportState {
+  report: GetSetUpReport | undefined;
+  /** The query returned a report with a checks list. */
+  valid: boolean;
+  requiredFailing: boolean;
+  /** The optional Docker check ran and Docker was not found. */
+  dockerMissing: boolean;
+  recheck: () => Promise<void>;
+  isRefreshing: boolean;
+}
 
+/**
+ * The prerequisites report behind Get set up and the quiet strip (PAN-6033).
+ * Shares the `['prerequisites']` query key with SetupChecklistBanner (D10).
+ */
+export function useGetSetUpReport(): GetSetUpReportState {
+  const queryClient = useQueryClient();
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const { data: report } = useQuery({
     queryKey: ['prerequisites'],
     queryFn: async (): Promise<GetSetUpReport> => {
@@ -190,36 +230,9 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
     retry: 1,
   });
 
-  const hasValidReport = !!report && Array.isArray(report.checks);
-  const rows = useMemo(
-    () => (hasValidReport ? buildRows(report, strings, report.platform) : []),
-    [hasValidReport, report, strings],
-  );
-  const requiredFailing = useMemo(
-    () => (hasValidReport ? hasRequiredFailing(report) : false),
-    [hasValidReport, report],
-  );
-
-  if (!hasValidReport) return null;
-  if (dismissed && !requiredFailing) return null;
-
-  const toggleRow = (id: string) => {
-    setExpandedRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const hide = () => {
-    try {
-      localStorage.setItem(DISMISS_KEY, '1');
-    } catch {
-      // localStorage unavailable (private mode, blocked storage) — non-fatal.
-    }
-    setDismissed(true);
-  };
+  const valid = !!report && Array.isArray(report.checks);
+  const requiredFailing = valid ? hasRequiredFailing(report) : false;
+  const dockerMissing = valid ? findCheck(report.checks, 'docker')?.found === false : false;
 
   const recheck = async () => {
     setIsRefreshing(true);
@@ -232,6 +245,31 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
     } finally {
       setIsRefreshing(false);
     }
+  };
+
+  return { report, valid, requiredFailing, dockerMissing, recheck, isRefreshing };
+}
+
+export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
+  const mode = useUiMode((state) => state.mode);
+  const strings = mode === 'simple' ? SIMPLE_STRINGS.setup : ADVANCED_SETUP_STRINGS;
+  const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
+  const { report, valid: hasValidReport, recheck, isRefreshing } = useGetSetUpReport();
+
+  const rows = useMemo(
+    () => (hasValidReport && report ? buildRows(report, strings, report.platform) : []),
+    [hasValidReport, report, strings],
+  );
+
+  if (!hasValidReport || !report) return null;
+
+  const toggleRow = (id: string) => {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   return (
@@ -253,14 +291,6 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             {strings.recheck}
-          </button>
-          <button
-            onClick={hide}
-            className="p-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-card-2"
-            aria-label={strings.hide}
-            title={strings.hide}
-          >
-            <X className="w-4 h-4" />
           </button>
         </div>
       </div>

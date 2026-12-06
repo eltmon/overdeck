@@ -37,7 +37,7 @@ const SPLIT_DEFAULT_LEFT = 560;
 
 const AUTO_PICKUP_TITLE = 'Off: the loop picks up only backlog items the operator released. On: every ready, planned backlog item is pickable.';
 const REQUIRE_UAT_TITLE = 'On: a PR may not merge until UAT has passed. Off: eligible merges may be scheduled through the auto-merge cooldown.';
-const MERGE_TRAIN_TITLE = 'On: normal-priority PRs batch and merge together once the batch CI is green; strikes, critical, blocks-main, P0, urgent and substrate bug fixes still merge on their own. Off: every ready PR merges on its own. Batch size and wait are in Settings.';
+const MERGE_TRAIN_TITLE = 'On: normal-priority PRs batch and merge together once the batch CI is green; strikes, critical, blocks-main, P0, urgent and substrate bug fixes still merge on their own. Off: every ready PR merges on its own. Single-repo GitLab projects, projects spanning several repos that do not set auto_merge_polyrepo: true, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own: you merge their PRs by hand or promote their batches. A batch in a project spanning several repos always waits for you to merge it. Batch size and wait are in Settings.';
 
 function readStoredSplit(): number {
   try {
@@ -95,13 +95,25 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
   // page exists, so the subscription alone would miss it.
   useEffect(() => {
     const reveal = () => {
-      if (!consumePendingReveal()) return;
+      const request = consumePendingReveal();
+      if (!request) return;
       setTab('status');
       // The tab's content mounts on the next paint, so the scroll waits for it.
       window.requestAnimationFrame(() => {
-        const target = document.querySelector('[data-testid="flywheel-needs-you"]')
+        // Keys are free text (quotes, `!`), so compare attributes instead of building a selector.
+        const card = request.rowKey
+          ? [...document.querySelectorAll<HTMLElement>('[data-needs-you-key]')]
+              .find((el) => el.getAttribute('data-needs-you-key') === request.rowKey) ?? null
+          : null;
+        const target = card
+          ?? document.querySelector('[data-testid="flywheel-needs-you"]')
           ?? document.querySelector('[data-attention="needs-you"]');
         target?.scrollIntoView({ block: 'center' });
+        if (card) {
+          // Mark the card the user came for until they move on (cleared after a few seconds).
+          card.setAttribute('data-revealed', 'true');
+          window.setTimeout(() => card.removeAttribute('data-revealed'), 4_000);
+        }
       });
     };
     reveal();
