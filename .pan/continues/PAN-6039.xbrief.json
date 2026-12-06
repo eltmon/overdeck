@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T04:01:04.561Z",
+  "updated": "2026-12-06T04:01:05.752Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -433,6 +433,9 @@
       "doneAt": "2026-12-06T03:55:10.364Z"
     },
     "pdf.ac2": {
+      "status": "cancelled"
+    },
+    "pdf.ac3": {
       "status": "cancelled"
     }
   }
