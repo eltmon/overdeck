@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6218",
+  "created": "2026-12-06T20:03:13.677Z",
+  "updated": "2026-12-06T20:03:13.677Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "approve-scopes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:03:13.677Z"
+    }
+  }
+}
