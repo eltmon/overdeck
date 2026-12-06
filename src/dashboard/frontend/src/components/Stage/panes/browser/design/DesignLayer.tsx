@@ -8,7 +8,7 @@
 import type { BrowserDesignRect } from '@overdeck/contracts'
 import { useState } from 'react'
 
-import type { StreamBox } from '../BrowserStreamView'
+import type { PageBoxToLocal } from './pageBox'
 import styles from './DesignMode.module.css'
 import { DesignPalette } from './DesignPalette'
 import { GrabMenu } from './GrabMenu'
@@ -18,9 +18,6 @@ import { NotePins } from './NotePins'
 import { NotesTray } from './NotesTray'
 import { RegionBar } from './RegionBar'
 import type { DesignMode } from './useDesignMode'
-
-/** Maps a page box (viewport CSS px) to pane coordinates; null while the stream has no frame. */
-export type PageBoxToLocal = (box: BrowserDesignRect) => StreamBox | null
 
 function unionOf(rects: readonly BrowserDesignRect[]): BrowserDesignRect | null {
   if (rects.length === 0) return null

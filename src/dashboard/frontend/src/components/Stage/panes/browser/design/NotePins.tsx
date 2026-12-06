@@ -4,7 +4,7 @@
  * element is gone); the pane maps it onto the stream. A pin opens the notes tray; with Erase it
  * deletes its note after a 5 s Undo window.
  */
-import type { PageBoxToLocal } from './DesignLayer'
+import type { PageBoxToLocal } from './pageBox'
 import { visibleNotes } from './NotesTray'
 import styles from './NotesTray.module.css'
 import type { DesignMode } from './useDesignMode'

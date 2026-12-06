@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react'
 
-import type { PageBoxToLocal } from './DesignLayer'
+import type { PageBoxToLocal } from './pageBox'
 import styles from './DesignMode.module.css'
 import type { DesignMode } from './useDesignMode'
 
