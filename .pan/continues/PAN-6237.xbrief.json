@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6237",
+  "created": "2026-12-06T22:32:37.424Z",
+  "updated": "2026-12-06T22:32:37.425Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "tool-hints-in-tools-list": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:32:37.424Z"
+    }
+  }
+}
