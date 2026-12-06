@@ -306,6 +306,15 @@ describe('adopting an unconsumed result (PAN-4532)', () => {
     expect(readVerificationWorkerState('PAN-1')?.headAnchor).toBe(headB);
   });
 
+  it('PAN-6178: a run superseded on its own head (CI re-ran green after skipped gates) restarts a fresh worker', async () => {
+    const head = commit('a').slice(0, 8);
+    mocks.results.push({ outcome: 'deferred', reason: `the CI test job for ${head} re-ran green after this run skipped gates`, superseded: { from: head, to: head } });
+
+    expect(await review()).toEqual({ outcome: 'passed' });
+    // The superseded result was consumed by its waiter, so the restart is a new worker, not an adoption.
+    expect(mocks.launches).toHaveLength(2);
+  });
+
   it('a result is consumed at most once', async () => {
     registerFinishedWorker(commit('a'), { outcome: 'failed', failedCheck: 'lint', cycleCount: 1, maxCycles: 3 });
 

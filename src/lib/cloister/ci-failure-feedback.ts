@@ -39,7 +39,8 @@ import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import type { FailedCheck, PrFacts } from './pr-facts.js';
-import { writeVerificationArtifact } from './verification-artifact.js';
+import { readVerificationArtifact, writeVerificationArtifact } from './verification-artifact.js';
+import { ciTestFailureHead, isCiTestHead, reverifyAfterCiTestGreen, type ReverifyDeps } from './ci-test-reverify.js';
 import {
   isFinalVerificationAttempt,
   readCiTestFailureStreak,
@@ -121,7 +122,7 @@ interface CiTestGateFailure {
   failures?: readonly FailedCheck[];
 }
 
-export interface CiFailureFeedbackDeps {
+export interface CiFailureFeedbackDeps extends ReverifyDeps {
   /** Fresh forge read of the PR; defaults to an uncached `getPrFacts`. */
   readPrFacts?: (issueId: string) => Promise<PrFacts>;
   /**
@@ -182,6 +183,19 @@ function isFeatureHead(headRef: string | undefined): boolean {
 const COUNTED_TEST_CONCLUSIONS = new Set(['FAILURE', 'ERROR']);
 
 /**
+ * PAN-6178: an aggregate test check (`test`, which needs `test-shard (N/4)`
+ * and `test-e2e`) concludes FAILURE when the jobs it needs were cancelled, as
+ * a cancelled or re-run workflow run does. That failure is no verdict on the
+ * code when every same-prefix test check that failed with it (`test-…`,
+ * `test (…)`, `test / …`) ended without one.
+ */
+function failsOnlyOnUncountedChildren(check: FailedCheck, failures: readonly FailedCheck[]): boolean {
+  const prefixes = [`${check.name}-`, `${check.name} (`, `${check.name} / `];
+  const children = failures.filter((other) => other !== check && prefixes.some((prefix) => other.name.startsWith(prefix)));
+  return children.length > 0 && children.every((child) => !COUNTED_TEST_CONCLUSIONS.has(child.conclusion.toUpperCase()));
+}
+
+/**
  * Why a red test job on this head does not use an attempt, or null when it
  * does. `testCheckFailures` absent (no per-check detail) counts, as before.
  */
@@ -191,7 +205,8 @@ async function uncountedTestFailureReason(
   deps: CiFailureFeedbackDeps,
 ): Promise<string | null> {
   if (!failures || failures.length === 0) return null;
-  const counted = failures.filter((check) => COUNTED_TEST_CONCLUSIONS.has(check.conclusion.toUpperCase()));
+  const counted = failures.filter((check) => COUNTED_TEST_CONCLUSIONS.has(check.conclusion.toUpperCase())
+    && !failsOnlyOnUncountedChildren(check, failures));
   if (counted.length === 0) {
     return `only infrastructure conclusions (${failures.map((c) => `${c.name}: ${c.conclusion}`).join(', ')})`;
   }
@@ -377,6 +392,9 @@ async function surfaceNeedsYou(
  * PAN-3965: a green CI test job on the PR head resets the consecutive-red-heads
  * count. Recorded as a passed per-run artifact (`via: 'ci'`); the dashboard's
  * latest verification record is left as the local gate wrote it.
+ * PAN-6178: when that record is a verdict an earlier red run of the CI test
+ * job failed on this head (a failed job re-run green), verification is
+ * re-requested so the runner reaches a verdict on the newest result.
  */
 async function recordCiTestGatePassInQueue(
   opts: CiTestGatePassOptions,
@@ -388,7 +406,13 @@ async function recordCiTestGatePassInQueue(
   const { projectPath, workspacePath } = workspaceFor(issueId);
   if (!isCiTestsProject(projectPath) || !workspacePath || !existsSync(workspacePath)) return false;
   const head8 = opts.headSha.slice(0, 8);
-  if (readLatestCiTestResult(workspacePath, head8) === 'passed') return false;
+  const alreadyPassed = readLatestCiTestResult(workspacePath, head8) === 'passed';
+  // PAN-6178: a verdict that failed on this head's red CI test job. Checked
+  // even when the pass is already recorded, so a re-verify the door refused
+  // (a run in flight) is asked again by the next green test-check webhook.
+  const ciTestHead = ciTestFailureHead(readVerificationArtifact(workspacePath));
+  const blockedVerdict = ciTestHead !== undefined && isCiTestHead(ciTestHead, head8);
+  if (alreadyPassed && !blockedVerdict) return false;
 
   let facts: PrFacts;
   try {
@@ -399,6 +423,35 @@ async function recordCiTestGatePassInQueue(
   // Every leg of the test job must be green on this exact head.
   if (facts.testChecks !== 'green' || (facts.headSha && facts.headSha !== opts.headSha)) return false;
 
+  if (!alreadyPassed) {
+    if (!recordCiTestPass(issueId, workspacePath, head8)) return false;
+    // A green test gate is a verification pass: it lifts the stuck pause the
+    // same way a local gate pass does (#4019 review). Lazy: the escalation
+    // module pulls in the agent graph. Lifted before the re-verify below, so
+    // that run does not start under the pause the red run set.
+    try {
+      const { liftVerificationStuckPause } = await import('./verification-escalation.js');
+      await liftVerificationStuckPause(issueId, 'ci-failure-feedback');
+    } catch (err) {
+      console.warn(
+        `[ci-failure-feedback] Could not lift the verification-stuck pause for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+  // PAN-6178: the newest run per check wins, as in GitHub's rollup. A verdict
+  // the earlier red run failed is re-evaluated through the guarded door,
+  // which returns once the run is accepted, not at its verdict. An approved
+  // PR is not re-verified: the door would re-dispatch the test role instead.
+  if (blockedVerdict && facts.open && !facts.approved) await reverifyAfterCiTestGreen(issueId, head8, deps);
+  return !alreadyPassed;
+}
+
+/**
+ * Write the passed per-run CI record for `head8`. PAN-6178: it is now the
+ * newest result for the head, so the in-process memo of a failure recorded
+ * for it is dropped; a later red run on the same head is recorded again.
+ */
+function recordCiTestPass(issueId: string, workspacePath: string, head8: string): boolean {
   try {
     writeVerificationArtifact(workspacePath, issueId, [{
       name: TEST_GATE_NAME,
@@ -413,17 +466,7 @@ async function recordCiTestGatePassInQueue(
     );
     return false;
   }
-  // A green test gate is a verification pass: it lifts the stuck pause the
-  // same way a local gate pass does (#4019 review). Lazy: the escalation
-  // module pulls in the agent graph.
-  try {
-    const { liftVerificationStuckPause } = await import('./verification-escalation.js');
-    await liftVerificationStuckPause(issueId, 'ci-failure-feedback');
-  } catch (err) {
-    console.warn(
-      `[ci-failure-feedback] Could not lift the verification-stuck pause for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+  if (lastJournaledTestFailureSha.get(issueId)?.startsWith(head8)) lastJournaledTestFailureSha.delete(issueId);
   return true;
 }
 

@@ -151,6 +151,53 @@ describe('Definition-of-Done status rows', () => {
     expect(row.observed).toContain('stale non-terminal artifact');
   });
 
+  describe('a verdict failed by a red CI test job (PAN-6178)', () => {
+    const ciRed = (overrides: Partial<VerificationArtifact> = {}) => artifact({
+      outcome: 'failed', failedCheck: 'test', ranAt: '2026-12-06T01:45:42.812Z', ciTestHead: 'f93a26d4', ...overrides,
+    });
+    const mergedHead = 'f93a26d4c0ffee00';
+    const greenRollup = [
+      { name: 'integrations', conclusion: 'SUCCESS' },
+      { name: 'test-shard (1/4)', conclusion: 'SUCCESS' },
+      { name: 'test', conclusion: 'SUCCESS' },
+    ];
+
+    it('passes when the PR\'s newest test checks on that head are green', async () => {
+      const row = await checkVerificationRow(issueId, deps(pr({ headRefOid: mergedHead, statusCheckRollup: greenRollup } as Partial<IssuePullRequestData>), ciRed()));
+
+      expect(row).toMatchObject({
+        status: 'pass',
+        observed: 'verification artifact: failed at 2026-12-06T01:45:42.812Z (test); the CI test job on f93a26d4 re-ran green, which supersedes that failure',
+      });
+    });
+
+    it('stays failed while the test checks are red, on another head, or a skipped-only test job', async () => {
+      const red = pr({ headRefOid: mergedHead, statusCheckRollup: [{ name: 'test', conclusion: 'FAILURE' }] } as Partial<IssuePullRequestData>);
+      const moved = pr({ headRefOid: 'aaaaaaaa1111', statusCheckRollup: greenRollup } as Partial<IssuePullRequestData>);
+      const skippedOnly = pr({ headRefOid: mergedHead, statusCheckRollup: [{ name: 'test', conclusion: 'SKIPPED' }] } as Partial<IssuePullRequestData>);
+
+      for (const pullRequest of [red, moved, skippedOnly]) {
+        expect(await checkVerificationRow(issueId, deps(pullRequest, ciRed()))).toMatchObject({ status: 'miss' });
+      }
+    });
+
+    it('never reads a local test-gate failure, which carries no CI head, against the PR', async () => {
+      const local = artifact({ outcome: 'failed', failedCheck: 'test' });
+      const row = await checkVerificationRow(issueId, deps(pr({ headRefOid: mergedHead, statusCheckRollup: greenRollup } as Partial<IssuePullRequestData>), local));
+
+      expect(row.status).toBe('miss');
+    });
+
+    it('is no verdict when the run skipped local gates, settled only by landed work green on main', async () => {
+      const source = deps(pr({ headRefOid: mergedHead, statusCheckRollup: greenRollup } as Partial<IssuePullRequestData>), ciRed({ notRun: ['typecheck', 'lint'] }));
+
+      expect(await checkVerificationRow(issueId, source)).toMatchObject({ status: 'miss' });
+      const settled = await checkVerificationRow(issueId, source, { trackerClosed: false, landedWork: true, mainVerifyStatus: 'pass' });
+      expect(settled.status).toBe('pass');
+      expect(settled.observed).toContain('local gates were skipped (typecheck, lint)');
+    });
+  });
+
   it('reports absence when the forge answers that no PR exists', async () => {
     const empty = deps(null);
     for (const row of await Promise.all([checkReviewRow(issueId, empty), checkTestsRow(issueId, empty)])) {

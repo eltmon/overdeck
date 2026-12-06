@@ -1108,6 +1108,24 @@ describe('PAN-5966: a polyrepo anchor with one unreadable repo is not a moved he
 });
 
 describe('PAN-5966: a generation a promote is merging is never touched', () => {
+  it('does not stamp promoted when a promote begins during the containment read', async () => {
+    const proj = freshProject();
+    const name = 'uat/pan-otter-0610';
+    const deps = makeDeps(proj, { rows: [gen(proj, name, 'ready')] });
+    let releasePromote: () => void = () => {};
+    let promoteRunning: Promise<void> | undefined;
+    deps.isGenerationContainedInMain = async () => {
+      promoteRunning = withUatGenerationPromoting(name, () => new Promise<void>((resolve) => { releasePromote = resolve; }));
+      return true;
+    };
+
+    await reconcileUatGenerations(proj, deps);
+    releasePromote();
+    await promoteRunning;
+
+    expect(deps.rows.get(name)!.status).toBe('ready');
+  });
+
   it('neither stamps nor invalidates it, train on or off', async () => {
     for (const enabled of [true, false]) {
       const proj = freshProject();

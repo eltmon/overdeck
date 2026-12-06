@@ -95,6 +95,7 @@ vi.mock('../../../../src/lib/work/done-preflight.js', () => ({ checkIncompletePl
 
 import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
 import { ciVerdictHead8 } from '../../../../src/lib/cloister/verified-head.js';
+import { ciTestGateVerdict } from '../../../../src/lib/cloister/verification-decided-stop.js';
 import type { HeadAnchor } from '../../../../src/lib/git-utils.js';
 import { readVerificationArtifact, writeVerificationArtifact } from '../../../../src/lib/cloister/verification-artifact.js';
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
@@ -297,12 +298,23 @@ describe('a head whose CI test job is already red (PAN-3965)', () => {
     expect(artifact?.notRun).toEqual(['typecheck', 'lint']);
     expect(artifact?.gates.find((gate) => gate.name === 'test')?.output)
       .toBe(`The CI test job already failed on this head (${head8}). Fix it and push a new commit; see .pan/feedback/ for the CI failure details.`);
+    // PAN-6178: the head CI judged, which a later green re-run is matched against.
+    expect(artifact?.ciTestHead).toBe(head8);
     expect(mockSetAgentPaused).toHaveBeenCalledWith('agent-pan-3965', expect.stringContaining('verification stuck after 2/3'), true);
     expect(mockStopAgent).toHaveBeenCalledWith('agent-pan-3965');
     expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
       type: 'verification.failed',
       data: { failedCheck: 'test', cycleCount: 2 },
     });
+  });
+
+  it('PAN-6178: the same head\'s CI test job re-run green reads as the newest result, so re-verifying passes', async () => {
+    writeVerificationArtifact(workspacePath, 'PAN-3965', [{ name: 'test', passed: true, required: true, output: '', durationMs: 0 }], {
+      ranAt: '2026-09-23T00:10:00.000Z', head8, via: 'ci',
+    });
+
+    expect(await verify()).toEqual({ outcome: 'passed' });
+    expect(readVerificationArtifact(workspacePath)?.ciTestHead).toBeUndefined();
   });
 
   it('a local-mode project ignores CI results and passes on its own gates', async () => {
@@ -521,6 +533,28 @@ describe('a polyrepo workspace whose member repo CI test job is red (PAN-4624)',
     redCi(head8(workspacePath));
 
     expect(await verify()).toEqual({ outcome: 'passed' });
+  });
+});
+
+describe('ciTestGateVerdict (PAN-6178: the newest CI result decides)', () => {
+  const base = { stoppedCiRed: false, newestCiTestFailed: false, notRunCount: 0, localFailed: false };
+
+  it('a ci-red stop whose head re-ran green is clear when every local gate ran', () => {
+    expect(ciTestGateVerdict({ ...base, stoppedCiRed: true })).toBe('clear');
+  });
+
+  it('a ci-red stop whose head re-ran green after skipping gates reruns on the same head', () => {
+    expect(ciTestGateVerdict({ ...base, stoppedCiRed: true, notRunCount: 1 })).toBe('rerun');
+  });
+
+  it('a ci-red stop whose head is still red stays red', () => {
+    expect(ciTestGateVerdict({ ...base, stoppedCiRed: true, newestCiTestFailed: true, notRunCount: 1 })).toBe('red');
+  });
+
+  it('without a stop, red CI replaces only a clean local run', () => {
+    expect(ciTestGateVerdict({ ...base, newestCiTestFailed: true })).toBe('red');
+    expect(ciTestGateVerdict({ ...base, newestCiTestFailed: true, localFailed: true })).toBe('clear');
+    expect(ciTestGateVerdict(base)).toBe('clear');
   });
 });
 

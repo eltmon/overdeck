@@ -752,6 +752,47 @@ describe('channel bridge delivery', () => {
     ).rejects.toThrow(/ACP tier cannot enforce a dedup key/);
   });
 
+  it('PAN-6190: refuses keyed delivery to a Codex app-server agent instead of falling to tmux; unkeyed lands on the app-server', async () => {
+    const agentId = 'agent-dedup-codex-appserver';
+    // The live shape: harness codex, no deliveryMethod, no PTY supervisor, no tmux pane.
+    writeAgentState(agentId, { harness: 'codex', model: 'gpt-5.6-sol' });
+    writeFileSync(join(stateDir, agentId, 'appserver-token'), 'appserver-secret');
+    const capture: { lastBody?: string } = {};
+    const server = await startFakeBridge(join(socketDir, `appserver-${agentId}.sock`), { status: 200, body: '{"ok":true}', capture });
+    const { sendKeysDedup, completeKeyedSubmit } = await import('../tmux-dedup.js');
+    vi.mocked(sendKeysDedup).mockClear();
+    vi.mocked(completeKeyedSubmit).mockClear();
+    try {
+      await expect(
+        deliverAgentMessage(agentId, 'review feedback', 'messageAgent:internal', undefined, { dedupKey: 'review-feedback:pan-1:abc' }),
+      ).rejects.toThrow(/Codex app-server tier cannot enforce a dedup key/);
+      expect(vi.mocked(sendKeysDedup)).not.toHaveBeenCalled();
+      expect(vi.mocked(completeKeyedSubmit)).not.toHaveBeenCalled();
+      expect(capture.lastBody).toBeUndefined();
+
+      const result = await deliverAgentMessage(agentId, 'review feedback', 'messageAgent:internal');
+      expect(result).toEqual({ ok: true, path: 'app-server' });
+      expect(JSON.parse(capture.lastBody ?? '{}')).toMatchObject({ op: 'message', content: 'review feedback' });
+      expect(vi.mocked(sendKeys)).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+
+  it('PAN-6190: a stale app-server socket does not refuse keyed delivery to a Claude Code agent', async () => {
+    const agentId = 'agent-dedup-stale-appserver';
+    writeAgentState(agentId, { harness: 'claude-code', channelsEnabled: false });
+    writeFileSync(join(socketDir, `appserver-${agentId}.sock`), '');
+    const { sendKeysDedup, completeKeyedSubmit } = await import('../tmux-dedup.js');
+    vi.mocked(sendKeysDedup).mockClear();
+    vi.mocked(completeKeyedSubmit).mockClear();
+
+    const result = await deliverAgentMessage(agentId, 'wake', 'caller-wake', undefined, { dedupKey: 'wake:seq-1' });
+
+    expect(result).toMatchObject({ ok: true, path: 'tmux', deduplicated: false });
+    expect(vi.mocked(sendKeysDedup)).toHaveBeenCalledWith(agentId, 'wake', 'wake:seq-1', 'caller-wake');
+  });
+
   it('does NOT cross to tmux when the keyed supervisor response is lost (ambiguous — cycle 8)', async () => {
     const agentId = 'agent-dedup-ambiguous';
     writeAgentState(agentId, { channelsEnabled: false });

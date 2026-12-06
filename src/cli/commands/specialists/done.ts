@@ -35,6 +35,7 @@ import { readAncestorAgentIds, reviewedHeadFromRunId, reviewVerdictRefusal, verd
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
+import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
 import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import {
@@ -544,6 +545,13 @@ export async function doneCommand(
         `${artifact.url} does not report the rejection yet — not driving the work agent. `
         + 'Re-run this verdict once the forge reflects it.',
       ));
+      // PAN-6190: the agent was not told; say so where the board reads it.
+      recordFeedbackUndelivered(workspacePath, {
+        issueId: normalizedIssueId,
+        kind: 'review',
+        reason: `${artifact.url} did not report the rejection yet, so the work agent was not told; re-run the verdict once the forge reflects it`,
+        source: 'pan-specialists-done',
+      });
       return;
     }
     // PAN-2518: the verdict is already on the PR. Feedback delivery (agent
@@ -574,6 +582,12 @@ export async function doneCommand(
           },
         );
       }
+      recordFeedbackUndelivered(workspacePath, {
+        issueId: normalizedIssueId,
+        kind: 'review',
+        reason: `Review feedback delivery did not finish: ${message}`,
+        source: 'pan-specialists-done',
+      });
       console.warn(chalk.yellow(`Could not deliver review feedback: ${message}`));
     }
   }
