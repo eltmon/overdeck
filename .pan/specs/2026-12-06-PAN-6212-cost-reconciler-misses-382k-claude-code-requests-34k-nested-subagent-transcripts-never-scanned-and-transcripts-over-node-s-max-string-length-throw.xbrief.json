@@ -4,17 +4,17 @@
     "created": "2026-12-06T17:44:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6212: Cost reconciler misses ~382k Claude Code requests (~$34k): nested subagent transcripts never scanned, and transcripts over Node's max string length throw",
-    "updated": "2026-12-06T18:01:07.990Z"
+    "updated": "2026-12-06T18:01:51.273Z"
   },
   "plan": {
     "id": "pan-6212",
     "title": "Cost reconciler misses ~382k Claude Code requests (~$34k): nested subagent transcripts never scanned, and transcripts over Node's max string length throw",
-    "status": "proposed",
+    "status": "running",
     "uid": "277ca7fa-6613-49b8-88fb-047404220e92",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T17:44:05Z",
-    "updated": "2026-12-06T18:01:07.990Z",
+    "updated": "2026-12-06T18:01:51.273Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6212",
@@ -652,5 +652,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
