@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T07:09:10.949Z",
+  "updated": "2026-12-06T07:09:19.351Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -266,6 +266,11 @@
     "shell-edit-regression-test.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T07:09:10.948Z"
+    },
+    "docs-git-derived-attribution": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6022",
+      "claimedAt": "2026-12-06T07:09:19.351Z"
     }
   },
   "agentModel": "claude-opus-5-5"
