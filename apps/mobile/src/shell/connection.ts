@@ -13,9 +13,10 @@
  * that times out or breaks protocol on an open raw channel means the peer connection under it is
  * suspect, so the phone closes that one peer connection, if it is still the current one for the
  * machine, and forgets the route (PAN-5018 FR-3, D-5; PAN-5046 FR-3). Other connections to the
- * machine stay open.
+ * machine stay open. A link open that closed without a refusal (PAN-6156 D-3) retries once on a new
+ * peer connection, over the same remembered route, before it is reported.
  */
-import { ChannelOpenError, type MachineDialer, openSecureChannel, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
+import { ChannelOpenError, type MachineDialer, openSecureChannel, RESPONDER_CLOSED_CAUSE, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
 import { hexToBytes } from '@noble/hashes/utils.js';
 
@@ -95,7 +96,12 @@ export function channelError(error: unknown, label: string, showCode = false): C
       case 'pairing-refused':
         return new ConnectionError('pairing-refused', text(connectionText.pairingRefused(label)), { cause: error });
       case 'identity-refused':
-        return new ConnectionError('identity', text(connectionText.identity(label)), { cause: error });
+        // A bare close (PAN-6156 D-3) is never reported as the identity text, even on the retry's
+        // second failure: only a message-2 decrypt failure carries no cause and keeps this text.
+        if (error.detail.cause !== RESPONDER_CLOSED_CAUSE) {
+          return new ConnectionError('identity', text(connectionText.identity(label)), { cause: error });
+        }
+        break;
       case 'unsupported':
         return new ConnectionError('outdated', text(connectionText.outdated(label)), { cause: error });
       default:
@@ -108,6 +114,11 @@ export function channelError(error: unknown, label: string, showCode = false): C
 /** A raw channel opened but the handshake got no valid reply: the peer connection under it is suspect (D-5). */
 function suspectsPeerConnection(error: unknown): boolean {
   return error instanceof ChannelOpenError && (error.code === 'timeout' || error.code === 'protocol');
+}
+
+/** A link-mode bare close (PAN-6156 D-2, D-3): the raw's peer connection is suspect, but the route is not. */
+function respondsClosed(error: unknown): boolean {
+  return error instanceof ChannelOpenError && error.code === 'identity-refused' && error.detail.cause === RESPONDER_CLOSED_CAUSE;
 }
 
 /** The code a log line names: the `ChannelOpenError` code, the `ConnectionError` kind, else the error name. */
@@ -209,7 +220,8 @@ export function createConnection({
     return (await dialRawWithRoute(environmentId, label, opts)).raw;
   }
 
-  async function secure<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
+  /** Runs the handshake and rethrows the original error, so a caller can see it before it is mapped. */
+  async function secureRaw<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (error) {
@@ -219,6 +231,14 @@ export function createConnection({
         routes.delete(environmentId);
         directory.dialer.evict(raw, `secure open ${errorCode(error)}`);
       }
+      throw error;
+    }
+  }
+
+  async function secure<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
+    try {
+      return await secureRaw(raw, environmentId, label, route, run);
+    } catch (error) {
       throw channelError(error, label, showErrorCodes);
     }
   }
@@ -226,17 +246,38 @@ export function createConnection({
   return {
     dialRaw,
     async openLink(machine, opts = {}) {
-      const { raw, route } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
-      const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
-      const { stream } = await secure(raw, machine.environmentId, machine.label, route, () =>
-        open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
-      );
+      const attempt = async (): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
+        const { raw, route } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
+        const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
+        try {
+          const { stream } = await secureRaw(raw, machine.environmentId, machine.label, route, () =>
+            open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
+          );
+          return { stream, route };
+        } catch (error) {
+          // Keep the remembered route (D-3): only the peer connection is suspect.
+          if (respondsClosed(error)) directory.dialer.evict(raw, 'responder closed');
+          throw error;
+        }
+      };
+      let opened: { stream: SecureChannel['stream']; route: Route };
       try {
-        onLinkOpened?.(machine.environmentId, route);
+        opened = await attempt();
+      } catch (first) {
+        if (!respondsClosed(first) || opts.signal?.aborted) throw channelError(first, machine.label, showErrorCodes);
+        log(`link ${machine.label}: responder closed before replying; retrying once on a new connection`);
+        try {
+          opened = await attempt();
+        } catch (second) {
+          throw channelError(second, machine.label, showErrorCodes);
+        }
+      }
+      try {
+        onLinkOpened?.(machine.environmentId, opened.route);
       } catch {
         // Telemetry must never break the link.
       }
-      return stream;
+      return opened.stream;
     },
     async openPairing(environmentId, label, code, localKey, opts = {}) {
       const { raw, route } = await dialRawWithRoute(environmentId, label, opts);
