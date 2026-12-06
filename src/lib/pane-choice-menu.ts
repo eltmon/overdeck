@@ -43,6 +43,10 @@
  * this folder" as the other row and the harness footer directly below. It is
  * matched by its exact labels only, so the numbered rules above stay as
  * strict as they were; its options are numbered 1 and 2 in rendered order.
+ * It is also the fallback whenever the numbered-menu parse finds no menu —
+ * including when a numbered-looking run earlier in the pane (e.g. leftover
+ * plan prose) fails the numbered rules — so a trust dialog below such a run
+ * is still recognised (PAN-6224).
  */
 
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
@@ -161,6 +165,21 @@ export function parsePaneChoiceMenu(
   while (end >= 0 && lines[end]!.trim() === '') end -= 1
   if (end < 0) return null
 
+  return parseNumberedMenu(lines, end, mode) ?? parseClaudeTrustDialog(lines, end)
+}
+
+/**
+ * Parse the last numbered-choice menu in `lines` (see the module header's
+ * acceptance rules), or null when none is present or it fails them —
+ * including when `lastOption < 0`. The caller falls back to
+ * `parseClaudeTrustDialog` on any null, so this never reaches for that
+ * fallback itself.
+ */
+function parseNumberedMenu(
+  lines: string[],
+  end: number,
+  mode: 'card' | 'guard',
+): PaneChoiceMenu | null {
   // Find the last line that parses as a numbered option — the candidate
   // menu's final row — then walk upward collecting the contiguous option run.
   let lastOption = -1
@@ -170,7 +189,7 @@ export function parsePaneChoiceMenu(
     // look back through what trailing chrome we would accept anyway.
     if (end - i > MAX_TRAILING_LINES + MAX_OPTIONS) break
   }
-  if (lastOption < 0) return parseClaudeTrustDialog(lines, end)
+  if (lastOption < 0) return null
 
   const optionLines: ParsedOptionLine[] = []
   let firstOption = lastOption

@@ -341,4 +341,12 @@ describe('parsePaneChoiceMenu — Claude Code folder-trust dialog (PAN-4242)', (
   it('rejects the rows when no cursor marks one of them', () => {
     expect(parsePaneChoiceMenu(CLAUDE_TRUST_DIALOG_PLAIN.replace('❯ No, exit', '  No, exit'))).toBeNull()
   })
+
+  it('falls through to the trust dialog when a numbered run above it fails the numbered-menu rules (PAN-6224)', () => {
+    const dialog = CLAUDE_TRUST_DIALOG_PLAIN.replace(/^\n+/, '')
+    const menu = parsePaneChoiceMenu(`  1. First step\n  2. Second step\n${dialog}`)
+    expect(menu).not.toBeNull()
+    expect(menu!.options.map((option) => option.label))
+      .toEqual(['No, exit', 'Yes, I trust this folder'])
+  })
 })
