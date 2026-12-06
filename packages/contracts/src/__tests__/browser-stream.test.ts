@@ -86,6 +86,7 @@ const snapshot = {
   canGoForward: false,
   viewport: { width: 1280, height: 800 },
   hidden: false,
+  agent: null,
   createdAt: "2026-12-05T00:00:00.000Z",
   updatedAt: "2026-12-05T00:00:01.000Z",
 }
@@ -141,6 +142,8 @@ const OUTPUTS: ReadonlyArray<Record<string, unknown>> = [
   { type: "externalAppClosed", id: "app-1" },
   { type: "popup", tabId: "tab-2" },
   { type: "stats", latencyMs: 42 },
+  { type: "pointer", phase: "move", x: 120.5, y: 40, sequence: 1 },
+  { type: "pointer", phase: "click", x: 0, y: 0, sequence: 2 },
   {
     type: "unavailable",
     reason: "engine_not_installed",
@@ -200,6 +203,17 @@ describe("BrowserViewerOutput", () => {
       expect(decodeOutput(JSON.parse(JSON.stringify(encoded)))).toEqual(output)
     },
   )
+
+  it("decodes a tab snapshot without agent (pre-PAN-6042) to agent null", () => {
+    const { agent: _agent, ...legacy } = snapshot
+    const decoded = decodeOutput({ type: "tab", snapshot: legacy })
+    expect(decoded.type === "tab" && decoded.snapshot.agent).toBeNull()
+  })
+
+  it("rejects a pointer output with an unknown phase or a NaN coordinate", () => {
+    expect(() => decodeOutput({ type: "pointer", phase: "drag", x: 0, y: 0, sequence: 1 })).toThrow()
+    expect(() => decodeOutput({ type: "pointer", phase: "move", x: Number.NaN, y: 0, sequence: 1 })).toThrow()
+  })
 
   it("rejects an option label over the limit", () => {
     expect(() =>

@@ -3,6 +3,8 @@
 // stored, unlike domain events.
 import { Schema } from "effect"
 
+import { BrowserTabId, BrowserTabOwner } from "./browser"
+
 /** The server's answer for a path: which deck, root and file or folder to show. */
 export const UiOpenResolution = Schema.Struct({
   /** The registered project key (`projects.yaml`), as root ids use it. */
@@ -31,10 +33,29 @@ export function uiOpenSummary(resolution: Pick<UiOpenResolution, "deckKey" | "ro
   return `Opened root folder in ${deckKey}`
 }
 
-/** One UI command. `id` is a random UUID that tabs use to dedupe handling. */
-export const UiCommand = Schema.Struct({
+/** Open a path in a deck (`pan open`). */
+export const UiOpenPathCommand = Schema.Struct({
   id: Schema.String,
   type: Schema.Literal("open-path"),
   resolution: UiOpenResolution,
 })
+export type UiOpenPathCommand = typeof UiOpenPathCommand.Type
+
+/**
+ * Show a browser tab an agent opened (PAN-6042 D-16). The dashboard opens or
+ * retargets the owner's browser pane without focusing the window; `deckKey`
+ * null means the active deck.
+ */
+export const UiRevealBrowserTabCommand = Schema.Struct({
+  id: Schema.String,
+  type: Schema.Literal("reveal-browser-tab"),
+  tabId: BrowserTabId,
+  owner: BrowserTabOwner,
+  deckKey: Schema.NullOr(Schema.String),
+  label: Schema.String,
+})
+export type UiRevealBrowserTabCommand = typeof UiRevealBrowserTabCommand.Type
+
+/** One UI command. `id` is a random UUID that tabs use to dedupe handling. */
+export const UiCommand = Schema.Union([UiOpenPathCommand, UiRevealBrowserTabCommand])
 export type UiCommand = typeof UiCommand.Type

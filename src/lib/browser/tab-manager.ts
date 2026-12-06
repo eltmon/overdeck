@@ -244,6 +244,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
       viewport: input.viewport ?? DEFAULT_TAB_VIEWPORT,
       hidden: input.hidden ?? false,
       ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
+      agent: null,
       createdAt: input.createdAt ?? updatedAt,
       updatedAt,
     };

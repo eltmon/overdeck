@@ -8,7 +8,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { Stream } from 'effect'
-import { WS_METHODS, type UiCommand } from '@overdeck/contracts'
+import { WS_METHODS, type UiCommand, type UiOpenPathCommand } from '@overdeck/contracts'
 import type { DeckNavigation } from '../../components/frame/deck/deckNavigation'
 import { getTransport, type PanRpcProtocolClient } from '../wsTransport'
 import { installLeaderTracking, leaderRole } from './leaderTab'
@@ -33,7 +33,7 @@ export function useUiCommands(navigation: Pick<DeckNavigation, 'openInDeck'>): v
       }
     }
 
-    const act = (command: UiCommand) => {
+    const act = (command: UiOpenPathCommand) => {
       handled.add(command.id)
       try {
         openPathInDeck(command.resolution, navigationRef.current)

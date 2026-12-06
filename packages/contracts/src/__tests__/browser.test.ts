@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { Schema } from "effect"
 
 import {
+  AGENT_BROWSER_PROFILE_ID,
   BROWSER_TITLE_MAX_LENGTH,
   BrowserHostStatus,
   BrowserTabEvent,
@@ -68,6 +69,20 @@ describe("BrowserTabSnapshot", () => {
     }
   })
 
+  it("decodes a snapshot without agent to agent null, and keeps an assigned agent", () => {
+    expect(Schema.decodeUnknownSync(BrowserTabSnapshot)(snapshot("tab-old", { _tag: "Live" })).agent).toBeNull()
+    const agent = { id: "agent-pan-6042", label: "PAN-6042 · work" }
+    const decoded = Schema.decodeUnknownSync(BrowserTabSnapshot)({ ...snapshot("tab-a", { _tag: "Live" }), agent })
+    expect(decoded.agent).toEqual(agent)
+    expect(() =>
+      Schema.decodeUnknownSync(BrowserTabSnapshot)({ ...snapshot("tab-b", { _tag: "Live" }), agent: { id: "", label: "x" } }),
+    ).toThrow()
+  })
+
+  it("names the agents profile", () => {
+    expect(AGENT_BROWSER_PROFILE_ID).toBe("agents")
+  })
+
   it("rejects an unknown lifecycle tag", () => {
     expect(() =>
       Schema.decodeUnknownSync(BrowserTabSnapshot)(snapshot("tab-bogus", { _tag: "Bogus" })),
@@ -100,6 +115,11 @@ describe("BrowserTabEvent", () => {
       { ...base, type: "closed" },
       { ...base, type: "lifecycle", lifecycle: { _tag: "Unloaded", reason: "freed" } },
       { ...base, type: "popupBlocked", reason: "tab_limit_reached" },
+      {
+        ...base,
+        type: "agent",
+        snapshot: { ...snapshot("tab-1", { _tag: "Live" }), agent: { id: "agent-pan-6042", label: "PAN-6042 · work" } },
+      },
     ]
     for (const event of events) {
       expect(Schema.decodeUnknownSync(BrowserTabEvent)(event).type).toBe(event.type)

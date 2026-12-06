@@ -1,5 +1,37 @@
 import { describe, expect, it } from "vitest"
-import { projectDeckKey, uiOpenSummary } from "../ui-commands"
+import { Schema } from "effect"
+import { UiCommand, projectDeckKey, uiOpenSummary } from "../ui-commands"
+
+describe("UiCommand", () => {
+  const decode = Schema.decodeUnknownSync(UiCommand)
+
+  it("decodes an open-path command", () => {
+    const command = {
+      id: "cmd-1",
+      type: "open-path",
+      resolution: { projectKey: "overdeck", deckKey: "overdeck", rootId: "project:overdeck", relPath: "", kind: "dir" },
+    }
+    expect(decode(command)).toEqual(command)
+  })
+
+  it("decodes a reveal-browser-tab command for each owner kind", () => {
+    for (const owner of [
+      { kind: "conversation", name: "conv-browser" },
+      { kind: "issue", issueId: "PAN-6042" },
+      { kind: "floating" },
+    ]) {
+      const command = { id: "cmd-2", type: "reveal-browser-tab", tabId: "tab-1", owner, deckKey: null, label: "PAN-6042 · work" }
+      expect(decode(command)).toEqual(command)
+    }
+  })
+
+  it("rejects an unknown type and a reveal without a tab id", () => {
+    expect(() => decode({ id: "cmd-3", type: "focus" })).toThrow()
+    expect(() =>
+      decode({ id: "cmd-4", type: "reveal-browser-tab", owner: { kind: "floating" }, deckKey: "x", label: "y" }),
+    ).toThrow()
+  })
+})
 
 describe("projectDeckKey", () => {
   it("returns the name when the project has one", () => {
