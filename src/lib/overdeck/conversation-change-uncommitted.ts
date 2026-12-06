@@ -1,16 +1,18 @@
 /**
- * The uncommitted files one conversation edited (PAN-5288 WI-3, PRD §6.6).
+ * The uncommitted files one conversation changed (PAN-5288 WI-3, PAN-6022 WI-7).
  *
  * Best effort (PAN-5284 D-5). A file counts as edited by the conversation
- * when its transcript records an edit of it: Claude Code's
+ * when its transcript records an edit of it, or when a strict pair of turn
+ * snapshots supplies git evidence. Transcript evidence includes Claude Code's
  * `fileEditsByAssistantId`, a work-log entry whose tool is edit/write/
  * multiedit/notebookedit with a `file_path` or `path` input (A-D5), or an
- * edit record carrying the written text. Edits made only through shell
- * commands never appear.
+ * edit record carrying the written text. Shell-command edits appear when the
+ * turn has a snapshot pair.
  *
  * Line attribution is decided from the data (A-D4): a file with at least one
  * edit record carrying text gets `attribution: 'lines'` — the working-tree
- * plus-lines this conversation did not write are `otherLines`, and other
+ * plus-lines this conversation did not write are `otherLines`; additions and
+ * known removals count only this conversation's lines. Other
  * conversations are named only from parses already in the cache. Every
  * other file gets `attribution: 'file'`.
  *
@@ -26,6 +28,7 @@ import type { UncommittedFile, WorkLogEntry } from '@overdeck/contracts';
 import { turnIdAt } from './conversation-change-commits.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
+import type { TurnEvidenceFile } from './conversation-turn-evidence.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
@@ -48,6 +51,66 @@ function editPair(value: unknown): { newText: string; oldText: string } | null {
   const record = value as Record<string, unknown>;
   if (typeof record['new_string'] !== 'string') return null;
   return { newText: record['new_string'], oldText: typeof record['old_string'] === 'string' ? record['old_string'] : '' };
+}
+
+function editTextLines(toolInput: Record<string, unknown>): {
+  plus: Set<string>;
+  minus: Set<string>;
+  removalKnown: boolean;
+} | null {
+  const plus = new Set<string>();
+  const minus = new Set<string>();
+  let removalKnown = true;
+  if (Array.isArray(toolInput['edits'])) {
+    for (const value of toolInput['edits']) {
+      if (!value || typeof value !== 'object') {
+        removalKnown = false;
+        continue;
+      }
+      const edit = value as Record<string, unknown>;
+      if (typeof edit['new_string'] === 'string') {
+        for (const line of lines(edit['new_string'])) plus.add(line);
+      } else {
+        removalKnown = false;
+      }
+      if (typeof edit['old_string'] === 'string') {
+        for (const line of lines(edit['old_string'])) minus.add(line);
+      } else {
+        removalKnown = false;
+      }
+    }
+  } else if (typeof toolInput['new_string'] === 'string') {
+    for (const line of lines(toolInput['new_string'])) plus.add(line);
+    if (typeof toolInput['old_string'] === 'string') {
+      for (const line of lines(toolInput['old_string'])) minus.add(line);
+    } else {
+      removalKnown = false;
+    }
+  } else if (typeof toolInput['content'] === 'string') {
+    for (const line of lines(toolInput['content'])) plus.add(line);
+    removalKnown = false;
+  } else if (typeof toolInput['new_source'] === 'string') {
+    for (const line of lines(toolInput['new_source'])) plus.add(line);
+    removalKnown = false;
+  } else {
+    return null;
+  }
+  return { plus, minus, removalKnown };
+}
+
+function removedLinesOf(toolInput: Record<string, unknown>): Set<string> {
+  const removed = new Set<string>();
+  const addEdit = (pair: { newText: string; oldText: string } | null): void => {
+    if (!pair) return;
+    const next = new Set(lines(pair.newText));
+    for (const line of lines(pair.oldText)) if (!next.has(line)) removed.add(line);
+  };
+  if (Array.isArray(toolInput['edits'])) {
+    for (const edit of toolInput['edits']) addEdit(editPair(edit));
+  } else {
+    addEdit(editPair(toolInput));
+  }
+  return removed;
 }
 
 /** True when `toolInput` is an edit record carrying the written text (glossary: "edit record with text"). */
@@ -106,7 +169,29 @@ function repoRelativeMapper(repoRoot: string, realRoot: string, realDirs: Readon
   };
 }
 
-type EditEvidence = { turnIds: Set<string>; writtenLines: Set<string>; hasText: boolean };
+type EditEvidence = {
+  turnIds: Set<string>;
+  writtenLines: Set<string>;
+  removedLines: Set<string>;
+  ownPlus: Set<string>;
+  ownMinus: Set<string>;
+  hasText: boolean;
+  removalKnown: boolean;
+  binary: boolean;
+};
+
+function newEditEvidence(): EditEvidence {
+  return {
+    turnIds: new Set(),
+    writtenLines: new Set(),
+    removedLines: new Set(),
+    ownPlus: new Set(),
+    ownMinus: new Set(),
+    hasText: false,
+    removalKnown: false,
+    binary: false,
+  };
+}
 
 function collectEdits(
   parsed: ConversationDiffParseResult,
@@ -117,7 +202,7 @@ function collectEdits(
   const evidence = (rel: string): EditEvidence => {
     let found = files.get(rel);
     if (!found) {
-      found = { turnIds: new Set(), writtenLines: new Set(), hasText: false };
+      found = newEditEvidence();
       files.set(rel, found);
     }
     return found;
@@ -145,8 +230,14 @@ function collectEdits(
       if (turnId) found.turnIds.add(turnId);
     }
     if (entry.toolInput && hasEditText(entry.toolInput)) {
+      const text = editTextLines(entry.toolInput);
+      if (!text) continue;
+      found.removalKnown = found.hasText ? found.removalKnown && text.removalKnown : text.removalKnown;
       found.hasText = true;
       for (const line of writtenLinesOf(entry.toolInput)) found.writtenLines.add(line);
+      for (const line of removedLinesOf(entry.toolInput)) found.removedLines.add(line);
+      for (const line of text.plus) found.ownPlus.add(line);
+      for (const line of text.minus) found.ownMinus.add(line);
     }
   }
   return files;
@@ -218,26 +309,26 @@ function toCount(raw: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** `git diff HEAD --numstat -z --no-renames` counts by path (binary files count 0). */
-function parseNumstat(out: string): Map<string, { additions: number; deletions: number }> {
-  const counts = new Map<string, { additions: number; deletions: number }>();
+/** `git diff HEAD --numstat -z --no-renames` counts and binary markers by path. */
+function parseNumstat(out: string): Map<string, { additions: number; deletions: number; binary: boolean }> {
+  const counts = new Map<string, { additions: number; deletions: number; binary: boolean }>();
   for (const field of out.split('\0')) {
     if (field === '') continue;
     const [add = '', del = '', ...pathParts] = field.split('\t');
-    counts.set(pathParts.join('\t'), { additions: toCount(add), deletions: toCount(del) });
+    counts.set(pathParts.join('\t'), { additions: toCount(add), deletions: toCount(del), binary: add === '-' && del === '-' });
   }
   return counts;
 }
 
-/** Plus-lines (trimmed, non-empty) per path of a `git diff -U0` patch (§6.6 rule 5). */
-function plusLinesByPath(patch: string): Map<string, string[]> {
-  const byPath = new Map<string, string[]>();
-  let current: string[] | null = null;
+/** Changed lines (trimmed, non-empty) per path of a `git diff -U0` patch. */
+function changedLinesByPath(patch: string): Map<string, { plus: string[]; minus: string[] }> {
+  const byPath = new Map<string, { plus: string[]; minus: string[] }>();
+  let current: { plus: string[]; minus: string[] } | null = null;
   let inHunk = false;
   for (const line of patch.split('\n')) {
     const header = /^diff --git a\/(.*) b\/\1$/.exec(line);
     if (header) {
-      current = [];
+      current = { plus: [], minus: [] };
       byPath.set(header[1]!, current);
       inHunk = false;
       continue;
@@ -247,9 +338,14 @@ function plusLinesByPath(patch: string): Map<string, string[]> {
       inHunk = true;
       continue;
     }
-    if (!inHunk || !line.startsWith('+')) continue;
-    const text = line.slice(1).trim();
-    if (text !== '') current.push(text);
+    if (!inHunk) continue;
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      const text = line.slice(1).trim();
+      if (text !== '') current.plus.push(text);
+    } else if (line.startsWith('-') && !line.startsWith('---')) {
+      const text = line.slice(1).trim();
+      if (text !== '') current.minus.push(text);
+    }
   }
   return byPath;
 }
@@ -278,6 +374,7 @@ export async function listUncommittedFiles(input: {
   others: () => Promise<Array<{ name: string; title: string; parsed: ConversationDiffParseResult }>>;
   /** The caller's shared repository state (PAN-5812 FR-3). */
   repoState?: RepoState;
+  turnEvidence?: ReadonlyMap<string, TurnEvidenceFile>;
 }): Promise<UncommittedFile[]> {
   const { repoRoot, cwd, parsed } = input;
   const realRoot = await realpath(repoRoot).catch(() => repoRoot);
@@ -285,6 +382,25 @@ export async function listUncommittedFiles(input: {
   await resolveDirs(editDirs(parsed, cwd), realDirs);
   const toRelative = repoRelativeMapper(repoRoot, realRoot, realDirs);
   const edited = collectEdits(parsed, cwd, toRelative);
+  for (const [path, turn] of input.turnEvidence ?? []) {
+    let evidence = edited.get(path);
+    if (!evidence) {
+      evidence = newEditEvidence();
+      edited.set(path, evidence);
+    }
+    for (const turnId of turn.turnIds) evidence.turnIds.add(turnId);
+    for (const line of turn.writtenLines) {
+      evidence.writtenLines.add(line);
+      evidence.ownPlus.add(line);
+    }
+    for (const line of turn.removedLines) {
+      evidence.removedLines.add(line);
+      evidence.ownMinus.add(line);
+    }
+    evidence.hasText = true;
+    evidence.removalKnown = true;
+    evidence.binary ||= turn.binary;
+  }
   if (edited.size === 0) return [];
 
   // Status and HEAD come from the per-repo state every conversation in the repo shares (PAN-5812 FR-4).
@@ -297,12 +413,12 @@ export async function listUncommittedFiles(input: {
   const tracked = records.filter((record) => !isUntracked(record)).map((record) => record.path);
   const counts = tracked.length > 0
     ? parseNumstat(await git(repoRoot, ['diff', 'HEAD', '--numstat', '-z', '--no-renames', '--', ...tracked]))
-    : new Map<string, { additions: number; deletions: number }>();
+    : new Map<string, { additions: number; deletions: number; binary: boolean }>();
 
   const trackedText = records.filter((r) => !isUntracked(r) && edited.get(r.path)!.hasText).map((r) => r.path);
-  const plusLines = trackedText.length > 0
-    ? plusLinesByPath(await git(repoRoot, ['diff', 'HEAD', '-U0', '--no-color', '--no-renames', '--', ...trackedText]))
-    : new Map<string, string[]>();
+  const changedLines = trackedText.length > 0
+    ? changedLinesByPath(await git(repoRoot, ['diff', 'HEAD', '-U0', '--no-color', '--no-renames', '--', ...trackedText]))
+    : new Map<string, { plus: string[]; minus: string[] }>();
 
   let othersCache: Array<{ name: string; title: string; parsed: ConversationDiffParseResult }> | null = null;
   const files: UncommittedFile[] = [];
@@ -311,17 +427,31 @@ export async function listUncommittedFiles(input: {
     let additions = 0;
     let deletions = 0;
     let lineAttribution = evidence.hasText;
-    let added: string[] = plusLines.get(record.path) ?? [];
+    let changed = changedLines.get(record.path) ?? { plus: [], minus: [] };
+    let binary = evidence.binary;
     if (isUntracked(record)) {
       const content = await readUntracked(join(repoRoot, record.path));
       if (content === null) {
         lineAttribution = false;
       } else {
         additions = lineCount(content);
-        added = lines(content);
+        changed = { plus: lines(content), minus: [] };
       }
     } else {
-      ({ additions, deletions } = counts.get(record.path) ?? { additions: 0, deletions: 0 });
+      const count = counts.get(record.path) ?? { additions: 0, deletions: 0, binary: false };
+      ({ additions, deletions } = count);
+      binary ||= count.binary;
+    }
+
+    const numstatTotal = additions + deletions;
+    const otherPlus = lineAttribution ? changed.plus.filter((line) => !evidence.ownPlus.has(line)) : [];
+    const otherMinus = lineAttribution && evidence.removalKnown
+      ? changed.minus.filter((line) => !evidence.ownMinus.has(line))
+      : [];
+    if (lineAttribution) {
+      additions = Math.max(0, additions - otherPlus.length);
+      if (evidence.removalKnown) deletions = Math.max(0, deletions - otherMinus.length);
+      if (!binary && numstatTotal > 0 && additions === 0 && deletions === 0) continue;
     }
 
     const file: UncommittedFile = {
@@ -334,15 +464,14 @@ export async function listUncommittedFiles(input: {
       turnIds: [...evidence.turnIds],
     };
     if (lineAttribution) {
-      const unmatched = added.filter((line) => !evidence.writtenLines.has(line));
-      file.otherLines = unmatched.length;
-      if (unmatched.length > 0) {
+      file.otherLines = otherPlus.length;
+      if (otherPlus.length > 0) {
         othersCache ??= await input.others();
         const named: Array<{ name: string; title: string }> = [];
         for (const other of othersCache) {
           await resolveDirs(editDirs(other.parsed, repoRoot), realDirs);
           const theirs = collectEdits(other.parsed, repoRoot, toRelative).get(record.path);
-          if (theirs && unmatched.some((line) => theirs.writtenLines.has(line))) named.push({ name: other.name, title: other.title });
+          if (theirs && otherPlus.some((line) => theirs.writtenLines.has(line))) named.push({ name: other.name, title: other.title });
         }
         file.otherConversations = named;
       }
