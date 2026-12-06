@@ -440,8 +440,9 @@ async function recordCiTestGatePassInQueue(
   }
   // PAN-6178: the newest run per check wins, as in GitHub's rollup. A verdict
   // the earlier red run failed is re-evaluated through the guarded door,
-  // which returns once the run is accepted, not at its verdict.
-  if (blockedVerdict && facts.open) await reverifyAfterCiTestGreen(issueId, head8, deps);
+  // which returns once the run is accepted, not at its verdict. An approved
+  // PR is not re-verified: the door would re-dispatch the test role instead.
+  if (blockedVerdict && facts.open && !facts.approved) await reverifyAfterCiTestGreen(issueId, head8, deps);
   return !alreadyPassed;
 }
 

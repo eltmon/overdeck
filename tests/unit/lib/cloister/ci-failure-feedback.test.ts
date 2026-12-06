@@ -757,13 +757,16 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       expect(runArtifacts().filter((run) => run.via === 'ci' && run.outcome === 'passed')).toHaveLength(1);
     });
 
-    it('does not re-verify a verdict for another head, a merged PR, or a pass', async () => {
+    it('does not re-verify a verdict for another head, a merged or approved PR, or a pass', async () => {
       const requestReview = vi.fn(async () => ({ kind: 'started' }));
       ciRedVerdict('11111111');
       await greenHead('abc123def456', { requestReview });
 
       ciRedVerdict('22222222');
       await greenHead('22222222ffff', { requestReview }, { open: false, merged: true });
+
+      ciRedVerdict('44444444');
+      await greenHead('44444444ffff', { requestReview }, { approved: true, reviewDecision: 'APPROVED' });
 
       tick();
       writeVerificationArtifact(workspacePath, 'PAN-1801', [
