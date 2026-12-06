@@ -170,11 +170,11 @@ describe('pan browser tab verbs (PAN-6037)', () => {
     ]);
   });
 
-  it('registers the ten browser verbs', () => {
+  it('registers the ten host verbs first, then the PAN-6042 agent verbs', () => {
     const program = new Command();
     registerBrowserCommands(program);
     const browser = program.commands.find((command) => command.name() === 'browser')!;
-    expect(browser.commands.map((command) => command.name())).toEqual([
+    expect(browser.commands.map((command) => command.name()).slice(0, 10)).toEqual([
       'setup',
       'status',
       'tabs',
@@ -186,6 +186,7 @@ describe('pan browser tab verbs (PAN-6037)', () => {
       'forward',
       'load',
     ]);
+    expect(browser.commands.map((command) => command.name())).toEqual(expect.arrayContaining(['goto', 'snapshot', 'click', 'fill', 'tab', 'agent-access']));
   });
 });
 
