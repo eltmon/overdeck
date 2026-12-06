@@ -313,6 +313,10 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
     if (existsSync(notifyHookPath)) {
       lines.push(`notify = ["node", "${notifyHookPath}"]`)
     }
+    if (opts.sandboxWorkspaceWrite) {
+      const roots = opts.sandboxWorkspaceWrite.writableRoots.map(root => `"${escapeTomlBasicString(root)}"`)
+      lines.push('', '[sandbox_workspace_write]', `network_access = ${opts.sandboxWorkspaceWrite.networkAccess}`, `writable_roots = [${roots.join(', ')}]`)
+    }
     // PAN-2521: suppress Codex's blocking "Approaching rate limits — switch to
     // <cheaper model>?" TUI nudge. It renders a modal select prompt that freezes
     // the pane: an unattended pipeline agent can't answer it, stops emitting tool
@@ -320,10 +324,6 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
     // must run on their configured model, so the nudge is pure downside here.
     // `[notice] hide_rate_limit_model_nudge` is the Codex config knob that hides it
     // (equivalent to the prompt's "never show again" option).
-    if (opts.sandboxWorkspaceWrite) {
-      const roots = opts.sandboxWorkspaceWrite.writableRoots.map(root => `"${escapeTomlBasicString(root)}"`)
-      lines.push('', '[sandbox_workspace_write]', `network_access = ${opts.sandboxWorkspaceWrite.networkAccess}`, `writable_roots = [${roots.join(', ')}]`)
-    }
     lines.push('', '[notice]', 'hide_rate_limit_model_nudge = true')
     if (opts.trustedDir) {
       // Pre-seed folder trust so the TUI skips its first-run autonomy wizard.
