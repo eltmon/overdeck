@@ -107,7 +107,7 @@ async function settle(
   }
   const url = host.page.url();
   const title = await host.page.title().catch(() => start.title);
-  let page: BrowserAutomationEffects['page'];
+  let page: BrowserAutomationEffects['page'] = undefined;
   if (!loading && host.pageChange) {
     const change = await host.pageChange().catch(() => null);
     if (change) page = change.added.length === 0 && change.removed.length === 0 ? 'unchanged' : change;
