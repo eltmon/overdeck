@@ -2,6 +2,7 @@
  * PAN-6140 WI-9: the Linear install flow through `handle()`, with a real IntegrationAccountStore
  * (node:sqlite) behind the stub DIRECTORY namespace, a stub INSTALLS namespace and a stub Linear API.
  */
+import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
@@ -45,7 +46,13 @@ interface InstallCall {
   body: Record<string, unknown>;
 }
 
-function setup(options: { linear?: boolean; appOrg?: string; installStatus?: number } = {}) {
+function setup(options: {
+  linear?: boolean;
+  appOrg?: string;
+  installStatus?: number;
+  installAnswer?: (call: InstallCall) => Response;
+  limit?: (key: string) => boolean;
+} = {}) {
   const clock = { now: NOW };
   const deps0 = { now: () => clock.now, randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)) };
   const store = new IntegrationAccountStore(sqlShim(new DatabaseSync(':memory:')), deps0);
@@ -76,8 +83,9 @@ function setup(options: { linear?: boolean; appOrg?: string; installStatus?: num
     idFromName: (name: string) => ({ name }),
     get: (id: { name: string }) => ({
       fetch: async (url: string, init?: RequestInit) => {
-        installCalls.push({ name: id.name, path: new URL(url).pathname, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
-        return jsonAnswer({ ok: true }, options.installStatus ?? 200);
+        const call = { name: id.name, path: new URL(url).pathname, body: JSON.parse(String(init?.body)) as Record<string, unknown> };
+        installCalls.push(call);
+        return options.installAnswer ? options.installAnswer(call) : jsonAnswer({ ok: true }, options.installStatus ?? 200);
       },
     }),
   } as unknown as DurableObjectNamespace;
@@ -109,13 +117,22 @@ function setup(options: { linear?: boolean; appOrg?: string; installStatus?: num
     }
     throw new Error(`unexpected request to ${url}`);
   }) as typeof fetch;
-  const env = { PUBLIC_BASE_URL: BASE, DIRECTORY, INSTALLS, ...(options.linear === false ? {} : SECRETS) } as unknown as Env;
+  const limitKeys: string[] = [];
+  const INTEGRATION_LIMIT = options.limit
+    ? { limit: async ({ key }: { key: string }) => { limitKeys.push(key); return { success: options.limit?.(key) ?? true }; } }
+    : undefined;
+  const env = { PUBLIC_BASE_URL: BASE, DIRECTORY, INSTALLS, INTEGRATION_LIMIT, ...(options.linear === false ? {} : SECRETS) } as unknown as Env;
   const deps: Deps = { ...deps0, fetch: fetchImpl };
   return {
     clock,
     store,
     installCalls,
     linear,
+    limitKeys,
+    async post(path: string, body: string | Uint8Array, headers: Record<string, string> = {}): Promise<{ status: number; body: Record<string, unknown> }> {
+      const res = await handle(new Request(`${BASE}${path}`, { method: 'POST', headers, body }), env, deps);
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    },
     async get(path: string): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
       const res = await handle(new Request(`${BASE}${path}`), env, deps);
       return { status: res.status, location: res.headers.get('Location'), text: await res.text(), headers: res.headers };
@@ -323,5 +340,138 @@ describe('Linear route helpers (PAN-6140 WI-9)', () => {
     expect(text).not.toContain('<b>Evil</b>');
     expect(text).not.toContain('<script');
     expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+  });
+});
+
+function sign(body: string | Uint8Array, secret = SECRETS.LINEAR_WEBHOOK_SECRET): string {
+  return createHmac('sha256', secret).update(body).digest('hex');
+}
+
+function agentEvent(action: 'created' | 'prompted', over: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    type: 'AgentSessionEvent',
+    action,
+    organizationId: 'org-1',
+    oauthClientId: SECRETS.LINEAR_CLIENT_ID,
+    appUserId: 'app-user-1',
+    webhookTimestamp: NOW,
+    agentSession: { id: 'session-1', creatorId: 'user-1', issue: { id: 'issue-1', title: 'Secret roadmap item' } },
+    ...over,
+  });
+}
+
+function signedHeaders(body: string | Uint8Array): Record<string, string> {
+  return { 'Content-Type': 'application/json', 'Linear-Signature': sign(body), 'Linear-Event': 'AgentSessionEvent', 'Linear-Delivery': 'd-1' };
+}
+
+describe('Linear webhook intake (PAN-6140 WI-10, FR-1, FR-2)', () => {
+  it('forwards a signed created event to the install DO named by its organization, once', async () => {
+    const t = setup({ installAnswer: () => jsonAnswer({ outcome: 'forwarded' }) });
+    const body = agentEvent('created');
+    expect(await t.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 200, body: { ok: true } });
+    expect(t.installCalls).toEqual([{ name: 'linear:org-1', path: '/event', body: { kind: 'created', body } }]);
+    expect(t.linear.requests).toEqual([]);
+    expect(logs.some((l) => l.includes('linear-webhook') && l.includes('forwarded'))).toBe(true);
+  });
+
+  it('forwards a prompted event the same way', async () => {
+    const t = setup({ installAnswer: () => jsonAnswer({ outcome: 'held' }) });
+    const body = agentEvent('prompted', { agentActivity: { id: 'activity-1', userId: 'user-1' } });
+    expect((await t.post('/i/linear/webhook', body, signedHeaders(body))).status).toBe(200);
+    expect(t.installCalls[0]?.body).toEqual({ kind: 'prompted', body });
+  });
+
+  it('answers 401 to a body with one byte changed, a missing signature or another secret', async () => {
+    const t = setup();
+    const body = agentEvent('created');
+    const tampered = body.replace('Secret roadmap item', 'Secret roadmap itez');
+    expect(await t.post('/i/linear/webhook', tampered, signedHeaders(body))).toEqual({ status: 401, body: { error: 'bad_signature' } });
+    expect((await t.post('/i/linear/webhook', body, { 'Content-Type': 'application/json' })).status).toBe(401);
+    expect((await t.post('/i/linear/webhook', body, { 'Linear-Signature': sign(body, 'another-secret') })).status).toBe(401);
+    expect((await t.post('/i/linear/webhook', body, { 'Linear-Signature': 'zz' })).status).toBe(401);
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('accepts an upper-case hex signature', async () => {
+    const t = setup({ installAnswer: () => jsonAnswer({ outcome: 'forwarded' }) });
+    const body = agentEvent('created');
+    expect((await t.post('/i/linear/webhook', body, { 'Linear-Signature': sign(body).toUpperCase() })).status).toBe(200);
+  });
+
+  it('answers 401 stale to a webhookTimestamp more than 60 s away', async () => {
+    const t = setup();
+    for (const at of [NOW - 61_000, NOW + 61_000]) {
+      const body = agentEvent('created', { webhookTimestamp: at });
+      expect(await t.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 401, body: { error: 'stale' } });
+    }
+    const edge = agentEvent('created', { webhookTimestamp: NOW - 60_000 });
+    t.clock.now = NOW;
+    expect((await t.post('/i/linear/webhook', edge, signedHeaders(edge))).status).toBe(200);
+    expect(t.installCalls).toHaveLength(1);
+  });
+
+  it('answers 413 to a 300 KiB body', async () => {
+    const t = setup();
+    const body = new Uint8Array(300 * 1024).fill(0x20);
+    expect(await t.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 413, body: { error: 'too_large' } });
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers 400 to a signed body that is not a JSON object or has no organization', async () => {
+    const t = setup();
+    for (const body of ['not json', '[1,2]', JSON.stringify({ type: 'AgentSessionEvent', action: 'created', webhookTimestamp: NOW })]) {
+      expect((await t.post('/i/linear/webhook', body, signedHeaders(body))).status, body).toBe(400);
+    }
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('sends OAuthApp revoked to /revoked and ignores any other event', async () => {
+    const t = setup({ installAnswer: () => jsonAnswer({ outcome: 'alive' }) });
+    const revoked = JSON.stringify({ type: 'OAuthApp', action: 'revoked', oauthClientId: SECRETS.LINEAR_CLIENT_ID, organizationId: 'org-1', webhookTimestamp: NOW });
+    expect(await t.post('/i/linear/webhook', revoked, signedHeaders(revoked))).toEqual({ status: 200, body: { ok: true } });
+    expect(t.installCalls).toEqual([{ name: 'linear:org-1', path: '/revoked', body: { oauthClientId: SECRETS.LINEAR_CLIENT_ID } }]);
+
+    const issue = JSON.stringify({ type: 'Issue', action: 'update', organizationId: 'org-1', webhookTimestamp: NOW });
+    expect(await t.post('/i/linear/webhook', issue, signedHeaders(issue))).toEqual({ status: 200, body: { ignored: true } });
+    const updated = agentEvent('created', { action: 'updated' });
+    expect(await t.post('/i/linear/webhook', updated, signedHeaders(updated))).toEqual({ status: 200, body: { ignored: true } });
+    expect(t.installCalls).toHaveLength(1);
+  });
+
+  it('answers 500 when the install DO answers 500 or throws, so Linear retries', async () => {
+    const body = agentEvent('created');
+    const failing = setup({ installAnswer: () => jsonAnswer({ error: 'forward_failed' }, 500) });
+    expect(await failing.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 500, body: { error: 'internal_error' } });
+    const throwing = setup({ installAnswer: () => { throw new Error('stub down'); } });
+    expect(await throwing.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 500, body: { error: 'internal_error' } });
+  });
+
+  it('rate-limits per organizationId', async () => {
+    const t = setup({ limit: () => false });
+    const body = agentEvent('created');
+    expect(await t.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 429, body: { error: 'rate_limited' } });
+    expect(t.limitKeys).toEqual(['org-1']);
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers 503 without the Linear secrets', async () => {
+    const t = setup({ linear: false });
+    const body = agentEvent('created');
+    expect(await t.post('/i/linear/webhook', body, signedHeaders(body))).toEqual({ status: 503, body: { error: 'linear_not_configured' } });
+  });
+
+  it('logs no body field, signature or secret', async () => {
+    const t = setup({ installAnswer: () => jsonAnswer({ outcome: 'forwarded' }) });
+    const body = agentEvent('created');
+    await t.post('/i/linear/webhook', body, signedHeaders(body));
+    await t.post('/i/linear/webhook', body.replace('Secret', 'Secreu'), signedHeaders(body));
+    const stale = agentEvent('created', { webhookTimestamp: NOW - 120_000 });
+    await t.post('/i/linear/webhook', stale, signedHeaders(stale));
+    expect(logs.length).toBeGreaterThan(0);
+    for (const line of logs) {
+      for (const secret of ['Secret roadmap item', 'session-1', 'user-1', 'issue-1', sign(body), SECRETS.LINEAR_WEBHOOK_SECRET, SECRETS.LINEAR_CLIENT_ID]) {
+        expect(line).not.toContain(secret);
+      }
+    }
   });
 });

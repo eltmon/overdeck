@@ -9,7 +9,7 @@ import type { Config, Deps, Env } from './env.ts';
 import { HDR_IDENTITY, INTERNAL, parseConfig, parseLinearConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
-import { linearCallback, linearIdentify, linearInstall } from './integrations/linear-routes.ts';
+import { linearCallback, linearIdentify, linearInstall, linearWebhook } from './integrations/linear-routes.ts';
 import { parsePushConfig } from './push/config.ts';
 
 /** Per-request context handed to every handler. */
@@ -73,6 +73,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/i/linear/install', handler: linearInstall },
   { method: 'GET', pattern: '/i/linear/identify', handler: linearIdentify },
   { method: 'GET', pattern: '/i/linear/callback', handler: linearCallback },
+  { method: 'POST', pattern: '/i/linear/webhook', handler: linearWebhook },
 ];
 
 function methodNotAllowed(allow: string[]): Response {

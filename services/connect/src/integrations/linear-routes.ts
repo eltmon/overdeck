@@ -8,12 +8,19 @@
  *
  * Pages are plain HTML with every interpolated value escaped and `default-src 'none'`. No response
  * body or log line carries a code, a nonce or a token (NFR-1).
+ *
+ * `POST /i/linear/webhook` (WI-10, FR-1, FR-2) is the one webhook URL of the Linear app: capped read,
+ * HMAC check, timestamp check, a per-organization rate limit, then the workspace's install DO. It
+ * makes no request to Linear (NFR-2) and logs only outcomes, never a body field.
  */
+import { INTEGRATION_BODY_MAX_BYTES } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationUser } from '../../../../packages/contracts/src/connect.ts';
 import type { LinearConfig } from '../env.ts';
 import { INSTALL_PATHS, INTERNAL, parseLinearConfig } from '../env.ts';
 import { json } from '../http.ts';
-import { sha256Hex } from '../inbox.ts';
+import { sha256Hex, timingSafeEqualHex } from '../inbox.ts';
+import { bytesToHex } from '../fingerprint.ts';
+import { readCapped } from '../inbox-intake.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
 import type { LinearApiContext, LinearTokens } from './linear-api.ts';
@@ -30,6 +37,9 @@ import {
 const STATE_RE = /^([0-9a-f]{64})\.([0-9a-f]{32})$/;
 const ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 const MAX_NAME_CHARS = 128;
+/** FR-1: a webhook whose `webhookTimestamp` is further than this from now is refused. */
+export const WEBHOOK_MAX_SKEW_MS = 60_000;
+const SIGNATURE_RE = /^[0-9a-f]{64}$/;
 // eslint-disable-next-line no-control-regex -- names must not carry control characters
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/g;
 
@@ -289,4 +299,94 @@ export const linearCallback: Handler = async (req, rc) => {
   }
   logFrame('linear-callback', environmentId, 'installed');
   return htmlPage(200, 'Overdeck installed', PAGE_TEXT.installed(workspaceName));
+};
+
+/** Hex HMAC-SHA256 of the raw body with the app's webhook signing secret. */
+async function webhookSignature(secret: string, body: Uint8Array): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return bytesToHex(new Uint8Array(await crypto.subtle.sign('HMAC', key, body)));
+}
+
+/** Which install DO path a verified payload goes to, or null when the Worker ignores it (FR-2). */
+function dispatchOf(payload: Record<string, unknown>, text: string): { path: string; body: Record<string, unknown> } | null {
+  const type = payload['type'];
+  const action = payload['action'];
+  if (type === 'AgentSessionEvent' && (action === 'created' || action === 'prompted')) {
+    return { path: INSTALL_PATHS.event, body: { kind: action, body: text } };
+  }
+  if (type === 'OAuthApp' && action === 'revoked') {
+    return { path: INSTALL_PATHS.revoked, body: { oauthClientId: payload['oauthClientId'] } };
+  }
+  return null;
+}
+
+/** POST /i/linear/webhook: every Linear workspace's events for the Overdeck app. */
+export const linearWebhook: Handler = async (req, rc) => {
+  const config = parseLinearConfig(rc.env);
+  if (config === null) return json({ error: 'linear_not_configured' }, 503);
+  const read = await readCapped(req, INTEGRATION_BODY_MAX_BYTES);
+  if (!read.ok) {
+    logFrame('linear-webhook', null, 'too_large');
+    return json({ error: 'too_large' }, 413);
+  }
+  const signature = (req.headers.get('Linear-Signature') ?? '').trim().toLowerCase();
+  if (!SIGNATURE_RE.test(signature) || !timingSafeEqualHex(signature, await webhookSignature(config.webhookSecret, read.body))) {
+    logFrame('linear-webhook', null, 'bad_signature');
+    return json({ error: 'bad_signature' }, 401);
+  }
+  const text = new TextDecoder().decode(read.body);
+  let payload: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('not an object');
+    payload = value as Record<string, unknown>;
+  } catch {
+    logFrame('linear-webhook', null, 'bad_json');
+    return json({ error: 'bad_json' }, 400);
+  }
+  const timestamp = payload['webhookTimestamp'];
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || Math.abs(rc.deps.now() - timestamp) > WEBHOOK_MAX_SKEW_MS) {
+    logFrame('linear-webhook', null, 'stale');
+    return json({ error: 'stale' }, 401);
+  }
+  const organizationId = payload['organizationId'];
+  if (typeof organizationId !== 'string' || !ID_RE.test(organizationId)) {
+    logFrame('linear-webhook', null, 'bad_request');
+    return json({ error: 'bad_request' }, 400);
+  }
+  if (rc.env.INTEGRATION_LIMIT) {
+    const { success } = await rc.env.INTEGRATION_LIMIT.limit({ key: organizationId });
+    if (!success) {
+      logFrame('linear-webhook', null, 'rate_limited');
+      return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+    }
+  }
+  const dispatch = dispatchOf(payload, text);
+  if (dispatch === null) {
+    logFrame('linear-webhook', null, 'ignored');
+    return json({ ignored: true });
+  }
+  let res: Response;
+  try {
+    res = await rc.env.INSTALLS.get(rc.env.INSTALLS.idFromName(`linear:${organizationId}`)).fetch('https://install' + dispatch.path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dispatch.body),
+    });
+  } catch {
+    logFrame('linear-webhook', null, 'install_unreachable');
+    return json({ error: 'internal_error' }, 500);
+  }
+  let outcome = `status_${res.status}`;
+  try {
+    const answer: unknown = await res.json();
+    const value = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['outcome'] : undefined;
+    if (typeof value === 'string' && /^[a-z_]{1,32}$/.test(value)) outcome = value;
+  } catch {
+    // Logged by status.
+  }
+  logFrame('linear-webhook', null, outcome);
+  // A failed forward must be retried by Linear (D-6140-7: its dedupe key was not recorded).
+  if (res.status >= 500) return json({ error: 'internal_error' }, 500);
+  return json({ ok: true });
 };
