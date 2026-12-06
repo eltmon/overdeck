@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:43:25.009Z",
+  "updated": "2026-12-06T22:43:26.664Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -79,6 +79,11 @@
     "titles-self-delegate-lanes.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T22:43:25.008Z"
+    },
+    "titles-browser": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:43:26.663Z"
     }
   }
 }
