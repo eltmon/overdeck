@@ -166,7 +166,7 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
   it('GET /healthz reports configured: true', async () => {
     const res = await req('/healthz');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: false });
     expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   }, SLOW);
 
