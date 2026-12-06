@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T21:07:29.668Z",
+  "updated": "2026-12-06T21:11:17.788Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,9 +164,26 @@
       "doneAt": "2026-12-06T21:07:22.809Z"
     },
     "rtc-duplex-queue": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6220",
-      "claimedAt": "2026-12-06T21:07:29.668Z"
+      "claimedAt": "2026-12-06T21:07:29.668Z",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
     }
   }
 }
