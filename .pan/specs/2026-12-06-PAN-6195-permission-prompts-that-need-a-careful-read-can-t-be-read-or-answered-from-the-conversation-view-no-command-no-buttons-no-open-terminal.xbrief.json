@@ -1,0 +1,832 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T14:51:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6195: Permission prompts that 'need a careful read' can't be read or answered from the conversation view (no command, no buttons, no Open terminal)",
+    "updated": "2026-12-06T14:52:10.549Z"
+  },
+  "plan": {
+    "id": "pan-6195",
+    "title": "Permission prompts that 'need a careful read' can't be read or answered from the conversation view (no command, no buttons, no Open terminal)",
+    "status": "proposed",
+    "uid": "cb368960-22a9-4719-b313-f28070ee2d6a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T14:51:58Z",
+    "updated": "2026-12-06T14:52:10.549Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6195",
+        "label": "PAN-6195",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6195.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "permissions",
+      "conversation-view",
+      "flywheel",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-visible fix whose code spans only two subsystems (src/lib for the signature guard, src/dashboard/frontend for the card and its hosts). The file and subsystem counts are inflated by the required docs (DASHBOARD-ARCHITECTURE.md, conversations.mdx, phone.mdx, changelog.d) and three screenshot PNGs, each counted separately by the lint. Splitting the signature guard or the docs into sibling issues would ship an inline card whose answer guard does not cover the warning it shows, or behaviour without docs.",
+      "canonicalFilename": "2026-12-06-PAN-6195-permission-prompts-that-need-a-careful-read-can-t-be-read-or-answered-from-the-conversation-view-no-command-no-buttons-no-open-terminal.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Claude Code permission prompts with a safety reason, a multi-line or long command, a heredoc or box drawing are sent to the terminal by permissionPromptView, and the conversation card then shows no command and no answer buttons. Hosts without onViewModeChange (the Flywheel page, the conversation popout, embedded panels) also get no Open terminal button and the card wrongly says to answer 'from the dashboard on a computer'. On 2026-12-06 this blocked a Flywheel subagent until the operator found the prompt in the terminal by hand.",
+      "Proposal": "Show every whole, signed, on-screen prompt inline: all pane rows in a scrollable block, Claude Code's reason verbatim in a warning block directly above Allow once / Allow always / Deny, the allow-always scope quoted, nothing pre-selected. Add the reason to the server's prompt signature so a changed warning is refused like any changed prompt. Keep the terminal path only for clipped, unanswerable, unsigned or empty prompts, and make Open terminal work on every desktop host: ConversationPanel resolves noTerminal (phone) -> host onOpenTerminal (Flywheel) -> onViewModeChange (Stage, popout) -> navigate to /conv/<name>?view=terminal. A one-shot conversationViewRequest makes a toast's Answer land on the card even in a pane left in Terminal mode. Verify with an isolated-dashboard Playwright spec and screenshots; update DASHBOARD-ARCHITECTURE.md, conversations.mdx, phone.mdx and changelog.d.",
+      "NonGoals": "- No change to agent (non-conversation) permission prompts; they still open the issue drawer's terminal.\n- No one-click answer for a pane-detected prompt outside the card: Needs-you rows, Simple Home and the Loop queue keep allowOnceTarget returning null.\n- No inline answering of clipped prompts.\n- No new parse fields and no change to detailLines/reason parsing beyond adding the reason to the signature.\n- No card in the issue view's agent session or the conversation dock (neither can show a conversation prompt).\n- No new polling and no modal dialog.\n- No onViewModeChange on the Flywheel ConversationPanel (it would enable the needsTerminal auto-switch there).\n- No migration code for the one-time signature-format change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "permissionPromptView returns 'terminal' only for unanswerable, unsigned, clipped or zero-detail-line prompts",
+        "rationale": "An unclipped prompt's parse holds every non-blank row Claude Code drew (the parser requires the title rule within 40 rows), and the card shows all of them plus the reason, so no mangled copy remains to protect against; the issue body asks for exactly this split."
+      },
+      {
+        "summary": "Add the reason to the server's prompt signature",
+        "rationale": "The operator now answers on the basis of the reason text, so a prompt whose reason changed must be refused with prompt-changed; all signature consumers compare strings from the same function, so the change is consistent (one-time re-notify after deploy)."
+      },
+      {
+        "summary": "Buttons keep the Allow once / Allow always / Deny labels and the card quotes the pane's allow-always label",
+        "rationale": "Keeps wording consistent with Needs-you, the Loop queue and keyboard shortcuts while still showing what 'always' covers."
+      },
+      {
+        "summary": "ConversationPanel supplies a default Open terminal for every desktop host (navigate to /conv/<name>?view=terminal) and takes explicit onOpenTerminal and noTerminal props",
+        "rationale": "One default beats threading callbacks through each embedded host; the Flywheel overrides it with its own toggle and the phone opts out, so 'no callback' no longer has to mean 'phone'."
+      },
+      {
+        "summary": "The phone shows the same inline card as the desktop, gated server-side by the approve scope",
+        "rationale": "The phone already answers short inline prompts today; the approve scope on POST /api/conversations/:id/permission remains the authority, and phone.mdx is corrected to match."
+      },
+      {
+        "summary": "The conversation dock and the issue view's agent session get no change",
+        "rationale": "The dock never mounts ConversationPanel, and the issue view's agent session synthesizes a conversation named after an agent id that the conversation pending-input feed never lists."
+      },
+      {
+        "summary": "The conversation popout keeps viewMode in local state and passes onViewModeChange",
+        "rationale": "Navigating the popout window to /conv/... would not reach a pane there; local state makes Open terminal (and the dead header toggle) work."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-signature-reason",
+        "title": "Include the safety reason in the permission prompt signature",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "wi3-card-inline"
+          ],
+          "files_scope": [
+            "src/lib/agents/permission-prompt.ts",
+            "src/lib/agents/__tests__/permission-prompt.test.ts",
+            "src/lib/overdeck/__tests__/conversation-permission-answer.test.ts",
+            "src/lib/agents/__fixtures__/claude-code-2.1.336/permission-cant-rule-out.txt"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/permission-prompt.test.ts src/lib/overdeck/__tests__/conversation-permission-answer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass, including the new reason-signature and prompt-changed cases",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/agents/permission-prompt.ts parsePermissionPrompt, build the signature as `${title ?? '(clipped)'}::${detailLines.join('\\n')}::${reason ?? ''}::${options...}` and update the PermissionPrompt.signature comment. Add fixture src/lib/agents/__fixtures__/claude-code-2.1.336/permission-cant-rule-out.txt (implementation checkpoint: try a <=15 min verbatim capture from a throwaway `tmux -L pan6195-probe` server in a scratch dir under ~/.overdeck/tmp/, kill it after; fallback: compose it from claude-code-2.1.280/permission-dangerous-rm.txt with a 3-row command and the reason `│ Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.` and say 'composed, not captured' in the test). Add the parser tests and the prompt-changed answer test named in the PRD."
+        },
+        "items": [
+          {
+            "id": "wi1-signature-reason.ac1",
+            "title": "Given the 2.1.336 can't-rule-out fixture, parsePermissionPrompt returns a reason matching /^Claude Code can't be sure/, clipped false, and detailLines containing every command row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-signature-reason.ac2",
+            "title": "Given two pane texts that differ only in the reason line, parsePermissionPrompt returns different signatures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-signature-reason.ac3",
+            "title": "Given a pane whose reason changed after the card read it, handleConversationPermissionAnswer with the old signature returns status 409 with code 'prompt-changed' and sends no keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-predicate",
+        "title": "Return 'inline' for every whole, signed, on-screen permission prompt",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/permissionPromptView.ts",
+            "src/dashboard/frontend/src/lib/__tests__/permissionPromptView.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions-permission.test.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/permissionPromptView.test.ts src/lib/__tests__/useDecisions-permission.test.ts src/lib/__tests__/navigateToDecision.test.ts src/components/sessionFeed/__tests__/SessionFeedSidebar.test.tsx src/lib/selectors/__tests__/needsYou.test.ts src/lib/simple/needsYouCards.test.ts src/components/loop/__tests__/LoopQueueColumn.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/App.test.tsx src/components/CommandDeck/CommandDeck.test.tsx src/components/chat/__tests__/ConversationPanel.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Replace permissionPromptView's body in src/dashboard/frontend/src/lib/permissionPromptView.ts with: terminal when !answerable || !signature || clipped || detailLines.length === 0, else inline. Delete INLINE_PERMISSION_MAX_LINES, INLINE_PERMISSION_MAX_LINE_CHARS, PERMISSION_INPUT_PREVIEW_MAX_CHARS, HEREDOC, BOX_DRAWING, SAFETY_TEXT (unused elsewhere). Rewrite the module header (cite PAN-6195). Rewrite permissionPromptView.test.ts per the PRD and flip the warned-row expectation in useDecisions-permission.test.ts to 'inline'. Then run the PRD's listed frontend tests and change only expectations that assumed reason implies terminal. ConversationPermissionCard.test.tsx fails after this item by design; wi3 owns and rewrites it."
+        },
+        "items": [
+          {
+            "id": "wi2-predicate.ac1",
+            "title": "Given an answerable, signed, unclipped prompt with a safety reason and 4 command rows, permissionPromptView returns 'inline'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-predicate.ac2",
+            "title": "Given a clipped, an unanswerable, or a zero-detail-line prompt, permissionPromptView returns 'terminal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-predicate.ac3",
+            "title": "`grep -n \"SAFETY_TEXT\\|HEREDOC\\|BOX_DRAWING\\|INLINE_PERMISSION_MAX\" src/dashboard/frontend/src/lib/permissionPromptView.ts` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-predicate.ac4",
+            "title": "Given a reason-bearing conversation prompt, useDecisions returns a decision with permissionView 'inline' and allowOnceTarget still returns null for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-card-inline",
+        "title": "Render a careful-read prompt inline with its command, warning and answer buttons",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPermissionCard.tsx",
+            "src/dashboard/frontend/src/components/styles/decisions.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPermissionCard.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/__tests__/ConversationPermissionCard.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ConversationPermissionCard.test.tsx passes",
+            "typecheck completes without errors",
+            "manual-memo lint passes"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In ConversationPermissionCard.tsx's inline branch render: the prompt sentence (reason-aware wording from the PRD), a <pre data-testid=\"permission-command\"> with detailLines.join('\\n') (max-h-64, wrapped, scrollable; never inputPreview), a <div data-testid=\"permission-reason\" className={styles.permissionWarning}> with the exact reason, a <p data-testid=\"permission-always-scope\"> quoting the pane's allow-always label when offered, then the existing Allow once / Allow always / Deny buttons with no autoFocus and no default styling. Add the .permissionWarning rule to decisions.module.css exactly as in the PRD. Update the header comment. Rewrite both DANGEROUS_RM tests (they fail after wi2): the safety-warning-to-terminal test becomes the PRD's inline tests, and the phone test moves to a clipped prompt (no onOpenTerminal: 'on a computer' text, no Open terminal, no answer buttons)."
+        },
+        "items": [
+          {
+            "id": "wi3-card-inline.ac1",
+            "title": "Given a reason-bearing 4-row Bash prompt, the card renders data-permission-view='inline' and permission-command shows every row in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-card-inline.ac2",
+            "title": "The card renders permission-reason with the exact reason text, and that block precedes the first answer button in DOM order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-card-inline.ac3",
+            "title": "After render no answer button holds focus (card.contains(document.activeElement) is false) and the allow-always label appears verbatim in permission-always-scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-card-inline.ac4",
+            "title": "Given respondToTerminalPermission returns code 'prompt-changed', the card emits the toast 'The permission prompt changed — review it again' and never renders 'Confirming…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-card-inline.ac5",
+            "title": "Given a clipped prompt and no onOpenTerminal prop, the card renders no answer buttons and no Open terminal button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-card-terminal-wording",
+        "title": "Word the terminal-view card by cause and keep 'on a computer' for the phone only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPermissionCard.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPermissionCard.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/__tests__/ConversationPermissionCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationPermissionCard.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Replace the card's terminal-branch text with terminalViewText(permission, onOpenTerminal !== undefined) exactly as in the PRD (unanswerable / clipped / zero-detail leads; 'Answer it from the dashboard on a computer.' only without onOpenTerminal). Update the onOpenTerminal prop comment. Replace the phone test with the clipped-prompt tests from the PRD."
+        },
+        "items": [
+          {
+            "id": "wi4-card-terminal-wording.ac1",
+            "title": "Given a clipped prompt and an onOpenTerminal prop, the card renders 'taller than the terminal screen' and an Open terminal button, and the text excludes 'on a computer'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-card-terminal-wording.ac2",
+            "title": "When Open terminal is clicked, the card calls the prop once and useTerminalFocusRequest.getState().key returns the conversation name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-card-terminal-wording.ac3",
+            "title": "Given a clipped prompt and no onOpenTerminal prop, the card renders 'Answer it from the dashboard on a computer' with no Open terminal and no answer buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-panel-open-terminal",
+        "title": "Give every desktop ConversationPanel host a working Open terminal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "wi6-flywheel-open-terminal",
+            "wi8-land-on-card",
+            "wi9-playwright"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/__tests__/ConversationPanel.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo",
+            "wc -l src/dashboard/frontend/src/components/chat/ConversationPanel.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "manual-memo lint passes",
+            "ConversationPanel.tsx line count is 1000 or less"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add props onOpenTerminal?: () => void and noTerminal?: boolean to ConversationPanelProps. Compute openTerminal in this order: noTerminal -> undefined; host onOpenTerminal -> markTerminalClick + call it; showTerminal && onViewModeChange -> handleViewMode('terminal'); else navigateToDecisionSubject({ id: conversation.name, source: 'conversation', view: 'terminal' }). Pass it only to the permission card: add ConversationViewProps.permissionOpenTerminal and use it at the ConversationPermissionCard mount; leave the existing onOpenTerminal expression that feeds MessagesTimeline/PaneChoiceCard unchanged (agent-backed hosts pass conversations named after agent ids, for which /conv/<agent-id> resolves to nothing). MobileConversations passes noTerminal. No useCallback. Keep ConversationPanel.tsx at or under 1000 lines. Add the three ConversationPanel tests from the PRD."
+        },
+        "items": [
+          {
+            "id": "wi5-panel-open-terminal.ac1",
+            "title": "Given an embedded ConversationPanel with no onViewModeChange and a clipped pending prompt, clicking Open terminal sets the URL to /conv/<name>?view=terminal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-panel-open-terminal.ac2",
+            "title": "Given an onOpenTerminal prop, clicking the card's Open terminal calls that prop once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-panel-open-terminal.ac3",
+            "title": "Given noTerminal, the card renders the 'on a computer' wording and no Open terminal button, and MobileConversations passes noTerminal to ConversationPanel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-panel-open-terminal.ac4",
+            "title": "Given an embedded panel with no onViewModeChange, the prop ConversationView passes to MessagesTimeline as onOpenTerminal stays undefined (the navigate fallback reaches only the permission card)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-flywheel-open-terminal",
+        "title": "Switch the Flywheel pane to its terminal from the card, with focus",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/FlywheelConversationPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelConversationPane.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/flywheel/__tests__/FlywheelConversationPane.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "FlywheelConversationPane.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In FlywheelConversationPane.tsx pass onOpenTerminal={() => setViewMode('terminal')} to ConversationPanel (never onViewModeChange) and focusKey={FLYWHEEL_CONVERSATION_NAME} to its XTerminal. Update the module header. Extend the test's ConversationPanel and XTerminal mocks and add the PRD's test."
+        },
+        "items": [
+          {
+            "id": "wi6-flywheel-open-terminal.ac1",
+            "title": "Clicking the card's Open terminal on the Flywheel pane renders the XTerminal for conv-flywheel with focusKey 'conv-flywheel'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-flywheel-open-terminal.ac2",
+            "title": "After that click the Flywheel ViewToggle renders its Terminal tab with aria-selected='true'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-flywheel-open-terminal.ac3",
+            "title": "FlywheelConversationPane passes no onViewModeChange prop to ConversationPanel (the mock receives undefined)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-popout-view-toggle",
+        "title": "Let the conversation popout switch between Conversation and Terminal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandaloneRoutes.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "StandaloneConversationPopoutRoute.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In StandaloneConversationPopoutRoute keep viewMode in useState seeded from ?view= and pass viewMode plus onViewModeChange={setViewMode} to ConversationPanel; update its doc comment. Add src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx (mock ConversationPanel exposing data-view-mode and a button calling onViewModeChange('terminal'); stub fetch for /api/conversations/42; mock EventRouter, NewBuildBanner, useCodexAutoRetry). Add the test path to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "wi7-popout-view-toggle.ac1",
+            "title": "Given /popout/conversation/42 with no view param, the route renders ConversationPanel with viewMode 'conversation', and calling onViewModeChange('terminal') re-renders it with 'terminal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-popout-view-toggle.ac2",
+            "title": "Given ?view=terminal, the route renders ConversationPanel with viewMode 'terminal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-popout-view-toggle.ac3",
+            "title": "scripts/frontend-test-subset.txt contains src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi8-land-on-card",
+        "title": "Land a permission toast's Answer on the card even when the pane was in Terminal mode",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/conversationViewRequest.ts",
+            "src/dashboard/frontend/src/lib/__tests__/conversationViewRequest.test.ts",
+            "src/dashboard/frontend/src/lib/navigateToDecision.ts",
+            "src/dashboard/frontend/src/lib/__tests__/navigateToDecision.test.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/conversationViewRequest.test.ts src/lib/__tests__/navigateToDecision.test.ts src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "npm run typecheck",
+            "npm run lint",
+            "wc -l src/dashboard/frontend/src/components/chat/ConversationPanel.tsx"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors",
+            "lint passes (including lint:circular and lint:manual-memo)",
+            "ConversationPanel.tsx line count is 1000 or less"
+          ],
+          "traces": [
+            "FR-11",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add src/dashboard/frontend/src/lib/conversationViewRequest.ts (one-shot zustand request, 10 s TTL, code in the PRD). In navigateToDecisionSubject record a request when source is 'conversation', permissionView is 'inline' and view is not 'terminal'. In ConversationPanel consume a fresh request for its own conversation on first sight in any mode (useEffect), and call onViewModeChange('conversation') only when it was in terminal mode, so a stale request never flips the view back after the operator opens the terminal. Add the PRD's tests (fake timers for the TTL test) and add src/lib/__tests__/conversationViewRequest.test.ts to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "wi8-land-on-card.ac1",
+            "title": "Given navigateToDecisionSubject with source 'conversation' and permissionView 'inline', useConversationViewRequest holds that conversation name; with permissionView 'terminal' or source 'agent' it holds none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-land-on-card.ac2",
+            "title": "Given a ConversationPanel in viewMode 'terminal' with an onViewModeChange spy, a request for its conversation calls the spy with 'conversation', and a request for another name does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-land-on-card.ac3",
+            "title": "Given a panel in viewMode 'conversation' when the request arrives, the panel consumes it (store name returns to null) and a later switch to 'terminal' never calls onViewModeChange('conversation')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-land-on-card.ac4",
+            "title": "consume returns false for a request older than 10 000 ms (fake timers advanced by 10 001 ms)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-land-on-card.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/lib/__tests__/conversationViewRequest.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi9-playwright",
+        "title": "Verify the card on the Flywheel page and conversation popout with Playwright screenshots",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6195-permission-card.spec.ts",
+            "src/dashboard/frontend/package.json",
+            "docs/screenshots/pan-6195/flywheel-inline-careful-read.png",
+            "docs/screenshots/pan-6195/flywheel-clipped-open-terminal.png",
+            "docs/screenshots/pan-6195/conversation-popout-inline-careful-read.png"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6195-permission-card.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "all tests in pan-6195-permission-card.spec.ts pass and the PNGs exist under docs/screenshots/pan-6195/"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add src/dashboard/frontend/tests/pan-6195-permission-card.spec.ts modelled on tests/pan-5283-flywheel-board.spec.ts: startIsolatedDashboard() (own temp OVERDECK_HOME, never :3011), a fresh browser context per test, close /ws/rpc, route-mock /api/flywheel/status, /api/conversations/conv-flywheel, /api/conversations/pending-input and whatever else the panel requests. Implementation checkpoint first: load /flywheel once with request logging and stub every request the embedded panel makes until the card renders; fallback: run Tests A and B on /popout/flywheel-conversation (same FlywheelConversationPane) and say so in the PR. Test A: reason-bearing 4-row prompt renders inline on /flywheel. Test B: clipped prompt renders Open terminal and clicking it selects the Terminal tab. Test C: /popout/conversation/42 renders the inline card (checkpoint: if it needs more than three extra stubs, screenshot the card via Test A's page and say so in the PR). Save PNGs to docs/screenshots/pan-6195/. Append the spec to test:playwright in src/dashboard/frontend/package.json. Build first with npm run build. Attach the PNGs to the PR."
+        },
+        "items": [
+          {
+            "id": "wi9-playwright.ac1",
+            "title": "Given a mocked reason-bearing prompt for conv-flywheel, /flywheel renders conversation-permission-card with data-permission-view='inline', the awk row, the exact reason, and Allow once and Deny buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-playwright.ac2",
+            "title": "Given a mocked clipped prompt, /flywheel renders an Open terminal button and clicking it selects the Flywheel Terminal tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-playwright.ac3",
+            "title": "The spec saves flywheel-inline-careful-read.png, flywheel-clipped-open-terminal.png and conversation-popout-inline-careful-read.png under docs/screenshots/pan-6195/, and the test:playwright script contains the spec path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10-docs",
+        "title": "Document the inline careful-read card, Open terminal everywhere and the phone behaviour",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T14:51:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "configuration/phone.mdx",
+            "changelog.d/pan-6195.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Update docs/DASHBOARD-ARCHITECTURE.md 'The card (PAN-6014)' paragraph (~line 1487), 'Needs you and notifications' (~1524) and 'Terminal focus'; add '### Permission prompts' to features/conversations.mdx just before '### Choice menus and the usage-limit menu'; correct configuration/phone.mdx line 121; add changelog.d/pan-6195.md with the PRD's text. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "wi10-docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md states that a prompt goes to the terminal only when it is unanswerable, unsigned, clipped or has no detail lines, lists the Open terminal resolution order (noTerminal, host onOpenTerminal, onViewModeChange, /conv/<name>?view=terminal), and says the signature includes the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-docs.ac2",
+            "title": "features/conversations.mdx contains a '### Permission prompts' section that names Allow once, Allow always, Deny and Open terminal and says nothing is pre-selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-docs.ac3",
+            "title": "configuration/phone.mdx contains a sentence saying a whole permission prompt shows Allow once and Deny on the phone when its access includes the approve scope, and its never-answered list no longer contains permission prompts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-docs.ac4",
+            "title": "changelog.d/pan-6195.md exists under '#### Fixed' with a link to issue 6195 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi2-predicate",
+        "to": "wi3-card-inline",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-card-inline",
+        "to": "wi4-card-terminal-wording",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-panel-open-terminal",
+        "to": "wi6-flywheel-open-terminal",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-panel-open-terminal",
+        "to": "wi8-land-on-card",
+        "type": "blocks"
+      },
+      {
+        "from": "wi7-popout-view-toggle",
+        "to": "wi8-land-on-card",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-card-terminal-wording",
+        "to": "wi9-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-flywheel-open-terminal",
+        "to": "wi9-playwright",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
