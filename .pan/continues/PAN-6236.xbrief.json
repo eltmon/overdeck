@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T22:28:06.603Z",
+  "updated": "2026-12-06T22:28:19.507Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "known-clients.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:28:06.602Z"
+    },
+    "signin-page-label": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6236",
+      "claimedAt": "2026-12-06T22:28:19.507Z"
     }
   }
 }
