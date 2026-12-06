@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:57:00.162Z",
+  "updated": "2026-12-06T04:06:36.675Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T04:06Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T04:06:36.675Z"
+    }
+  ],
   "items": {
     "workspace-status-reader": {
       "status": "completed",
@@ -267,5 +273,14 @@
       "status": "completed",
       "doneAt": "2026-12-06T03:57:00.162Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T04:06:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6174\n\nPull request: https://github.com/eltmon/overdeck/pull/6183 (head `2f0e765c`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145944416632/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47605934973/job/145944416632  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/server/services/resource-discovery.test.ts\u001b[2m > \u001b[22mresource-discovery snapshot ownership\u001b[2m > \u001b[22mreuses the membership snapshot for lifecycle-only resource refreshes\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/server/services/resource-discovery.test.ts\u001b[2m > \u001b[22mresource-discovery snapshot ownership\u001b[2m > \u001b[22mreuses the membership snapshot for lifecycle-only resource refreshes\n\u001b[31m\u001b[1mError\u001b[22m: [vitest] No \"tmuxExecAsync\" export is defined on the \"../../../../../src/lib/tmux.js\" mock. Did you forget to return it from \"vi.mock\"?\nIf you need to partially mock a module, you can use \"importOriginal\" helper inside:\n\u001b[39m\nvi.mock(import(\"../../../../../src/lib/tmux.js\"), async (importOriginal) => {\n  const actual = await importOriginal()\n  return {\n    ...actual,\n    // your mocked methods\n  }\n})\n\n\u001b[36m \u001b[2m❯\u001b[22m probeTmuxPanes src/dashboard/server/services/backend-inventory.ts:\u001b[2m182:25\u001b[22m\u001b[39m\n    \u001b[90m180|\u001b[39m   // Imported here, not at module load: the dashboard reads the invent…\n    \u001b[90m181|\u001b[39m   \u001b[90m// through the backend adapter, and only the fallback needs tmux.\u001b[39m\n    \u001b[90m182|\u001b[39m   const { listSessions, tmuxExecAsync } = await import('../../../lib/t…\n    \u001b[90m   |\u001b[39m                         \u001b[31m^\u001b[39m\n    \u001b[90m183|\u001b[39m   \u001b[35mconst\u001b[39m sessions \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[33mEffect\u001b[39m\u001b[33m.\u001b[39m\u001b[34mrunPromise\u001b[39m(\u001b[34mlistSessions\u001b[39m())\u001b[33m;\u001b[39m\n    \u001b[90m184|\u001b[39m   \u001b[35mif\u001b[39m (sessions\u001b[33m.\u001b[39mlength \u001b[33m===\u001b[39m \u001b[34m0\u001b[39m) \u001b[35mreturn\u001b[39m []\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m listBackendPanes src/dashboard/server/services/backend-inventory.ts:\u001b[2m273:18\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/dashboard/server/services/backend-inventory.ts:\u001b[2m447:21\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m computeReso\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m828 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (830)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
