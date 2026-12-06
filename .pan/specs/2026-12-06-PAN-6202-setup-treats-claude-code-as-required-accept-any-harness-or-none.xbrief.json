@@ -4,17 +4,17 @@
     "created": "2026-12-06T15:21:18Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6202: Setup treats Claude Code as required; accept any harness, or none",
-    "updated": "2026-12-06T15:29:10.069Z"
+    "updated": "2026-12-06T15:30:05.576Z"
   },
   "plan": {
     "id": "pan-6202",
     "title": "Setup treats Claude Code as required; accept any harness, or none",
-    "status": "proposed",
+    "status": "running",
     "uid": "7a74b5d4-8941-4679-8434-ec8f5038cebb",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T15:21:18Z",
-    "updated": "2026-12-06T15:29:10.069Z",
+    "updated": "2026-12-06T15:30:05.576Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6202",
@@ -905,5 +905,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
