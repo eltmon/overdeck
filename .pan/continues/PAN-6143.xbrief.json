@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6143",
   "created": "2026-12-05T23:55:55.968Z",
-  "updated": "2026-12-06T00:54:48.081Z",
+  "updated": "2026-12-06T00:54:49.665Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -223,6 +223,11 @@
     "loop-lens-palette.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T00:54:48.081Z"
+    },
+    "home-loop-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6143",
+      "claimedAt": "2026-12-06T00:54:49.665Z"
     }
   }
 }
