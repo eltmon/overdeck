@@ -13,6 +13,7 @@ import { resolvePermissionMode } from '../../lib/claude-permissions.js';
 import { isAutoApproveHookRegistered, type ClaudeSettings } from '../../lib/claude-hooks-registration.js';
 import type { ClaudePermissionMode } from '../../lib/config.js';
 import { BIN_DIR } from '../../lib/paths.js';
+import { checkSystemPrerequisite } from '../../lib/system-prerequisites.js';
 
 // CheckResult re-declared locally (doctor.ts import would create a cycle — see doctor-hooks-drift.ts).
 interface CheckResult {
@@ -27,8 +28,11 @@ export function checkClaudePermissionMode(deps: {
   settingsText: string | null;
   binDir: string;
   hookFileExists: boolean;
+  /** PAN-6202: without Claude Code the hook is irrelevant, so the row is only a note. */
+  claudeInstalled: boolean;
 }): CheckResult {
   const name = 'Claude Permission Mode';
+  if (!deps.claudeInstalled) return { name, status: 'ok', message: 'Claude Code is not installed; the auto-approve hook is not needed' };
 
   if (deps.mode === 'bypass') {
     return { name, status: 'ok', message: 'bypass — tool calls are not gated; the auto-approve hook is not needed' };
@@ -63,5 +67,6 @@ export async function checkClaudePermissionModeLive(): Promise<CheckResult> {
   const settingsPath = join(homedir(), '.claude', 'settings.json');
   const settingsText = await readFile(settingsPath, 'utf-8').catch(() => null);
   const hookFileExists = existsSync(join(binDir, 'auto-approve-hook'));
-  return checkClaudePermissionMode({ mode, settingsText, binDir, hookFileExists });
+  const claudeInstalled = (await checkSystemPrerequisite('claude')).found;
+  return checkClaudePermissionMode({ mode, settingsText, binDir, hookFileExists, claudeInstalled });
 }
