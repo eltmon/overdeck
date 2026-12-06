@@ -78,6 +78,7 @@ src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
+src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx
 src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx
 src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx
