@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T00:54:42.002Z",
+  "updated": "2026-12-06T01:16:11.839Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -366,6 +366,26 @@
     "draw-mode.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "design-lifecycle": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
     }
   }
 }
