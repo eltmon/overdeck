@@ -4,17 +4,17 @@
     "created": "2026-12-06T15:43:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6201: pan cost backfill --write stalls on an unindexed source_file dedup lookup",
-    "updated": "2026-12-06T15:52:55.461Z"
+    "updated": "2026-12-06T15:53:42.263Z"
   },
   "plan": {
     "id": "pan-6201",
     "title": "pan cost backfill --write stalls on an unindexed cost_events.source_file dedup lookup (issue body's per-transcript CostDoorLive root cause is wrong)",
-    "status": "proposed",
+    "status": "running",
     "uid": "4c038abf-a307-4374-b3ce-878dd14c91ee",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T15:43:28Z",
-    "updated": "2026-12-06T15:52:55.461Z",
+    "updated": "2026-12-06T15:53:42.263Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6201",
@@ -440,5 +440,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
