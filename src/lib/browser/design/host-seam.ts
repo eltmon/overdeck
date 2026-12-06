@@ -11,7 +11,7 @@ import type { ServerTab } from '../host-types.js';
 import { runOnSystemLane } from '../tab-control.js';
 import type { BrowserTabNotFoundError } from '../tab-manager.js';
 import { designOnNavigated, dropDesign } from './design-session.js';
-import { onNotesTabGone } from './notes.js';
+import { onNotesTabClosed } from './notes.js';
 
 /** Runs work on a live tab, on the `system` lane (mutations) or unqueued (`observe`). */
 export type WithTab = <A, E>(
@@ -40,10 +40,18 @@ export const makeWithTab =
       }),
     );
 
-/** The tab's page went away: Design Mode ends, and a closed tab's notes are deleted. */
+/**
+ * The tab's live page went away. Design Mode ends: a replaced page tells its viewers (FR-14), a
+ * closed tab's notes are deleted (FR-9).
+ */
 export function designTabGone(tab: ServerTab, closedTab: boolean, warn: (message: string, error?: unknown) => void): void {
-  dropDesign(tab);
-  void onNotesTabGone(tab, closedTab).catch((error: unknown) => warn('[browser] deleting the closed tab notes failed:', error));
+  dropDesign(tab, { replaced: !closedTab });
+  if (closedTab) designTabClosed(tab.tabId, warn);
+}
+
+/** A tab closed, loaded or not: its notes are deleted (FR-9). */
+export function designTabClosed(tabId: string, warn: (message: string, error?: unknown) => void): void {
+  void onNotesTabClosed(tabId).catch((error: unknown) => warn('[browser] deleting the closed tab notes failed:', error));
 }
 
 export { designOnNavigated };

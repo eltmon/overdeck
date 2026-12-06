@@ -217,4 +217,16 @@ describe('Design Mode lifecycle (PAN-6040 WI-12)', () => {
     cdp.emit('Runtime.bindingCalled', { name: DESIGN_BINDING, payload: JSON.stringify({ state: overlayState, events: [] }), executionContextId: 7 });
     expect(designStates(await controller.outputs())).toEqual([]);
   });
+
+  it('tells the viewers Design Mode ended when a crash replaces the page (review of 79e353c8)', async () => {
+    const harness = hostHarness();
+    const { snapshot, page, cdp } = await openTab(harness);
+    const controller = await attach(harness, snapshot.tabId);
+    await designWithSelection(cdp, controller);
+    page.crash();
+    await settle();
+    expect(designStates(await controller.outputs())).toContainEqual(
+      expect.objectContaining({ active: false, ended: { reason: 'page-replaced', message: 'Design Mode ended: the page was replaced.' } }),
+    );
+  });
 });

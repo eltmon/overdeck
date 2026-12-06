@@ -3,16 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { BrowserGrabPage, BrowserGrabPayload, BrowserNoteCreate } from '@overdeck/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { inactiveDesignState } from '../design/design-session.js';
 import { clampGrabPayload } from '../design/grab-payload.js';
 import { insertNote, listNotes, noteDir } from '../design/note-store.js';
-import { addNoteImage, createNote, deleteTabNote, DesignInactiveError, NotesFullError, onNotesTabGone, type NotesDeps } from '../design/notes.js';
+import { addNoteImage, createNote, deleteTabNote, DesignInactiveError, NotesFullError, onNotesTabClosed, type NotesDeps } from '../design/notes.js';
 import { DesignScreenshotError } from '../design/screenshot.js';
 import type { ServerTab } from '../host-types.js';
-import { FakeCdp } from './browser-host-fakes.js';
+import type { StoredTabRow } from '../stored-tabs.js';
+import { FakeCdp, hostHarness, stopServerBrowser } from './browser-host-fakes.js';
 
 // PAN-6040 (WI-15): creating, deleting and cleaning up notes on the host.
 
@@ -69,6 +71,31 @@ const deps = (over: Partial<NotesDeps> = {}): NotesDeps => ({
   ...over,
 });
 
+/** A restore list holding one unloaded tab. */
+const restoredStore = (tabId: string) => ({
+  listRows: async (): Promise<StoredTabRow[]> => [
+    {
+      tab_id: tabId,
+      owner_kind: 'issue',
+      owner_ref: 'PAN-1',
+      profile_id: 'default',
+      url: 'https://shop.example/cart',
+      title: 'Cart',
+      history_json: null,
+      scroll_json: null,
+      viewport_json: '{"width":1280,"height":800}',
+      hidden: 0,
+      opener_tab_id: null,
+      position: 0,
+      created_at: 0,
+      updated_at: 0,
+    },
+  ],
+  insert: async () => {},
+  update: async () => {},
+  remove: async () => {},
+});
+
 const input = (over: Partial<BrowserNoteCreate> = {}): BrowserNoteCreate => ({
   comment: 'Make it wider',
   intent: 'change',
@@ -89,7 +116,8 @@ describe('notes service (PAN-6040 WI-15)', () => {
     closeOverdeckDatabase();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await stopServerBrowser();
     closeOverdeckDatabase();
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
@@ -165,14 +193,27 @@ describe('notes service (PAN-6040 WI-15)', () => {
     expect(await deleteTabNote(tab, 'tab-1', note.id)).toBe(false);
   });
 
-  it('closing the tab removes its notes and files, and a crash replacement keeps them', async () => {
+  it('closing the tab removes its notes and files', async () => {
     const { tab } = fakeTab();
     await createNote(tab, input(), null, deps());
-    await onNotesTabGone(tab, false);
     expect(await listNotes('tab-1')).toHaveLength(1);
-    await onNotesTabGone(tab, true);
+    await onNotesTabClosed('tab-1');
     expect(await listNotes('tab-1')).toEqual([]);
     expect(existsSync(noteDir('tab-1'))).toBe(false);
+  });
+
+  it('closing a tab that is not loaded removes its notes too (review of 79e353c8)', async () => {
+    const { tab } = fakeTab();
+    await createNote(tab, input(), null, deps());
+    // A restart restores tab-1 dormant: it is out of the live map, so the close takes the unloaded path.
+    const harness = hostHarness({ deps: { store: restoredStore('tab-1') } });
+    const host = await harness.host();
+    await Effect.runPromise(host.closeTab('tab-1'));
+    await vi.waitFor(async () => {
+      expect(await listNotes('tab-1')).toEqual([]);
+      expect(existsSync(noteDir('tab-1'))).toBe(false);
+    });
+    expect(harness.context.pagesOpened).toHaveLength(0);
   });
 
   it('counts only stored notes of the same page toward the limit', async () => {

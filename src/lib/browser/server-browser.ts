@@ -70,7 +70,7 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
-import { designOnNavigated, designTabGone, makeWithTab, type WithTab } from './design/host-seam.js';
+import { designOnNavigated, designTabClosed, designTabGone, makeWithTab, type WithTab } from './design/host-seam.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
@@ -872,6 +872,7 @@ export const make = (deps: ServerBrowserDeps) =>
       ignore(manager.close(snapshot.tabId));
       void deps.store.remove(snapshot.tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
       partitions.onTabGone(snapshot, true);
+      designTabClosed(snapshot.tabId, deps.warn);
     };
 
     const snapshotAfter = (tabId: string, work: (tab: ServerTab) => Promise<unknown>, force = false) =>

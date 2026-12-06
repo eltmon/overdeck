@@ -226,7 +226,12 @@ export function useDesignMode(options: {
   }
 
   const onControl = (control: BrowserStreamControl | null) => {
-    if (!control) return
+    // A disconnect forgets the controller, so the first `you` after a reconnect re-sends
+    // designStart: the server resumes a live session or starts one on a replaced page.
+    if (!control) {
+      setController(null)
+      return
+    }
     const previous = controller
     setController(control.controller)
     if (!mode.on || previous === control.controller) return

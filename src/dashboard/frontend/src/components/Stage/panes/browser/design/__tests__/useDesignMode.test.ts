@@ -73,6 +73,17 @@ describe('useDesignMode', () => {
     expect(sent).toEqual([expect.objectContaining({ type: 'designStart', tool: 'grab' })])
   })
 
+  it('re-sends designStart after a disconnect and reconnect that keeps this viewer in control', () => {
+    // A crash replacement or a server restart: the stream drops (null), the new viewer auto-takes.
+    const { result } = setup()
+    act(() => result.current.onControl(control('you')))
+    act(() => result.current.start('region'))
+    sent = []
+    act(() => result.current.onControl(null))
+    act(() => result.current.onControl(control('you')))
+    expect(sent).toEqual([expect.objectContaining({ type: 'designStart', tool: 'region' })])
+  })
+
   it('turns on when an active designState arrives while off (a reload resumes)', () => {
     const { result } = setup()
     expect(result.current.on).toBe(false)

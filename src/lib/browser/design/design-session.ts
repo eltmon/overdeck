@@ -343,13 +343,19 @@ export async function designOnNavigated(tab: ServerTab): Promise<void> {
   }
 }
 
-/** The tab's page went away (crash replacement or close): the session goes with it. */
-export function dropDesign(tab: ServerTab): void {
+/**
+ * The tab's page went away (crash replacement or close): the session goes with it. A replaced page's
+ * viewers learn that Design Mode ended (FR-14); the overlay went with the old page.
+ */
+export function dropDesign(tab: ServerTab, options: { readonly replaced: boolean }): void {
   const session = tab.design;
   if (!session) return;
   if (session.graceTimer) clearTimeout(session.graceTimer);
   session.active = false;
   tab.design = null;
+  if (!options.replaced) return;
+  const ended = inactiveDesignState({ tool: session.tool, ended: { reason: PAGE_CHANGED_REASON, message: DESIGN_END_MESSAGES[PAGE_CHANGED_REASON] } });
+  for (const viewer of tab.viewerSet) viewer.push(ended);
 }
 
 // ── Commands ──────────────────────────────────────────────────────────────

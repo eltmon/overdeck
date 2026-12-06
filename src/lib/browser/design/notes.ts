@@ -159,9 +159,11 @@ export async function clearTabNotes(tab: ServerTab | undefined, tabId: string): 
   for (const note of await listNotes(tabId)) await deleteTabNote(tab, tabId, note.id);
 }
 
-/** The tab's page went away; a closed tab's notes go with it (FR-9). */
-export async function onNotesTabGone(tab: ServerTab, closedTab: boolean): Promise<void> {
-  if (!closedTab) return;
-  for (const key of pendingImages.keys()) if (key.startsWith(`${tab.tabId}\u0000`)) pendingImages.delete(key);
-  await deleteTabNotes(tab.tabId);
+/**
+ * The tab closed: its notes, their files and its pending images go with it (FR-9). Every close path
+ * calls this, live or not; a page that only went away (crash, free, restart) keeps its notes.
+ */
+export async function onNotesTabClosed(tabId: string): Promise<void> {
+  for (const key of pendingImages.keys()) if (key.startsWith(`${tabId}\u0000`)) pendingImages.delete(key);
+  await deleteTabNotes(tabId);
 }
