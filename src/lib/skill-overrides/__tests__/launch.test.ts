@@ -549,6 +549,72 @@ describe('skill pack launch (PAN-4334)', () => {
     expect(await applyClaudePacks(ctx, link)).toEqual([]);
   });
 
+  describe('unloaded packs (PAN-6211 WI-6)', () => {
+    const impeccableEntry = (cached = true) => {
+      const base = catalogEntry(true);
+      return {
+        ...base,
+        id: 'impeccable',
+        url: 'https://github.com/pbakaus/impeccable',
+        ref: 'skill-v4.7.0',
+        adapter: 'plain',
+        cached,
+        manifest: cached
+          ? {
+              ...base.manifest!,
+              skills: [
+                { name: 'impeccable', dir: 'skills/impeccable', description: 'Polish frontend design.', optIn: false },
+                { name: 'polish-setup', dir: 'skills/polish-setup', description: 'Writes config.', optIn: true },
+              ],
+              pluginName: null,
+            }
+          : null,
+      };
+    };
+
+    beforeEach(() => {
+      const root = packExtractDir('impeccable', COMMIT);
+      for (const dir of ['skills/impeccable', 'skills/polish-setup']) {
+        mkdirSync(join(root, dir), { recursive: true });
+        writeFileSync(join(root, dir, 'SKILL.md'), `---\nname: ${dir.split('/').pop()}\ndescription: x\n---\n`);
+      }
+    });
+
+    it('lists an added pack with no override as unloaded and mounts nothing from it', async () => {
+      listPackCatalog.mockResolvedValue([impeccableEntry()]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+      const { selection, unloaded } = await resolveLaunchPackSelection(ctx);
+      expect(selection.packs).toEqual([]);
+      expect(unloaded).toEqual([{ id: 'impeccable', skills: [{ name: 'impeccable', description: 'Polish frontend design.' }] }]);
+    });
+
+    it('leaves out a pack turned on globally, even with its opt-in skill unmounted', async () => {
+      listPackCatalog.mockResolvedValue([impeccableEntry()]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
+      const { selection, unloaded } = await resolveLaunchPackSelection(ctx);
+      expect(selection.packs.map(pack => pack.id)).toEqual(['impeccable']);
+      expect(selection.packs[0]?.skills.map(skill => skill.name)).toEqual(['impeccable']);
+      expect(unloaded).toEqual([]);
+    });
+
+    it('leaves out an excluded pack and an uncached pack', async () => {
+      listPackCatalog.mockResolvedValue([impeccableEntry()]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+      expect((await resolveLaunchPackSelection(ctx, new Set(['impeccable']))).unloaded).toEqual([]);
+
+      listPackCatalog.mockResolvedValue([impeccableEntry(false)]);
+      expect((await resolveLaunchPackSelection(ctx)).unloaded).toEqual([]);
+    });
+
+    it('lists only the non-opt-in skill turned off per-skill in an enabled pack', async () => {
+      listPackCatalog.mockResolvedValue([catalogEntry(true)]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: { 'mattpocock/tdd': false }, packs: { global: { mattpocock: true } } });
+      const { selection, unloaded } = await resolveLaunchPackSelection(ctx);
+      expect(selection.packs[0]?.skills.map(skill => skill.name)).toEqual(['grilling']);
+      expect(unloaded).toEqual([{ id: 'mattpocock', skills: [{ name: 'tdd', description: 'tdd.' }] }]);
+    });
+  });
+
   describe('gstack-runtime pack (PAN-4727)', () => {
     const GSTACK_COMMIT = 'e'.repeat(40);
     const renderRoot = packRenderDir('gstack', GSTACK_COMMIT);

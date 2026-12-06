@@ -31,6 +31,7 @@ import type { SageoxLaunch } from '../sageox/launch.js';
 import type { MountSelection } from '../skill-packs/mount.js';
 import { resolveLaunchScope, type LaunchSkillContext } from './launch-scope.js';
 import type { SkillOverrideLayers } from './resolve.js';
+import type { UnloadedPack } from './unloaded-skills.js';
 
 /** A selected `claude-plugin` pack's declared MCP servers and whether the operator consented to them (PAN-5165). */
 export interface LaunchPackMcp {
@@ -89,11 +90,15 @@ export async function resolveLaunchDisabledSkills(ctx: LaunchSkillContext): Prom
  * The pack skills enabled for this launch, from the cached extraction of each
  * pack's trusted commit (a `gstack-runtime` pack's render of it). PD-4: a pack whose commit is not cached is skipped,
  * with a warning when anything in it would have been on.
+ *
+ * `unloaded` (PAN-6211): for each cached pack this launch may mount, the non-opt-in skills it does not
+ * mount, so the "Skills you can load" block can name them. Uncached, excluded and Deft-skipped packs
+ * never appear (D-3); opt-in skills never count (D-2).
  */
 export async function resolveLaunchPackSelection(
   ctx: LaunchSkillContext,
   exclude: ReadonlySet<string> = new Set(),
-): Promise<{ selection: MountSelection; warnings: string[]; mcp: LaunchPackMcp[] }> {
+): Promise<{ selection: MountSelection; warnings: string[]; mcp: LaunchPackMcp[]; unloaded: UnloadedPack[] }> {
   const [
     { resolvePackSkill, resolvePackToggle },
     { listPackCatalog },
@@ -111,6 +116,7 @@ export async function resolveLaunchPackSelection(
   const selection: MountSelection = { packs: [] };
   const warnings: string[] = [];
   const mcp: LaunchPackMcp[] = [];
+  const unloaded: UnloadedPack[] = [];
   for (const pack of packs) {
     if (exclude.has(pack.id)) continue;
     // PAN-4820: a Deft-pipeline issue runs Deft's own deposit, never the read-only deft pack.
@@ -134,6 +140,12 @@ export async function resolveLaunchPackSelection(
     const skills = pack.manifest.skills
       .filter(skill => resolvePackSkill(`${pack.id}/${skill.name}`, skill.optIn, layers).enabled)
       .map(skill => ({ name: skill.name, dir: skill.dir, ...(skill.paths ? { paths: [...skill.paths] } : {}) }));
+    const mounted = new Set(skills.map(skill => skill.name));
+    const missing = pack.manifest.skills
+      .filter(skill => !skill.optIn && !mounted.has(skill.name))
+      .map(skill => ({ name: skill.name, description: skill.description }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (missing.length > 0) unloaded.push({ id: pack.id, skills: missing });
     if (skills.length > 0) {
       const known = KNOWN_PACKS[pack.id];
       selection.packs.push({
@@ -154,7 +166,7 @@ export async function resolveLaunchPackSelection(
       }
     }
   }
-  return { selection, warnings, mcp };
+  return { selection, warnings, mcp, unloaded };
 }
 
 /**
