@@ -68,7 +68,8 @@ async function defaultWhich(command: string): Promise<boolean> {
   }
 }
 
-async function defaultReadCodexAuth(): Promise<string | null> {
+/** Raw native Codex auth file (`$CODEX_HOME/auth.json` or the default path), or null when absent. */
+export async function readCodexAuthFile(): Promise<string | null> {
   const codexHome = process.env.CODEX_HOME;
   const authPath = codexHome ? join(codexHome, 'auth.json') : getNativeCodexAuthPath();
   try {
@@ -81,7 +82,7 @@ async function defaultReadCodexAuth(): Promise<string | null> {
 const defaultDeps: HarnessEligibilityDeps = {
   which: defaultWhich,
   claudeLogin: checkClaudeLogin,
-  readCodexAuth: defaultReadCodexAuth,
+  readCodexAuth: readCodexAuthFile,
 };
 
 export interface HarnessEligibility {
