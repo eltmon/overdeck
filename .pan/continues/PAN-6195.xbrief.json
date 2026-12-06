@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T15:22:16.115Z",
+  "updated": "2026-12-06T15:26:52.804Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,22 @@
       "doneAt": "2026-12-06T15:22:08.773Z"
     },
     "wi4-card-terminal-wording": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6195",
-      "claimedAt": "2026-12-06T15:22:16.115Z"
+      "claimedAt": "2026-12-06T15:22:16.115Z",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi4-card-terminal-wording.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi4-card-terminal-wording.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi4-card-terminal-wording.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:26:52.803Z"
     }
   }
 }
