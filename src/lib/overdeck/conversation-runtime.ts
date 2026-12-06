@@ -80,6 +80,7 @@ import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locat
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { deleteRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { deleteTurnSnapshots } from '../conversations/turn-snapshots.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
@@ -1220,6 +1221,7 @@ export async function handleConversationDelete(
     // PAN-5852 FR-9: a superseded /clear row shares the chain head's session, so its refs are the head's.
     if (!isSupersededConversation(conv)) {
       await deleteRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot cleanup failed for ${name}:`, error));
+      await deleteTurnSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] turn snapshot cleanup failed for ${name}:`, error));
     }
     return jsonResponse({ success: true });
   } catch (error: unknown) {
