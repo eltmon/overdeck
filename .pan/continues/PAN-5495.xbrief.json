@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5495",
   "created": "2026-12-06T20:15:04.780Z",
-  "updated": "2026-12-06T20:17:31.688Z",
+  "updated": "2026-12-06T20:18:54.862Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,9 +40,10 @@
       "doneAt": "2026-12-06T20:17:31.687Z"
     },
     "eab-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5495",
-      "claimedAt": "2026-12-06T20:16:55.158Z"
+      "claimedAt": "2026-12-06T20:16:55.158Z",
+      "doneAt": "2026-12-06T20:18:54.862Z"
     },
     "eab-route.ac1": {
       "status": "completed",
@@ -63,6 +64,18 @@
     "eab-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T20:17:31.687Z"
+    },
+    "eab-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:18:54.862Z"
+    },
+    "eab-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:18:54.862Z"
+    },
+    "eab-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:18:54.862Z"
     }
   }
 }
