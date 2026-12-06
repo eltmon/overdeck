@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T07:37:12.114Z",
+  "updated": "2026-12-06T07:37:26.824Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -868,6 +868,11 @@
     "upstream-ledger.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T07:37:12.113Z"
+    },
+    "uat-run": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T07:37:26.823Z"
     }
   }
 }
