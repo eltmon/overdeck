@@ -478,6 +478,52 @@ describe('optimistic pack switches (PAN-6152 FR-10, FR-11)', () => {
     expect(screen.queryByTestId('live-load-notice')).toBeNull();
   });
 
+  it('keeps both switches when two saves overlap and the older answer lands last', async () => {
+    const twoSkills = (unslop: boolean, mode: boolean) => pack({
+      id: 'pstack',
+      enabled: true,
+      global: true,
+      skills: [
+        packSkill({ id: 'pstack/poteto-mode', name: 'poteto-mode', enabled: mode, global: mode ? null : false, source: mode ? 'global-pack' : 'global' }),
+        packSkill({ id: 'pstack/unslop', name: 'unslop', enabled: unslop, global: unslop ? null : false, source: unslop ? 'global-pack' : 'global' }),
+      ],
+    });
+    const releases: Array<(response: { ok: boolean; status: number; body: unknown }) => void> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        putBodies.push(JSON.parse(String(init.body)));
+        const response = await new Promise<{ ok: boolean; status: number; body: unknown }>(resolve => { releases.push(resolve); });
+        return { ok: response.ok, status: response.status, json: async () => response.body };
+      }
+      if (url === '/api/skills/overrides') {
+        getCount += 1;
+        // The refetch after overlapping saves reads the server's final state: both on.
+        const packs = getCount === 1 ? [twoSkills(false, false)] : [twoSkills(true, true)];
+        return { ok: true, status: 200, json: async () => ({ project: null, issue: null, skills: [], packs }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ packs: [], groups: [], conversations: [] }) };
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><Harness /></QueryClientProvider>);
+    await waitFor(() => expect(document.querySelector('[data-pack="pstack"]')).toBeTruthy());
+    fireEvent.click(within(packRow('pstack')).getByRole('button', { name: 'pstack' }));
+    const unslop = () => screen.getByRole('switch', { name: 'pstack/unslop global' });
+    const mode = () => screen.getByRole('switch', { name: 'pstack/poteto-mode global' });
+
+    fireEvent.click(unslop());
+    fireEvent.click(mode());
+    await waitFor(() => expect(putBodies).toHaveLength(2));
+    // The newer save answers first with both on, then the older one with only its own change.
+    await act(async () => { releases[1]!({ ok: true, status: 200, body: { ok: true, project: null, issue: null, skills: [], packs: [twoSkills(true, true)] } }); });
+    await act(async () => { releases[0]!({ ok: true, status: 200, body: { ok: true, project: null, issue: null, skills: [], packs: [twoSkills(true, false)] } }); });
+    await waitFor(() => expect(screen.queryByText('Saving…')).toBeNull());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+
+    await waitFor(() => expect(within(packRow('pstack')).getByText('2 of 2 on')).toBeTruthy());
+    expect(unslop().getAttribute('aria-checked')).toBe('true');
+    expect(mode().getAttribute('aria-checked')).toBe('true');
+  });
+
   it('reverts and shows the row error when the PUT fails', async () => {
     const toggle = await openUnslop();
     fireEvent.click(toggle);

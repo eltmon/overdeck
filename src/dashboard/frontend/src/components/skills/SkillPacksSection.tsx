@@ -22,7 +22,7 @@ import { AddPacksDialog } from './AddPacksDialog';
 import { AvailablePacksSection, type AddPacksRequest } from './AvailablePacksSection';
 import { LiveLoadNotice } from './LiveLoadNotice';
 import { GroupHeader, LevelChoice, RowError as SaveError, SkillSwitch } from './SkillControls';
-import { applySkillOverridesResponse, skillOverridesKey } from './skillOverridesCache';
+import { beginSkillOverridesSave, skillOverridesKey } from './skillOverridesCache';
 
 // Declared here rather than imported: SkillOverridesPanel imports this module.
 type SkillOverrideLevel = 'global' | 'project' | 'issue';
@@ -189,6 +189,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
     setSaving(prev => ({ ...prev, [key]: true }));
     setPending(prev => ({ ...prev, [key]: { value } }));
     setRowErrors(({ [key]: _cleared, ...rest }) => rest);
+    const cacheSave = beginSkillOverridesSave(queryClient, skillOverridesKey(level, projectKey, issueId));
     try {
       const body = { level, ...target, enabled: value, ...(projectKey ? { projectKey } : {}), ...(issueId ? { issueId } : {}) };
       const res = await fetch(ENDPOINT, {
@@ -200,9 +201,10 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
       if (!res.ok) throw new Error(result.error ?? `HTTP ${res.status}`);
       // Mark before the cache write: its observers render later, with a new list.
       setPending(prev => (prev[key] ? { ...prev, [key]: { value, seen: packsRef.current } } : prev));
-      await applySkillOverridesResponse(queryClient, skillOverridesKey(level, projectKey, issueId), result);
+      await cacheSave.succeed(result);
       setLiveLoadOpen(true);
     } catch (error) {
+      void cacheSave.fail();
       setPending(({ [key]: _failed, ...rest }) => rest);
       setRowErrors(prev => ({ ...prev, [key]: { message: error instanceof Error ? error.message : String(error), target, enabled: value } }));
     } finally {

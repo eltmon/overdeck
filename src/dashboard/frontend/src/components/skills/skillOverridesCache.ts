@@ -2,6 +2,11 @@
  * PAN-6152 FR-11: a skill-overrides PUT answers the whole list for its context, so write it into the
  * level's query instead of refetching (a refetch costs another full listing, which took 5-25 s on a
  * busy dashboard). Other levels and the new-conversation field are only marked stale.
+ *
+ * Saves can overlap, and their answers can arrive out of order: an older list landing last would
+ * overwrite a newer one. So a save goes through `beginSkillOverridesSave`: while another save for the
+ * same list is in flight its answer is not written, and once the last overlapping save settles the
+ * list is refetched once.
  */
 import type { QueryClient } from '@tanstack/react-query';
 
@@ -24,6 +29,50 @@ interface ListBody {
   packs?: unknown;
   overriddenBelow?: unknown;
   packOverriddenBelow?: unknown;
+}
+
+interface SaveState {
+  inFlight: number;
+  overlapped: boolean;
+}
+
+const saveStates = new WeakMap<QueryClient, Map<string, SaveState>>();
+
+function saveState(queryClient: QueryClient, key: readonly unknown[]): SaveState {
+  let byKey = saveStates.get(queryClient);
+  if (!byKey) saveStates.set(queryClient, (byKey = new Map()));
+  const id = JSON.stringify(key);
+  let state = byKey.get(id);
+  if (!state) byKey.set(id, (state = { inFlight: 0, overlapped: false }));
+  return state;
+}
+
+export interface SkillOverridesSave {
+  /** The PUT succeeded with `body`: write it, unless saves overlapped (then refetch once, when the last settles). */
+  succeed: (body: unknown) => Promise<void>;
+  /** The PUT failed; refetches once if it was the last of overlapping saves. */
+  fail: () => Promise<void>;
+}
+
+/** Call before a skill-overrides PUT whose answer should update the list at `key`. */
+export function beginSkillOverridesSave(queryClient: QueryClient, key: readonly unknown[]): SkillOverridesSave {
+  const state = saveState(queryClient, key);
+  state.inFlight += 1;
+  if (state.inFlight > 1) state.overlapped = true;
+  let settled = false;
+  const settle = async (body: unknown | undefined) => {
+    if (settled) return;
+    settled = true;
+    state.inFlight -= 1;
+    if (state.inFlight > 0) return;
+    if (state.overlapped) {
+      state.overlapped = false;
+      await queryClient.invalidateQueries({ queryKey: SKILL_OVERRIDES_QUERY_KEY });
+      return;
+    }
+    if (body !== undefined) await applySkillOverridesResponse(queryClient, key, body);
+  };
+  return { succeed: body => settle(body ?? null), fail: () => settle(undefined) };
 }
 
 /**

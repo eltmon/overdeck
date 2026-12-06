@@ -24,7 +24,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { GroupHeader, LevelSwitch, RowError, SkillSwitch } from './SkillControls';
 import { SavingNote, SkillPacksSection, type PackState } from './SkillPacksSection';
-import { applySkillOverridesResponse, SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey } from './skillOverridesCache';
+import { beginSkillOverridesSave, SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey } from './skillOverridesCache';
 
 export type SkillOverrideLevel = 'global' | 'project' | 'issue';
 type Source = 'core' | 'global' | 'project' | 'issue' | 'default';
@@ -157,6 +157,8 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
     setSaving(prev => ({ ...prev, [skill]: true }));
     setPending(prev => ({ ...prev, [skill]: { value } }));
     setRowErrors(({ [skill]: _cleared, ...rest }) => rest);
+    // Reset all (refresh false) reloads once itself, so only a single save takes part in the overlap guard.
+    const cacheSave = refresh ? beginSkillOverridesSave(queryClient, skillOverridesKey(level, projectKey, issueId)) : null;
     try {
       const body = { level, skill, enabled: value, ...(projectKey ? { projectKey } : {}), ...(issueId ? { issueId } : {}) };
       const res = await fetch(ENDPOINT, {
@@ -170,9 +172,10 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
       setChanged(true);
       // Mark before the cache write: its observers render later, with a new list.
       setPending(prev => (prev[skill] ? { ...prev, [skill]: { value, seen: skillsRef.current ?? [] } } : prev));
-      if (refresh) await applySkillOverridesResponse(queryClient, skillOverridesKey(level, projectKey, issueId), result);
+      await cacheSave?.succeed(result);
       return true;
     } catch (error) {
+      void cacheSave?.fail();
       setPending(({ [skill]: _failed, ...rest }) => rest);
       setRowErrors(prev => ({ ...prev, [skill]: { message: error instanceof Error ? error.message : String(error), enabled: value } }));
       return false;
@@ -386,6 +389,7 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
                       level={level}
                       below={null}
                       saving={saving[skill.name] === true || resettingAll}
+                      ownSaving={saving[skill.name] === true}
                       pending={pending[skill.name]}
                       error={rowErrors[skill.name]}
                       onSave={value => void save(skill.name, value)}
@@ -432,6 +436,7 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
                           level={level}
                           below={level === 'global' ? belowNote(below[skill.name]) : null}
                           saving={saving[skill.name] === true || resettingAll}
+                          ownSaving={saving[skill.name] === true}
                           pending={pending[skill.name]}
                           error={rowErrors[skill.name]}
                           onSave={value => void save(skill.name, value)}
@@ -480,13 +485,15 @@ interface SkillRowProps {
   level: SkillOverrideLevel;
   below: string | null;
   saving: boolean;
+  /** This row's own save is running (not just a Reset all elsewhere): shows Saving…. */
+  ownSaving?: boolean;
   /** PAN-6152 FR-12: the requested value, shown until the list catches up. */
   pending?: { value: boolean | null };
   error?: { message: string; enabled: boolean | null };
   onSave: (value: boolean | null) => void;
 }
 
-function SkillRow({ skill, level, below, saving, pending, error, onSave }: SkillRowProps) {
+function SkillRow({ skill, level, below, saving, ownSaving = false, pending, error, onSave }: SkillRowProps) {
   const current = pending ? pending.value : levelValue(skill, level);
   const inherit = inherited(skill, level);
   return (
@@ -509,7 +516,7 @@ function SkillRow({ skill, level, below, saving, pending, error, onSave }: Skill
       </div>
 
       <div className="col-start-2 row-span-2 row-start-1 flex items-center justify-end gap-2 self-center md:col-start-3 md:row-span-1">
-        {saving && <SavingNote />}
+        {ownSaving && <SavingNote />}
         {level === 'global' ? (
           <SkillSwitch
             checked={skill.core || current !== false}
