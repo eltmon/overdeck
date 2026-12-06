@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:08:10.997Z",
+  "updated": "2026-12-06T02:08:17.754Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "chrome-probe.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T02:08:10.997Z"
+    },
+    "general-settings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T02:08:17.754Z"
     }
   }
 }
