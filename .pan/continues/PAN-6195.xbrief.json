@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T15:26:52.804Z",
+  "updated": "2026-12-06T15:27:04.503Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "wi4-card-terminal-wording.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi5-panel-open-terminal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:27:04.503Z"
     }
   }
 }
