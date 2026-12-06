@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T04:40:06.561Z",
+  "updated": "2026-12-06T04:44:23.986Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -614,9 +614,22 @@
       "doneAt": "2026-12-06T04:40:04.874Z"
     },
     "downloads-shelf": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6039",
-      "claimedAt": "2026-12-06T04:40:06.560Z"
+      "claimedAt": "2026-12-06T04:40:06.560Z",
+      "doneAt": "2026-12-06T04:44:23.986Z"
+    },
+    "downloads-shelf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:44:23.986Z"
+    },
+    "downloads-shelf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:44:23.986Z"
+    },
+    "downloads-shelf.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:44:23.986Z"
     }
   }
 }
