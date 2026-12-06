@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T14:47:25.017Z",
+  "updated": "2026-12-06T14:58:41.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-06T14:47:11.207Z"
     },
     "stream-and-ui-contracts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6042",
-      "claimedAt": "2026-12-06T14:47:25.017Z"
+      "claimedAt": "2026-12-06T14:47:25.017Z",
+      "doneAt": "2026-12-06T14:58:41.446Z"
+    },
+    "stream-and-ui-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:58:41.446Z"
+    },
+    "stream-and-ui-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:58:41.446Z"
+    },
+    "stream-and-ui-contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:58:41.446Z"
     }
   }
 }
