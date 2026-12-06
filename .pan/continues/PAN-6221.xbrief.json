@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6221",
+  "created": "2026-12-06T20:54:50.625Z",
+  "updated": "2026-12-06T20:54:50.625Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi-1-session-subagent-lister": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6221",
+      "claimedAt": "2026-12-06T20:54:50.625Z"
+    }
+  }
+}
