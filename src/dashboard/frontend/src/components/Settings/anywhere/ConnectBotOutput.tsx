@@ -10,8 +10,9 @@ import {
   BOT_PLATFORMS,
   CONNECTOR_LOCAL_URL,
   connectorCommands,
-  grokBotMcpJson,
+  grokBotSteps,
   grokBuildMcpJson,
+  HOSTED_APP_DEFAULT_NAME,
   hermesConfig,
   isHostedApp,
   oauthIssueCommand,
@@ -117,12 +118,13 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
             <p className="text-xs text-muted-foreground">Tailscale is not set up, so the public URL is unknown.</p>
           )}
           {platform === 'grok-bot' ? (
-            <>
-              <CopyField label="Grok Bot mcp.json" value={grokBotMcpJson({ url: result.url })} multiline />
-              <p className="text-xs text-muted-foreground">
-                Grok Bot signs in with OAuth on first use. Approve the sign-in in this dashboard and pick its access level there.
-              </p>
-            </>
+            !result.urlUnknown && (
+              <ol aria-label="Grok Bot steps" className="list-decimal space-y-1 pl-5 text-xs text-foreground">
+                {grokBotSteps({ url: result.url, name: HOSTED_APP_DEFAULT_NAME }).map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            )
           ) : (
             <>
               <CopyField

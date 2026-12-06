@@ -317,7 +317,11 @@ describe('BotRow', () => {
     const url = 'https://desk.mcp.overdeck.ai/mcp';
     const { unmount } = renderRow('grok-bot', { flow: flow({ phase: 'address', value: url, copied: false }) });
     expect(screen.getByText('Could not copy automatically. Use Copy.')).toBeInTheDocument();
-    expect(screen.getByText(/"mcpServers"/)).toBeInTheDocument();
+    const steps = screen.getByRole('list', { name: 'Grok Bot steps' });
+    expect(steps).toHaveTextContent(`Paste the address ${url}.`);
+    expect(steps).toHaveTextContent('Select Add plugin, then Connect.');
+    expect(steps).not.toHaveTextContent('approve the Needs-you card');
+    expect(screen.queryByText(/"mcpServers"/)).toBeNull();
     expect(screen.getByText('Grok Bot signs in with OAuth on first use. Approve it here.')).toBeInTheDocument();
     expect(screen.getByText(GROK_BOT_PUBLIC_LIVE_STATUS)).toBeInTheDocument();
     expect(screen.queryByText(/has not been verified live/)).not.toBeInTheDocument();

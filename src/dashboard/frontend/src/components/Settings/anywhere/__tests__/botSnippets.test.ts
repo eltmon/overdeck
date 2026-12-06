@@ -14,7 +14,7 @@ import {
   claudeAddConnectorLink,
   connectorCommands,
   defaultBotName,
-  grokBotMcpJson,
+  grokBotSteps,
   grokBuildMcpJson,
   hermesConfig,
   hostedAppSteps,
@@ -171,13 +171,18 @@ describe('grokBuildMcpJson', () => {
   });
 });
 
-describe('grokBotMcpJson', () => {
-  it('declares exactly one server whose url is the given public MCP URL', () => {
-    const url = 'https://box.tail1.ts.net:8443/mcp';
-    const parsed = JSON.parse(grokBotMcpJson({ url })) as { mcpServers: Record<string, { url: string }> };
-    const servers = Object.values(parsed.mcpServers);
-    expect(servers).toHaveLength(1);
-    expect(servers[0]?.url.endsWith(':8443/mcp')).toBe(true);
+describe('grokBotSteps (PAN-6236)', () => {
+  it('gives the steps from the 2026-12-06 live run with the URL and name, ending with the approval step', () => {
+    const url = 'https://abc.mcp.overdeck.ai/mcp';
+    const steps = grokBotSteps({ url, name: 'Overdeck' });
+    const text = steps.join('\n');
+    expect(text).toContain('Connect apps');
+    expect(text).toContain('Add a custom connector');
+    expect(text).toContain('Enter the name Overdeck and choose the type Remote HTTPS.');
+    expect(text).toContain(`Paste the address ${url}.`);
+    expect(text).toContain('Select Add plugin, then Connect.');
+    expect(text).not.toContain('mcpServers');
+    expect(steps[steps.length - 1]).toBe(HOSTED_APP_APPROVAL_STEP);
   });
 });
 
@@ -267,7 +272,7 @@ describe('every function except tokenSetup never emits a secret-shaped token', (
       openclawConfig({ reach: 'connector', url: CONNECTOR_LOCAL_URL }),
       openclawConfig({ reach: 'tailscale', url: TAILSCALE_URL }),
       grokBuildMcpJson(),
-      grokBotMcpJson({ url: PUBLIC_MCP_PLACEHOLDER_URL }),
+      grokBotSteps({ url: PUBLIC_MCP_PLACEHOLDER_URL, name: 'Overdeck' }).join('\n'),
       xaiExample({ url: PUBLIC_MCP_PLACEHOLDER_URL }),
       oauthIssueCommand({ name: 'bot', level: 'read' }),
       connectorCommands({ version: '0.60.0', pairingString: 'overdeck-connector:/pair#v=1', serve: true }),

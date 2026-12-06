@@ -30,7 +30,7 @@ import {
 import {
   BOT_PLATFORMS,
   GROK_BOT_PUBLIC_LIVE_STATUS,
-  grokBotMcpJson,
+  grokBotSteps,
   HOSTED_APP_DEFAULT_NAME,
   HOSTED_APPS,
   hostedAppSteps,
@@ -189,7 +189,13 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
       )}
       {platform === 'grok-bot' && (
         <>
-          <Block text={grokBotMcpJson({ url })} />
+          <ol aria-label="Grok Bot steps" className="mt-3 list-decimal space-y-1 pl-5 text-sm text-foreground">
+            {grokBotSteps({ url, name: HOSTED_APP_DEFAULT_NAME })
+              .slice(0, -1)
+              .map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+          </ol>
           <p className="mt-2 text-sm text-foreground">Grok Bot signs in with OAuth on first use. Approve it here.</p>
           <p className="mt-1 text-xs text-muted-foreground">{GROK_BOT_PUBLIC_LIVE_STATUS}</p>
         </>

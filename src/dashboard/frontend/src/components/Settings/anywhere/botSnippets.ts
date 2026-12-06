@@ -188,8 +188,18 @@ export function grokBuildMcpJson(): string {
   );
 }
 
-export function grokBotMcpJson({ url }: { url: string }): string {
-  return JSON.stringify({ mcpServers: { overdeck: { url } } }, null, 2);
+/**
+ * PAN-6236: Grok Bot's connector steps, from the live run of 2026-12-06 (#5602), with `url` and
+ * `name` filled in. The last entry is the approval step.
+ */
+export function grokBotSteps({ url, name }: { url: string; name: string }): string[] {
+  return [
+    'In the Grok Bot app, open Connect apps, then select Add a custom connector.',
+    `Enter the name ${name} and choose the type Remote HTTPS.`,
+    `Paste the address ${url}.`,
+    'Select Add plugin, then Connect.',
+    HOSTED_APP_APPROVAL_STEP,
+  ];
 }
 
 export function xaiExample({ url }: { url: string }): string {

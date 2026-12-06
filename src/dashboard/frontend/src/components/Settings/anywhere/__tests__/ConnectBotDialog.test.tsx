@@ -138,7 +138,7 @@ async function showGrokPublicSetup(user: ReturnType<typeof userEvent.setup>, que
     expect(status === 'success' || status === 'error').toBe(true);
   });
   await user.click(screen.getByRole('button', { name: 'Show setup' }));
-  return String(((await screen.findByLabelText('Grok Bot mcp.json')) as HTMLTextAreaElement).value);
+  return (await screen.findByRole('list', { name: 'Grok Bot steps' })).textContent ?? '';
 }
 
 describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
@@ -377,7 +377,7 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     expect(postedTo('/api/connectors/pairing')).toBe(false);
   });
 
-  it("puts the public URL in Grok Bot's mcp.json", async () => {
+  it("puts the public URL in Grok Bot's steps, with no mcp.json (PAN-6236)", async () => {
     mockServer();
     const { user } = await renderDialog({
       publicMcp: publicMcpBody(true, 'https://box.tail1.ts.net:8443/mcp'),
@@ -387,10 +387,26 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     await user.click(screen.getByLabelText('Public MCP'));
     await user.click(screen.getByRole('button', { name: 'Show setup' }));
 
-    const mcpJson = await screen.findByLabelText("Grok Bot mcp.json");
-    expect(String((mcpJson as HTMLTextAreaElement).value)).toContain('https://box.tail1.ts.net:8443/mcp');
+    const steps = await screen.findByRole('list', { name: 'Grok Bot steps' });
+    expect(steps.textContent).toContain('Paste the address https://box.tail1.ts.net:8443/mcp.');
+    expect(steps.textContent).toContain('Add a custom connector');
+    expect(steps.textContent).toContain('Remote HTTPS');
+    expect(screen.queryByLabelText('Grok Bot mcp.json')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('mcpServers');
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+
+  it('shows Grok Bot no steps while the public URL is unknown, so no placeholder reaches them (PAN-6236)', async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, null) });
+
+    await user.click(screen.getByLabelText('Grok Bot'));
+    await user.click(screen.getByLabelText('Public MCP'));
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+
+    expect(await screen.findByText('Tailscale is not set up, so the public URL is unknown.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Grok Bot steps' })).toBeNull();
   });
 
   it('offers the relay URL while the relay is online (PAN-5494)', async () => {
@@ -480,7 +496,7 @@ describe('hosted apps (PAN-5954)', () => {
   function expectNoTokenOrGrokOutput() {
     expect(screen.queryByLabelText('Get a token')).toBeNull();
     expect(screen.queryByLabelText('xAI API example')).toBeNull();
-    expect(screen.queryByLabelText('Grok Bot mcp.json')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Grok Bot steps' })).toBeNull();
   }
 
   it('shows the relay URL, the ChatGPT steps with the URL and name, and the vendor link while the relay is online', async () => {
