@@ -39,6 +39,7 @@ import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/Browse
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
+import { BrowserViewportResizeHandles } from './browser/BrowserViewportResizeHandles'
 import { BrowserZoomIndicator } from './browser/BrowserZoomIndicator'
 import { useBrowserChrome } from './browser/useBrowserChrome'
 import { useBrowserClipboard } from './browser/useBrowserClipboard'
@@ -291,6 +292,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                     <BrowserDropOverlay />
                     <BrowserContextMenu />
                     <BrowserDictation />
+                    {ui.panel === 'device' ? <BrowserViewportResizeHandles /> : null}
                   </>
                 }
                 onGone={onShownTabGone}
