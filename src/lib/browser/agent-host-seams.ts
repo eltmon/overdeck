@@ -5,6 +5,10 @@
  * - `installAgentTabHooks`: every page's console/network diagnostics and its per-tab address
  *   blocks (navigation policy layer 2), called once from `createTabNow`.
  * - `agentPolicyArgs`: the navigation-policy PAC for each browser process (layer 1).
+ * - `makeContextBlocks`: request-level blocks on every context (CP-6A fallback 1). Chromium never
+ *   sends loopback addresses through a PAC, so layer 1 alone cannot keep pages off the dashboard;
+ *   Playwright's context routing sees every frame's and dedicated worker's requests, and
+ *   WebSockets through `routeWebSocket`. Service workers are blocked in the contexts' options.
  * - `syncAgentClaim`: wraps `claimForAgent` so the tab snapshot's `agent` and the tab's private
  *   blocks follow the assignment, on claim and on release.
  * - `makeWithLiveTab` / `makeViewerCounts`: `ServerBrowser.withLiveTab` and `viewerCounts`.
@@ -13,30 +17,42 @@
  */
 import { Effect } from 'effect';
 
-import type { BrowserAppearance, BrowserViewportSetting } from '@overdeck/contracts';
+import { AGENT_BROWSER_PROFILE_ID, type BrowserAppearance, type BrowserViewportSetting } from '@overdeck/contracts';
+import type { BrowserContext, Page, Route } from 'playwright-core';
 
 import { dispatchChromeInput } from './chrome-input.js';
 import type { BrowserHostInternals, ChromeInput, ServerTab, ViewerHandle } from './host-types.js';
-import { applyTabBlocks, navigationPolicyArgs, type NavigationPolicyInput } from './navigation-policy.js';
+import {
+  applyTabBlocks,
+  blockReason,
+  defaultNavigationPolicyInput,
+  navigationPolicyArgs,
+  normalizeHost,
+  tabNeedsPrivateBlocks,
+  type NavigationPolicyInput,
+} from './navigation-policy.js';
 import type { BrowserTabManager } from './tab-manager.js';
 import { installTabDiagnostics } from './tab-diagnostics.js';
 
 interface SeamDeps {
-  readonly navigationPolicy: () => Promise<NavigationPolicyInput>;
+  /** Absent in hand-built test deps: the live policy then applies. */
+  readonly navigationPolicy?: () => Promise<NavigationPolicyInput>;
   readonly warn: (message: string, error?: unknown) => void;
 }
+
+const policyOf = (deps: SeamDeps) => (deps.navigationPolicy ?? defaultNavigationPolicyInput)();
 
 const blocksFailed = (deps: SeamDeps) => (error: unknown) => deps.warn('[browser] address blocks failed:', error);
 
 /** Diagnostics and layer-2 address blocks for a new page. */
 export async function installAgentTabHooks(tab: ServerTab, deps: SeamDeps): Promise<void> {
   installTabDiagnostics(tab);
-  await deps.navigationPolicy().then((input) => applyTabBlocks(tab, input)).catch(blocksFailed(deps));
+  await policyOf(deps).then((input) => applyTabBlocks(tab, input)).catch(blocksFailed(deps));
 }
 
 /** Layer 1: the PAC arguments for one browser process; `privateNetwork` for the agents profile. */
 export const agentPolicyArgs = (deps: SeamDeps) => async (options: { readonly privateNetwork: boolean }) =>
-  navigationPolicyArgs(await deps.navigationPolicy(), options);
+  navigationPolicyArgs(await policyOf(deps), options);
 
 /** Records the tab's assigned agent and re-applies its address blocks. */
 const syncAgent = (
@@ -50,7 +66,7 @@ const syncAgent = (
     Effect.andThen(
       Effect.promise(async () => {
         const tab = liveTab(tabId);
-        if (tab) await deps.navigationPolicy().then((input) => applyTabBlocks(tab, input)).catch(blocksFailed(deps));
+        if (tab) await policyOf(deps).then((input) => applyTabBlocks(tab, input)).catch(blocksFailed(deps));
       }),
     ),
   );
@@ -99,3 +115,59 @@ export const makeAdjustTab =
       const message = { type: 'adjust', ...adjustment } as ChromeInput;
       await Effect.runPromise(dispatchChromeInput(tab, AGENT_ADJUSTER, message, internals));
     });
+
+const ROUTED_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:']);
+const POLICY_CACHE_MS = 5_000;
+
+/** Why a URL is blocked under the policy (with or without the private rule), or null. */
+function blockedUrl(url: string, input: NavigationPolicyInput, privateRules: boolean): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!ROUTED_SCHEMES.has(parsed.protocol)) return null;
+  const secure = parsed.protocol === 'https:' || parsed.protocol === 'wss:';
+  const port = parsed.port === '' ? (secure ? 443 : 80) : Number(parsed.port);
+  return blockReason(normalizeHost(parsed.hostname), port, input, { privateRules });
+}
+
+/**
+ * CP-6A fallback 1: aborts blocked requests (`blockedbyclient`) and closes blocked WebSockets on a
+ * context. The private rule applies in the agents profile, and elsewhere to a frame request of a
+ * tab an agent drives; a worker request outside the agents profile gets the hard blocks only.
+ */
+export const makeContextBlocks =
+  (deps: SeamDeps, tabs: ReadonlyMap<string, ServerTab>) =>
+  async (context: BrowserContext, profileId: string): Promise<void> => {
+    let cached: { readonly at: number; readonly input: Promise<NavigationPolicyInput> } | null = null;
+    const policy = () => {
+      if (!cached || Date.now() - cached.at > POLICY_CACHE_MS) cached = { at: Date.now(), input: policyOf(deps) };
+      return cached.input;
+    };
+    await policy();
+    const agentsProfile = profileId === AGENT_BROWSER_PROFILE_ID;
+    const tabFor = (page: Page) => [...tabs.values()].find((tab) => tab.page === page);
+    await context.route('**/*', async (route: Route) => {
+      const request = route.request();
+      let privateRules = agentsProfile;
+      if (!privateRules) {
+        try {
+          const tab = tabFor(request.frame().page());
+          privateRules = tab !== undefined && tabNeedsPrivateBlocks(tab);
+        } catch {
+          // A worker request has no frame: the hard blocks still apply.
+        }
+      }
+      const input = await policy().catch(() => null);
+      // No policy input: fail closed for this request.
+      if (input === null || blockedUrl(request.url(), input, privateRules) !== null) return route.abort('blockedbyclient');
+      return route.fallback();
+    });
+    const wsInput = await policy();
+    await context.routeWebSocket(
+      (url) => blockedUrl(url.href, wsInput, agentsProfile) !== null,
+      (ws) => ws.close({ code: 1008, reason: 'Overdeck blocks this address in its browser.' }),
+    );
+  };

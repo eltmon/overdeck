@@ -103,6 +103,19 @@ describe("ServerBrowserContexts", () => {
     await pool.close();
   });
 
+  it("installs the request blocks on each context it opens, and refuses the context when they fail (PAN-6042)", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    const contextBlocks = vi.fn(async (_context: BrowserContext, profileId: string) => {
+      if (profileId === "broken") throw new Error("no policy");
+    });
+    const pool = new ServerBrowserContexts({ ...options(), contextBlocks });
+    const context = await pool.contextFor("agents");
+    expect(contextBlocks).toHaveBeenCalledWith(context, "agents");
+    expect(launches.persistent.mock.calls[0]![1]).toMatchObject({ serviceWorkers: "block" });
+    await expect(pool.contextFor("broken")).rejects.toThrow("no policy");
+    await pool.close();
+  });
+
   it("refuses to launch when the address blocks cannot be built", async () => {
     const policyArgs = vi.fn(async () => {
       throw new Error("no origins");
@@ -196,6 +209,8 @@ describe("ServerBrowserContexts", () => {
     expect(browser.newContext).toHaveBeenCalledWith({
       viewport: { width: 1280, height: 800 },
       deviceScaleFactor: 2,
+      // PAN-6042 CP-6A: service workers are blocked in every context.
+      serviceWorkers: "block",
     });
     await pool.close();
     expect(browser.close).toHaveBeenCalledTimes(1);

@@ -154,11 +154,13 @@ export class AgentBrowser {
   }
 
   /** A mutation: an agent claims the tab and runs on the agent lane; the operator on the system lane. */
-  async runMutation<A>(caller: BrowserCaller, target: TargetTab, work: (tab: ServerTab) => Promise<A>, deadlineMs?: number): Promise<A> {
+  async runMutation<A>(caller: BrowserCaller, target: TargetTab, work: (tab: ServerTab) => Promise<A>, budgetMs?: number): Promise<A> {
     if (caller.kind === 'operator') return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work));
     await this.deps.sessions.claim(caller, target.snapshot);
+    // The agent lane takes an absolute `performance.now()` deadline for work still queued.
+    const deadline = budgetMs === undefined ? undefined : performance.now() + budgetMs;
     try {
-      return await this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => tab.control.agent(caller.agentId, () => work(tab), deadlineMs));
+      return await this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => tab.control.agent(caller.agentId, () => work(tab), deadline));
     } catch (cause) {
       throw controlError(cause);
     }

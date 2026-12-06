@@ -99,6 +99,11 @@ interface Options {
    */
   readonly policyArgs?: (options: { readonly privateNetwork: boolean }) => Promise<readonly string[]>;
   /**
+   * Overdeck (PAN-6042 CP-6A fallback 1): installs the request-level address blocks on each context
+   * this pool opens, before any page loads. A failure closes the context and refuses it.
+   */
+  readonly contextBlocks?: (context: BrowserContext, profileId: string) => Promise<void>;
+  /**
    * Runs once for each context this pool creates, before `contextFor` resolves (PAN-6044:
    * re-applies remembered site permissions). A failure is ignored: the context stays usable.
    */
@@ -277,6 +282,13 @@ export class ServerBrowserContexts {
           await context.close().catch(constVoid);
           throw new Error("The preview browser is closed.");
         }
+        // Overdeck (PAN-6042): never hand out a context without its address blocks (fail closed).
+        try {
+          await this.options.contextBlocks?.(context, profileId);
+        } catch (cause) {
+          await context.close().catch(constVoid);
+          throw cause;
+        }
         await Promise.resolve()
           .then(() => this.options.onContextOpen?.(context, profileId))
           .catch(constVoid);
@@ -290,7 +302,9 @@ export class ServerBrowserContexts {
   }
 
   private async createContext(profileId: string, isolationKey?: string) {
-    const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 };
+    // Overdeck (PAN-6042 CP-6A): service workers are blocked, since request routing cannot see
+    // their fetches and the PAC cannot block loopback addresses.
+    const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" as const };
     if (isolationKey !== undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) {
       return this.sharedContext(contextOptions);
     }

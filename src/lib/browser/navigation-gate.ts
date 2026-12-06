@@ -28,6 +28,7 @@ import type { ServerTab } from './host-types.js';
 import { applyAppearance, normalizeZoomPercent } from './site-display.js';
 import { applyDisplayZoom } from './tab-viewport.js';
 import { identityFor, rewriteIdentityHeaders, siteIdentityOverride, type IdentityKind } from './site-identity.js';
+import { isBlockedDocument } from './navigation-policy.js';
 
 export interface SiteDisplaySetting {
   readonly zoomPercent: number | null;
@@ -132,9 +133,11 @@ export async function installNavigationGate(tab: GateTab, deps: NavigationGateDe
     } catch (error) {
       deps.warn('[browser] navigation gate failed:', error);
     } finally {
-      await tab.cdp
-        .send('Fetch.continueRequest', { requestId: event.requestId, ...(headers === undefined ? {} : { headers }) })
-        .catch((error: unknown) => deps.warn('[browser] navigation gate could not continue a request:', error));
+      // PAN-6042 (CP-6A): a document the navigation policy blocks fails here, redirect hops included.
+      await (isBlockedDocument(tab, event.request.url)
+        ? tab.cdp.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' })
+        : tab.cdp.send('Fetch.continueRequest', { requestId: event.requestId, ...(headers === undefined ? {} : { headers }) })
+      ).catch((error: unknown) => deps.warn('[browser] navigation gate could not continue a request:', error));
       await Promise.all(sent);
     }
   };

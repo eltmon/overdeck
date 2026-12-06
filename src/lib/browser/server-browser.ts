@@ -74,7 +74,7 @@ import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
 import { disposeTabChrome, initialTabChrome, installTabChrome } from './tab-chrome.js';
-import { agentPolicyArgs, installAgentTabHooks, makeAdjustTab, makeViewerCounts, makeWithLiveTab, syncAgentClaim, type TabAdjustment } from './agent-host-seams.js';
+import { agentPolicyArgs, installAgentTabHooks, makeAdjustTab, makeContextBlocks, makeViewerCounts, makeWithLiveTab, syncAgentClaim, type TabAdjustment } from './agent-host-seams.js';
 import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
@@ -286,6 +286,7 @@ export const make = (deps: ServerBrowserDeps) =>
           onContextClose: (context) => onContextClosed(context),
           idleBrowserMs: IDLE_BROWSER_MS,
           policyArgs: agentPolicyArgs(deps),
+          contextBlocks: makeContextBlocks(deps, tabs),
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);

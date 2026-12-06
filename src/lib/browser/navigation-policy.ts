@@ -233,12 +233,28 @@ export interface BlockableTab {
 export const tabNeedsPrivateBlocks = (tab: Pick<BlockableTab, 'control' | 'profileId'>) =>
   tab.control.agentId !== null && tab.profileId !== AGENT_BROWSER_PROFILE_ID;
 
+/** Each tab's document check (CP-6A): the policy and private rule `applyTabBlocks` last applied. */
+const documentBlocks = new WeakMap<object, (url: string) => boolean>();
+
+/**
+ * Whether a paused document request must fail instead of continuing (every redirect hop pauses
+ * again). P2's document-fetch.ts and P8's navigation-gate.ts, the tab's document `Fetch`
+ * consumers, ask this before they continue a request.
+ */
+export function isBlockedDocument(tab: object, url: string): boolean {
+  return documentBlocks.get(tab)?.(url) ?? false;
+}
+
 /** Layer 2: block the hard patterns, plus the private ones while an agent drives a tab outside the agents profile. */
 export async function applyTabBlocks(tab: BlockableTab, input: NavigationPolicyInput): Promise<void> {
-  const urls = [
-    ...hardBlockPatterns(input),
-    ...(tabNeedsPrivateBlocks(tab) ? privateBlockPatterns(input.privateNetwork) : []),
-  ];
+  const privateRules = tabNeedsPrivateBlocks(tab);
+  const urls = [...hardBlockPatterns(input), ...(privateRules ? privateBlockPatterns(input.privateNetwork) : [])];
+  documentBlocks.set(tab, (url) => {
+    const parsed = URL.parse(url);
+    if (parsed === null || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) return false;
+    const port = parsed.port === '' ? defaultPort(parsed.protocol) : Number(parsed.port);
+    return blockReason(normalizeHost(parsed.hostname), port, input, { privateRules: privateRules || tab.profileId === AGENT_BROWSER_PROFILE_ID }) !== null;
+  });
   await tab.cdp.send('Network.enable');
   await tab.cdp.send('Network.setBlockedURLs', { urls });
 }

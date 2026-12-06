@@ -18,6 +18,7 @@ import type { CDPSession } from 'playwright-core';
 
 import type { ServerTab } from './host-types.js';
 import { broadcastControl } from './tab-control.js';
+import { isBlockedDocument } from './navigation-policy.js';
 
 const noop = () => undefined;
 
@@ -83,7 +84,12 @@ export const installDocumentFetch = async (
 ): Promise<void> => {
   if (options.continuePaused !== false) {
     cdp.on('Fetch.requestPaused', (event) => {
-      void cdp.send('Fetch.continueRequest', { requestId: event.requestId }).catch(noop);
+      // PAN-6042 (CP-6A): a document the navigation policy blocks fails, redirect hops included.
+      const blocked = isBlockedDocument(tab, event.request.url);
+      void (blocked
+        ? cdp.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' })
+        : cdp.send('Fetch.continueRequest', { requestId: event.requestId })
+      ).catch(noop);
     });
   }
   cdp.on('Fetch.authRequired', (event) => requestAuth(tab, event.requestId, event.authChallenge));

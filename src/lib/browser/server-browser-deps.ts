@@ -53,7 +53,7 @@ export interface ServerBrowserDeps {
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
   readonly hasFonts: () => Promise<boolean>;
   /** The navigation policy's addresses (PAN-6042 D-8), read at each launch and tab creation. */
-  readonly navigationPolicy: () => Promise<NavigationPolicyInput>;
+  readonly navigationPolicy?: () => Promise<NavigationPolicyInput>;
   /** Linux: user namespaces restricted and no AppArmor profile (status pre-check). */
   readonly sandboxBlocked: (executable: string) => Promise<boolean>;
   readonly now: () => number;

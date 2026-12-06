@@ -4,6 +4,7 @@ import {
   DEAD_PROXY,
   applyTabBlocks,
   buildNavigationPolicyInput,
+  isBlockedDocument,
   checkAgentUrl,
   hardBlockPatterns,
   navigationPolicyArgs,
@@ -153,6 +154,18 @@ describe('applyTabBlocks', () => {
     const free = tab(null, 'default');
     await applyTabBlocks(free.tab, input());
     expect(blockedUrls(free.send)).toEqual(hardBlockPatterns(input()));
+  });
+
+  it('answers the document check for redirect hops from the last applied blocks', async () => {
+    const free = tab(null, 'default');
+    expect(isBlockedDocument(free.tab, 'http://127.0.0.1:3011/')).toBe(false);
+    await applyTabBlocks(free.tab, input());
+    expect(isBlockedDocument(free.tab, 'http://127.0.0.1:3011/')).toBe(true);
+    expect(isBlockedDocument(free.tab, 'http://10.0.0.5/')).toBe(false);
+    expect(isBlockedDocument(free.tab, 'https://example.com/')).toBe(false);
+    const assigned = tab('agent-1', 'default');
+    await applyTabBlocks(assigned.tab, input());
+    expect(isBlockedDocument(assigned.tab, 'http://10.0.0.5/')).toBe(true);
   });
 
   it('leaves the private rule to the PAC in the agents profile', async () => {
