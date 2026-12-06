@@ -4,17 +4,17 @@
     "created": "2026-12-05T20:53:02.763Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6042: Browser P6: agent browser control (browser_* MCP tools + pan browser verbs on the tab the human sees)",
-    "updated": "2026-12-05T20:53:12.661Z"
+    "updated": "2026-12-06T14:29:32.850Z"
   },
   "plan": {
     "id": "pan-6042",
     "title": "Browser P6: agent browser control (browser_* MCP tools + pan browser verbs on the tab the human sees)",
-    "status": "proposed",
+    "status": "running",
     "uid": "39653485-535c-4e56-91ed-127add23b5d9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-05T20:53:02.763Z",
-    "updated": "2026-12-05T20:53:12.661Z",
+    "updated": "2026-12-06T14:29:32.850Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6042",
@@ -2178,5 +2178,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
