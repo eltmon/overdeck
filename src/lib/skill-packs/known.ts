@@ -1,6 +1,8 @@
 /**
  * Known skill packs (PAN-5540): which KNOWN_PACKS ids and pack groups exist, which are added,
- * which the dashboard may add with one click, and the CLI command that adds each.
+ * which the dashboard may add with one click, and the CLI command that adds each. The listing also
+ * carries every custom pack (a registered id outside KNOWN_PACKS, PAN-6211), marked `known: false`,
+ * so agents can find a pack that was added from any git url.
  *
  * `pan skills pack list` prints this listing; `GET /api/skills/packs/available` returns it. The
  * dashboard previews and adds a dashboard-addable known pack through `previewKnownPack` and
@@ -27,6 +29,10 @@ export interface AvailablePack {
   author: string | null;
   aliases: string[];
   summary: string | null;
+  /** True when the id is a KNOWN_PACKS key; false for a custom pack added from any git url (PAN-6211). */
+  known: boolean;
+  /** The registry's trusted commit when the pack is added, else null (PAN-6211). */
+  commit: string | null;
   /** The pack has a registry entry. */
   added: boolean;
   dashboardAddable: boolean;
@@ -72,12 +78,21 @@ export function packAddCommand(id: string): string {
   return KNOWN_PACKS[id]?.ref ? `pan skills pack add ${id}` : `pan skills pack add ${id} --ref <ref>`;
 }
 
-/** Every known pack (sorted by id) and every pack group (in listPackGroups order), with what is added. */
+/**
+ * Every known pack (sorted by id), then every registered custom pack (sorted by id), and every pack
+ * group (in listPackGroups order), with what is added. A custom pack is always added; the dashboard
+ * cannot add it, and its add command repeats the registry url and ref.
+ */
 export async function listAvailablePacks(): Promise<AvailablePackListing> {
   const [registered, packGroups] = await Promise.all([listPacks(), listPackGroups()]);
-  const added = new Set(registered.map((entry) => entry.id));
+  const byId = new Map(registered.map((entry) => [entry.id, entry]));
+  const groupNamesFor = (id: string): string[] =>
+    packGroups
+      .filter((group) => group.packs.includes(id))
+      .map((group) => group.name)
+      .sort((a, b) => a.localeCompare(b));
 
-  const packs = Object.keys(KNOWN_PACKS)
+  const knownPacks = Object.keys(KNOWN_PACKS)
     .sort((a, b) => a.localeCompare(b))
     .map((id): AvailablePack => {
       const known = KNOWN_PACKS[id]!;
@@ -89,19 +104,40 @@ export async function listAvailablePacks(): Promise<AvailablePackListing> {
         adapter: known.adapter ?? null,
         disclosure: known.disclosure ?? null,
         ...packMetadata(id),
-        added: added.has(id),
+        known: true,
+        commit: byId.get(id)?.commit ?? null,
+        added: byId.has(id),
         dashboardAddable: reason === null,
         reason,
         addCommand: packAddCommand(id),
-        groups: packGroups
-          .filter((group) => group.packs.includes(id))
-          .map((group) => group.name)
-          .sort((a, b) => a.localeCompare(b)),
+        groups: groupNamesFor(id),
       };
     });
 
+  // listPacks sorts by id, so the custom packs keep that order.
+  const customPacks = registered
+    .filter((entry) => !Object.prototype.hasOwnProperty.call(KNOWN_PACKS, entry.id))
+    .map(
+      (entry): AvailablePack => ({
+        id: entry.id,
+        url: entry.url,
+        ref: entry.ref,
+        adapter: entry.adapter ?? null,
+        disclosure: null,
+        ...packMetadata(entry.id),
+        known: false,
+        commit: entry.commit,
+        added: true,
+        dashboardAddable: false,
+        reason: 'needs-ref',
+        addCommand: `pan skills pack add ${entry.id} ${entry.url} --ref ${entry.ref}`,
+        groups: groupNamesFor(entry.id),
+      }),
+    );
+  const packs = [...knownPacks, ...customPacks];
+
   const groups = packGroups.map((group): AvailableGroup => {
-    const missing = group.packs.filter((id) => !added.has(id));
+    const missing = group.packs.filter((id) => !byId.has(id));
     const unknown = missing.filter((id) => !KNOWN_PACKS[id]);
     return {
       name: group.name,

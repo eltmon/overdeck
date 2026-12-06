@@ -12,6 +12,8 @@ function listed(id: string, added: boolean, groups: string[] = []): AvailablePac
     adapter: 'plain',
     disclosure: null,
     ...packMetadata(id),
+    known: true,
+    commit: added ? 'a'.repeat(40) : null,
     added,
     dashboardAddable: true,
     reason: null,
@@ -77,6 +79,46 @@ const CATALOG: PackCatalogEntry[] = [
   },
 ];
 
+// PAN-6211: a custom pack (outside KNOWN_PACKS) as listAvailablePacks returns it.
+const IMPECCABLE: AvailablePack = {
+  id: 'impeccable',
+  url: 'https://github.com/pbakaus/impeccable',
+  ref: 'skill-v4.7.0',
+  adapter: null,
+  disclosure: null,
+  ...packMetadata('impeccable'),
+  known: false,
+  commit: 'c'.repeat(40),
+  added: true,
+  dashboardAddable: false,
+  reason: 'needs-ref',
+  addCommand: 'pan skills pack add impeccable https://github.com/pbakaus/impeccable --ref skill-v4.7.0',
+  groups: [],
+};
+
+const CUSTOM_LISTING: AvailablePackListing = { packs: [...LISTING.packs, IMPECCABLE], groups: LISTING.groups };
+
+const CUSTOM_CATALOG: PackCatalogEntry[] = [
+  ...CATALOG,
+  {
+    id: 'impeccable',
+    url: 'https://github.com/pbakaus/impeccable',
+    ref: 'skill-v4.7.0',
+    commit: 'c'.repeat(40),
+    adapter: 'plain',
+    cached: true,
+    manifest: {
+      skills: [
+        { name: 'impeccable', dir: 'skills/impeccable', description: 'Polish frontend design.', optIn: false },
+        { name: 'audit', dir: 'skills/audit', description: 'Audit typography and spacing.', optIn: false },
+      ],
+      capabilities: CAPABILITIES,
+      license: 'Apache-2.0',
+      pluginName: null,
+    },
+  },
+];
+
 const ids = (result: ReturnType<typeof searchAvailablePacks>) => result.packs.map((pack) => pack.id);
 
 describe('searchAvailablePacks (PAN-6152 D-5)', () => {
@@ -113,5 +155,20 @@ describe('searchAvailablePacks (PAN-6152 D-5)', () => {
 
   it('returns nothing for a needle that matches nothing', () => {
     expect(searchAvailablePacks(LISTING, CATALOG, 'zzz')).toEqual({ packs: [], groups: [] });
+  });
+});
+
+describe('searchAvailablePacks with a custom pack (PAN-6211)', () => {
+  it('returns a custom pack matched by id with every cached skill id', () => {
+    const result = searchAvailablePacks(CUSTOM_LISTING, CUSTOM_CATALOG, 'impeccable');
+    expect(ids(result)).toEqual(['impeccable']);
+    expect(result.packs[0]).toMatchObject({ known: false, added: true });
+    expect(result.packs[0]?.skills).toContain('impeccable/impeccable');
+  });
+
+  it('returns a custom pack with only the skill whose description matches', () => {
+    const result = searchAvailablePacks(CUSTOM_LISTING, CUSTOM_CATALOG, 'typography');
+    expect(ids(result)).toEqual(['impeccable']);
+    expect(result.packs[0]?.skills).toEqual(['impeccable/audit']);
   });
 });

@@ -1,6 +1,6 @@
 /**
- * Pack search for agents (PAN-6152 D-5, D-6): filter the known-pack listing by a query and join each
- * returned pack's skill ids from the pack catalog.
+ * Pack search for agents (PAN-6152 D-5, D-6): filter the pack listing (known packs and added custom
+ * packs, PAN-6211) by a query and join each returned pack's skill ids from the pack catalog.
  *
  * Pure. It lives here, not in `skill-packs/known.ts`, because `skill-packs/` may not import
  * `skill-overrides/` (the catalog type). `GET /api/skills/packs/available?q=` calls it.
