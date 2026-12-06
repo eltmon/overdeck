@@ -14,7 +14,7 @@
  * Everything that shows the operator a decision reads this hook, so a question
  * cannot be visible in one surface and missing from another.
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useDashboardStore,
@@ -855,6 +855,7 @@ export function useDecisionsFreshness(): DecisionsFreshness {
     refetchInterval: 5000,
   });
   // cancelRefetch false: never cancel a first fetch that is still in flight (react-query's default cancels it).
-  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  // The React Compiler memoizes this hook; no manual useCallback (lint:manual-memo).
+  const refresh = (): void => { void refetch({ cancelRefetch: false }); };
   return { loaded: liveSnapshot && dataUpdatedAt > 0, live, conversationsAt: dataUpdatedAt, refresh };
 }
