@@ -1,0 +1,233 @@
+{
+  "version": "1",
+  "issueId": "PAN-6220",
+  "created": "2026-12-06T20:41:20.243Z",
+  "updated": "2026-12-06T21:23:45.334Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "conv-feed-throws": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:41:20.243Z",
+      "doneAt": "2026-12-06T20:47:47.766Z"
+    },
+    "conv-feed-throws.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:47.766Z"
+    },
+    "conv-feed-throws.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:47.766Z"
+    },
+    "conv-feed-throws.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:47.766Z"
+    },
+    "conv-feed-throws.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:47.766Z"
+    },
+    "decisions-freshness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:47:53.592Z",
+      "doneAt": "2026-12-06T20:51:04.977Z"
+    },
+    "decisions-freshness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:51:04.977Z"
+    },
+    "decisions-freshness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:51:04.977Z"
+    },
+    "decisions-freshness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:51:04.977Z"
+    },
+    "decisions-freshness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:51:04.977Z"
+    },
+    "needs-you-loading": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:51:13.072Z",
+      "doneAt": "2026-12-06T20:56:11.015Z"
+    },
+    "needs-you-loading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:56:11.015Z"
+    },
+    "needs-you-loading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:56:11.015Z"
+    },
+    "needs-you-loading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:56:11.015Z"
+    },
+    "needs-you-loading.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:56:11.015Z"
+    },
+    "needs-you-loading.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:56:11.015Z"
+    },
+    "initiator-msg2-detail": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:56:19.856Z",
+      "doneAt": "2026-12-06T20:58:31.480Z"
+    },
+    "initiator-msg2-detail.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:58:31.480Z"
+    },
+    "initiator-msg2-detail.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:58:31.480Z"
+    },
+    "initiator-msg2-detail.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:58:31.480Z"
+    },
+    "initiator-msg2-detail.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:58:31.480Z"
+    },
+    "identity-detail-telemetry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:58:37.289Z",
+      "doneAt": "2026-12-06T21:01:29.704Z"
+    },
+    "identity-detail-telemetry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:01:29.704Z"
+    },
+    "identity-detail-telemetry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:01:29.704Z"
+    },
+    "identity-detail-telemetry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:01:29.704Z"
+    },
+    "link-retry-msg2": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:01:36.295Z",
+      "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "link-retry-msg2.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "link-retry-msg2.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "link-retry-msg2.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "link-retry-msg2.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "link-retry-msg2.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "stream-id-logs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:05:03.239Z",
+      "doneAt": "2026-12-06T21:07:22.809Z"
+    },
+    "stream-id-logs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:07:22.809Z"
+    },
+    "stream-id-logs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:07:22.809Z"
+    },
+    "stream-id-logs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:07:22.809Z"
+    },
+    "rtc-duplex-queue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:07:29.668Z",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "rtc-duplex-queue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:11:24.389Z",
+      "doneAt": "2026-12-06T21:12:43.965Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:12:43.965Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:12:43.965Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:12:43.965Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:12:43.965Z"
+    },
+    "live-verification": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:18:08.500Z",
+      "doneAt": "2026-12-06T21:23:45.334Z"
+    },
+    "live-verification.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:23:45.334Z"
+    },
+    "live-verification.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:23:45.334Z"
+    },
+    "live-verification.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:23:45.334Z"
+    },
+    "live-verification.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:23:45.334Z"
+    }
+  }
+}

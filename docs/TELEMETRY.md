@@ -177,7 +177,7 @@ the public contract and lists every allowed value.
 | `mcp_tool_called` | `mcp_surface=mcp_surface; mcp_client=mcp_client; mcp_tool=mcp_tool` | At most once per day per surface, client and tool: an MCP client called an Overdeck tool. |
 | `client_request_failed` | `client=telemetry_client; route=client_route; route_area=client_route_area; method=http_method; status=request_status` | A phone or browser request to the machine's API failed (at most one per route, area and status per minute per page load). |
 | `phone_link_state` | `state=link_state; reason=link_reason; route=link_route; recover_time=recovery_bucket` | The phone's link to the machine failed, dropped, recovered or changed route. |
-| `phone_channel_open` | `result=channel_open_result; route=link_route; attempt=channel_open_attempt` | A phone secure-channel open to the current machine succeeded or failed, first try or retry. |
+| `phone_channel_open` | `result=channel_open_result; route=link_route; attempt=channel_open_attempt; identity_detail=channel_identity_detail` | A phone secure-channel open to the current machine succeeded or failed, first try or retry. |
 | `phone_snapshot_loaded` | `source=snapshot_source; issue_count=issue_count_bucket; active_issue_count=issue_count_bucket; wait=load_wait_bucket; route=link_route` | The phone's machine view first showed cached or live dashboard data, how many issues it held and how long it waited. |
 
 | Domain | Allowed values |
@@ -187,6 +187,7 @@ the public contract and lists every allowed value.
 | `auto_merge_variant` | `segmented`, `badge` |
 | `boolean` | `false`, `true` |
 | `channel_error_class` | `none`, `unreachable`, `identity_refused`, `unknown_peer`, `unsupported`, `no_relay_plan`, `descriptor_failed`, `wrong_machine`, `heartbeat_failed`, `revoked` |
+| `channel_identity_detail` | `none`, `short`, `long`, `decrypt` |
 | `channel_open_attempt` | `first`, `retry` |
 | `channel_open_result` | `ok`, `responder_closed`, `identity`, `removed`, `pairing_refused`, `outdated`, `timeout`, `protocol`, `unreachable`, `busy`, `aborted`, `directory_offline`, `no_path`, `other` |
 | `channel_route` | `lan`, `tailnet`, `ssh`, `public`, `direct`, `relay`, `stored` |
@@ -442,6 +443,10 @@ A failure `result` is sent at most once per `(result, attempt)` per 60
 seconds; `ok` is sent at most once per route per page load. The peer
 connection's session id and any SDP, key, or token never leave the phone;
 they go to the console and the machine log only.
+`identity_detail` says what the frame read as message 2 was when `result` is
+`identity`: `short` or `long` (not a message 2 at all, such as stale bytes on
+a reused stream) or `decrypt` (the right length but it did not decrypt);
+`none` otherwise (PAN-6220).
 
 ### `phone_snapshot_loaded`
 

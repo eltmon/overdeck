@@ -621,6 +621,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
   auto_merge_variant: ["segmented", "badge"],
   boolean: [false, true],
   channel_error_class: ["none", "unreachable", "identity_refused", "unknown_peer", "unsupported", "no_relay_plan", "descriptor_failed", "wrong_machine", "heartbeat_failed", "revoked"],
+  channel_identity_detail: ["none", "short", "long", "decrypt"],
   channel_open_attempt: ["first", "retry"],
   channel_open_result: ["ok", "responder_closed", "identity", "removed", "pairing_refused", "outdated", "timeout", "protocol", "unreachable", "busy", "aborted", "directory_offline", "no_path", "other"],
   channel_route: TELEMETRY_CHANNEL_ROUTES,
@@ -762,7 +763,7 @@ export const TELEMETRY_EVENT_CATALOG = {
   mcp_tool_called: { mcp_surface: "mcp_surface", mcp_client: "mcp_client", mcp_tool: "mcp_tool" },
   client_request_failed: { client: "telemetry_client", route: "client_route", route_area: "client_route_area", method: "http_method", status: "request_status" },
   phone_link_state: { state: "link_state", reason: "link_reason", route: "link_route", recover_time: "recovery_bucket" },
-  phone_channel_open: { result: "channel_open_result", route: "link_route", attempt: "channel_open_attempt" },
+  phone_channel_open: { result: "channel_open_result", route: "link_route", attempt: "channel_open_attempt", identity_detail: "channel_identity_detail" },
   phone_snapshot_loaded: { source: "snapshot_source", issue_count: "issue_count_bucket", active_issue_count: "issue_count_bucket", wait: "load_wait_bucket", route: "link_route" },
 } as const satisfies Record<TelemetryEventName, Record<string, TelemetryPropertyDomainName>>
 
@@ -822,6 +823,7 @@ export type PhoneLinkStateProperties = EventProperties<"phone_link_state">
 export type PhoneChannelOpenProperties = EventProperties<"phone_channel_open">
 export type PhoneSnapshotLoadedProperties = EventProperties<"phone_snapshot_loaded">
 export type TelemetryChannelOpenResult = TelemetryPropertyValue<"channel_open_result">
+export type TelemetryChannelIdentityDetail = TelemetryPropertyValue<"channel_identity_detail">
 
 /** PAN-5100: what `GET /api/telemetry/client-config` returns (D-10..D-12). */
 export interface TelemetryClientConfig {

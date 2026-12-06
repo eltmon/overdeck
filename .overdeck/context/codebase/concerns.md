@@ -554,6 +554,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
   lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
   dashboard (PAN-6201).
+- **The Claude Code cost hook appends to `events.jsonl` without archive dedup** —
+  `appendCostEvent` (`costs/events.ts`) appends unconditionally, and
+  `GET /api/costs/summary` sums `readEventsSince` lines without a request-id
+  dedup, so a hook line for a request the backfill already archived is counted
+  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive, and
+  its seen set is loaded once per process. `cost_events` has a UNIQUE partial
+  index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
+  indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
@@ -779,6 +787,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `relayIceServers` (`src/lib/anywhere/channel/relay-ice-servers.ts`: TLS 443 first, no STUN) on both ends.
   The Shared Sessions host hub (`src/dashboard/server/sharing/peer-hub.ts`) does not reorder: it passes the
   share Worker's TURN list to werift as-is, so its relay path has the same UDP-blocked exposure.
+- **werift internals in `rtc-duplex.ts`** — `dropQueuedMessages` reads `channel.sctp.dataChannelQueue` of
+  werift 0.25.1 (PAN-6220); a werift upgrade must keep the guard test in `rtc-duplex.test.ts` green or move
+  the fix.
 - **Fly VMs and SSH hosts must run home's exact `pan` version from npm** (PAN-4882) —
   `provisionFlyMachine` (`src/lib/anywhere/fly/provision.ts`) runs `npm install -g @overdeck/core@<home
   version>` and throws `version-mismatch` when that fails; the SSH-machine add answers 409

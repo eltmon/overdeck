@@ -25,6 +25,7 @@ import {
   type PendingInputSource,
 } from './store';
 import { fetchWithTimeout } from './apiFetch';
+import { useConnectionPhase, useConnectionState } from './connectionState';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
@@ -231,10 +232,13 @@ export function isBlockingDecision(kinds: ReadonlyArray<string>): boolean {
   return kinds.some((k) => BLOCKING_KINDS.has(k));
 }
 
-export function fetchConversationPendingInput(signal?: AbortSignal): Promise<ConversationPendingInputRow[]> {
-  return fetchWithTimeout('/api/conversations/pending-input', { signal })
-    .then((res) => (res.ok ? res.json() : []))
-    .catch(() => []);
+/** PAN-6220 FR-1: a non-OK response, a timeout, a network error, or a 200 body that is not an array all throw, so react-query keeps the last good rows and never records a success (the PAN-5541 D12 pattern). */
+export async function fetchConversationPendingInput(signal?: AbortSignal): Promise<ConversationPendingInputRow[]> {
+  const res = await fetchWithTimeout('/api/conversations/pending-input', { signal });
+  if (!res.ok) throw new Error(`pending-input fetch failed: ${res.status}`);
+  const body: unknown = await res.json();
+  if (!Array.isArray(body)) throw new Error('pending-input fetch: malformed body');
+  return body as ConversationPendingInputRow[];
 }
 
 /** PAN-4941, PAN-4942 — a pending agent request as `GET /api/agent-requests` serves it (never a value). */
@@ -828,4 +832,30 @@ export function useDecisions(): Decision[] {
     });
     return out;
   }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
+}
+
+/** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */
+export interface DecisionsFreshness {
+  /** This page's live snapshot has applied and the conversation feed has succeeded at least once. */
+  loaded: boolean;
+  /** The `/ws/rpc` stream is live now. */
+  live: boolean;
+  /** Epoch ms of the conversation feed's last success; 0 before one. */
+  conversationsAt: number;
+  /** Refetch the conversation feed now. */
+  refresh(): void;
+}
+
+export function useDecisionsFreshness(): DecisionsFreshness {
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
+  const live = useConnectionPhase() === 'live';
+  const { dataUpdatedAt, refetch } = useQuery({
+    queryKey: ['conv-ask-user-question'],
+    queryFn: ({ signal }) => fetchConversationPendingInput(signal),
+    refetchInterval: 5000,
+  });
+  // cancelRefetch false: never cancel a first fetch that is still in flight (react-query's default cancels it).
+  // The React Compiler memoizes this hook; no manual useCallback (lint:manual-memo).
+  const refresh = (): void => { void refetch({ cancelRefetch: false }); };
+  return { loaded: liveSnapshot && dataUpdatedAt > 0, live, conversationsAt: dataUpdatedAt, refresh };
 }

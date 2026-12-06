@@ -119,4 +119,13 @@ describe('RtcDuplexWeb', () => {
     expect(errors.map((e) => e.message)).toEqual(['data channel is closed']);
     expect(channel.sent).toEqual([]);
   });
+
+  it('streamId reads the channel id, null when none (PAN-6220 FR-9)', () => {
+    const { channel, stream } = duplex();
+    expect(stream.streamId).toBeNull();
+    Object.assign(channel, { id: 3 });
+    expect(stream.streamId).toBe(3);
+    Object.assign(channel, { id: null });
+    expect(stream.streamId).toBeNull();
+  });
 });

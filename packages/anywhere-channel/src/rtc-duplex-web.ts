@@ -46,6 +46,11 @@ export class RtcDuplexWeb extends Duplex {
     if (channel.readyState === 'closed') queueMicrotask(() => this.onChannelClosed());
   }
 
+  /** PAN-6220: the data channel's SCTP stream id, or null before one is assigned. */
+  get streamId(): number | null {
+    return typeof this.channel.id === 'number' ? this.channel.id : null;
+  }
+
   private onChannelClosed(): void {
     if (this.channelClosed) return;
     this.channelClosed = true;

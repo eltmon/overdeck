@@ -4,8 +4,8 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1 } from "node:fs";
-import { dirname as dirname$1, isAbsolute, join as join$1, resolve as resolve$1 } from "node:path";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, readdirSync, renameSync, statSync as statSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { basename as basename$1, dirname as dirname$1, isAbsolute, join as join$1, relative, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
 import { mkdir, writeFile } from "fs/promises";
@@ -20197,7 +20197,8 @@ new Intl.Collator("en", {
 	},
 	{
 		name: "SubagentStop",
-		wired: false
+		wired: true,
+		color: "#ff2d7c"
 	},
 	{
 		name: "StopFailure",
@@ -44491,6 +44492,451 @@ function appendCostEvent(event, options = {}) {
 	}
 }
 //#endregion
+//#region ../../src/lib/claude-effort-transcript.ts
+/**
+* Claude Code transcript effort parsing (PAN-4255).
+*
+* Pure functions, no I/O. They read two signals out of a claude-code session
+* transcript:
+*  - the `<local-command-stdout>` record Claude Code writes after `/effort <level>`
+*    (the confirmation record, or a rejection), and
+*  - the `effort` / `perTurnEffort` fields every assistant record carries on
+*    Claude Code >= 2.1.280 (the observed effort).
+*/
+const SET_PATTERN = /Set effort level to ([a-z]+)\b/;
+const REJECT_PATTERNS = [
+	/Invalid argument:[^<]*/,
+	/Failed to set effort level[^<]*/,
+	/Not applied:[^<]*/
+];
+/** Reads one `<local-command-stdout>` string. Null when it is not an /effort result. */
+function parseEffortCommandStdout(content) {
+	if (!content.includes("<local-command-stdout>")) return null;
+	const set = SET_PATTERN.exec(content);
+	if (set && isEffortLevel(set[1])) return {
+		kind: "set",
+		level: set[1]
+	};
+	for (const pattern of REJECT_PATTERNS) {
+		const hit = pattern.exec(content);
+		if (hit) return {
+			kind: "rejected",
+			message: hit[0].trim()
+		};
+	}
+	return null;
+}
+/** The effort a single JSONL record shows, or null. Sidechain records never count. */
+function observedEffortFromRecord(record) {
+	if (!record || typeof record !== "object") return null;
+	const entry = record;
+	if (entry["isSidechain"] === true) return null;
+	if (entry["type"] === "assistant") {
+		if (isEffortLevel(entry["effort"])) return entry["effort"];
+		if (isEffortLevel(entry["perTurnEffort"])) return entry["perTurnEffort"];
+		return null;
+	}
+	if (entry["type"] === "user") {
+		const message = entry["message"];
+		if (!message || typeof message !== "object") return null;
+		const content = message["content"];
+		if (typeof content !== "string") return null;
+		const result = parseEffortCommandStdout(content);
+		return result?.kind === "set" ? result.level : null;
+	}
+	return null;
+}
+//#endregion
+//#region ../../src/lib/costs/claude-cost-lines.ts
+/**
+* Per-line Claude transcript cost extraction (PAN-6212 WI-1).
+*
+* Leaf module: turns one Claude transcript line into zero or one CostEvent
+* without building a whole-file string, so the streaming reconciler path
+* (claude-transcript-file.ts) can call it per line. Must not import
+* reconciler.ts.
+*/
+/** One transcript line → its cost event, or null (not an assistant usage line, all-zero usage, or malformed JSON). */
+function extractCostEventFromLine(line, ctx) {
+	if (!line.trim()) return null;
+	try {
+		const entry = JSON.parse(line);
+		if (entry.type !== "assistant" || !entry.message?.usage) return null;
+		const requestId = entry.requestId ?? (ctx.messageIdFallback ? entry.message?.id : void 0);
+		const usage = entry.message.usage;
+		const model = entry.message.model || "claude-sonnet-4";
+		const inputTokens = usage.input_tokens || 0;
+		const outputTokens = usage.output_tokens || 0;
+		const cacheReadTokens = usage.cache_read_input_tokens || 0;
+		const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
+		if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) return null;
+		let provider = "anthropic";
+		if (model.includes("gpt")) provider = "openai";
+		else if (model.includes("gemini")) provider = "google";
+		else if (model.includes("kimi")) provider = "custom";
+		else if (model.toLowerCase().startsWith("minimax")) provider = "custom";
+		const pricingModel = model.replace(/^(?:oai|cx|go)@/, "");
+		const pricing = getPricing(provider, pricingModel);
+		const cost = pricing ? calculateCost({
+			inputTokens,
+			outputTokens,
+			cacheReadTokens,
+			cacheWriteTokens,
+			cacheTTL: "5m"
+		}, pricing) : 0;
+		const timestamp = entry.timestamp || entry.ts || entry.created_at || (/* @__PURE__ */ new Date()).toISOString();
+		const effort = observedEffortFromRecord(entry) ?? ctx.launchEffort;
+		return {
+			ts: timestamp,
+			type: "cost",
+			agentId: ctx.agentId,
+			issueId: ctx.issueId,
+			sessionType: ctx.sessionType,
+			provider,
+			model,
+			input: inputTokens,
+			output: outputTokens,
+			cacheRead: cacheReadTokens,
+			cacheWrite: cacheWriteTokens,
+			cost,
+			requestId,
+			sessionId: ctx.sessionId,
+			...effort ? { effort } : {},
+			accountKey: "unknown",
+			...pricing ? {} : { warnings: [{
+				type: "unpriced-model",
+				provider,
+				model,
+				reason: "unpriced-model"
+			}] }
+		};
+	} catch {
+		return null;
+	}
+}
+//#endregion
+//#region ../../src/lib/runtimes/storage/claude-code.ts
+/**
+* Claude Code transcript storage (PAN-3958 CH-7, D11): the only place that knows
+* where Claude Code keeps session transcripts,
+* `~/.claude/projects/<encoded cwd>/<session-id>.jsonl`, and their subagent
+* transcripts, `<session-id>/subagents/agent-*.jsonl` and
+* `<session-id>/subagents/workflows/<run>/agent-*.jsonl` (PAN-6212).
+*
+* Leaf module: imports only `node:*`, so any layer can import it without
+* creating a cycle. `npm run lint:harness-storage` keeps these paths from being
+* rebuilt anywhere else.
+*/
+const SESSION_DIR_NAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const AGENT_TRANSCRIPT_FILE_RE = /^agent-.+\.jsonl$/;
+/**
+* Session directory of a main transcript: `<projectDir>/<sessionId>` for
+* `<projectDir>/<sessionId>.jsonl`. Null when the path is not that session's
+* main transcript (PAN-6221).
+*/
+function claudeSessionDirForTranscript(transcriptPath, sessionId) {
+	if (!SESSION_DIR_NAME_RE.test(sessionId)) return null;
+	if (basename$1(transcriptPath) !== `${sessionId}.jsonl`) return null;
+	return join$1(dirname$1(transcriptPath), sessionId);
+}
+/**
+* Subagent and workflow-agent transcripts of one session directory:
+* `<sessionDir>/subagents/agent-*.jsonl` and
+* `<sessionDir>/subagents/workflows/<run>/agent-*.jsonl`, sorted by path
+* (PAN-6221). Missing directories yield nothing; other read failures are
+* returned in `errors`. `readDir` is a test seam (defaults to `readdirSync`).
+*/
+function listClaudeSessionSubagentTranscripts(sessionDir, readDir = (path) => readdirSync(path, { withFileTypes: true })) {
+	const transcripts = [];
+	const errors = [];
+	const tryRead = (dirPath) => tryReadDir(dirPath, readDir, errors);
+	const subagentsDir = join$1(sessionDir, "subagents");
+	for (const subagentEntry of tryRead(subagentsDir)) {
+		if (subagentEntry.isFile() && AGENT_TRANSCRIPT_FILE_RE.test(subagentEntry.name)) {
+			transcripts.push(join$1(subagentsDir, subagentEntry.name));
+			continue;
+		}
+		if (subagentEntry.isDirectory() && subagentEntry.name === "workflows") {
+			const workflowsDir = join$1(subagentsDir, subagentEntry.name);
+			for (const workflowRunEntry of tryRead(workflowsDir)) {
+				if (!workflowRunEntry.isDirectory()) continue;
+				const runDir = join$1(workflowsDir, workflowRunEntry.name);
+				for (const runFileEntry of tryRead(runDir)) if (runFileEntry.isFile() && AGENT_TRANSCRIPT_FILE_RE.test(runFileEntry.name)) transcripts.push(join$1(runDir, runFileEntry.name));
+			}
+		}
+	}
+	transcripts.sort((a, b) => a.localeCompare(b));
+	return {
+		transcripts,
+		errors
+	};
+}
+/** Read one directory; ENOENT/ENOTDIR yield nothing, other failures go to `errors`. */
+function tryReadDir(dirPath, readDir, errors) {
+	try {
+		return readDir(dirPath);
+	} catch (err) {
+		const code = err?.code;
+		if (code === "ENOENT" || code === "ENOTDIR") return [];
+		errors.push({
+			path: dirPath,
+			error: err instanceof Error ? err.message : String(err)
+		});
+		return [];
+	}
+}
+const SUBAGENT_STOP_DRAIN_MAX_BYTES = 64 * 1024 * 1024;
+const SUBAGENT_STOP_DRAIN_DEADLINE_MS = 5e3;
+const LOG_PREFIX = "[cost-events]";
+/** Offset map file of one session: `<stateDir>/<sessionId>.subagents.json`. */
+function subagentOffsetMapPath(stateDir, sessionId) {
+	return join$1(stateDir, `${sessionId}.subagents.json`);
+}
+function emptyMap() {
+	return {
+		version: 1,
+		files: {}
+	};
+}
+/** Read an offset map. A missing, unreadable or corrupt file reads as an empty map. */
+function readSubagentOffsetMap(path) {
+	let parsed;
+	try {
+		parsed = JSON.parse(readFileSync$1(path, "utf-8"));
+	} catch {
+		return emptyMap();
+	}
+	if (!parsed || typeof parsed !== "object") return emptyMap();
+	const { version, files } = parsed;
+	if (version !== 1 || !files || typeof files !== "object" || Array.isArray(files)) return emptyMap();
+	const map = emptyMap();
+	for (const [key, value] of Object.entries(files)) {
+		if (!value || typeof value !== "object") continue;
+		const { offset, skipping } = value;
+		if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) continue;
+		map.files[key] = skipping === true ? {
+			offset,
+			skipping: true
+		} : { offset };
+	}
+	return map;
+}
+/** Write an offset map atomically (temp file + rename). */
+function writeSubagentOffsetMap(path, map) {
+	const tmpPath = `${path}.${process.pid}.tmp`;
+	writeFileSync$1(tmpPath, JSON.stringify(map), "utf-8");
+	renameSync(tmpPath, path);
+}
+const recordedStatements = /* @__PURE__ */ new WeakMap();
+/** True when cost_events already holds this request id. False for a null db or any query error. */
+function isRequestRecorded(db, requestId) {
+	if (!db) return false;
+	try {
+		let statement = recordedStatements.get(db);
+		if (!statement) {
+			statement = db.prepare("SELECT 1 FROM cost_events WHERE request_id = ? LIMIT 1");
+			recordedStatements.set(db, statement);
+		}
+		return statement.get(requestId) !== void 0;
+	} catch {
+		return false;
+	}
+}
+function defaultOpenRead(path) {
+	const fd = openSync$1(path, "r");
+	return {
+		read: (buf, position) => readSync$1(fd, buf, 0, buf.length, position),
+		close: () => closeSync$1(fd)
+	};
+}
+function errorMessage(err) {
+	return err instanceof Error ? err.message : String(err);
+}
+function createPassState(map, budget, deps) {
+	const now = deps.now ?? Date.now;
+	return {
+		map,
+		changed: false,
+		filesOpened: 0,
+		bytesRead: 0,
+		budgetExhausted: false,
+		errors: [],
+		start: now(),
+		budget,
+		now,
+		statSize: deps.statSize ?? ((path) => statSync$1(path).size),
+		openRead: deps.openRead ?? defaultOpenRead,
+		chunkBytes: deps.chunkBytes ?? 65536,
+		lineMaxBytes: deps.lineMaxBytes ?? 2097152
+	};
+}
+function recordError(state, path, error) {
+	state.errors.push({
+		path,
+		error
+	});
+	console.error(`${LOG_PREFIX} subagent transcript ${path}: ${error}`);
+}
+function transcriptKey(sessionDir, transcriptPath) {
+	const rel = relative(sessionDir, transcriptPath);
+	if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel;
+	return transcriptPath;
+}
+/** Read one transcript from its saved offset under the pass budget. */
+function readTranscript(state, sessionDir, path, onLine) {
+	const key = transcriptKey(sessionDir, path);
+	const saved = state.map.files[key];
+	let entry = saved ?? { offset: 0 };
+	let size;
+	try {
+		size = state.statSize(path);
+	} catch (err) {
+		recordError(state, path, `stat failed: ${errorMessage(err)}`);
+		return;
+	}
+	if (size < entry.offset) entry = { offset: 0 };
+	if (size === entry.offset && !entry.skipping) {
+		if (entry !== saved) storeEntry(state, key, saved, entry);
+		return;
+	}
+	let handle;
+	try {
+		handle = state.openRead(path);
+	} catch (err) {
+		recordError(state, path, `open failed: ${errorMessage(err)}`);
+		return;
+	}
+	state.filesOpened++;
+	let pos = entry.offset;
+	let safe = entry.offset;
+	let skipping = entry.skipping ?? false;
+	let carry = [];
+	let carryBytes = 0;
+	const buf = Buffer.alloc(state.chunkBytes);
+	try {
+		reading: while (pos < size) {
+			if (state.bytesRead >= state.budget.maxBytes || state.now() - state.start >= state.budget.deadlineMs) {
+				state.budgetExhausted = true;
+				break;
+			}
+			let n;
+			try {
+				n = handle.read(buf, pos);
+			} catch (err) {
+				recordError(state, path, `read failed: ${errorMessage(err)}`);
+				break;
+			}
+			if (n <= 0) break;
+			const chunkStart = pos;
+			state.bytesRead += n;
+			pos += n;
+			const chunk = buf.subarray(0, n);
+			let segmentStart = 0;
+			for (let nl = chunk.indexOf(10); nl !== -1; nl = chunk.indexOf(10, segmentStart)) {
+				const lineEnd = chunkStart + nl + 1;
+				if (skipping) {
+					skipping = false;
+					safe = lineEnd;
+					carry = [];
+					carryBytes = 0;
+					segmentStart = nl + 1;
+					continue;
+				}
+				const segment = chunk.subarray(segmentStart, nl);
+				const line = carryBytes + segment.length > state.lineMaxBytes ? null : (carryBytes > 0 ? Buffer.concat([...carry, segment]) : segment).toString("utf-8");
+				carry = [];
+				carryBytes = 0;
+				segmentStart = nl + 1;
+				if (line === null) {
+					console.error(`${LOG_PREFIX} skipping oversized line in ${path} at byte ${safe}`);
+					safe = lineEnd;
+					continue;
+				}
+				const text = line.endsWith("\r") ? line.slice(0, -1) : line;
+				if (text.trim() === "") {
+					safe = lineEnd;
+					continue;
+				}
+				let accepted;
+				try {
+					accepted = onLine(text, path);
+				} catch (err) {
+					recordError(state, path, `line handler threw: ${errorMessage(err)}`);
+					break reading;
+				}
+				if (!accepted) {
+					recordError(state, path, `line at byte ${safe} was not recorded; retrying next run`);
+					break reading;
+				}
+				safe = lineEnd;
+			}
+			if (segmentStart < n) if (skipping) safe = pos;
+			else {
+				const rest = Buffer.from(chunk.subarray(segmentStart));
+				carry.push(rest);
+				carryBytes += rest.length;
+				if (carryBytes > state.lineMaxBytes) {
+					console.error(`${LOG_PREFIX} skipping oversized line in ${path} at byte ${safe}`);
+					carry = [];
+					carryBytes = 0;
+					skipping = true;
+					safe = pos;
+				}
+			}
+		}
+	} finally {
+		try {
+			handle.close();
+		} catch {}
+	}
+	storeEntry(state, key, saved, skipping ? {
+		offset: safe,
+		skipping: true
+	} : { offset: safe });
+}
+function storeEntry(state, key, saved, next) {
+	if (saved && saved.offset === next.offset && (saved.skipping ?? false) === (next.skipping ?? false)) return;
+	if (!saved && next.offset === 0 && !next.skipping) return;
+	state.map.files[key] = next;
+	state.changed = true;
+}
+function toResult(state) {
+	return {
+		map: state.map,
+		changed: state.changed,
+		filesOpened: state.filesOpened,
+		bytesRead: state.bytesRead,
+		budgetExhausted: state.budgetExhausted,
+		errors: state.errors
+	};
+}
+/** One transcript, its own budget. Used for the SubagentStop drain. */
+function drainSubagentTranscript(sessionDir, transcriptPath, map, onLine, budget = {
+	maxBytes: SUBAGENT_STOP_DRAIN_MAX_BYTES,
+	deadlineMs: SUBAGENT_STOP_DRAIN_DEADLINE_MS
+}, deps = {}) {
+	const state = createPassState(map, budget, deps);
+	readTranscript(state, sessionDir, transcriptPath, onLine);
+	return toResult(state);
+}
+/** Every changed subagent transcript of the session, one shared budget. */
+function tailSubagentTranscripts(sessionDir, map, onLine, options = {}) {
+	const deps = options.deps ?? {};
+	const state = createPassState(map, options.budget ?? {
+		maxBytes: 4194304,
+		deadlineMs: 400
+	}, deps);
+	const listing = (deps.listTranscripts ?? listClaudeSessionSubagentTranscripts)(sessionDir);
+	for (const err of listing.errors) recordError(state, err.path, `listing failed: ${err.error}`);
+	const skip = new Set(options.skipTranscripts ?? []);
+	const transcripts = listing.transcripts.filter((path) => !skip.has(path)).sort((a, b) => a.localeCompare(b));
+	for (const path of transcripts) {
+		readTranscript(state, sessionDir, path, onLine);
+		if (state.budgetExhausted) break;
+	}
+	return toResult(state);
+}
+//#endregion
 //#region ../../src/lib/cliproxy-endpoint.ts
 /**
 * The local CLIProxy sidecar's address, as a leaf module with no imports.
@@ -44585,6 +45031,17 @@ function openOverdeckDatabaseForInsert(dbPath = getOverdeckDatabasePath()) {
 *
 * Uses byte-offset tracking to efficiently process only new
 * transcript entries on each invocation.
+*
+* PAN-6221: after the main transcript it also tails the session's subagent
+* transcripts, `<session>/subagents/agent-*.jsonl` and
+* `<session>/subagents/workflows/<run>/agent-*.jsonl`, under a byte and time
+* budget with per-transcript offsets in `<session>.subagents.json`. Claude Code
+* reports the parent's main transcript on every event, even inside a subagent,
+* so this is the only live path for subagent spend. `subagent-stop-hook` also
+* runs this script on SubagentStop, where the transcript named by
+* `agent_transcript_path` is drained first. A subagent request whose dedup key
+* is already in `cost_events` (for example from `pan cost backfill`) is not
+* appended to the archive again.
 */
 let event;
 try {
@@ -44611,40 +45068,29 @@ if (existsSync(seenFile)) try {
 		for (const id of seenContent.split("\n")) if (id.trim()) seenRequestIds.add(id.trim());
 	}
 } catch {}
-let fd;
-try {
-	fd = openSync(transcriptPath, "r");
-} catch {
-	process.exit(0);
-}
-const stat$1 = fstatSync(fd);
-if (stat$1.size <= lastOffset) {
-	closeSync(fd);
-	writeFileSync(stateFile, String(stat$1.size), "utf-8");
-	process.exit(0);
-}
-const bytesToRead = stat$1.size - lastOffset;
-const buffer = Buffer.alloc(bytesToRead);
-readSync(fd, buffer, 0, bytesToRead, lastOffset);
-closeSync(fd);
-const lines = buffer.toString("utf-8").split("\n");
 const agentId = process.env.OVERDECK_AGENT_ID || "unattributed";
-let issueId = process.env.OVERDECK_ISSUE_ID || "";
 const sessionType = process.env.OVERDECK_SESSION_TYPE || "implementation";
 const cavemanVariant = process.env.OVERDECK_CAVEMAN_VARIANT;
-if (!issueId || issueId === "UNKNOWN") try {
-	const branchMatch = execFileSync("git", ["branch", "--show-current"], {
-		encoding: "utf-8",
-		timeout: 2e3,
-		stdio: [
-			"pipe",
-			"pipe",
-			"pipe"
-		]
-	}).trim().match(/(pan|min|aud|krux|cli)[-](\d+)/i);
-	if (branchMatch) issueId = `${branchMatch[1].toUpperCase()}-${branchMatch[2]}`;
-} catch {}
-if (!issueId) issueId = "UNKNOWN";
+let resolvedIssueId;
+function resolveIssueId() {
+	if (resolvedIssueId !== void 0) return resolvedIssueId;
+	let issueId = process.env.OVERDECK_ISSUE_ID || "";
+	if (!issueId || issueId === "UNKNOWN") try {
+		const branchMatch = execFileSync("git", ["branch", "--show-current"], {
+			encoding: "utf-8",
+			timeout: 2e3,
+			stdio: [
+				"pipe",
+				"pipe",
+				"pipe"
+			]
+		}).trim().match(/(pan|min|aud|krux|cli)[-](\d+)/i);
+		if (branchMatch) issueId = `${branchMatch[1].toUpperCase()}-${branchMatch[2]}`;
+	} catch {}
+	if (!issueId) issueId = "UNKNOWN";
+	resolvedIssueId = issueId;
+	return issueId;
+}
 let costDb;
 function costDatabase() {
 	if (costDb === void 0) try {
@@ -44655,54 +45101,131 @@ function costDatabase() {
 	}
 	return costDb;
 }
-for (const line of lines) {
-	if (!line.trim()) continue;
-	try {
-		const entry = JSON.parse(line);
-		if (entry.type !== "assistant" || !entry.message?.usage) continue;
-		const requestId = entry.requestId;
-		if (requestId) {
-			if (seenRequestIds.has(requestId)) continue;
-			seenRequestIds.add(requestId);
-		}
-		const usage = entry.message.usage;
-		const model = entry.message.model || "claude-sonnet-4";
-		const inputTokens = usage.input_tokens || 0;
-		const outputTokens = usage.output_tokens || 0;
-		const cacheReadTokens = usage.cache_read_input_tokens || 0;
-		const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
-		if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) continue;
-		let provider = "anthropic";
-		if (model.includes("gpt")) provider = "openai";
-		else if (model.includes("gemini")) provider = "google";
-		else if (model.includes("kimi") || model.toLowerCase().startsWith("minimax")) provider = "custom";
-		const pricing = getPricing(provider, model);
-		const cost = pricing ? calculateCost({
-			inputTokens,
-			outputTokens,
-			cacheReadTokens,
-			cacheWriteTokens,
-			cacheTTL: "5m"
-		}, pricing) : 0;
-		appendCostEvent({
-			ts: (/* @__PURE__ */ new Date()).toISOString(),
-			type: "cost",
-			agentId,
-			issueId,
-			sessionType,
-			provider,
-			model,
-			input: inputTokens,
-			output: outputTokens,
-			cacheRead: cacheReadTokens,
-			cacheWrite: cacheWriteTokens,
-			cost,
-			...requestId ? { requestId } : {},
-			sessionId,
-			...cavemanVariant ? { cavemanVariant } : {},
-			accountKey: accountKeyFromEnv(process.env, provider)
-		}, { db: costDatabase() });
-	} catch {}
+let fd;
+try {
+	fd = openSync(transcriptPath, "r");
+} catch {
+	process.exit(0);
+}
+const stat$1 = fstatSync(fd);
+if (stat$1.size <= lastOffset) closeSync(fd);
+else {
+	const bytesToRead = stat$1.size - lastOffset;
+	const buffer = Buffer.alloc(bytesToRead);
+	readSync(fd, buffer, 0, bytesToRead, lastOffset);
+	closeSync(fd);
+	const lines = buffer.toString("utf-8").split("\n");
+	const issueId = resolveIssueId();
+	for (const line of lines) {
+		if (!line.trim()) continue;
+		try {
+			const entry = JSON.parse(line);
+			if (entry.type !== "assistant" || !entry.message?.usage) continue;
+			const requestId = entry.requestId;
+			if (requestId) {
+				if (seenRequestIds.has(requestId)) continue;
+				seenRequestIds.add(requestId);
+			}
+			const usage = entry.message.usage;
+			const model = entry.message.model || "claude-sonnet-4";
+			const inputTokens = usage.input_tokens || 0;
+			const outputTokens = usage.output_tokens || 0;
+			const cacheReadTokens = usage.cache_read_input_tokens || 0;
+			const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
+			if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) continue;
+			let provider = "anthropic";
+			if (model.includes("gpt")) provider = "openai";
+			else if (model.includes("gemini")) provider = "google";
+			else if (model.includes("kimi") || model.toLowerCase().startsWith("minimax")) provider = "custom";
+			const pricing = getPricing(provider, model);
+			const cost = pricing ? calculateCost({
+				inputTokens,
+				outputTokens,
+				cacheReadTokens,
+				cacheWriteTokens,
+				cacheTTL: "5m"
+			}, pricing) : 0;
+			appendCostEvent({
+				ts: (/* @__PURE__ */ new Date()).toISOString(),
+				type: "cost",
+				agentId,
+				issueId,
+				sessionType,
+				provider,
+				model,
+				input: inputTokens,
+				output: outputTokens,
+				cacheRead: cacheReadTokens,
+				cacheWrite: cacheWriteTokens,
+				cost,
+				...requestId ? { requestId } : {},
+				sessionId,
+				...cavemanVariant ? { cavemanVariant } : {},
+				accountKey: accountKeyFromEnv(process.env, provider)
+			}, { db: costDatabase() });
+		} catch {}
+	}
+}
+try {
+	const sessionDir = claudeSessionDirForTranscript(transcriptPath, sessionId);
+	if (sessionDir) {
+		const mapPath = subagentOffsetMapPath(stateDir, sessionId);
+		const map = readSubagentOffsetMap(mapPath);
+		let changed = false;
+		const recordSubagentLine = (line) => {
+			if (!line.includes("\"usage\"")) return true;
+			const extracted = extractCostEventFromLine(line, {
+				agentId,
+				issueId: resolveIssueId(),
+				sessionType,
+				sessionId,
+				messageIdFallback: true
+			});
+			if (!extracted) return true;
+			const { warnings: _warnings, ...costEvent } = extracted;
+			const record = {
+				...costEvent,
+				accountKey: accountKeyFromEnv(process.env, costEvent.provider),
+				...cavemanVariant ? { cavemanVariant } : {}
+			};
+			const key = record.requestId;
+			const db = costDatabase();
+			if (!key) try {
+				appendCostEvent(record, { db });
+				return true;
+			} catch (err) {
+				console.error("[cost-events] subagent archive append failed (retrying next run):", err);
+				return false;
+			}
+			if (seenRequestIds.has(key)) return true;
+			if (isRequestRecorded(db, key)) {
+				seenRequestIds.add(key);
+				return true;
+			}
+			if (db) try {
+				if (!insertCostEvent(record, db) && isRequestRecorded(db, key)) {
+					seenRequestIds.add(key);
+					return true;
+				}
+			} catch (err) {
+				console.error("[cost-events] subagent SQLite insert failed (archive still written):", err);
+			}
+			try {
+				appendCostEvent(record, { db: null });
+			} catch (err) {
+				console.error("[cost-events] subagent archive append failed (retrying next run):", err);
+				return false;
+			}
+			seenRequestIds.add(key);
+			return true;
+		};
+		const named = event.hook_event_name === "SubagentStop" ? event.agent_transcript_path : void 0;
+		if (named) changed = drainSubagentTranscript(sessionDir, named, map, recordSubagentLine).changed || changed;
+		changed = tailSubagentTranscripts(sessionDir, map, recordSubagentLine, { skipTranscripts: named ? [named] : [] }).changed || changed;
+		if (changed) writeSubagentOffsetMap(mapPath, map);
+	}
+} catch (err) {
+	console.error("[cost-events] subagent pass failed:", err);
 }
 try {
 	costDb?.close();
