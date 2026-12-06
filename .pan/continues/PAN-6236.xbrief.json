@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T22:47:52.310Z",
+  "updated": "2026-12-06T22:47:59.734Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "add-to-claude.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:47:52.310Z"
+    },
+    "chatgpt-icon": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6236",
+      "claimedAt": "2026-12-06T22:47:59.734Z"
     }
   }
 }
