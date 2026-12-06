@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T22:56:05.252Z",
+  "updated": "2026-12-06T22:56:10.682Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,6 +226,11 @@
     "chatgpt-icon.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:56:05.252Z"
+    },
+    "mcp-refusal-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6236",
+      "claimedAt": "2026-12-06T22:56:10.682Z"
     }
   }
 }
