@@ -13304,6 +13304,36 @@ function link() {
 * @since 4.0.0
 */
 const makeFilter = makeFilter$1;
+const TRIMMED_PATTERN = "^\\S[\\s\\S]*\\S$|^\\S$|^$";
+/**
+* Validates that a string has no leading or trailing whitespace.
+*
+* **Details**
+*
+* JSON Schema:
+*
+* This check corresponds to a `pattern` constraint in JSON Schema that
+* matches strings without leading or trailing whitespace.
+*
+* Arbitrary:
+*
+* When generating test data with fast-check, this applies a `patterns`
+* constraint to ensure generated strings match the trimmed pattern.
+*
+* @category String checks
+* @since 4.0.0
+*/
+function isTrimmed(annotations) {
+	return makeFilter((s) => s.trim() === s, {
+		expected: "a string with no leading or trailing whitespace",
+		meta: {
+			_tag: "isTrimmed",
+			regExp: new globalThis.RegExp(TRIMMED_PATTERN)
+		},
+		toArbitraryConstraint: { string: { patterns: [TRIMMED_PATTERN] } },
+		...annotations
+	});
+}
 /**
 * Validates that a string matches the specified regular expression pattern.
 *
@@ -13377,6 +13407,24 @@ function isFinite$1(annotations) {
 	});
 }
 /**
+* Creates a greater-than (`>`) check for any ordered type from an
+* `Order.Order` instance.
+*
+* @category Order checks
+* @since 4.0.0
+*/
+function makeIsGreaterThan(options) {
+	const gt = isGreaterThan$1(options.order);
+	const formatter = options.formatter ?? format$1;
+	return (exclusiveMinimum, annotations) => {
+		return makeFilter((input) => gt(input, exclusiveMinimum), {
+			expected: `a value greater than ${formatter(exclusiveMinimum)}`,
+			...options.annotate?.(exclusiveMinimum),
+			...annotations
+		});
+	};
+}
+/**
 * Creates a greater-than-or-equal-to (`>=`) check for any ordered type from an
 * `Order.Order` instance.
 *
@@ -13390,6 +13438,24 @@ function makeIsGreaterThanOrEqualTo(options) {
 		return makeFilter((input) => gte(input, minimum), {
 			expected: `a value greater than or equal to ${formatter(minimum)}`,
 			...options.annotate?.(minimum),
+			...annotations
+		});
+	};
+}
+/**
+* Creates a less-than-or-equal-to (`<=`) check for any ordered type from an
+* `Order.Order` instance.
+*
+* @category Order checks
+* @since 4.0.0
+*/
+function makeIsLessThanOrEqualTo(options) {
+	const lte = isLessThanOrEqualTo$1(options.order);
+	const formatter = options.formatter ?? format$1;
+	return (maximum, annotations) => {
+		return makeFilter((input) => lte(input, maximum), {
+			expected: `a value less than or equal to ${formatter(maximum)}`,
+			...options.annotate?.(maximum),
 			...annotations
 		});
 	};
@@ -13418,6 +13484,37 @@ function makeIsBetween(deriveOptions) {
 	};
 }
 /**
+* Validates that a number is greater than the specified value (exclusive).
+*
+* **Details**
+*
+* JSON Schema:
+*
+* This check corresponds to the `exclusiveMinimum` constraint in JSON Schema.
+*
+* Arbitrary:
+*
+* When generating test data with fast-check, this applies a `min` constraint
+* with `minExcluded: true` to ensure generated numbers are greater than the
+* specified value.
+*
+* @category Number checks
+* @since 4.0.0
+*/
+const isGreaterThan = /* @__PURE__ */ makeIsGreaterThan({
+	order: Number$4,
+	annotate: (exclusiveMinimum) => ({
+		meta: {
+			_tag: "isGreaterThan",
+			exclusiveMinimum
+		},
+		toArbitraryConstraint: { number: {
+			min: exclusiveMinimum,
+			minExcluded: true
+		} }
+	})
+});
+/**
 * Validates that a number is greater than or equal to the specified value
 * (inclusive).
 *
@@ -13443,6 +13540,34 @@ const isGreaterThanOrEqualTo = /* @__PURE__ */ makeIsGreaterThanOrEqualTo({
 			minimum
 		},
 		toArbitraryConstraint: { number: { min: minimum } }
+	})
+});
+/**
+* Validates that a number is less than or equal to the specified value
+* (inclusive).
+*
+* **Details**
+*
+* JSON Schema:
+*
+* This check corresponds to the `maximum` constraint in JSON Schema.
+*
+* Arbitrary:
+*
+* When generating test data with fast-check, this applies a `max` constraint
+* to ensure generated numbers are less than or equal to the specified value.
+*
+* @category Number checks
+* @since 4.0.0
+*/
+const isLessThanOrEqualTo = /* @__PURE__ */ makeIsLessThanOrEqualTo({
+	order: Number$4,
+	annotate: (maximum) => ({
+		meta: {
+			_tag: "isLessThanOrEqualTo",
+			maximum
+		},
+		toArbitraryConstraint: { number: { max: maximum } }
 	})
 });
 /**
@@ -13552,6 +13677,28 @@ function isMinLength(minLength, annotations) {
 		},
 		...annotations
 	});
+}
+/**
+* Validates that a value has at least one element. Works with strings and arrays.
+* This is equivalent to `isMinLength(1)`.
+*
+* **Details**
+*
+* JSON Schema:
+*
+* This check corresponds to the `minLength: 1` constraint for strings or the
+* `minItems: 1` constraint for arrays in JSON Schema.
+*
+* Arbitrary:
+*
+* When generating test data with fast-check, this applies a `minLength: 1`
+* constraint to ensure generated strings or arrays are non-empty.
+*
+* @category Length checks
+* @since 4.0.0
+*/
+function isNonEmpty(annotations) {
+	return isMinLength(1, annotations);
 }
 /**
 * Validates that a value has at most the specified length. Works with strings
@@ -17582,6 +17729,447 @@ function isEffortLevel(value) {
 	return typeof value === "string" && EFFORT_LEVELS.includes(value);
 }
 //#endregion
+//#region ../../packages/contracts/src/browser-profile.ts
+const NonEmptyString$3 = String$1.check(isMinLength(1));
+const trim = (value) => {
+	const trimmed = value.trim();
+	return trimmed.length === value.length ? value : trimmed;
+};
+const TrimmedString = String$1.pipe(decodeTo(String$1, transform({
+	decode: trim,
+	encode: trim
+})));
+const isNonBlank = makeFilter((value) => value.trim().length > 0, { expected: "a non-blank string" });
+const TrimmedNonEmptyString$1 = TrimmedString.check(isNonBlank);
+/** Control characters could collide with client cache-key delimiters and select another partition. */
+const BrowserProfileId = TrimmedNonEmptyString$1.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
+TrimmedNonEmptyString$1.check(isMaxLength(48));
+const BrowserProfileKind = Literals([
+	"persistent",
+	"ephemeral",
+	"imported",
+	"managed"
+]);
+/** Config `browser.profile_scope`: UI "Shared Default", "One per project", "One per workspace". */
+const BrowserProfileScope = Literals([
+	"shared",
+	"project",
+	"workspace"
+]);
+/** Config `browser.identity`: UI "Standard" and "Chrome-compatible". */
+const BrowserIdentityMode = Literals(["standard", "chrome"]);
+/** A scope whose new tabs use a bound profile. */
+const BrowserProfileBindingScope = Union([
+	Struct({
+		kind: Literal("project"),
+		projectKey: NonEmptyString$3
+	}),
+	Struct({
+		kind: Literal("issue"),
+		issueId: NonEmptyString$3
+	}),
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString$3
+	})
+]);
+Struct({
+	profiles: ArraySchema(Struct({
+		id: BrowserProfileId,
+		name: String$1,
+		kind: BrowserProfileKind,
+		builtIn: Boolean$1,
+		/** Imported profiles only. */
+		source: NullOr(Struct({
+			browserFamily: String$1,
+			profileName: String$1,
+			importedAt: String$1
+		})),
+		/** Managed profiles only: whose profile it is. */
+		owner: NullOr(BrowserProfileBindingScope),
+		/** Scopes whose new tabs use this profile. */
+		bindings: ArraySchema(BrowserProfileBindingScope),
+		/** Null when the cookie count cannot be read. */
+		cookies: NullOr(Int),
+		openTabs: Int,
+		/** Null for built-ins. */
+		createdAt: NullOr(String$1)
+	})),
+	defaultProfileId: BrowserProfileId,
+	scope: BrowserProfileScope,
+	identity: BrowserIdentityMode,
+	limits: Struct({
+		maxProfiles: Int,
+		nameMaxLength: Int
+	})
+});
+const BrowserSitePermission = Literals([
+	"camera",
+	"microphone",
+	"geolocation",
+	"notifications",
+	"clipboard-read"
+]);
+/** No stored decision means "Ask". */
+const BrowserSitePermissionDecision = Literals(["allow", "block"]);
+const BrowserAppearance = Literals([
+	"system",
+	"light",
+	"dark"
+]);
+const BROWSER_ZOOM_PERCENTS = [
+	25,
+	33,
+	50,
+	67,
+	75,
+	80,
+	90,
+	100,
+	110,
+	125,
+	150,
+	175,
+	200,
+	250,
+	300,
+	400,
+	500
+];
+const BrowserSitePermissionRow = Struct({
+	origin: String$1,
+	permission: BrowserSitePermission,
+	decision: BrowserSitePermissionDecision,
+	updatedAt: String$1
+});
+const BrowserSiteDisplayRow = Struct({
+	site: String$1,
+	zoomPercent: NullOr(Int),
+	appearance: NullOr(BrowserAppearance),
+	updatedAt: String$1
+});
+const BrowserTrustedCertificate = Struct({
+	id: String$1,
+	origin: String$1,
+	error: String$1,
+	fingerprint256: String$1,
+	/** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
+	spki256: String$1,
+	issuer: String$1,
+	subject: String$1,
+	validTo: NullOr(String$1),
+	createdAt: String$1
+});
+Struct({
+	profileId: BrowserProfileId,
+	permissions: ArraySchema(BrowserSitePermissionRow),
+	display: ArraySchema(BrowserSiteDisplayRow),
+	certificates: ArraySchema(BrowserTrustedCertificate)
+});
+/** A main-frame load that failed with a certificate error (P8b renders `pane.cert-error`). */
+const BrowserCertificateError = Struct({
+	url: String$1,
+	origin: String$1,
+	/** e.g. "ERR_CERT_AUTHORITY_INVALID". */
+	error: String$1,
+	/** -202, -200, -201, or Chromium's code for other certificate errors. */
+	code: Int,
+	trustable: Boolean$1,
+	/** Why `trustable` is false. */
+	reason: NullOr(String$1),
+	issuer: NullOr(String$1),
+	subject: NullOr(String$1),
+	validFrom: NullOr(String$1),
+	validTo: NullOr(String$1),
+	/** Lowercase hex, no colons. */
+	fingerprint256: NullOr(String$1),
+	/** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
+	spki256: NullOr(String$1)
+});
+/** One pending permission ask (P8b renders `pane.permission`). */
+const BrowserPermissionRequest = Struct({
+	requestId: String$1,
+	origin: String$1,
+	permission: BrowserSitePermission,
+	requestedAt: String$1,
+	platformNote: NullOr(String$1)
+});
+//#endregion
+//#region ../../packages/contracts/src/browser.ts
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
+const BROWSER_URL_MAX_LENGTH = 2048;
+const Url$1 = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Title = String$1.check(isMaxLength(512));
+const BrowserTabId = NonEmptyString$2.check(isMaxLength(128));
+const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
+const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
+const BrowserViewportDimension = Int.check(isBetween({
+	minimum: 240,
+	maximum: BROWSER_VIEWPORT_MAX_DIMENSION
+}));
+const viewportAreaFilter = makeFilter(({ width, height }) => width * height <= 8294400 || `Viewport area must not exceed 8294400 pixels.`);
+/** Fixed viewport only in P1; t3code's fill/freeform/preset setting arrives with the viewer pillars. */
+const BrowserViewportSize = Struct({
+	width: BrowserViewportDimension,
+	height: BrowserViewportDimension
+}).check(viewportAreaFilter);
+/** t3code's 17 device presets (Chromium DevTools order) plus Orca's three desktop widths. */
+const BROWSER_VIEWPORT_PRESET_IDS = [
+	"iphone-se",
+	"iphone-xr",
+	"iphone-12-pro",
+	"iphone-14-pro-max",
+	"pixel-7",
+	"samsung-galaxy-s8-plus",
+	"samsung-galaxy-s20-ultra",
+	"ipad-mini",
+	"ipad-air",
+	"ipad-pro",
+	"surface-pro-7",
+	"surface-duo",
+	"galaxy-z-fold-5",
+	"asus-zenbook-fold",
+	"samsung-galaxy-a51-71",
+	"nest-hub",
+	"nest-hub-max",
+	"laptop",
+	"laptop-small",
+	"desktop"
+];
+const BrowserViewportPresetId = Literals(BROWSER_VIEWPORT_PRESET_IDS);
+const BrowserViewportOrientation = Literals(["portrait", "landscape"]);
+/**
+* How a tab sizes its page: `Fill` follows the controller's pane (P2), `Preset` a device in
+* the given orientation, `Freeform` a fixed size. `fixedViewportSize` (browser-chrome.ts)
+* turns a setting into a size.
+*/
+const BrowserViewportSetting = Union([
+	TaggedStruct("Fill", {}),
+	TaggedStruct("Preset", {
+		presetId: BrowserViewportPresetId,
+		orientation: BrowserViewportOrientation
+	}),
+	TaggedStruct("Freeform", {
+		width: BrowserViewportDimension,
+		height: BrowserViewportDimension
+	}).check(viewportAreaFilter)
+]);
+const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:image/png;base64,"));
+/** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
+const BrowserTabPdf = Struct({
+	url: Url$1,
+	fileName: NonEmptyString$2.check(isMaxLength(255))
+});
+const BrowserNavStatus = Union([
+	TaggedStruct("Idle", {}),
+	TaggedStruct("Loading", {
+		url: Url$1,
+		title: Title
+	}),
+	TaggedStruct("Success", {
+		url: Url$1,
+		title: Title
+	}),
+	TaggedStruct("LoadFailed", {
+		url: Url$1,
+		title: Title,
+		code: Int,
+		description: String$1
+	})
+]);
+Struct({
+	need: Literals([
+		"sandbox",
+		"libraries",
+		"engine"
+	]),
+	command: String$1
+});
+const BrowserEngineFailureReason = Literals([
+	"driver_missing",
+	"engine_not_installed",
+	"executable_not_found",
+	"unsupported_platform",
+	"sandbox_blocked",
+	"missing_libraries",
+	"running_as_root",
+	"profile_in_use",
+	"resource_pressure",
+	"launch_failed"
+]);
+/** What a tab belongs to: a conversation, an issue workspace, or nobody. */
+const BrowserTabOwner = Union([
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString$2
+	}),
+	Struct({
+		kind: Literal("issue"),
+		issueId: NonEmptyString$2
+	}),
+	Struct({
+		kind: Literal("floating"),
+		group: optional(NonEmptyString$2.check(isMaxLength(128)))
+	})
+]);
+/** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
+const BrowserTabAgent = Struct({
+	id: NonEmptyString$2,
+	label: String$1
+});
+const BrowserTabLifecycle = Union([
+	TaggedStruct("Live", {}),
+	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
+	TaggedStruct("Crashed", {
+		url: Url$1,
+		crashCount: PositiveInt$3
+	}),
+	TaggedStruct("Unavailable", {
+		reason: BrowserEngineFailureReason,
+		message: String$1,
+		fixCommand: optional(String$1)
+	})
+]);
+const BrowserTabSnapshot = Struct({
+	tabId: BrowserTabId,
+	owner: BrowserTabOwner,
+	/** Fixed at open. */
+	profileId: NonEmptyString$2,
+	navStatus: BrowserNavStatus,
+	lifecycle: BrowserTabLifecycle,
+	canGoBack: Boolean$1,
+	canGoForward: Boolean$1,
+	viewport: BrowserViewportSize,
+	/** Excluded from default listings. */
+	hidden: Boolean$1,
+	/** Set when the tab was adopted from a popup the opener tab opened. */
+	openerTabId: optional(BrowserTabId),
+	/** The agent assigned to the tab, or null. Rows written before PAN-6042 decode to null. */
+	agent: NullOr(BrowserTabAgent).pipe(withDecodingDefaultKey(succeed(null))),
+	/** PAN-6044: the main frame failed to load with a certificate error. */
+	certificateError: optional(BrowserCertificateError),
+	/** PAN-6044: a page asked for a site permission and waits for an answer. */
+	permissionRequest: optional(BrowserPermissionRequest),
+	/** Absent: Fill. */
+	viewportSetting: optional(BrowserViewportSetting),
+	/** The page zoom of the tab's site, in percent. Absent: 100. */
+	zoomPercent: optional(Int.check(isBetween({
+		minimum: 25,
+		maximum: 500
+	}))),
+	/** Absent: system. */
+	appearance: optional(BrowserAppearance),
+	/** The tab's media is muted (persisted). Absent: false. */
+	muted: optional(Boolean$1),
+	/** The page is playing unmuted media. Absent: false. */
+	audible: optional(Boolean$1),
+	/** The page's icon as a PNG data URL. Absent or null: none. */
+	favicon: optional(NullOr(FaviconDataUrl)),
+	/** The PDF the tab shows. Absent or null: not a PDF. */
+	pdf: optional(NullOr(BrowserTabPdf)),
+	createdAt: String$1,
+	updatedAt: String$1
+});
+Struct({
+	tabs: ArraySchema(BrowserTabSnapshot),
+	/** Identifies the current server process so revision resets are safe. */
+	serverEpoch: NonEmptyString$2,
+	revision: NonNegativeInt$3
+});
+const BrowserTabEventBaseSchema = Struct({
+	tabId: BrowserTabId,
+	createdAt: String$1,
+	serverEpoch: NonEmptyString$2,
+	/** Monotonic server state revision shared with BrowserTabListResult. */
+	revision: PositiveInt$3
+});
+const BrowserTabOpenedEvent = Struct({
+	...BrowserTabEventBaseSchema.fields,
+	type: Literal("opened"),
+	snapshot: BrowserTabSnapshot
+});
+const BrowserTabNavigatedEvent = Struct({
+	...BrowserTabEventBaseSchema.fields,
+	type: Literal("navigated"),
+	snapshot: BrowserTabSnapshot
+});
+const BrowserTabFailedEvent = Struct({
+	...BrowserTabEventBaseSchema.fields,
+	type: Literal("failed"),
+	url: Url$1,
+	title: Title,
+	code: Int,
+	description: String$1
+});
+const BrowserTabClosedEvent = Struct({
+	...BrowserTabEventBaseSchema.fields,
+	type: Literal("closed")
+});
+const BrowserTabLifecycleEvent = Struct({
+	...BrowserTabEventBaseSchema.fields,
+	type: Literal("lifecycle"),
+	lifecycle: BrowserTabLifecycle
+});
+/** The tab's assigned agent changed (PAN-6042 D-17); `snapshot.agent` is the new one or null. */
+const BrowserTabAgentEvent = Struct({
+	...BrowserTabEventBaseSchema.fields,
+	type: Literal("agent"),
+	snapshot: BrowserTabSnapshot
+});
+Union([
+	BrowserTabOpenedEvent,
+	BrowserTabNavigatedEvent,
+	BrowserTabFailedEvent,
+	BrowserTabClosedEvent,
+	BrowserTabLifecycleEvent,
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("popupBlocked"),
+		reason: Literals(["tab_limit_reached", "denied_scheme"]),
+		url: optional(String$1)
+	}),
+	BrowserTabAgentEvent,
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("siteState"),
+		certificateError: NullOr(BrowserCertificateError),
+		permissionRequest: NullOr(BrowserPermissionRequest)
+	}),
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("chrome")
+	})
+]);
+Struct({
+	serverEpoch: NonEmptyString$2,
+	engine: Union([Struct({
+		ok: Literal(true),
+		provider: Literals(["bundled", "external"]),
+		executablePath: String$1,
+		version: NullOr(String$1),
+		running: Boolean$1,
+		sandbox: Boolean$1
+	}), Struct({
+		ok: Literal(false),
+		reason: BrowserEngineFailureReason,
+		message: String$1,
+		fixCommand: NullOr(String$1),
+		libraries: optional(ArraySchema(String$1))
+	})]),
+	warnings: ArraySchema(Literals(["no_fonts"])),
+	tabs: Struct({
+		total: NonNegativeInt$3,
+		live: NonNegativeInt$3,
+		maxTabs: PositiveInt$3
+	}),
+	memorySaver: Struct({
+		enabled: Boolean$1,
+		idleHours: PositiveInt$3
+	})
+});
+//#endregion
 //#region ../../packages/contracts/src/ui-commands.ts
 /** The server's answer for a path: which deck, root and file or folder to show. */
 const UiOpenResolution = Struct({
@@ -17597,11 +18185,18 @@ const UiOpenResolution = Struct({
 	column: optional(Number$1)
 });
 /** One UI command. `id` is a random UUID that tabs use to dedupe handling. */
-const UiCommand = Struct({
+const UiCommand = Union([Struct({
 	id: String$1,
 	type: Literal("open-path"),
 	resolution: UiOpenResolution
-});
+}), Struct({
+	id: String$1,
+	type: Literal("reveal-browser-tab"),
+	tabId: BrowserTabId,
+	owner: BrowserTabOwner,
+	deckKey: NullOr(String$1),
+	label: String$1
+})]);
 //#endregion
 //#region ../../packages/contracts/src/explorer.ts
 /** "project:<key>", "issue:<id>" or "workspace:<id>". */
@@ -20168,426 +20763,6 @@ Struct({
 });
 "•".repeat(8);
 //#endregion
-//#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
-const trim = (value) => {
-	const trimmed = value.trim();
-	return trimmed.length === value.length ? value : trimmed;
-};
-const TrimmedString = String$1.pipe(decodeTo(String$1, transform({
-	decode: trim,
-	encode: trim
-})));
-const isNonBlank = makeFilter((value) => value.trim().length > 0, { expected: "a non-blank string" });
-const TrimmedNonEmptyString = TrimmedString.check(isNonBlank);
-/** Control characters could collide with client cache-key delimiters and select another partition. */
-const BrowserProfileId = TrimmedNonEmptyString.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
-TrimmedNonEmptyString.check(isMaxLength(48));
-const BrowserProfileKind = Literals([
-	"persistent",
-	"ephemeral",
-	"imported",
-	"managed"
-]);
-/** Config `browser.profile_scope`: UI "Shared Default", "One per project", "One per workspace". */
-const BrowserProfileScope = Literals([
-	"shared",
-	"project",
-	"workspace"
-]);
-/** Config `browser.identity`: UI "Standard" and "Chrome-compatible". */
-const BrowserIdentityMode = Literals(["standard", "chrome"]);
-/** A scope whose new tabs use a bound profile. */
-const BrowserProfileBindingScope = Union([
-	Struct({
-		kind: Literal("project"),
-		projectKey: NonEmptyString$3
-	}),
-	Struct({
-		kind: Literal("issue"),
-		issueId: NonEmptyString$3
-	}),
-	Struct({
-		kind: Literal("conversation"),
-		name: NonEmptyString$3
-	})
-]);
-Struct({
-	profiles: ArraySchema(Struct({
-		id: BrowserProfileId,
-		name: String$1,
-		kind: BrowserProfileKind,
-		builtIn: Boolean$1,
-		/** Imported profiles only. */
-		source: NullOr(Struct({
-			browserFamily: String$1,
-			profileName: String$1,
-			importedAt: String$1
-		})),
-		/** Managed profiles only: whose profile it is. */
-		owner: NullOr(BrowserProfileBindingScope),
-		/** Scopes whose new tabs use this profile. */
-		bindings: ArraySchema(BrowserProfileBindingScope),
-		/** Null when the cookie count cannot be read. */
-		cookies: NullOr(Int),
-		openTabs: Int,
-		/** Null for built-ins. */
-		createdAt: NullOr(String$1)
-	})),
-	defaultProfileId: BrowserProfileId,
-	scope: BrowserProfileScope,
-	identity: BrowserIdentityMode,
-	limits: Struct({
-		maxProfiles: Int,
-		nameMaxLength: Int
-	})
-});
-const BrowserSitePermission = Literals([
-	"camera",
-	"microphone",
-	"geolocation",
-	"notifications",
-	"clipboard-read"
-]);
-/** No stored decision means "Ask". */
-const BrowserSitePermissionDecision = Literals(["allow", "block"]);
-const BrowserAppearance = Literals([
-	"system",
-	"light",
-	"dark"
-]);
-const BROWSER_ZOOM_PERCENTS = [
-	25,
-	33,
-	50,
-	67,
-	75,
-	80,
-	90,
-	100,
-	110,
-	125,
-	150,
-	175,
-	200,
-	250,
-	300,
-	400,
-	500
-];
-const BrowserSitePermissionRow = Struct({
-	origin: String$1,
-	permission: BrowserSitePermission,
-	decision: BrowserSitePermissionDecision,
-	updatedAt: String$1
-});
-const BrowserSiteDisplayRow = Struct({
-	site: String$1,
-	zoomPercent: NullOr(Int),
-	appearance: NullOr(BrowserAppearance),
-	updatedAt: String$1
-});
-const BrowserTrustedCertificate = Struct({
-	id: String$1,
-	origin: String$1,
-	error: String$1,
-	fingerprint256: String$1,
-	/** Base64 SHA-256 of the certificate's SubjectPublicKeyInfo: what Chromium checks (its SPKI list). */
-	spki256: String$1,
-	issuer: String$1,
-	subject: String$1,
-	validTo: NullOr(String$1),
-	createdAt: String$1
-});
-Struct({
-	profileId: BrowserProfileId,
-	permissions: ArraySchema(BrowserSitePermissionRow),
-	display: ArraySchema(BrowserSiteDisplayRow),
-	certificates: ArraySchema(BrowserTrustedCertificate)
-});
-/** A main-frame load that failed with a certificate error (P8b renders `pane.cert-error`). */
-const BrowserCertificateError = Struct({
-	url: String$1,
-	origin: String$1,
-	/** e.g. "ERR_CERT_AUTHORITY_INVALID". */
-	error: String$1,
-	/** -202, -200, -201, or Chromium's code for other certificate errors. */
-	code: Int,
-	trustable: Boolean$1,
-	/** Why `trustable` is false. */
-	reason: NullOr(String$1),
-	issuer: NullOr(String$1),
-	subject: NullOr(String$1),
-	validFrom: NullOr(String$1),
-	validTo: NullOr(String$1),
-	/** Lowercase hex, no colons. */
-	fingerprint256: NullOr(String$1),
-	/** Base64 SHA-256 of the SubjectPublicKeyInfo; trusting binds Chromium to exactly this key. */
-	spki256: NullOr(String$1)
-});
-/** One pending permission ask (P8b renders `pane.permission`). */
-const BrowserPermissionRequest = Struct({
-	requestId: String$1,
-	origin: String$1,
-	permission: BrowserSitePermission,
-	requestedAt: String$1,
-	platformNote: NullOr(String$1)
-});
-//#endregion
-//#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$2 = String$1.check(isMinLength(1));
-const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
-const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
-const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$2.check(isMaxLength(128));
-const BrowserViewportDimension = Int.check(isBetween({
-	minimum: 240,
-	maximum: 3840
-}));
-const viewportAreaFilter = makeFilter(({ width, height }) => width * height <= 8294400 || `Viewport area must not exceed 8294400 pixels.`);
-/** Fixed viewport only in P1; t3code's fill/freeform/preset setting arrives with the viewer pillars. */
-const BrowserViewportSize = Struct({
-	width: BrowserViewportDimension,
-	height: BrowserViewportDimension
-}).check(viewportAreaFilter);
-/** t3code's 17 device presets (Chromium DevTools order) plus Orca's three desktop widths. */
-const BROWSER_VIEWPORT_PRESET_IDS = [
-	"iphone-se",
-	"iphone-xr",
-	"iphone-12-pro",
-	"iphone-14-pro-max",
-	"pixel-7",
-	"samsung-galaxy-s8-plus",
-	"samsung-galaxy-s20-ultra",
-	"ipad-mini",
-	"ipad-air",
-	"ipad-pro",
-	"surface-pro-7",
-	"surface-duo",
-	"galaxy-z-fold-5",
-	"asus-zenbook-fold",
-	"samsung-galaxy-a51-71",
-	"nest-hub",
-	"nest-hub-max",
-	"laptop",
-	"laptop-small",
-	"desktop"
-];
-const BrowserViewportPresetId = Literals(BROWSER_VIEWPORT_PRESET_IDS);
-const BrowserViewportOrientation = Literals(["portrait", "landscape"]);
-/**
-* How a tab sizes its page: `Fill` follows the controller's pane (P2), `Preset` a device in
-* the given orientation, `Freeform` a fixed size. `fixedViewportSize` (browser-chrome.ts)
-* turns a setting into a size.
-*/
-const BrowserViewportSetting = Union([
-	TaggedStruct("Fill", {}),
-	TaggedStruct("Preset", {
-		presetId: BrowserViewportPresetId,
-		orientation: BrowserViewportOrientation
-	}),
-	TaggedStruct("Freeform", {
-		width: BrowserViewportDimension,
-		height: BrowserViewportDimension
-	}).check(viewportAreaFilter)
-]);
-const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:image/png;base64,"));
-/** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
-const BrowserTabPdf = Struct({
-	url: Url$1,
-	fileName: NonEmptyString$2.check(isMaxLength(255))
-});
-const BrowserNavStatus = Union([
-	TaggedStruct("Idle", {}),
-	TaggedStruct("Loading", {
-		url: Url$1,
-		title: Title
-	}),
-	TaggedStruct("Success", {
-		url: Url$1,
-		title: Title
-	}),
-	TaggedStruct("LoadFailed", {
-		url: Url$1,
-		title: Title,
-		code: Int,
-		description: String$1
-	})
-]);
-Struct({
-	need: Literals([
-		"sandbox",
-		"libraries",
-		"engine"
-	]),
-	command: String$1
-});
-const BrowserEngineFailureReason = Literals([
-	"driver_missing",
-	"engine_not_installed",
-	"executable_not_found",
-	"unsupported_platform",
-	"sandbox_blocked",
-	"missing_libraries",
-	"running_as_root",
-	"profile_in_use",
-	"resource_pressure",
-	"launch_failed"
-]);
-/** What a tab belongs to: a conversation, an issue workspace, or nobody. */
-const BrowserTabOwner = Union([
-	Struct({
-		kind: Literal("conversation"),
-		name: NonEmptyString$2
-	}),
-	Struct({
-		kind: Literal("issue"),
-		issueId: NonEmptyString$2
-	}),
-	Struct({
-		kind: Literal("floating"),
-		group: optional(NonEmptyString$2.check(isMaxLength(128)))
-	})
-]);
-const BrowserTabLifecycle = Union([
-	TaggedStruct("Live", {}),
-	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
-	TaggedStruct("Crashed", {
-		url: Url$1,
-		crashCount: PositiveInt$3
-	}),
-	TaggedStruct("Unavailable", {
-		reason: BrowserEngineFailureReason,
-		message: String$1,
-		fixCommand: optional(String$1)
-	})
-]);
-const BrowserTabSnapshot = Struct({
-	tabId: BrowserTabId,
-	owner: BrowserTabOwner,
-	/** Fixed at open. */
-	profileId: NonEmptyString$2,
-	navStatus: BrowserNavStatus,
-	lifecycle: BrowserTabLifecycle,
-	canGoBack: Boolean$1,
-	canGoForward: Boolean$1,
-	viewport: BrowserViewportSize,
-	/** Excluded from default listings. */
-	hidden: Boolean$1,
-	/** Set when the tab was adopted from a popup the opener tab opened. */
-	openerTabId: optional(BrowserTabId),
-	/** PAN-6044: the main frame failed to load with a certificate error. */
-	certificateError: optional(BrowserCertificateError),
-	/** PAN-6044: a page asked for a site permission and waits for an answer. */
-	permissionRequest: optional(BrowserPermissionRequest),
-	/** Absent: Fill. */
-	viewportSetting: optional(BrowserViewportSetting),
-	/** The page zoom of the tab's site, in percent. Absent: 100. */
-	zoomPercent: optional(Int.check(isBetween({
-		minimum: 25,
-		maximum: 500
-	}))),
-	/** Absent: system. */
-	appearance: optional(BrowserAppearance),
-	/** The tab's media is muted (persisted). Absent: false. */
-	muted: optional(Boolean$1),
-	/** The page is playing unmuted media. Absent: false. */
-	audible: optional(Boolean$1),
-	/** The page's icon as a PNG data URL. Absent or null: none. */
-	favicon: optional(NullOr(FaviconDataUrl)),
-	/** The PDF the tab shows. Absent or null: not a PDF. */
-	pdf: optional(NullOr(BrowserTabPdf)),
-	createdAt: String$1,
-	updatedAt: String$1
-});
-Struct({
-	tabs: ArraySchema(BrowserTabSnapshot),
-	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$2,
-	revision: NonNegativeInt$3
-});
-const BrowserTabEventBaseSchema = Struct({
-	tabId: BrowserTabId,
-	createdAt: String$1,
-	serverEpoch: NonEmptyString$2,
-	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt$3
-});
-Union([
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("opened"),
-		snapshot: BrowserTabSnapshot
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("navigated"),
-		snapshot: BrowserTabSnapshot
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("failed"),
-		url: Url$1,
-		title: Title,
-		code: Int,
-		description: String$1
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("closed")
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("lifecycle"),
-		lifecycle: BrowserTabLifecycle
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("popupBlocked"),
-		reason: Literals(["tab_limit_reached", "denied_scheme"]),
-		url: optional(String$1)
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("siteState"),
-		certificateError: NullOr(BrowserCertificateError),
-		permissionRequest: NullOr(BrowserPermissionRequest)
-	}),
-	Struct({
-		...BrowserTabEventBaseSchema.fields,
-		type: Literal("chrome")
-	})
-]);
-Struct({
-	serverEpoch: NonEmptyString$2,
-	engine: Union([Struct({
-		ok: Literal(true),
-		provider: Literals(["bundled", "external"]),
-		executablePath: String$1,
-		version: NullOr(String$1),
-		running: Boolean$1,
-		sandbox: Boolean$1
-	}), Struct({
-		ok: Literal(false),
-		reason: BrowserEngineFailureReason,
-		message: String$1,
-		fixCommand: NullOr(String$1),
-		libraries: optional(ArraySchema(String$1))
-	})]),
-	warnings: ArraySchema(Literals(["no_fonts"])),
-	tabs: Struct({
-		total: NonNegativeInt$3,
-		live: NonNegativeInt$3,
-		maxTabs: PositiveInt$3
-	}),
-	memorySaver: Struct({
-		enabled: Boolean$1,
-		idleHours: PositiveInt$3
-	})
-});
-//#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
 const NonEmptyString$1 = String$1.check(isMinLength(1));
 const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
@@ -21420,6 +21595,13 @@ Union([
 		latencyMs: NonNegativeInt
 	}),
 	Struct({
+		type: Literal("pointer"),
+		phase: Literals(["move", "click"]),
+		x: Finite,
+		y: Finite,
+		sequence: NonNegativeInt
+	}),
+	Struct({
 		type: Literal("unavailable"),
 		reason: BrowserEngineFailureReason,
 		message: String$1,
@@ -21476,6 +21658,564 @@ Union([
 	}),
 	...BROWSER_DESIGN_VIEWER_OUTPUTS
 ]);
+//#endregion
+//#region ../../packages/contracts/src/browser-automation.ts
+/** Longest any agent browser call may wait (PRD D-19; equals `WAIT_CHUNK_MS` in `src/lib/mcp/tool.ts`). */
+const BROWSER_AUTOMATION_MAX_TIMEOUT_MS = 5e4;
+/** Longest `browser_evaluate` expression and largest evaluate answer (t3code `MAX_EVALUATION_BYTES`). */
+const BROWSER_AUTOMATION_MAX_EVALUATION_BYTES = 64e3;
+const TrimmedNonEmptyString = String$1.check(isTrimmed()).check(isNonEmpty());
+const NonBlankString = String$1.check(makeFilter((value) => value.trim().length > 0 || "Expected a non-blank string."));
+const BoundedUrl = TrimmedNonEmptyString.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const URL_GUIDANCE = "Absolute http(s) URL, or about:blank.";
+const OptionalTimeoutMs = optional(Int.check(isGreaterThan(0)).check(isLessThanOrEqualTo(BROWSER_AUTOMATION_MAX_TIMEOUT_MS))).annotate({ description: "Default 15000. At most 50000." });
+const OptionalExpectUrl = optional(BoundedUrl).annotate({ description: "Refuse the step when the tab's URL is not exactly this." });
+/** A measured viewport; Fill can measure below the selectable minimum (t3code `PreviewRenderedViewportSize`). */
+const BrowserRenderedViewportSize = Struct({
+	width: Int.check(isGreaterThan(0)),
+	height: Int.check(isGreaterThan(0))
+});
+const BrowserAutomationTabTargetFields = { tabId: optional(BrowserTabId) };
+Struct(BrowserAutomationTabTargetFields);
+/** Who drives a tab: an agent, a person in a browser pane, or nobody. */
+const BrowserAutomationTabOwner = Literals([
+	"agent",
+	"human",
+	"unclaimed"
+]);
+/** The agent assigned to a tab (PRD D-15 label). */
+const BrowserAutomationAgent = Struct({
+	id: TrimmedNonEmptyString,
+	label: String$1
+});
+const VISIBLE_DESCRIPTION = "True while a person has this tab open in a dashboard browser pane.";
+/** Why the tab shows the browser's error page instead of the page it tried to load. */
+const BrowserAutomationLoadError = Struct({
+	url: String$1,
+	code: Int,
+	description: String$1
+});
+/** One in-scope tab, as `browser_tabs` lists it. */
+const BrowserAutomationTabSummary = Struct({
+	tabId: BrowserTabId,
+	url: NullOr(String$1),
+	title: NullOr(String$1),
+	owner: BrowserTabOwner,
+	profileId: String$1,
+	hidden: Boolean$1,
+	visible: Boolean$1.annotate({ description: VISIBLE_DESCRIPTION }),
+	agent: NullOr(BrowserAutomationAgent),
+	openerTabId: optional(BrowserTabId),
+	openedByCaller: Boolean$1
+});
+const BrowserAutomationDialogState = Struct({
+	type: String$1,
+	message: String$1,
+	defaultValue: String$1,
+	authChallengeId: optional(String$1)
+});
+const BrowserAutomationFileChooserState = Struct({
+	multiple: Boolean$1,
+	accept: String$1
+});
+Struct({
+	tabId: NullOr(BrowserTabId),
+	url: NullOr(String$1),
+	title: NullOr(String$1),
+	loading: Boolean$1,
+	visible: optional(Boolean$1.annotate({ description: VISIBLE_DESCRIPTION })),
+	loadError: optional(BrowserAutomationLoadError),
+	control: optional(Struct({
+		owner: BrowserAutomationTabOwner,
+		ownedByCaller: Boolean$1,
+		agent: NullOr(BrowserAutomationAgent),
+		generation: Number$1
+	})),
+	dialog: optional(NullOr(BrowserAutomationDialogState)),
+	fileChooser: optional(NullOr(BrowserAutomationFileChooserState)),
+	viewportSetting: optional(BrowserViewportSetting),
+	viewport: optional(BrowserRenderedViewportSize),
+	profileId: optional(String$1),
+	tabs: ArraySchema(BrowserAutomationTabSummary)
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	accept: Boolean$1,
+	promptText: optional(String$1),
+	authChallengeId: optional(String$1)
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	url: optional(BoundedUrl).annotate({ description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.` }),
+	show: optional(Boolean$1.annotate({ description: "Show the tab in the operator's dashboard. Default true for a new tab, false when reusing one." })),
+	reuse: optional(Boolean$1.annotate({ description: "Reuse `tabId`, or your current tab. Default true. False makes a new tab." })),
+	owner: optional(BrowserTabOwner).annotate({ description: "Operator only. Agents' tabs belong to their issue or conversation." })
+}).check(makeFilter((input) => !(input.tabId !== void 0 && input.reuse === false) || "tabId cannot be combined with reuse=false."));
+Struct(BrowserAutomationTabTargetFields);
+Struct(BrowserAutomationTabTargetFields);
+const BrowserAutomationNavigateAction = Literals([
+	"goto",
+	"back",
+	"forward",
+	"reload"
+]);
+const BrowserAutomationReadiness = Literals([
+	"load",
+	"domContentLoaded",
+	"none"
+]);
+Struct({
+	...BrowserAutomationTabTargetFields,
+	action: optional(BrowserAutomationNavigateAction).annotate({ description: "Default 'goto'." }),
+	url: optional(BoundedUrl).annotate({ description: `Website URL for 'goto'. ${URL_GUIDANCE}` }),
+	readiness: optional(BrowserAutomationReadiness).annotate({ description: "Default 'load'. 'none': return at once." }),
+	timeoutMs: OptionalTimeoutMs,
+	expectUrl: OptionalExpectUrl
+}).check(makeFilter((input) => {
+	const action = input.action ?? "goto";
+	if (action === "goto") return input.url !== void 0 || "goto needs a url.";
+	return input.url === void 0 || `${action} does not take a url.`;
+}));
+const ResizeDimension = Int.check(isBetween({
+	minimum: 240,
+	maximum: BROWSER_VIEWPORT_MAX_DIMENSION
+}));
+Struct({
+	...BrowserAutomationTabTargetFields,
+	mode: Literals([
+		"fill",
+		"freeform",
+		"preset"
+	]),
+	preset: optional(BrowserViewportPresetId),
+	width: optional(ResizeDimension),
+	height: optional(ResizeDimension),
+	orientation: optional(BrowserViewportOrientation),
+	timeoutMs: OptionalTimeoutMs
+}).check(makeFilter((input) => {
+	const hasPreset = input.preset !== void 0;
+	const hasWidth = input.width !== void 0;
+	const hasHeight = input.height !== void 0;
+	if (hasWidth !== hasHeight) return "Custom dimensions require both width and height.";
+	if (input.mode === "fill") return !hasPreset && !hasWidth && input.orientation === void 0 ? true : "Fill mode does not accept a preset, dimensions, or orientation.";
+	if (input.mode === "freeform") {
+		if (!hasWidth || !hasHeight || hasPreset || input.orientation !== void 0) return "Freeform mode requires width and height and does not accept a preset or orientation.";
+	} else if (!hasPreset || hasWidth || hasHeight) return "Preset mode requires a preset and does not accept custom dimensions.";
+	if (hasWidth && hasHeight && input.width * input.height > 8294400) return `Custom viewport area must not exceed ${BROWSER_VIEWPORT_MAX_AREA} pixels.`;
+	return true;
+}));
+Struct({
+	tabId: BrowserTabId,
+	setting: BrowserViewportSetting,
+	viewport: optional(BrowserRenderedViewportSize).annotate({ description: "Viewport size after the resize. Omitted when it could not be measured." })
+});
+const BrowserAutomationColorScheme = Literals([
+	"system",
+	"light",
+	"dark"
+]);
+Struct({
+	...BrowserAutomationTabTargetFields,
+	colorScheme: BrowserAutomationColorScheme
+});
+Struct({
+	tabId: BrowserTabId,
+	colorScheme: BrowserAutomationColorScheme
+});
+const BrowserAutomationFindBy = Literals([
+	"role",
+	"text",
+	"label",
+	"placeholder",
+	"alt",
+	"title",
+	"testid"
+]);
+/** A snapshot ref (`aria-ref=<generation>-<native>`); dies on navigation, a dialog, a new snapshot or a handoff. */
+const BrowserAutomationRefTarget = Struct({ ref: TrimmedNonEmptyString });
+/** A CSS selector, or an XPath written `xpath=//…`. */
+const BrowserAutomationSelectorTarget = Struct({ selector: TrimmedNonEmptyString });
+/** A semantic locator: `role` takes `name` and `exact`; the others match their attribute or text. */
+const BrowserAutomationFindTarget = Struct({ find: Struct({
+	by: BrowserAutomationFindBy,
+	value: TrimmedNonEmptyString,
+	name: optional(String$1),
+	exact: optional(Boolean$1)
+}) });
+/** A point in page CSS pixels. */
+const BrowserAutomationPointTarget = Struct({
+	x: Finite,
+	y: Finite
+});
+const BrowserAutomationTarget = Union([
+	BrowserAutomationRefTarget,
+	BrowserAutomationSelectorTarget,
+	BrowserAutomationFindTarget,
+	BrowserAutomationPointTarget
+]);
+/** An element target: every variant except a point. */
+const BrowserAutomationElementTarget = Union([
+	BrowserAutomationRefTarget,
+	BrowserAutomationSelectorTarget,
+	BrowserAutomationFindTarget
+]);
+const BrowserAutomationAction = Literals([
+	"click",
+	"dblclick",
+	"type",
+	"fill",
+	"insertText",
+	"clear",
+	"selectAll",
+	"hover",
+	"focus",
+	"check",
+	"uncheck",
+	"select",
+	"drag",
+	"upload",
+	"press",
+	"scroll",
+	"scrollIntoView",
+	"highlight",
+	"mouseMove",
+	"mouseDown",
+	"mouseUp",
+	"wheel"
+]);
+const MouseButton = Literals([
+	"left",
+	"right",
+	"middle"
+]);
+const KeyModifiers = ArraySchema(Literals([
+	"Alt",
+	"Control",
+	"Meta",
+	"Shift"
+]));
+const UploadPaths = ArraySchema(String$1.check(isNonEmpty())).check(isMaxLength(20));
+const StepFields = {
+	...BrowserAutomationTabTargetFields,
+	timeoutMs: OptionalTimeoutMs,
+	expectUrl: OptionalExpectUrl
+};
+const TargetedFields = {
+	...StepFields,
+	target: BrowserAutomationTarget
+};
+const ElementFields = {
+	...StepFields,
+	target: BrowserAutomationElementTarget
+};
+const OptionalElementFields = {
+	...StepFields,
+	target: optional(BrowserAutomationElementTarget)
+};
+const PointFields = {
+	...StepFields,
+	target: BrowserAutomationPointTarget
+};
+const hasDelta = makeFilter((input) => input.deltaX !== void 0 || input.deltaY !== void 0 || "Provide deltaX or deltaY.");
+Struct({
+	...TargetedFields,
+	button: optional(MouseButton.annotate({ description: "Button. Default left. Right opens the menu." })),
+	clickCount: optional(Int.check(isBetween({
+		minimum: 1,
+		maximum: 3
+	})).annotate({ description: "1 click, 2 double, 3 triple. Default 1." }))
+});
+Struct({
+	...TargetedFields,
+	button: optional(MouseButton)
+});
+Struct(TargetedFields);
+Struct({
+	...OptionalElementFields,
+	text: String$1,
+	clear: optional(Boolean$1.annotate({ description: "Clear the input first. Default false." }))
+});
+Struct({
+	...ElementFields,
+	value: String$1
+});
+Struct({
+	...OptionalElementFields,
+	text: String$1
+});
+Struct(ElementFields);
+Struct(OptionalElementFields);
+Struct({
+	...ElementFields,
+	values: ArraySchema(String$1).check(isMaxLength(100)).annotate({ description: "Empty clears it." })
+});
+Struct({
+	...StepFields,
+	source: BrowserAutomationTarget,
+	target: BrowserAutomationTarget
+});
+Struct({
+	...OptionalElementFields,
+	paths: UploadPaths.annotate({ description: "Files to set. Without a target they answer the open file picker; [] cancels it." })
+});
+Struct({
+	...StepFields,
+	key: Union([Literal(" "), TrimmedNonEmptyString]),
+	modifiers: optional(KeyModifiers)
+});
+Struct({
+	...OptionalElementFields,
+	deltaX: optional(Finite),
+	deltaY: optional(Finite)
+}).check(hasDelta);
+Struct(ElementFields);
+Struct(PointFields);
+Struct({
+	...PointFields,
+	button: optional(MouseButton)
+});
+Struct({
+	...PointFields,
+	deltaX: optional(Finite),
+	deltaY: optional(Finite)
+}).check(hasDelta);
+Struct({
+	action: BrowserAutomationAction,
+	...StepFields,
+	target: optional(BrowserAutomationTarget),
+	source: optional(BrowserAutomationTarget),
+	button: optional(MouseButton),
+	clickCount: optional(Int),
+	text: optional(String$1),
+	value: optional(String$1),
+	clear: optional(Boolean$1),
+	values: optional(ArraySchema(String$1)),
+	paths: optional(ArraySchema(String$1)),
+	key: optional(String$1),
+	modifiers: optional(KeyModifiers),
+	deltaX: optional(Finite),
+	deltaY: optional(Finite)
+});
+const BrowserAutomationEffects = Struct({
+	url: optional(Struct({
+		from: String$1,
+		to: String$1
+	})),
+	title: optional(Struct({
+		from: String$1,
+		to: String$1
+	})),
+	newTabs: ArraySchema(Struct({
+		tabId: optional(BrowserTabId),
+		url: String$1
+	})),
+	blockedPopups: Int,
+	downloads: Int,
+	consoleErrors: ArraySchema(String$1),
+	dialog: NullOr(Struct({
+		type: String$1,
+		message: String$1
+	})),
+	fileChooser: NullOr(BrowserAutomationFileChooserState),
+	/** Omitted while the page is still loading or could not be read; take a snapshot then. */
+	page: optional(Union([Literal("unchanged"), Struct({
+		added: ArraySchema(String$1),
+		removed: ArraySchema(String$1)
+	})])),
+	loading: Boolean$1,
+	settled: Boolean$1
+});
+Struct({
+	result: optional(Unknown),
+	effects: BrowserAutomationEffects
+});
+const BrowserAutomationQueryWhat = Literals([
+	"text",
+	"html",
+	"value",
+	"url",
+	"title",
+	"count",
+	"box",
+	"visible",
+	"enabled",
+	"checked"
+]);
+Struct({
+	...BrowserAutomationTabTargetFields,
+	what: BrowserAutomationQueryWhat,
+	target: optional(BrowserAutomationElementTarget)
+}).check(makeFilter((input) => {
+	if (input.what === "url" || input.what === "title") return input.target === void 0 || `${input.what} does not take a target.`;
+	return input.target !== void 0 || `${input.what} needs a target.`;
+}));
+Struct({
+	value: Unknown,
+	untrusted: Literal(true)
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	expression: TrimmedNonEmptyString.check(isMaxLength(BROWSER_AUTOMATION_MAX_EVALUATION_BYTES)),
+	awaitPromise: optional(Boolean$1.annotate({ description: "Default true." }))
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	target: optional(BrowserAutomationElementTarget),
+	state: optional(Literals(["visible", "hidden"])).annotate({ description: "Wait for the target to be visible or hidden. Default visible." }),
+	text: optional(NonBlankString).annotate({ description: "Case counts." }),
+	url: optional(TrimmedNonEmptyString).annotate({ description: "A glob with * matches the whole URL; anything else matches a substring." }),
+	load: optional(Literals([
+		"load",
+		"domcontentloaded",
+		"networkidle"
+	])),
+	fn: optional(TrimmedNonEmptyString.check(isMaxLength(BROWSER_AUTOMATION_MAX_EVALUATION_BYTES))).annotate({ description: "A JavaScript expression to wait on until it is truthy." }),
+	timeoutMs: OptionalTimeoutMs
+}).check(makeFilter((input) => {
+	if (input.state !== void 0 && input.target === void 0) return "state needs a target.";
+	return input.target !== void 0 || input.text !== void 0 || input.url !== void 0 || input.load !== void 0 || input.fn !== void 0 || "Provide at least one wait condition.";
+}));
+const BrowserAutomationConsoleEntry = Struct({
+	level: String$1,
+	text: String$1,
+	timestamp: String$1,
+	source: optional(String$1)
+});
+const BrowserAutomationNetworkEntry = Struct({
+	url: String$1,
+	method: String$1,
+	status: NullOr(Number$1),
+	failed: Boolean$1,
+	errorText: optional(String$1),
+	timestamp: String$1
+});
+const BrowserAutomationActionEvent = Struct({
+	id: String$1,
+	action: String$1,
+	status: Literals([
+		"running",
+		"succeeded",
+		"failed",
+		"interrupted"
+	]),
+	startedAt: String$1,
+	completedAt: optional(String$1),
+	error: optional(String$1)
+});
+/** Orca snapshot flags applied to the tree after masking (PRD §5.5). */
+const BrowserAutomationSnapshotFlags = Struct({
+	interactive: optional(Boolean$1.annotate({ description: "Keep only interactive elements." })),
+	compact: optional(Boolean$1.annotate({ description: "Drop unnamed structural lines." })),
+	depth: optional(Int.check(isGreaterThanOrEqualTo(1))),
+	selector: optional(TrimmedNonEmptyString).annotate({ description: "Snapshot only the subtree of this CSS or xpath=… selector." }),
+	urls: optional(Boolean$1.annotate({ description: "Keep link URLs. Default false." })),
+	delta: optional(Boolean$1.annotate({ description: "Answer only the lines added and removed since your last delta." })),
+	includeImage: optional(Boolean$1.annotate({ description: "Return a screenshot. Default false." })),
+	save: optional(Boolean$1.annotate({ description: "Save the screenshot and return its path." }))
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	...BrowserAutomationSnapshotFlags.fields
+});
+const BrowserAutomationScreenshotImage = Struct({
+	mimeType: Literal("image/png"),
+	data: String$1,
+	width: Int,
+	height: Int
+});
+const BrowserAutomationSnapshotDelta = Struct({
+	added: ArraySchema(String$1),
+	removed: ArraySchema(String$1)
+});
+Struct({
+	...Struct({
+		url: String$1,
+		title: String$1,
+		loading: Boolean$1,
+		loadError: optional(BrowserAutomationLoadError),
+		visibleText: String$1,
+		accessibilityTree: Unknown,
+		/** Set instead of a full tree when the request asked for `delta` and a baseline existed. */
+		delta: optional(BrowserAutomationSnapshotDelta),
+		consoleEntries: ArraySchema(BrowserAutomationConsoleEntry),
+		networkEntries: ArraySchema(BrowserAutomationNetworkEntry),
+		actionTimeline: ArraySchema(BrowserAutomationActionEvent),
+		screenshot: optional(BrowserAutomationScreenshotImage),
+		screenshotPath: optional(String$1),
+		untrusted: Literal(true)
+	}).fields,
+	screenshot: optional(Struct({
+		width: Int,
+		height: Int
+	}))
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	format: optional(Literals(["png", "jpeg"])),
+	annotate: optional(Boolean$1.annotate({ description: "Draw each snapshot ref's label at its element." })),
+	ifChanged: optional(Boolean$1.annotate({ description: "Answer { unchanged: true } when the page looks the same as last time." })),
+	save: optional(Boolean$1.annotate({ description: "Save the image and return its path." }))
+});
+Struct({
+	mimeType: Literals(["image/png", "image/jpeg"]),
+	data: optional(String$1),
+	width: Int,
+	height: Int,
+	unchanged: optional(Boolean$1),
+	screenshotPath: optional(String$1)
+});
+/** Which private addresses agents may load: `loopback` keeps dev servers on this machine reachable. */
+const BrowserAgentPrivateNetwork = Literals([
+	"loopback",
+	"all",
+	"none"
+]);
+const BrowserAgentAccessPolicy = Struct({
+	organization: String$1,
+	supportUrl: NullOr(String$1),
+	/** The managed policy's locked `browser.agentAccess` value, or null when it does not lock it. */
+	lockedAgentAccess: NullOr(Boolean$1),
+	/** Why the policy file is unusable; agent access is refused while this is set. */
+	invalid: NullOr(String$1)
+});
+Struct({
+	enabled: Boolean$1,
+	projects: Record(String$1, Boolean$1),
+	privateNetwork: BrowserAgentPrivateNetwork,
+	policy: NullOr(BrowserAgentAccessPolicy)
+});
+Struct({
+	enabled: optional(Boolean$1),
+	projects: optional(Record(String$1, NullOr(Boolean$1))),
+	privateNetwork: optional(BrowserAgentPrivateNetwork)
+});
+Literals(Object.keys({
+	browser_agent_only: 403,
+	browser_no_scope: 403,
+	browser_use_disabled: 403,
+	browser_policy_invalid: 403,
+	tab_not_found: 404,
+	browser_no_tab: 404,
+	browser_tab_required: 409,
+	browser_tab_limit: 409,
+	tab_limit_reached: 409,
+	browser_human_control: 409,
+	browser_agent_mismatch: 409,
+	browser_dialog_pending: 409,
+	browser_interrupted: 409,
+	browser_stale_ref: 409,
+	browser_element_not_interactable: 409,
+	browser_expected_url_mismatch: 409,
+	browser_url_blocked: 400,
+	browser_upload_path_denied: 403,
+	browser_evaluate_profile_denied: 403,
+	browser_profile_unattended: 403,
+	browser_policy_locked: 409,
+	browser_timeout: 408,
+	browser_result_too_large: 413,
+	browser_unavailable: 503,
+	bad_request: 400
+}));
 //#endregion
 //#region ../../node_modules/.bun/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {
@@ -34340,6 +35080,11 @@ const BROWSER_PROFILE_SCOPES = [
 	"workspace"
 ];
 const BROWSER_IDENTITY_MODES = ["standard", "chrome"];
+const BROWSER_AGENT_PRIVATE_NETWORK_SETTINGS = [
+	"loopback",
+	"all",
+	"none"
+];
 const BROWSER_SEARCH_ENGINES = [
 	"duckduckgo",
 	"google",
@@ -34408,7 +35153,13 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	defaultZoom: 100,
 	defaultAppearance: "system",
 	defaultViewport: { _tag: "Fill" },
-	downloadsDir: join$1(homedir$1(), "Downloads")
+	downloadsDir: join$1(homedir$1(), "Downloads"),
+	agentAccess: {
+		enabled: true,
+		enabledSet: false,
+		projects: {},
+		privateNetwork: "loopback"
+	}
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -34432,7 +35183,11 @@ function normalizeBrowserConfig(raw, current) {
 	const block = raw;
 	const next = {
 		...current,
-		memorySaver: { ...current.memorySaver }
+		memorySaver: { ...current.memorySaver },
+		agentAccess: {
+			...current.agentAccess,
+			projects: { ...current.agentAccess.projects }
+		}
 	};
 	const engine = block.engine;
 	if (engine !== void 0) {
@@ -34482,7 +35237,29 @@ function normalizeBrowserConfig(raw, current) {
 		if (!isIdentityMode(identity)) throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
 		next.identity = identity;
 	}
+	const access = block.agent_access;
+	if (access !== void 0) normalizeAgentAccess(access, next.agentAccess);
 	return normalizeGeneralSettings(block, next);
+}
+function normalizeAgentAccess(access, next) {
+	if (!isMapping(access)) throw new Error("config.yaml: browser.agent_access must be a mapping");
+	if (access.enabled !== void 0) {
+		if (typeof access.enabled !== "boolean") throw new Error(`config.yaml: browser.agent_access.enabled must be true or false (got: ${String(access.enabled)})`);
+		next.enabled = access.enabled;
+		next.enabledSet = true;
+	}
+	if (access.projects !== void 0) {
+		if (!isMapping(access.projects)) throw new Error("config.yaml: browser.agent_access.projects must be a mapping");
+		for (const [project, value] of Object.entries(access.projects)) {
+			if (typeof value !== "boolean") throw new Error(`config.yaml: browser.agent_access.projects.${project} must be true or false (got: ${String(value)})`);
+			next.projects[project] = value;
+		}
+	}
+	const network = access.private_network;
+	if (network !== void 0) {
+		if (!BROWSER_AGENT_PRIVATE_NETWORK_SETTINGS.includes(network)) throw new Error(`config.yaml: browser.agent_access.private_network must be one of loopback, all, none (got: ${String(network)})`);
+		next.privateNetwork = network;
+	}
 }
 /** PAN-6039 §6.5: the General keys. Invalid values throw at load, like the keys above. */
 function normalizeGeneralSettings(block, next) {
