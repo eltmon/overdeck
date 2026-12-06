@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6201",
   "created": "2026-12-06T15:56:42.396Z",
-  "updated": "2026-12-06T16:21:29.950Z",
+  "updated": "2026-12-06T16:22:00.008Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "pin-background-group-by.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T16:21:29.950Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6201",
+      "claimedAt": "2026-12-06T16:22:00.008Z"
     }
   }
 }
