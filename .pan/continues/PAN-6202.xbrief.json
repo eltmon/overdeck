@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:55:03.048Z",
+  "updated": "2026-12-06T15:57:04.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,9 +180,18 @@
       "doneAt": "2026-12-06T15:54:57.937Z"
     },
     "install-coding-agent-line": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6202",
-      "claimedAt": "2026-12-06T15:55:03.048Z"
+      "claimedAt": "2026-12-06T15:55:03.048Z",
+      "doneAt": "2026-12-06T15:57:04.739Z"
+    },
+    "install-coding-agent-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:57:04.739Z"
+    },
+    "install-coding-agent-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:57:04.739Z"
     }
   }
 }
