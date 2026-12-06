@@ -554,6 +554,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
   lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
   dashboard (PAN-6201).
+- **The Claude Code cost hook appends to `events.jsonl` without archive dedup** —
+  `appendCostEvent` (`costs/events.ts`) appends unconditionally, and
+  `GET /api/costs/summary` sums `readEventsSince` lines without a request-id
+  dedup, so a hook line for a request the backfill already archived is counted
+  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive, and
+  its seen set is loaded once per process. `cost_events` has a UNIQUE partial
+  index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
+  indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
