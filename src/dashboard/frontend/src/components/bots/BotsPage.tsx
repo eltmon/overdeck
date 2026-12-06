@@ -47,10 +47,9 @@ import { groupByRow } from './botAttribution';
 import { BotConnectDialog } from './BotConnectDialog';
 import { BOT_ROW_KIND, machineFacts, parseBotsLink, statusItems, type BotsLink, type StatusItem } from './botModel';
 import { BotRow } from './BotRow';
+import { markBotsHintSeen } from './botsHint';
 import { otherRowActive, useBotsFlowStore } from './botsFlowStore';
 
-/** D-17: the footer icon's one-time hint stops once the page has been opened. */
-export const BOTS_HINT_SEEN_KEY = 'overdeck:bots-hint-seen';
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
 export const FORBIDDEN_NOTICE = 'Only a browser on this machine can connect or manage bots.';
 export const BOTS_TOGETHER_URL = 'https://botstogether.overdeck.ai';
@@ -135,11 +134,7 @@ export function BotsPage() {
 
   // D-17: opening the page ends the footer icon's hint.
   useEffect(() => {
-    try {
-      window.localStorage.setItem(BOTS_HINT_SEEN_KEY, '1');
-    } catch {
-      // Storage may be unavailable (private mode); the hint then shows again next time.
-    }
+    markBotsHintSeen();
   }, []);
 
   // The store changed Public MCP or the relay: refresh what the status line reads.

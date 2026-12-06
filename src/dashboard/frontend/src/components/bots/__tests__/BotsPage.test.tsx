@@ -11,7 +11,8 @@ import type { AccountView } from '../../Settings/anywhere/accountApi';
 import type { AnywhereStatus, McpRelayStatus, PublicMcpStatus } from '../../Settings/anywhere/anywhereApi';
 import { BOT_PLATFORMS } from '../../Settings/anywhere/botSnippets';
 import { parseBotsLink } from '../botModel';
-import { _setBootBotsLinkForTests, BOTS_HINT_SEEN_KEY, BotsPage, FORBIDDEN_NOTICE, UNKNOWN_LINK_NOTICE } from '../BotsPage';
+import { _setBootBotsLinkForTests, BotsPage, FORBIDDEN_NOTICE, UNKNOWN_LINK_NOTICE } from '../BotsPage';
+import { BOTS_HINT_SEEN_KEY } from '../botsHint';
 import { _resetBotsFlowStoreForTests, useBotsFlowStore } from '../botsFlowStore';
 
 const ACCOUNT: AccountView = {
