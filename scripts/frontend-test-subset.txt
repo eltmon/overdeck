@@ -718,6 +718,7 @@ src/lib/__tests__/conversationRewind.test.ts
 src/lib/__tests__/conversationViewRequest.test.ts
 src/lib/__tests__/deckLayoutStore.test.ts
 src/lib/__tests__/deliveredToast.test.ts
+src/lib/__tests__/diffReviewNotes.test.ts
 src/lib/__tests__/displayCurrency.test.ts
 src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
