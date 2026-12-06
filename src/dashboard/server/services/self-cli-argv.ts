@@ -12,7 +12,7 @@ import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
-import { OVERDECK_HOME_SECRET_ENTRIES } from '../../../lib/agent-isolation/policy.js';
+import { OVERDECK_HOME_SECRET_ENTRIES, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT } from '../../../lib/agent-isolation/policy.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { defaultHarnessForModel, harnessIsSandboxed, isolatedTargetFor, type IsolatedCaller } from '../isolated-agent-fence.js';
 import type { SelfCaller } from '../self-caller.js';
@@ -80,7 +80,7 @@ async function workspacePath(value: string, caller: SelfCaller, deps: SelfCliArg
     throw bad('path-outside-workspace', `${value} does not resolve to a path in your workspace`);
   }
   const home = deps.overdeckHome ?? getOverdeckHome();
-  const secret = OVERDECK_HOME_SECRET_ENTRIES.some((entry) => under(resolved, join(home, entry)));
+  const secret = [...OVERDECK_HOME_SECRET_ENTRIES, ...OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT].some((entry) => under(resolved, join(home, entry)));
   if (!under(resolved, workspace) || secret) throw bad('path-outside-workspace', `${value} is outside your workspace`);
   return resolved;
 }
