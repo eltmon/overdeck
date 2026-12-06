@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-5495",
+  "created": "2026-12-06T20:15:04.780Z",
+  "updated": "2026-12-06T20:15:04.781Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gts-eab-module": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:15:04.780Z"
+    },
+    "gts-eab-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:15:04.780Z"
+    },
+    "gts-eab-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:15:04.780Z"
+    },
+    "gts-eab-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:15:04.780Z"
+    },
+    "gts-eab-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:15:04.780Z"
+    },
+    "gts-eab-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:15:04.780Z"
+    }
+  }
+}
