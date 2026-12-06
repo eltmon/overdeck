@@ -1056,6 +1056,11 @@ only when row 4 proves the work landed and row 6 (main-verify) passed; the obser
 says `stale non-terminal artifact` for a present file. A verification run cut short because
 the PR merged after its gates now rewrites its own `running` artifact to `skipped`
 (latest file only, no per-run file) instead of leaving `running` on disk (PAN-4543).
+A verdict that failed only because the CI test job was red (`failedCheck: test` with
+`ciTestHead` set, PAN-6178) is read against the PR's newest test checks: when they are green
+on that head (the failed job was re-run green), the row passes and says the re-run supersedes
+the failure. When that run had skipped local gates (`notRun`), the green re-run makes the
+artifact no verdict instead, settled like a `skipped` one.
 
 Close-out's DoD row 8 (deploy) probes the dashboard's `/api/health` up to 3 times, with a
 5 s timeout per attempt and a 2 s pause between attempts, because the dashboard event loop

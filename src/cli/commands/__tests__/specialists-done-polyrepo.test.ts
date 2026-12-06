@@ -240,6 +240,12 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
 
         expect(mocks.deliverReviewVerdictFeedback).not.toHaveBeenCalled();
         expect(warn).toContain('does not report the rejection yet');
+        // PAN-6190: the untold agent is journaled, so the board shows it.
+        expect(mocks.appendPipelineEntry).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+          type: 'feedback.undelivered',
+          source: 'pan-specialists-done',
+          data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('did not report the rejection yet') }),
+        }));
       });
     });
   });

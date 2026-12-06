@@ -13,6 +13,7 @@ import {
   CandidateTally,
   candidateKind,
   isNoRelayCandidate,
+  MAX_EARLY_CANDIDATES,
   RtcDialAbortedError,
   type RtcPurpose,
   type RtcSignalingPort,
@@ -342,6 +343,135 @@ describe('RtcTransport candidate tallies (PAN-5242 WI-2)', () => {
     expect(bLines).toContainEqual(expect.stringMatching(/^rtc session [0-9a-f]{8} answered$/));
     expect([...aLines, ...bLines]).toContainEqual(expect.stringMatching(/ connected \(direct; gathered \d+ \(host /));
   }, 20_000);
+
+  it('applies trickle candidates that arrive while the offer is still waiting on ICE servers', async () => {
+    // A browser offer carries no a=candidate lines; the phone flushes its trickle burst on the
+    // socket immediately behind the offer. The answerer used to drop that burst because it waits
+    // on the directory for ICE servers before the session exists, so the answer logged received 0
+    // and ICE never paired (direct and relay).
+    const queued: Array<{ session: string; data: SignalData }> = [];
+    let toInitiator: SignalHandler | null = null;
+    let toAnswerer: SignalHandler | null = null;
+    let releaseIce: () => void = () => undefined;
+    const iceGate = new Promise<void>((resolve) => {
+      releaseIce = resolve;
+    });
+    const initiator: RtcSignalingPort = {
+      send(_to, session, _purpose, _relay, data) {
+        queued.push({ session, data });
+      },
+      onSignal(handler) {
+        toInitiator = handler;
+        return () => {
+          toInitiator = null;
+        };
+      },
+      iceServers: async () => [],
+    };
+    const answererLogs = { log: vi.fn(), debug: vi.fn() };
+    const answerer: RtcSignalingPort = {
+      send(_to, session, purpose, relay, data) {
+        setImmediate(() => toInitiator?.(B, session, purpose, relay, data));
+      },
+      onSignal(handler) {
+        toAnswerer = handler;
+        return () => {
+          toAnswerer = null;
+        };
+      },
+      iceServers: async () => {
+        await iceGate;
+        return [];
+      },
+    };
+    const incoming: Duplex[] = [];
+    const dialer = new RtcTransport(initiator, () => undefined);
+    const responder = new RtcTransport(answerer, (raw) => incoming.push(raw), answererLogs);
+    transports.push(dialer, responder);
+
+    const opened = dialer.dial(B, { relay: false, purpose: 'link', signal: new AbortController().signal });
+    // A failure before the await below must not surface as an unhandled rejection.
+    void opened.catch(() => undefined);
+    await vi.waitFor(() => expect(queued.some((frame) => frame.data.sdp?.type === 'offer')).toBe(true));
+    const offer = queued.find((frame) => frame.data.sdp?.type === 'offer')!;
+    const candidates = queued.filter((frame) => frame.data.candidate);
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(offer.data.sdp!.sdp).toContain('a=candidate:');
+    // werift's gathered offer also carries a=end-of-candidates. Leaving that line makes the answerer
+    // ignore every candidate added afterwards, which a phone offer (gathering still open) does not.
+    const stripped = offer.data.sdp!.sdp
+      .split(/\r?\n/)
+      .filter((line) => !line.startsWith('a=candidate:') && line !== 'a=end-of-candidates')
+      .join(offer.data.sdp!.sdp.includes('\r\n') ? '\r\n' : '\n');
+    expect(stripped).not.toContain('a=candidate:');
+    expect(stripped).not.toContain('a=end-of-candidates');
+
+    toAnswerer!(A, offer.session, 'link', false, { sdp: { type: 'offer', sdp: stripped } });
+    const stranger = 'cccccccc-0000-4000-8000-00000000000c';
+    toAnswerer!(stranger, offer.session, 'link', false, {
+      candidate: { candidate: 'candidate:99 1 udp 1 198.51.100.9 9 typ host', sdpMid: '0', sdpMLineIndex: 0 },
+    });
+    for (const frame of candidates) toAnswerer!(A, offer.session, 'link', false, frame.data);
+
+    const debugLines = answererLogs.debug.mock.calls.map(([line]) => line as string);
+    expect(debugLines.some((line) => line.includes('unknown session'))).toBe(false);
+    expect(debugLines).toContain('rtc candidate dropped: session ' + offer.session.slice(0, 8) + ' belongs to 00000000, not cccccccc');
+    expect(debugLines.join('\n')).not.toContain('candidate:');
+
+    releaseIce();
+    await vi.waitFor(() =>
+      expect(answererLogs.log).toHaveBeenCalledWith(
+        expect.stringMatching(/^rtc session [0-9a-f]{8} answer to 00000000 \(direct\): received [1-9]\d* \(host [1-9]\d*, srflx \d+, relay 0\), gathered /),
+      ),
+    );
+    await vi.waitFor(() => expect(incoming).toHaveLength(1));
+    await opened;
+    expect(responder.peerConnectionCount()).toBe(1);
+  }, 20_000);
+
+  it('holds at most MAX_EARLY_CANDIDATES trickle candidates for an offer still waiting on ICE servers', async () => {
+    let toAnswerer: SignalHandler | null = null;
+    let releaseIce: () => void = () => undefined;
+    const iceGate = new Promise<void>((resolve) => {
+      releaseIce = resolve;
+    });
+    const answererLogs = { log: vi.fn(), debug: vi.fn() };
+    const answerer: RtcSignalingPort = {
+      send() {},
+      onSignal(handler) {
+        toAnswerer = handler;
+        return () => {
+          toAnswerer = null;
+        };
+      },
+      iceServers: async () => {
+        await iceGate;
+        return [];
+      },
+    };
+    const responder = new RtcTransport(answerer, () => undefined, answererLogs);
+    transports.push(responder);
+    const session = 'dddddddd-0000-4000-8000-00000000000d';
+    toAnswerer!(A, session, 'link', false, { sdp: { type: 'offer', sdp: 'v=0' } });
+    for (let i = 0; i < MAX_EARLY_CANDIDATES + 2; i++) {
+      toAnswerer!(A, session, 'link', false, {
+        candidate: { candidate: `candidate:${i} 1 udp 1 198.51.100.${i % 250} 9 typ host`, sdpMid: '0', sdpMLineIndex: 0 },
+      });
+    }
+    const capped = answererLogs.debug.mock.calls
+      .map(([line]) => line as string)
+      .filter((line) => line === `rtc candidate dropped: session dddddddd already holds ${MAX_EARLY_CANDIDATES} early candidates`);
+    expect(capped).toHaveLength(2);
+    // The held candidates reach the peer connection once ICE servers arrive: exactly the first 64.
+    releaseIce();
+    await vi.waitFor(() =>
+      expect(answererLogs.log).toHaveBeenCalledWith(
+        expect.stringMatching(
+          new RegExp(`^rtc session dddddddd answer to 00000000 \\(direct\\): received ${MAX_EARLY_CANDIDATES} \\(host ${MAX_EARLY_CANDIDATES}, srflx 0, relay 0\\), gathered `),
+        ),
+      ),
+    );
+  });
 });
 
 describe('RtcTransport relay fail-fast (PAN-5242 WI-3)', () => {
@@ -466,7 +596,8 @@ describe('RtcTransport ICE restart (PAN-5046 FR-6)', () => {
     const s8 = p.session.slice(0, 8);
     expect(lines).toContain(`rtc session ${s8} ice restart from 00000000`);
     expect(lines.filter((line) => line === `rtc session ${s8} answered`)).toHaveLength(2);
-    expect(lines.some((line) => line.includes('a new offer replaced it'))).toBe(false);
+    // The replace line reads "a new offer (session X) replaced it" (PAN-6156); match its stable tail.
+    expect(lines.some((line) => line.includes('replaced it'))).toBe(false);
     expect([...lines, ...bLogs.debug.mock.calls.map(([line]) => line as string)].some((line) => line.includes('v=0'))).toBe(false);
     expect(b.peerConnectionCount()).toBe(1);
     // The machine sends no candidate of the new generation before its answer.

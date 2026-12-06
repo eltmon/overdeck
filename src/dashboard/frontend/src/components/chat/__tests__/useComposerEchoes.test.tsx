@@ -1,8 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetComposerStore, useComposerStore } from '../../../lib/composerStore';
 import { TURN_STALL_MS } from '../../../lib/workingPhase';
-import { useComposerEchoes } from '../useComposerEchoes';
+import { useComposerEchoes, type TranscriptSource } from '../useComposerEchoes';
+import type { MessagesResponse } from '../messagesQuery';
 import type { ChatMessage } from '../chat-types';
 
 const CONV = 'echo-hook';
@@ -68,5 +70,88 @@ describe('transcript confirmation delays', () => {
     expect(store().byConversation[CONV].failed).toHaveLength(1);
     rerender({ name: CONV, messages: [{ id: 'echo', role: 'user', text: 'hello', createdAt: new Date().toISOString() }] });
     expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+});
+
+describe('server transcript check before not-found', () => {
+  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const accept = () => {
+    store().addOptimistic(CONV, 'hello', 0, { clientMessageId: 'id', echoBaselineIds: [] });
+    store().acknowledgeOptimistic(CONV, 'hello', 'id');
+  };
+  const response = (messages: ChatMessage[], streaming: boolean): MessagesResponse => ({ messages, workLog: [], streaming });
+  // The panel's messages query: a real QueryClient, so fetchQuery's caching is in the loop.
+  const sourceFor = (queryFn: TranscriptSource['queryFn'], staleTime = 30_000): TranscriptSource => ({
+    queryClient: new QueryClient({ defaultOptions: { queries: { staleTime } } }),
+    queryKey: ['conversation-messages', CONV],
+    queryFn,
+  });
+
+  it('clears the bubble without a warning when the server transcript has the record but the live feed missed it', async () => {
+    accept();
+    const queryFn = vi.fn(async () => response(
+      [{ id: 'echo', role: 'user', text: 'hello', createdAt: new Date(Date.now() + 1_000).toISOString() }],
+      false,
+    ));
+    const source = sourceFor(queryFn);
+    const { result } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(result.current).toEqual([]);
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+
+  it('does not warn while the server says the agent is working', async () => {
+    accept();
+    const queryFn = vi.fn(async () => response([], true));
+    const source = sourceFor(queryFn);
+    const { result } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(result.current[0]).toMatchObject({ deliveryState: 'accepted' });
+    expect(store().byConversation[CONV].failed).toEqual([]);
+  });
+
+  it('warns when the server transcript also lacks the record and the agent is idle', async () => {
+    accept();
+    const source = sourceFor(vi.fn(async () => response([], false)));
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
+  });
+
+  it('reads the server even when the cached transcript is fresh', async () => {
+    accept();
+    const queryFn = vi.fn(async () => response([], false));
+    // Cached data the client still calls fresh when the timer fires.
+    const source = sourceFor(queryFn, Infinity);
+    source.queryClient.setQueryData(source.queryKey, response([], false));
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not warn when the server read fails, and checks again after another stall interval', async () => {
+    accept();
+    const queryFn = vi.fn<TranscriptSource['queryFn']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response([], false));
+    const source = sourceFor(queryFn);
+    const { rerender } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV].failed).toEqual([]);
+    // A re-render passes a new source object; that must not re-run the effect,
+    // which would clear the retry timer and read again at once.
+    rerender();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    // The retry re-arms the timer on the re-render that act flushes; it is due at once.
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(store().byConversation[CONV].failed).toMatchObject([{ notFoundInTranscript: true }]);
   });
 });

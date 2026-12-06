@@ -214,7 +214,7 @@ members wait for the next one. Merging a strike before its bot review asks
 first too. There is no opaque "Ship batch" button: a batch builds itself,
 and nothing reaches `main` until you say so. To retire a batch that must not
 merge, run `pan merge void <batch> --reason "<why>"`: the batch is voided with
-your reason, its UAT stack stops, and its worktree and branches are removed on
+your reason, Overdeck tries to stop its UAT stack (the command says whether it stopped; cleanup retries if not), and its worktree and branches are removed on
 the next merge-train tick. With the train on, that tick may build a fresh batch
 from the features that are still ready.
 

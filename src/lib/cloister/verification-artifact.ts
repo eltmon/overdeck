@@ -58,6 +58,12 @@ export interface VerificationArtifact {
   via?: 'ci';
   /** Short head sha a per-run write was recorded against. */
   head8?: string;
+  /**
+   * PAN-6178: the PR head (eight chars) whose red CI test job failed the `test`
+   * gate of this run. `head8` is the workspace HEAD, which can be the worker's
+   * own sync merge, so only this names the head CI judged.
+   */
+  ciTestHead?: string;
   /** Immutable per-run file this artifact was written to — terminal writes only (PAN-3847). */
   path?: string;
 }
@@ -95,6 +101,8 @@ export function writeVerificationArtifact(
     notRun?: string[];
     /** PAN-3965: the run records a CI result, not a host gate run. */
     via?: 'ci';
+    /** PAN-6178: the PR head whose red CI test job failed the `test` gate. */
+    ciTestHead?: string;
     /** Per-run writes only: false leaves verification-latest.json untouched. */
     updateLatest?: boolean;
     /** PAN-5760: the run reached no verdict (a gate's container was down). Latest-only, outcome 'skipped'. */
@@ -134,6 +142,7 @@ export function writeVerificationArtifact(
     ...(options?.testsMode ? { testsMode: { ...options.testsMode } } : {}),
     ...(options?.notRun && options.notRun.length > 0 ? { notRun: [...options.notRun] } : {}),
     ...(options?.via ? { via: options.via } : {}),
+    ...(options?.ciTestHead ? { ciTestHead: options.ciTestHead } : {}),
     ...(isRunWrite && options?.head8 ? { head8: options.head8 } : {}),
   };
   mkdirSync(join(workspacePath, '.overdeck'), { recursive: true });

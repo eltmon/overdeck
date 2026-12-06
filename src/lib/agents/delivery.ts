@@ -497,7 +497,7 @@ export async function deliverAgentMessage(
   // crash-independent component enforces the key across the complete side
   // effect. Everything below this branch is the unkeyed cascade.
   if (dedupKey !== undefined) {
-    return completeDelivery(await deliverKeyedAgentMessage(normalizedId, message, caller, resolvedMethod ?? 'auto', hostTransport, dedupKey));
+    return completeDelivery(await deliverKeyedAgentMessage(normalizedId, message, caller, resolvedMethod ?? 'auto', hostTransport, dedupKey, state?.harness));
   }
 
   if (resolvedMethod === 'tmux') {
@@ -704,16 +704,15 @@ async function deliverKeyedAgentMessage(
   resolvedMethod: 'auto' | 'supervisor' | 'channels' | 'tmux',
   hostTransport: HostTransport | null,
   dedupKey: string,
+  harness?: string,
 ): Promise<DeliveryResult> {
-  if (hostTransport) {
-    throw new Error(
-      `MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${hostDisplayName(hostTransport)} tier cannot enforce a dedup key`,
-    );
-  }
-  if (resolvedMethod === 'channels') {
-    throw new Error(
-      `MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the Channels tier cannot enforce a dedup key`,
-    );
+  // Tiers that keep no key store refuse; keyed callers retry once unkeyed. PAN-6190: a Codex app-server
+  // agent has no PTY supervisor or pane (tiers below fail on tmux); a stale socket of another harness doesn't count.
+  const unkeyedOnly = hostTransport ? hostDisplayName(hostTransport)
+    : resolvedMethod === 'channels' ? 'Channels'
+      : resolvedMethod === 'auto' && (harness ?? 'codex') === 'codex' && existsSync(join(overdeckHomeForSockets(), 'sockets', `appserver-${normalizedId}.sock`)) ? 'Codex app-server' : null;
+  if (unkeyedOnly) {
+    throw new Error(`MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${unkeyedOnly} tier cannot enforce a dedup key`);
   }
   if (resolvedMethod === 'tmux') {
     return deliverKeyedViaTmux(normalizedId, message, caller, dedupKey);
