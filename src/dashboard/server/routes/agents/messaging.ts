@@ -16,10 +16,13 @@ import {
 } from '../../../../lib/composer-commands/confirmations.js';
 import { ComposerCommandParseError } from '../../../../lib/composer-commands/parser.js';
 import {
+  ComposerCommandRefusedError,
   composerCommandResultHttpStatus,
   handleComposerCommandMessage,
   isComposerCommandMessage,
+  type ComposerCommandAuthorizer,
 } from '../../../../lib/composer-commands/router.js';
+import { composerCommandAuthorizerForRequest } from '../../composer-command-authorization.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { validateOrigin } from '../origin-validation.js';
@@ -33,6 +36,8 @@ type SendAgentMessageResult =
 /** PAN-4292: `steer` interrupts the running turn (the body's `deliverAs: 'steer'`). */
 export interface AgentMessageOptions {
   steer?: boolean;
+  /** PAN-6231: the route's decision on composer commands; absent means the sender runs none. */
+  authorizeComposerCommand?: ComposerCommandAuthorizer;
 }
 
 async function sendAgentMessage(id: string, message: string, options: AgentMessageOptions = {}): Promise<SendAgentMessageResult> {
@@ -94,6 +99,7 @@ export async function handleAgentMessage(
       const result = await handleComposerCommandMessage({
         message,
         confirmation,
+        authorize: options.authorizeComposerCommand,
         target: {
           kind: 'agent',
           id,
@@ -112,6 +118,10 @@ export async function handleAgentMessage(
         error: error.message,
         code: error.code,
       }, { status: 422 });
+    }
+    // PAN-6231: a refused composer command is not run and is not delivered as text.
+    if (error instanceof ComposerCommandRefusedError) {
+      return jsonResponse({ error: error.message, code: error.code }, { status: 403 });
     }
     if (!(error instanceof ComposerCommandParseError)) throw error;
     const status = error.code === 'unknown-command' ? 404 : error.code === 'unknown-flag' ? 422 : 400;
@@ -177,7 +187,10 @@ function postAgentMessageLikeRoute(path: `/${string}`) {
         id,
         message,
         composerCommandConfirmationFromBody(body as Record<string, unknown>),
-        deliverAs === 'steer' ? { steer: true } : {},
+        {
+          ...(deliverAs === 'steer' ? { steer: true } : {}),
+          authorizeComposerCommand: composerCommandAuthorizerForRequest(request),
+        },
       ));
     })),
   );
