@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T01:48:24.153Z",
+  "updated": "2026-12-06T01:48:33.090Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -238,6 +238,11 @@
     "phone-rpc-tags-log-and-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T01:48:24.153Z"
+    },
+    "directory-connecting-on-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6156",
+      "claimedAt": "2026-12-06T01:48:33.089Z"
     }
   }
 }
