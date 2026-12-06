@@ -2,7 +2,8 @@
  * Operator routes for Public MCP through the overdeck.ai relay (PAN-5494 FR-1 to FR-3).
  *
  * - `GET /api/mcp/relay` answers the relay switch, hostname, URL, one state, an operator
- *   message, the certificate expiry and retry time, and `ctAlert` (reserved for S-G, #5496).
+ *   message, the certificate expiry and retry time, and `ctAlert` from the Certificate
+ *   Transparency watch (S-G, PAN-5496), read from disk so it shows while the relay is off.
  * - `PUT /api/mcp/relay` with `{ enabled: true }` reads the signed-in account, claims the
  *   relay hostname from the account service, saves `mcp.public.relay` and applies it to the
  *   relay service. `{ enabled: false }` saves the switch off and never reads the account.
@@ -21,6 +22,8 @@ import { hostsMachineLinks } from '../../../lib/boot-gates.js';
 import { isPublicMcpEnabled, isPublicMcpRelayEnabled, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { savePublicMcpRelay } from '../../../lib/mcp/public-mcp-write.js';
 import type { RelayCertificateStatus } from '../../../lib/mcp/relay/cert-manager.js';
+import { relayCertDir } from '../../../lib/mcp/relay/cert-store.js';
+import { readRelayCtAlert } from '../../../lib/mcp/relay/ct-state.js';
 import { jsonResponse } from '../http-helpers.js';
 import {
   applyMcpRelayConfig,
@@ -41,7 +44,7 @@ export interface McpRelayRouteStatus {
   error: string | null; // a message for the operator, never a code, token or ticket
   certificateExpiresAt: string | null; // ISO notAfter of the serving certificate
   certificateRetryAt: string | null; // ISO time of the next certificate attempt during a back-off
-  ctAlert: boolean | null; // reserved for S-G (#5496): always null until the CT watch ships
+  ctAlert: boolean | null; // PAN-5496: null = no Certificate Transparency check on record, true = an unexpired certificate this machine did not obtain
 }
 
 export interface McpRelayRouteDeps {
@@ -54,6 +57,7 @@ export interface McpRelayRouteDeps {
   hostname: () => string | null;
   tunnel: () => McpRelayTunnelStatus;
   certificate: () => RelayCertificateStatus;
+  ctAlert: (hostname: string) => Promise<boolean | null>;
 }
 
 export const NOT_PRIMARY_MESSAGE = 'Only the primary dashboard on this machine can run the overdeck.ai relay.';
@@ -81,11 +85,12 @@ function rejectRequest(request: HttpServerRequest.HttpServerRequest, mutation: b
 /** D-4: the first matching row wins. */
 export function relayRouteStatus(input: {
   enabled: boolean; hostname: string | null; hostsRelay: boolean; tunnel: McpRelayTunnelStatus; cert: RelayCertificateStatus;
+  ctAlert: boolean | null;
 }): McpRelayRouteStatus {
   const { enabled, hostname, tunnel, cert } = input;
   const at = (state: McpRelayRouteState, error: string | null): McpRelayRouteStatus => ({
     enabled, hostname, url: hostname ? `https://${hostname}/mcp` : null, state, error,
-    certificateExpiresAt: cert.expiresAt, certificateRetryAt: cert.nextAttemptAt, ctAlert: null,
+    certificateExpiresAt: cert.expiresAt, certificateRetryAt: cert.nextAttemptAt, ctAlert: input.ctAlert,
   });
   if (!enabled) return at('off', null);
   if (!input.hostsRelay) return at('error', NOT_PRIMARY_MESSAGE);
@@ -125,13 +130,18 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
     hostname: publicMcpRelayHostname,
     tunnel: getMcpRelayTunnelStatus,
     certificate: getMcpRelayCertificateStatus,
+    ctAlert: (hostname) => readRelayCtAlert(relayCertDir(), hostname, Date.now()),
     ...overrides,
   };
 
-  const current = (): McpRelayRouteStatus => relayRouteStatus({
-    enabled: deps.isEnabled(), hostname: deps.hostname(), hostsRelay: deps.hostsRelay(),
-    tunnel: deps.tunnel(), cert: deps.certificate(),
-  });
+  async function currentStatus(): Promise<McpRelayRouteStatus> {
+    const hostname = deps.hostname();
+    const ctAlert = hostname === null ? null : await deps.ctAlert(hostname).catch(() => null);
+    return relayRouteStatus({
+      enabled: deps.isEnabled(), hostname, hostsRelay: deps.hostsRelay(),
+      tunnel: deps.tunnel(), cert: deps.certificate(), ctAlert,
+    });
+  }
 
   /** The D-6 sequence after validation. Never rejects: every failure maps to a row. */
   async function change(enabled: boolean): Promise<PutOutcome> {
@@ -156,7 +166,7 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
       return refusal(500, 'config_write_failed', CONFIG_WRITE_MESSAGE);
     }
     await deps.apply().catch(() => console.warn('[mcp-relay] apply failed'));
-    return { status: 200, body: current() };
+    return { status: 200, body: await currentStatus() };
   }
 
   // Single flight: each PUT waits for the previous one, so claim, save and apply never interleave.
@@ -171,7 +181,7 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const rejected = rejectRequest(request, false);
     if (rejected) return rejected;
-    return json(current());
+    return json(yield* Effect.promise(() => currentStatus()));
   })));
 
   const putRoute = HttpRouter.add('PUT', '/api/mcp/relay', httpHandler(Effect.gen(function* () {

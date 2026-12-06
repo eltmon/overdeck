@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T20:45:26Z · model: claude-opus-5-5 · open: 774_
+_Last sequenced: 2026-12-06T21:10:32Z · model: claude-opus-5-5 · open: 775_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-06T20:45:26Z · model: claude-opus-5-5 · open: 774_
 | 2 | PAN-6220 | M | high | ok |  |  | Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7. |
 | 3 | PAN-6219 | M | medium | ok |  | PAN-6218 | Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route. |
 | 4 | PAN-6221 | M | high | ok |  |  | Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill. |
+| 5 | PAN-6223 | S | medium | ok |  |  | Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -246,7 +247,7 @@ _Last sequenced: 2026-12-06T20:45:26Z · model: claude-opus-5-5 · open: 774_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; PR merged, now verifying on main. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -798,6 +799,10 @@ New in-pipeline child of the browser epic PAN-6035. It needs the /bots route fro
 
 New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.
 
+### PAN-6223 (rank 5)
+
+New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1098,10 +1103,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-6093 (rank 24)
-
-New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1109,10 +1110,10 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T20:45:26Z",
+  "generatedAt": "2026-12-06T21:10:32Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 774,
+  "openCount": 775,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1165,6 +1166,19 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "dependsOn": [],
       "why": "Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill.",
       "rationale": "New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6223",
+      "rank": 5,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font.",
+      "rationale": "New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4242,8 +4256,8 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "score": 54,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started.",
-      "rationale": "Rank kept at 200; the only delta is the planning label, and the body is unchanged.",
+      "why": "Refresh public token spend report and Gource video; PR merged, now verifying on main.",
+      "rationale": "Rank kept at 200 (in pipeline); the delta is the merged and verifying-on-main labels, with no body change.",
       "gate": "auto",
       "planning": "auto"
     },

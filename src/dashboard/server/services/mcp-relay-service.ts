@@ -17,6 +17,8 @@
  * `startAnywhere` passes as `deps.certificates`; without it no certificate is ordered.
  * S-F (PAN-5495) hands that factory a `fetchEab` that re-reads the account and asks it for a
  * Google Trust Services EAB key, exactly as tickets are fetched.
+ * S-G (PAN-5496) runs the Certificate Transparency watch from `deps.ctWatch`, which only
+ * `startAnywhere` passes; without it nothing queries crt.sh.
  *
  * Logs carry the state and an error code only: never a ticket, a token or key material.
  */
@@ -31,6 +33,7 @@ import type {
   RelayCertificatesFactory,
   RelayCertificateStatus,
 } from '../../../lib/mcp/relay/cert-manager.js';
+import type { RelayCtWatchFactory, RelayCtWatchHandle } from '../../../lib/mcp/relay/ct-watch.js';
 import { acceptRelayStream, createRelayCertificateSlot } from '../../../lib/mcp/relay/tls-ingress.js';
 import {
   defaultRelaySocketFactories,
@@ -65,6 +68,8 @@ export interface McpRelayServiceDeps {
   random: () => number;
   /** Creates the certificate manager; omitted, no certificate is ordered (D-12). */
   certificates: RelayCertificatesFactory;
+  /** PAN-5496: creates the Certificate Transparency watch; omitted, nothing queries crt.sh. */
+  ctWatch: RelayCtWatchFactory;
 }
 
 const MESSAGES = {
@@ -75,6 +80,7 @@ const MESSAGES = {
 
 let client: RelayTunnelClient | null = null;
 let certificates: RelayCertificates | null = null;
+let ctWatch: RelayCtWatchHandle | null = null;
 /** The state when no client runs: off, or an error found before one could start. */
 let idle: Pick<McpRelayTunnelStatus, 'state' | 'error'> = { state: 'off', error: null };
 let lastDeps: Partial<McpRelayServiceDeps> = {};
@@ -160,6 +166,7 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
         },
       })
     : null;
+  ctWatch = deps.ctWatch ? deps.ctWatch({ hostname }) : null;
   client = new RelayTunnelClient({
     controlUrl: control.url,
     hostname,
@@ -180,6 +187,7 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
   });
   client.start();
   void certificates?.start();
+  ctWatch?.start();
 }
 
 export function stopMcpRelayTunnel(): void {
@@ -188,6 +196,8 @@ export function stopMcpRelayTunnel(): void {
   client = null;
   certificates?.stop();
   certificates = null;
+  ctWatch?.stop();
+  ctWatch = null;
   for (const socket of delivered) socket.destroy();
   delivered.clear();
   setIdle('off', null);

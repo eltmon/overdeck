@@ -49,6 +49,7 @@ const save = vi.fn(async (patch: { enabled: boolean; hostname?: string }) => {
   if (patch.hostname !== undefined) hostname = patch.hostname;
 });
 const apply = vi.fn(async () => true);
+const ctAlert = vi.fn(async (_hostname: string): Promise<boolean | null> => null);
 
 const app = Layer.mergeAll(
   remoteRequestGateLayer,
@@ -62,6 +63,7 @@ const app = Layer.mergeAll(
     hostname: () => hostname,
     tunnel: () => tunnel,
     certificate: () => cert,
+    ctAlert: (host) => ctAlert(host),
   }),
 );
 
@@ -96,7 +98,8 @@ beforeEach(() => {
   primary = true;
   tunnel = { state: 'off', error: null, hostname: null, hasCertificate: false };
   cert = NO_CERT;
-  for (const fn of [readAccount, claim, save, apply]) fn.mockClear();
+  for (const fn of [readAccount, claim, save, apply, ctAlert]) fn.mockClear();
+  ctAlert.mockImplementation(async () => null);
   readAccount.mockImplementation(async () => ACCOUNT);
   claim.mockImplementation(async () => ({ ok: true, hostname: HOST }));
   save.mockImplementation(async (patch) => {
@@ -173,6 +176,53 @@ describe('/api/mcp/relay (PAN-5494)', () => {
       expect((await send('GET', asInternal)).json).toMatchObject({
         certificateExpiresAt: '2027-03-01T00:00:00.000Z', certificateRetryAt: '2027-02-01T00:00:00.000Z',
       });
+    });
+  });
+
+  describe('ctAlert from the Certificate Transparency watch (PAN-5496)', () => {
+    it('reports true with the relay online and with the relay off', async () => {
+      ctAlert.mockImplementation(async () => true);
+      enabled = true;
+      hostname = HOST;
+      tunnel = { state: 'online', error: null, hostname: HOST, hasCertificate: true };
+      expect((await send('GET', asInternal)).json).toMatchObject({ state: 'online', ctAlert: true });
+      expect(ctAlert).toHaveBeenLastCalledWith(HOST);
+
+      enabled = false;
+      expect((await send('GET', asInternal)).json).toMatchObject({ state: 'off', ctAlert: true });
+    });
+
+    it('reports false from the dep', async () => {
+      ctAlert.mockImplementation(async () => false);
+      hostname = HOST;
+      expect((await send('GET', asInternal)).json).toMatchObject({ ctAlert: false });
+    });
+
+    it('reports null without a hostname and never asks the dep', async () => {
+      ctAlert.mockImplementation(async () => true);
+      enabled = true;
+      const got = await send('GET', asInternal);
+      expect(got.json).toMatchObject({ hostname: null, ctAlert: null });
+      expect(ctAlert).not.toHaveBeenCalled();
+    });
+
+    it('reports null with status 200 when the dep rejects', async () => {
+      ctAlert.mockImplementation(async () => {
+        throw new Error('disk');
+      });
+      hostname = HOST;
+      const got = await send('GET', asInternal);
+      expect(got.status).toBe(200);
+      expect(got.json).toMatchObject({ ctAlert: null });
+    });
+
+    it('carries the dep value in a successful PUT answer', async () => {
+      ctAlert.mockImplementation(async () => false);
+      enabled = true;
+      hostname = HOST;
+      const got = await put(false);
+      expect(got.status).toBe(200);
+      expect(got.json).toMatchObject({ state: 'off', ctAlert: false });
     });
   });
 

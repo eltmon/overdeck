@@ -64,6 +64,9 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 | `src/lib/mcp/relay/cert-store.ts` | The certificate files in `~/.overdeck/mcp-relay/`: secret writes, certificate inspection, `issued.json` and `acme-state.json` (PAN-5493). |
 | `src/lib/mcp/relay/acme.ts` | The `CertificateAuthority` port, its error codes, `OVERDECK_ACME_DIRECTORY` resolution and the `acme-client` TLS-ALPN-01 adapter (PAN-5493). |
 | `src/lib/mcp/relay/cert-manager.ts` | `RelayCertificateManager`: when to order, one order per process, the slot, back-off and status; `createDefaultRelayCertificates` (PAN-5493). |
+| `src/lib/mcp/relay/ct-log.ts` | crt.sh lookup and parsing, serial normalization (PAN-5496). |
+| `src/lib/mcp/relay/ct-state.ts` | `ct-watch.json` and `readRelayCtAlert` (PAN-5496). |
+| `src/lib/mcp/relay/ct-watch.ts` | `runCtCheck`, `RelayCtWatch`, `createDefaultRelayCtWatch` (PAN-5496). |
 | `src/dashboard/server/services/mcp-relay-service.ts` | The process singleton: start, stop, restart and status on a primary dashboard; `applyMcpRelayConfig()` after a config write (PAN-5494). |
 | `src/dashboard/server/routes/mcp-relay.ts` | GET/PUT /api/mcp/relay: the Settings switch, the enable flow and the route status (PAN-5494). |
 
@@ -99,7 +102,7 @@ The route reports one state; the first matching row wins:
 | the tunnel is online without one | `certificate` | the certificate manager's last error |
 | otherwise (`off` or `connecting` tunnel) | `connecting` | none |
 
-The answer also carries `hostname`, `url` (`https://<hostname>/mcp`), `certificateExpiresAt`, `certificateRetryAt` and `ctAlert` (always `null` until the CT watch, #5496, ships). A refused enable writes nothing and answers `{ error, message }`: 409 `signed_out`, 500 `account_unreadable`, 403 `relay_addon_required` (the account service's message), 409 `unauthorized`, 409 for a refused claim below 500 (for example `hostname_limit`) and 502 at 500 or above, 502 `account_unreachable`, and 500 `config_write_failed`. No answer carries the access token.
+The answer also carries `hostname`, `url` (`https://<hostname>/mcp`), `certificateExpiresAt`, `certificateRetryAt` and `ctAlert` (`null` until the first Certificate Transparency check, then `true` while an unexpired certificate this machine did not obtain is logged; see "Certificate Transparency watch"). A refused enable writes nothing and answers `{ error, message }`: 409 `signed_out`, 500 `account_unreadable`, 403 `relay_addon_required` (the account service's message), 409 `unauthorized`, 409 for a refused claim below 500 (for example `hostname_limit`) and 502 at 500 or above, 502 `account_unreachable`, and 500 `config_write_failed`. No answer carries the access token.
 
 ## Machine certificates (PAN-5493)
 
@@ -115,6 +118,7 @@ The machine gets and renews its own Let's Encrypt certificate for its relay host
 | `cert.pem` | The serving certificate chain. The key and certificate are replaced as a pair (key first); a mismatched pair loads as "no certificate". |
 | `issued.json` | Every certificate this machine obtained (schema below). |
 | `acme-state.json` | The back-off after a failed order: `{ "v": 1, "hostname", "failures", "retryAt", "primaryFailures", "primaryRateLimited" }` (ms). `primaryFailures` and `primaryRateLimited` are the fallback counters (PAN-5495); a file without them reads as `0` and `false`. Deleted after a success. |
+| `ct-watch.json` | The last successful Certificate Transparency check and every unknown certificate seen (PAN-5496). |
 
 **When it orders.** The manager checks when the tunnel goes `online` (the first `ready` frame, and every reconnect) and every 12 h. It orders only while the tunnel is online, because validation reaches the machine only through it. A stored certificate that parses, covers the hostname, matches its key and has not expired is served. It is renewed (and still served until the replacement arrives) when either holds:
 
@@ -173,6 +177,39 @@ Let's Encrypt allows 50 new certificates per 7 days for all of `overdeck.ai`, an
 **`fallback_unavailable`.** The EAB key could not be obtained: the machine is signed out, the account has no relay add-on, the account service has no `GTS_SERVICE_ACCOUNT_JSON` (`/healthz` shows `"gtsEab":false`), Google refused, or the network failed. The Settings panel shows the message as is: the add-on message, or `Google Trust Services is unavailable: <reason>`, never a token or key.
 
 **Logs.** `cert=ordering ca=<primary|fallback>`, `cert=issued expiresAt=<iso> ca=<CA id>` and `cert=failed code=<code> ca=<primary|fallback> retryAt=<iso> message=…`.
+
+## Certificate Transparency watch (PAN-5496)
+
+Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certificate for a user's relay hostname and decrypt that user's MCP traffic at the relay. Every publicly trusted certificate is logged in Certificate Transparency (CT) logs, so such a certificate is public evidence. The machine looks for that evidence once a day and warns the user. This watch is what makes the privacy claim "overdeck.ai cannot read MCP traffic without a detectable attack" true.
+
+**Two queries.** Each run asks crt.sh for `https://crt.sh/?q=<hostname>&output=json` and for `https://crt.sh/?q=*.mcp.overdeck.ai&output=json` (the zone wildcard, `'*.' + hostname.slice(hostname.indexOf('.') + 1)`). An exact-hostname query does not return a wildcard certificate that covers the hostname, and a `*.mcp.overdeck.ai` certificate would be the cheapest interception for the zone owner (one certificate for every user), so the wildcard needs its own query. No legitimate Overdeck component obtains a zone wildcard: machines order one exact name each, and the relay's own certificate is for `mcp-relay.overdeck.ai`, outside the zone. Requests carry only `User-Agent: overdeck-ct-watch` and `Accept: application/json`; both names sent are already public in CT logs.
+
+**Unknown certificates.** A crt.sh row counts only when its `common_name` or one of its `name_value` lines (lowercased, trimmed) equals the hostname or the zone wildcard. crt.sh lists a precertificate and its certificate as two rows with the same serial, so rows are deduplicated by serial. A counted row is unknown when its normalized serial (lowercase, no colons or whitespace, no leading zeros; crt.sh keeps a leading `00` byte that `issued.json` does not) matches no serial of an `issued.json` entry for this hostname. Entries for a past hostname of this machine never make a row known.
+
+**Schedule.** `RelayCtWatch` ticks every 10 minutes while the relay service runs (relay switch on, primary dashboard); the first tick is 10 minutes after start. A tick does nothing until `issued.json` has an entry for the hostname. The first run is due 10 minutes after the earliest `obtainedAt` for the hostname, later runs 24 hours after the last successful run (`checkedAt` in `ct-watch.json`), so the due time survives dashboard restarts. A dashboard that restarts more often than every 10 minutes for a whole day skips that day's run.
+
+**Failures.** A network error, a 60-second timeout, a status other than 200, a body over 2 MiB, or a body that is not a JSON array, on either query, writes nothing, emits nothing and leaves `ctAlert` as it was. The run is retried no sooner than 1 hour later (in memory only, so the first due tick after a restart may retry at once). crt.sh often answers `502 Bad Gateway`; an outage only delays detection and is never recorded as a clean run. `[]` is a clean answer.
+
+**`ct-watch.json`** (mode 0600, in `~/.overdeck/mcp-relay/`):
+
+```json
+{ "v": 1, "hostname": "abcdefghijk2.mcp.overdeck.ai", "checkedAt": "2026-12-06T10:00:00.000Z",
+  "unknown": [ { "serial": "4a3f…", "issuer": "C=US, O=Let's Encrypt, CN=R11", "names": ["abcdefghijk2.mcp.overdeck.ai"],
+                 "notBefore": "2026-12-01T00:00:00.000Z", "notAfter": "2027-03-01T00:00:00.000Z",
+                 "crtShId": 123456, "firstSeenAt": "2026-12-06T10:00:00.000Z", "reported": true } ] }
+```
+
+`serial` is normalized. Unknown certificates are appended and never removed. A missing or unparsable file, `v !== 1` or another hostname reads as `{ checkedAt: null, unknown: [] }`; a malformed `unknown` element is dropped.
+
+**`ctAlert`.** `GET /api/mcp/relay` (and the `PUT` answer) reads `ct-watch.json` for the saved hostname on every request, so the warning shows while the relay is off and right after a restart. `null`: no saved hostname or no successful run on record. `false`: the last run was clean, or every unknown certificate has expired. `true`: at least one unknown certificate has not expired. Settings → Anywhere then shows "A certificate for this hostname that this machine did not request appeared in a public Certificate Transparency log. Turn the relay off and report it."
+
+**Activity entry.** Each unknown certificate produces one `error` activity entry, ever, with id `mcp-relay-ct:<hostname>:<serial>`, message `Certificate Transparency shows a certificate for <hostname> that this machine did not request`, details `{ hostname, serial, issuer, names, notBefore, notAfter, crtShId }`, link `/settings/anywhere`, and a desktop notification. An entry that could not be confirmed stays `reported: false` and is tried again on the next successful run. An expired unknown certificate still gets its entry but does not hold `ctAlert`.
+
+**Logs.** `[mcp-relay] ct=clean`, `ct=alert unknown=<count of unexpired unknown certificates>`, `ct=failed reason=<network|timeout|http_status|too_large|bad_json>`, and `ct=state-write-failed message=<first 200 characters>` (counted as a failed run).
+
+**Wiring.** `startAnywhere` passes `createDefaultRelayCtWatch` to `startMcpRelayTunnel` as `deps.ctWatch`; the service starts the watch after the certificate manager and stops it in `stopMcpRelayTunnel`. Without the factory nothing queries crt.sh, so tests never reach it.
+
+**False alarms and no dismiss.** Two rare cases make the machine's own certificate look unknown. An order that failed with `order_timeout` but was issued later by the CA, or a process killed between issuance and the `issued.json` write, leaves no `issued.json` entry: the certificate's issuer is Let's Encrypt and its `notBefore` is near a `cert=failed code=order_timeout` log line. And a lost `issued.json`, followed by a new order, keeps only the newest serial. There is no acknowledge button: the warning clears when that certificate expires (at most 90 days for Let's Encrypt). Anything else, above all a `*.mcp.overdeck.ai` certificate or an issuer that is not Let's Encrypt, is a real alarm.
 
 ## Routing
 
