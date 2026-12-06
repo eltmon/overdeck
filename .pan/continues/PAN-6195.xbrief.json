@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T15:46:07.191Z",
+  "updated": "2026-12-06T15:50:23.896Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,9 +134,22 @@
       "doneAt": "2026-12-06T15:45:58.401Z"
     },
     "wi7-popout-view-toggle": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6195",
-      "claimedAt": "2026-12-06T15:46:07.191Z"
+      "claimedAt": "2026-12-06T15:46:07.191Z",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi7-popout-view-toggle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi7-popout-view-toggle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi7-popout-view-toggle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:23.895Z"
     }
   }
 }
