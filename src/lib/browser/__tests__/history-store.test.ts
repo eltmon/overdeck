@@ -48,8 +48,9 @@ describe('history store', () => {
     await store.record(visit('https://a.test/', { projectKey: 'other' }));
     await store.record(visit('https://a.test/', { profileId: 'p-2' }));
     await store.record(visit('https://a.test/', { projectKey: null }));
-    const mine = await store.list({ project: 'overdeck' });
-    expect(mine.entries).toEqual([
+    // Both entries were last visited at 2 000; compare them by profile, not by list order.
+    const mine = [...(await store.list({ project: 'overdeck' })).entries].sort((left, right) => left.profileId.localeCompare(right.profileId));
+    expect(mine).toEqual([
       expect.objectContaining({ url: 'https://a.test/', title: 'A', visitCount: 2, profileId: 'default', lastVisitedAt: new Date(2_000).toISOString() }),
       expect.objectContaining({ url: 'https://a.test/', profileId: 'p-2', visitCount: 1 }),
     ]);
