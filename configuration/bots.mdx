@@ -29,7 +29,8 @@ hardware you control:
   (`https://<label>.mcp.overdeck.ai/mcp`) publishes from this machine. Grok Bot's sandbox cannot
   run the connector: it has no WebRTC egress
   ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP
-  with Grok Bot, ChatGPT and Claude has not been verified live yet.
+  with ChatGPT and Claude was verified live over the overdeck.ai relay on
+  2026-12-06.
 
 Nothing on overdeck.ai ever sees a tool call in plain text.
 
@@ -331,17 +332,20 @@ Connect a bot and click **Show setup**: the dialog shows your public URL
 with the URL and name filled in:
 
 1. Open ChatGPT on the web and go to Plugins (chatgpt.com/plugins).
-2. Select the plus button, then **Add custom MCP server**.
+2. Select **Add**, then **Add custom MCP server**.
 3. Enter the name, `Overdeck` by default.
 4. Under **Connection**, enter your public URL as the **Server URL**.
 5. For authentication, choose **OAuth**. If ChatGPT shows client ID or secret
    fields, leave them empty: ChatGPT registers itself with Overdeck.
 6. Select **I understand and want to continue**, then **Create as a plugin**,
-   then install the plugin.
+   then **Continue to Overdeck**.
 7. ChatGPT opens an Overdeck sign-in page that shows an approval code. Approve
    the Needs-you card with the same code in your dashboard, or run
    `pan mcp oauth approve <code> --level read`, and choose the access level
    there (see [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth)).
+
+ChatGPT's form has an optional icon (PNG, 256 px or larger, at most 10 KB).
+Connect a bot and the Bots page offer Overdeck's icon with **Download icon**.
 
 Custom MCP servers need a ChatGPT Business, Enterprise or Edu workspace on the
 web; on Pro they get read and fetch permissions only. On Business only admins
@@ -354,8 +358,8 @@ Sign-in returns to `https://chatgpt.com/connector/oauth/{callback_id}` (or
 `https://chatgpt.com/connector_platform_oauth_redirect` for servers that
 support RFC 9207 issuer identification, which Overdeck does not advertise).
 
-ChatGPT has not been verified live with Overdeck yet; the live check is
-tracked on [#5602](https://github.com/eltmon/overdeck/issues/5602).
+ChatGPT was verified live over the overdeck.ai relay on 2026-12-06
+([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 ### Claude
 
@@ -369,16 +373,23 @@ so use the
 does not connect. Until the relay is online, the dialog shows no URL and no
 steps for Claude, only "Turn on the overdeck.ai relay, then open Connect a bot
 again." With the relay online, pick **Claude** in Connect a bot and click
-**Show setup**; the dialog fills the relay URL and the name into these steps:
+**Show setup**.
 
-1. Open Claude and go to **Customize > Connectors**
-   (claude.ai/customize/connectors).
+Click **Add to Claude** in Connect a bot or on the Bots page. It opens Claude's
+**Add custom connector** form with the address and the name filled in, so you
+select **Continue**, **Confirm and add** and **Connect**, then approve the
+sign-in. The button uses Claude's documented prefill link
+([Anthropic: directory and custom connectors](https://claude.com/docs/connectors/building/directory-vs-custom)).
+The steps below are the same thing done by hand; the dialog fills the relay URL
+and the name into them:
+
+1. Open Claude and go to **Plugins** (claude.ai/plugins).
 2. Select **Add**, then **Add custom connector**.
-3. Enter your public URL as the remote MCP server URL and, if Claude asks for
-   a name, the name (`Overdeck` by default). Then select **Continue**.
-4. If Claude asks which OAuth client to use, choose **Register automatically**,
-   then select **Continue**.
-5. Select **Add**, then **Connect**.
+3. Enter your public URL as the remote MCP server URL, then select
+   **Continue**.
+4. Enter the name, `Overdeck` by default. Claude preselects the sign-in method
+   OAuth and the OAuth client **Automatic registration (DCR)**; keep both.
+5. Select **Confirm and add**, then **Connect**.
 6. Claude opens an Overdeck sign-in page that shows an approval code. Approve
    the Needs-you card with the same code in your dashboard, or run
    `pan mcp oauth approve <code> --level read`, and choose the access level
@@ -393,8 +404,8 @@ read on 2026-12-03.
 Sign-in returns to `https://claude.ai/api/mcp/auth_callback` (Anthropic says it
 may move to `https://claude.com/api/mcp/auth_callback`; Overdeck accepts both).
 
-Claude has not been verified live with Overdeck yet; the live check is tracked
-on [#5602](https://github.com/eltmon/overdeck/issues/5602).
+Claude was verified live over the overdeck.ai relay on 2026-12-06
+([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 ### Other MCP app
 
