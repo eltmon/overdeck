@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-6022",
+  "created": "2026-12-06T04:46:39.999Z",
+  "updated": "2026-12-06T04:46:39.999Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "turn-snapshots-module": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:46:39.999Z"
+    },
+    "turn-snapshots-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:46:39.999Z"
+    },
+    "turn-snapshots-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:46:39.999Z"
+    },
+    "turn-snapshots-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:46:39.999Z"
+    },
+    "turn-snapshots-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:46:39.999Z"
+    },
+    "turn-snapshots-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:46:39.999Z"
+    }
+  }
+}
