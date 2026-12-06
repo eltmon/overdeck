@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:39:08.420Z",
+  "updated": "2026-12-06T23:48:55.538Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -123,9 +123,10 @@
       "doneAt": "2026-12-06T23:39:08.420Z"
     },
     "claude-submission": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6237",
-      "claimedAt": "2026-12-06T23:38:12.608Z"
+      "claimedAt": "2026-12-06T23:38:12.608Z",
+      "doneAt": "2026-12-06T23:48:55.538Z"
     },
     "grok-bot-remote-url.ac1": {
       "status": "completed",
@@ -142,6 +143,26 @@
     "grok-bot-remote-url.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "claude-submission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
     }
   }
 }
