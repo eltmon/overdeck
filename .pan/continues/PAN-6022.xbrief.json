@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T06:59:55.770Z",
+  "updated": "2026-12-06T07:02:04.514Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,9 +196,18 @@
       "doneAt": "2026-12-06T06:59:47.283Z"
     },
     "gutter-lines-turn-evidence": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6022",
-      "claimedAt": "2026-12-06T06:59:55.769Z"
+      "claimedAt": "2026-12-06T06:59:55.769Z",
+      "doneAt": "2026-12-06T07:02:04.514Z"
+    },
+    "gutter-lines-turn-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:02:04.514Z"
+    },
+    "gutter-lines-turn-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T07:02:04.514Z"
     }
   },
   "agentModel": "claude-opus-5-5"
