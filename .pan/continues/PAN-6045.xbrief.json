@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-06T23:18:28.424Z",
+  "updated": "2026-12-06T23:18:58.440Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "import-sources.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T23:18:28.424Z"
+    },
+    "source-state": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T23:18:58.440Z"
     }
   }
 }
