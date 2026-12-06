@@ -29,6 +29,11 @@ src/__tests__/fr7-conversation-pending-input.test.tsx
 src/__tests__/overlay-tokens.test.ts
 src/__tests__/reactCompilerCoverage.test.ts
 src/__tests__/reactCompilerEnabled.test.tsx
+src/browser-page/element-context/__tests__/element-context.test.ts
+src/browser-page/overlay/__tests__/overlay-core.test.ts
+src/browser-page/overlay/__tests__/overlay-style.test.ts
+src/browser-page/overlay/__tests__/overlay-tools.test.ts
+src/browser-page/page-world/__tests__/page-world.test.ts
 src/components/ActivityPanel.test.tsx
 src/components/Agents/directory/directory-tree.test.ts
 src/components/Agents/live/live-model.test.ts
@@ -70,6 +75,14 @@ src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
+src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx
+src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx
+src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx
+src/components/Stage/panes/browser/design/__tests__/NoteDictation.test.tsx
+src/components/Stage/panes/browser/design/__tests__/NoteEditor.test.tsx
+src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx
+src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx
+src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts
 src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx
 src/components/Settings/browser/__tests__/IdentityPanel.test.tsx
 src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
@@ -715,6 +728,7 @@ src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
+src/lib/markup/__tests__/markup.test.ts
 src/lib/loop/__tests__/groups.test.ts
 src/lib/loop/__tests__/loopPopupHold.test.ts
 src/lib/loop/__tests__/useLoopStart.test.tsx

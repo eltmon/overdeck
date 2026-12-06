@@ -16,6 +16,7 @@ import { BROWSER_STREAM_DIALOG_TEXT_LIMIT } from '@overdeck/contracts';
 import { randomUUID } from 'node:crypto';
 import { Schema } from 'effect';
 
+import { designAgentClaimed, designControllerLeft, designControlTaken, endDesign } from './design/design-session.js';
 import type { ServerTab, ViewerHandle } from './host-types.js';
 
 /** `claimForAgent` refused: a viewer controls the tab. */
@@ -128,11 +129,14 @@ export const takeControl = async (tab: ServerTab, viewer: ViewerHandle) => {
   if (previous && previous !== viewer) withdrawSelectMenu(previous);
   broadcastControl(tab);
   offerPendingPrompts(tab);
+  // PAN-6040 (FR-14): Design Mode ends, or resumes for a viewer taking over during the grace.
+  designControlTaken(tab, viewer, previous);
   await taking;
 };
 
 /** Gives up control; `afterDrain` runs once the viewer's queued work has finished (WI-6 lifts held keys). */
 export const releaseControl = async (tab: ServerTab, viewer: ViewerHandle, afterDrain?: () => Promise<void>) => {
+  if (tab.control.controller === viewer.id) void endDesign(tab, 'released');
   const releasing = tab.control.release(viewer.id, afterDrain);
   withdrawSelectMenu(viewer);
   broadcastControl(tab);
@@ -141,8 +145,10 @@ export const releaseControl = async (tab: ServerTab, viewer: ViewerHandle, after
 
 /** A viewer left: if it controlled the tab, control becomes unclaimed and the others are told. */
 export const disconnectViewer = async (tab: ServerTab, viewer: ViewerHandle, afterDrain?: () => Promise<void>) => {
+  const wasController = tab.control.controller === viewer.id;
   tab.viewerSet.delete(viewer);
   viewer.selectMenu = null;
+  if (wasController) designControllerLeft(tab);
   // Control is released at once; draining may wait on a dialog, so the others are told first.
   const disconnecting = tab.control.disconnect(viewer.id, afterDrain).catch(noop);
   broadcastControl(tab);
@@ -155,11 +161,11 @@ export const disconnectViewer = async (tab: ServerTab, viewer: ViewerHandle, aft
  * that has to answer it.
  */
 export const autoTakeOnAttach = (tab: ServerTab, viewer: ViewerHandle) => {
-  if (viewer.canOperate && tab.control.agentId === null && tab.control.controller === null) {
-    void tab.control.take(viewer.id).catch(noop);
-  }
+  const taking = viewer.canOperate && tab.control.agentId === null && tab.control.controller === null;
+  if (taking) void tab.control.take(viewer.id).catch(noop);
   broadcastControl(tab);
   offerPendingPrompts(tab);
+  if (taking) designControlTaken(tab, viewer, undefined);
 };
 
 /**
@@ -171,6 +177,7 @@ export const claimForAgent = (tab: ServerTab, claim: BrowserAgentClaim): (() => 
   if (tab.control.controller !== null) throw new BrowserControlBusyError({ tabId: tab.tabId });
   tab.control.setAgent({ id: claim.agentId, label: claim.label });
   broadcastControl(tab);
+  designAgentClaimed(tab);
   let released = false;
   return () => {
     if (released) return;

@@ -3,13 +3,15 @@
  * (stop while loading) and a plain address field (Enter navigates; no suggestions). It follows
  * SPEC `pane.page`'s toolbar layout so P3 adds the omnibox, profile chip, Design Mode button and
  * ⋯ menu in place. While the pane follows a popup, a "Return to <opener title>" link leads back.
- * The controls are disabled unless this viewer controls the tab.
+ * The controls are disabled unless this viewer controls the tab. PAN-6040 (D-9) adds the Design
+ * Mode button after the address field.
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts'
 import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
 
 import styles from './BrowserPane.module.css'
+import { DesignModeButton, type DesignModeButtonProps } from './design/DesignModeButton'
 
 export interface BrowserToolbarProps {
   readonly snapshot: BrowserTabSnapshot | null
@@ -21,12 +23,14 @@ export interface BrowserToolbarProps {
   readonly onNavigate: (url: string) => void
   /** Set while the pane shows a popup the tab opened. */
   readonly returnTo?: { readonly title: string; readonly onReturn: () => void } | null
+  /** PAN-6040: the Design Mode button, after the address field. */
+  readonly designMode?: DesignModeButtonProps
 }
 
 const shownUrl = (snapshot: BrowserTabSnapshot | null) =>
   !snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url
 
-export function BrowserToolbar({ snapshot, canOperate, onHistory, onReload, onStop, onNavigate, returnTo }: BrowserToolbarProps) {
+export function BrowserToolbar({ snapshot, canOperate, onHistory, onReload, onStop, onNavigate, returnTo, designMode }: BrowserToolbarProps) {
   // The field shows the page URL until the person edits it; Enter or Escape ends the edit.
   const [draft, setDraft] = useState<string | null>(null)
   const loading = snapshot?.navStatus._tag === 'Loading'
@@ -84,6 +88,7 @@ export function BrowserToolbar({ snapshot, canOperate, onHistory, onReload, onSt
           event.currentTarget.blur()
         }}
       />
+      {designMode ? <DesignModeButton {...designMode} /> : null}
       {returnTo ? (
         <button type="button" className={styles.returnLink} onClick={returnTo.onReturn}>
           Return to {returnTo.title || 'the opener'}

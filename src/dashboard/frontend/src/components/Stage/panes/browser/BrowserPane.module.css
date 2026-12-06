@@ -1,6 +1,11 @@
 /* Browser pane (PAN-6038, SPEC pane.page). Broadsheet: Geist/Geist Mono, weights 400–600,
    no pill badges, at most one colored signal per row. Later items append their sections. */
 
+/* PAN-6040: the root takes focus when Design Mode starts, so its tool keys work at once. */
+.pane:focus {
+  outline: none;
+}
+
 .pane {
   height: 100%;
   display: flex;

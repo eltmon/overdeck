@@ -70,6 +70,7 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
+import { designOnNavigated, designTabClosed, designTabGone, makeWithTab, type WithTab } from './design/host-seam.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
@@ -153,6 +154,8 @@ export class ServerBrowser extends Context.Service<
     ) => Effect.Effect<() => void, ServerBrowserError | BrowserControlBusyError>;
     /** P6 seam: keeps a live tab from being freed until released. */
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
+    /** PAN-6040: runs work on a live tab, on the `system` lane (mutations) or unqueued (`observe`). */
+    readonly withTab: WithTab;
     readonly events: Stream.Stream<BrowserTabEvent>;
   } & ServerBrowserSiteSeams
 >()('overdeck/browser/ServerBrowser') {}
@@ -445,6 +448,7 @@ export const make = (deps: ServerBrowserDeps) =>
           protections: previous?.protections ?? new Map(),
           mainFramePost: false,
           restoredHistory: null,
+          design: null,
           zoomFactor: 1,
           certificateCancels: new Map(),
         };
@@ -558,12 +562,14 @@ export const make = (deps: ServerBrowserDeps) =>
         partitions.onTabLive(tab);
       },
       onTabGone: (tab, closedTab) => {
+        designTabGone(tab, closedTab, deps.warn);
         notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
         partitions.onTabGone(tab, closedTab);
       },
       onNavigated: (tab) => {
+        void designOnNavigated(tab);
         recovery.onNavigated(tab);
         scheduleSave(tab);
       },
@@ -866,6 +872,7 @@ export const make = (deps: ServerBrowserDeps) =>
       ignore(manager.close(snapshot.tabId));
       void deps.store.remove(snapshot.tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
       partitions.onTabGone(snapshot, true);
+      designTabClosed(snapshot.tabId, deps.warn);
     };
 
     const snapshotAfter = (tabId: string, work: (tab: ServerTab) => Promise<unknown>, force = false) =>
@@ -966,6 +973,7 @@ export const make = (deps: ServerBrowserDeps) =>
             return () => void tab.protections.delete(handle);
           }),
         ),
+      withTab: makeWithTab(manager.get, (tabId) => tabs.get(tabId)),
       events: manager.events,
       // PAN-6044 seams (host-site-seams.ts).
       ...makeSiteSeams({

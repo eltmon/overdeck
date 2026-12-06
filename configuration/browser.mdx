@@ -298,3 +298,10 @@ undone. Use **Settings → Browser** (the Profiles table's "Clear data", or "Ses
 `pan browser profile clear <id>`. "Clear Google cookies" (`--google`) removes only `google.com`
 cookies, which ends Google and YouTube sign-ins on Google's own pages. Clearing `Incognito` closes
 its browser.
+
+## Notes storage
+
+Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one JSON row per note),
+and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
+dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
+notes tray deletes them too. Nothing else reads or sends them in this release.

@@ -323,6 +323,11 @@ A few controls change local UI instead of moving to another catalog state:
 - The note editor (`design.selected`, `design.style`) shows the note that
   becomes note 1 in the tray: intent Change (the PRD's default) and priority
   Blocking.
+- `design.draw` (PAN-6040): "Add as note" opens the note editor with the
+  composed PNG instead of adding a comment-less note straight to the tray.
+- `design.selected`, `design.tray` (PAN-6040): "Send now" and "Send all" ship
+  disabled, titled "Sending notes to an agent arrives with browser P5
+  (PAN-6041). Use Copy all for now.", until P5 adds the Send-to popover.
 
 ## Conformance deltas from pan-style-guide
 
