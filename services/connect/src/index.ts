@@ -1,6 +1,7 @@
 /**
  * Worker entry for the connect service: the ONLY module that imports `cloudflare:workers`.
  * HTTP goes to routes.handle(); each account's Durable Object delegates to DirectoryHost (directory.ts).
+ * PAN-6140: IntegrationInstall is the per-provider-workspace Durable Object of the integration intake.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { DirectoryHost } from './directory.ts';
@@ -35,6 +36,17 @@ export class AccountDirectory extends DurableObject<Env> {
 
   override alarm(): Promise<void> {
     return this.host.alarm();
+  }
+}
+
+/**
+ * PAN-6140: one instance per provider workspace (`env.INSTALLS.idFromName(...)`). This placeholder
+ * exists so the INSTALLS binding in wrangler.jsonc has its exported class; the install-do-core item
+ * replaces the body with IntegrationInstallHost (integrations/install.ts).
+ */
+export class IntegrationInstall extends DurableObject<Env> {
+  override fetch(): Promise<Response> {
+    return Promise.resolve(Response.json({ error: 'unknown_install' }, { status: 404 }));
   }
 }
 
