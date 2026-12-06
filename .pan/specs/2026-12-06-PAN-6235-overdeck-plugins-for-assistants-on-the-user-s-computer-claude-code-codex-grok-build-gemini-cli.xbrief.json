@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:45:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6235: Overdeck plugins for assistants on the user's computer: Claude Code, Codex, Grok Build, Gemini CLI",
-    "updated": "2026-12-06T22:29:52.791Z"
+    "updated": "2026-12-06T22:32:12.005Z"
   },
   "plan": {
     "id": "pan-6235",
     "title": "Overdeck plugins for assistants on the user's computer: Claude Code, Codex, Grok Build, Gemini CLI",
-    "status": "proposed",
+    "status": "running",
     "uid": "47aee547-f527-4817-9028-b409f5f3bb1b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:45:00.000Z",
-    "updated": "2026-12-06T22:29:52.791Z",
+    "updated": "2026-12-06T22:32:12.005Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6235",
@@ -988,5 +988,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
