@@ -1,22 +1,31 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const execMock = vi.hoisted(() => vi.fn());
+// PAN-6174: nothing in stashes.ts should call `exec` (the shell) anymore.
+const shellExecMock = vi.hoisted(() => vi.fn());
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   // PAN-5702: refs and branch names go through execFile as argv; the mock sees the joined command.
   const execFile = (file: string, args: string[], options: unknown, callback: unknown) => execMock([file, ...args].join(' '), options, callback);
-  return { ...actual, exec: execMock, execFile };
+  return { ...actual, exec: shellExecMock, execFile };
 });
 
 import {
+  _resetStashListCacheForTests,
   buildStashMessage,
   createRecoveryBranchFromStash,
   dropStash,
   isSalvageableStash,
   listStashes,
+  listStashesCached,
   parseCanonicalStashMessage,
   parseStashListLine,
+  resolveGitCommonDir,
 } from '../stashes.js';
 
 function mockExecImplementation(handler: (cmd: string) => { stdout: string; stderr?: string } | Error) {
@@ -34,6 +43,11 @@ function mockExecImplementation(handler: (cmd: string) => { stdout: string; stde
 describe('stashes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    _resetStashListCacheForTests();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   // PAN-1531: CanonicalStashKind narrowed to 'salvageable' only.
@@ -121,7 +135,7 @@ describe('stashes', () => {
 
   it('lists stashes with stable refs and stack refs', async () => {
     mockExecImplementation((cmd) => {
-      if (cmd === 'git stash list --format="%gd%x09%H%x09%cI%x09%gs"') {
+      if (cmd === 'git stash list --format=%gd%x09%H%x09%cI%x09%gs') {
         return {
           stdout: [
             'stash@{1}\tabc123def456abc123def456abc123def456abcd\t2026-04-27T14:15:16+00:00\tOn feature/pan-879: pre-spawn:PAN-879:2026-04-27T14:15:16Z',
@@ -144,22 +158,87 @@ describe('stashes', () => {
         kind: 'salvageable',
       },
     ]);
+    expect(shellExecMock).not.toHaveBeenCalled();
   });
 
   it('returns no stashes for a directory that is not a git repository', async () => {
     mockExecImplementation((cmd) => {
-      if (cmd === 'git stash list --format="%gd%x09%H%x09%cI%x09%gs"') {
+      if (cmd === 'git stash list --format=%gd%x09%H%x09%cI%x09%gs') {
         throw new Error('Command failed: git stash list\nfatal: not a git repository (or any of the parent directories): .git');
       }
       throw new Error(`unexpected command: ${cmd}`);
     });
 
     await expect(listStashes('/tmp/wrapper-workspace')).resolves.toEqual([]);
+    expect(shellExecMock).not.toHaveBeenCalled();
+  });
+
+  describe('resolveGitCommonDir / listStashesCached (PAN-6174)', () => {
+    let tmpRoot: string;
+    let mainDir: string;
+    let wtDir: string;
+
+    beforeEach(() => {
+      tmpRoot = mkdtempSync(join(tmpdir(), 'overdeck-stashes-test-'));
+      mainDir = join(tmpRoot, 'main');
+      wtDir = join(tmpRoot, 'wt');
+      mkdirSync(join(mainDir, '.git', 'worktrees', 'w1'), { recursive: true });
+      writeFileSync(join(mainDir, '.git', 'worktrees', 'w1', 'commondir'), '../..\n');
+      mkdirSync(wtDir, { recursive: true });
+      writeFileSync(join(wtDir, '.git'), `gitdir: ${join(mainDir, '.git', 'worktrees', 'w1')}\n`);
+    });
+
+    afterEach(() => {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    });
+
+    it('resolves worktree and main repo dirs to the same common .git dir, and a dirless path to itself', async () => {
+      const expected = join(mainDir, '.git');
+      await expect(resolveGitCommonDir(wtDir)).resolves.toBe(expected);
+      await expect(resolveGitCommonDir(mainDir)).resolves.toBe(expected);
+      const plainDir = join(tmpRoot, 'no-git-here');
+      mkdirSync(plainDir, { recursive: true });
+      await expect(resolveGitCommonDir(plainDir)).resolves.toBe(plainDir);
+    });
+
+    it('listStashesCached shares one git stash list for main and a worktree of the same repo, and re-reads after the TTL', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+      mockExecImplementation((cmd) => {
+        if (cmd === 'git stash list --format=%gd%x09%H%x09%cI%x09%gs') return { stdout: '' };
+        throw new Error(`unexpected command: ${cmd}`);
+      });
+
+      await listStashesCached(mainDir);
+      await listStashesCached(wtDir);
+      expect(execMock).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await listStashesCached(wtDir);
+      expect(execMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('dropStash invalidates the cached stash list for the repo', async () => {
+      mockExecImplementation((cmd) => {
+        if (cmd === 'git stash list --format=%gd%x09%H%x09%cI%x09%gs') return { stdout: '' };
+        if (cmd === 'git rev-parse --verify --end-of-options stash@{0}') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
+        if (cmd === 'git stash drop stash@{0}') return { stdout: '' };
+        throw new Error(`unexpected command: ${cmd}`);
+      });
+
+      await listStashesCached(mainDir);
+      expect(execMock).toHaveBeenCalledTimes(1);
+
+      await dropStash(mainDir, 'abc123def456abc123def456abc123def456abcd', 'stash@{0}');
+
+      await listStashesCached(wtDir);
+      expect(execMock).toHaveBeenCalledTimes(1 + 2 + 1); // list, rev-parse, drop, list again
+    });
   });
 
   it('re-resolves a stable stash sha before destructive operations', async () => {
     mockExecImplementation((cmd) => {
-      if (cmd === 'git stash list --format="%gd%x09%H%x09%cI%x09%gs"') {
+      if (cmd === 'git stash list --format=%gd%x09%H%x09%cI%x09%gs') {
         return {
           stdout: 'stash@{3}\tabc123def456abc123def456abc123def456abcd\t2026-04-27T14:15:16+00:00\tOn feature/pan-879: pre-merge:PAN-879:2026-04-27T14:15:16Z',
         };
@@ -184,7 +263,7 @@ describe('stashes', () => {
     await dropStash('/tmp/workspace', 'abc123def456abc123def456abc123def456abcd', 'stash@{7}');
 
     expect(execMock).not.toHaveBeenCalledWith(
-      'git stash list --format="%gd%x09%H%x09%cI%x09%gs"',
+      'git stash list --format=%gd%x09%H%x09%cI%x09%gs',
       expect.anything(),
       expect.any(Function),
     );
