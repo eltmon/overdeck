@@ -2448,6 +2448,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `handoff.deferred` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), when a spawn guardrail or a stack-unhealthy answer (`reason: 'guardrails'` \| `'stack-unhealthy'`) refused the auto-start |
 | `handoff.retried` / `.abandoned` | deacon-lite's `retryDeferredHandoffs`, on each retry and when it stops; also `completePlanningForIssue` (`.abandoned`, `outcome: 'failed'`) when the auto-start failed in a way no wait fixes |
 | `handoff.started` | `completePlanningForIssue`, when the auto-start is accepted; also deacon-lite's `retryDeferredHandoffs`, when a deferred retry is accepted |
+| `planning.finalized` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), right after the `planning.sync` completed event of a successful finalize (source `complete-planning`, `data.agentId`); read by `plannerHasHandedOff` so a finalized planner raises no turn-end Needs-you item; not a pipeline step, so `lastPipelineStep` / `lastPipelineEntry` skip it (PAN-6144) |
 | `operator.decision-requested` | `pan ask` (`src/cli/commands/ask.ts`), when a work agent needs an operator decision |
 | `operator.decision-answered` | the dashboard answer route, a delivered dashboard message, or a delivered `pan tell` to the asking agent |
 | `operator.decision-withdrawn` | `pan ask --withdraw` |
