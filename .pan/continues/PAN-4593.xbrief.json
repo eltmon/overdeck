@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4593",
   "created": "2026-12-06T10:36:38.670Z",
-  "updated": "2026-12-06T11:41:38.052Z",
+  "updated": "2026-12-06T11:42:48.463Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "platform-settings-consent.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:42:48.463Z"
     }
   }
 }
