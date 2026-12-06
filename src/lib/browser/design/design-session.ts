@@ -29,6 +29,7 @@ import { Option, Schema } from 'effect';
 import type { CDPSession } from 'playwright-core';
 
 import type { ServerTab, ViewerHandle } from '../host-types.js';
+import { grabElements } from './element-capture.js';
 import { OVERLAY_SOURCE } from './overlay.generated.js';
 
 /** The overlay's isolated world. */
@@ -380,6 +381,9 @@ export async function handleDesignInput(
         return;
       case 'designStyleReset':
         await callOverlay(tab, 'resetStyles');
+        return;
+      case 'designGrab':
+        await grabElements(tab, viewer, message.ids);
         return;
       default:
         return;
