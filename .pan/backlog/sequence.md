@@ -1,19 +1,16 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T00:35:52Z · model: claude-opus-5-5 · open: 776_
+_Last sequenced: 2026-12-06T01:30:00Z · model: claude-opus-5-5 · open: 775_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
-| 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
 | 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
 | 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD. |
-| 1 | PAN-6144 | S | high | ok |  |  | In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever. |
 | 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
 | 1 | PAN-6156 | M | high | ok |  |  | In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path). |
-| 1 | PAN-6160 | XS | high | ok |  |  | In pipeline: route-auth-policy PAN-5747 test is O(targets x routes) and times out on CI, reddening main as routes are added. |
+| 1 | PAN-6168 | S | medium | ok |  |  | In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -468,6 +465,7 @@ _Last sequenced: 2026-12-06T00:35:52Z · model: claude-opus-5-5 · open: 776_
 | 455 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
 | 455 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
 | 455 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -781,20 +779,13 @@ _Last sequenced: 2026-12-06T00:35:52Z · model: claude-opus-5-5 · open: 776_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
+| 911 | PAN-6144 | XS | low | needs-refinement |  |  | Fix merged in PR #6163 and labeled closed-out; only the tracker close is pending. Nothing to pick up. |
 
 ## Rationale detail
-
-### PAN-6034 (rank 1)
-
-New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
 ### PAN-6109 (rank 1)
 
 New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.
-
-### PAN-6130 (rank 1)
-
-New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.
 
 ### PAN-6140 (rank 1)
 
@@ -804,10 +795,6 @@ New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at t
 
 In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.
 
-### PAN-6144 (rank 1)
-
-New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).
-
 ### PAN-6151 (rank 1)
 
 New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.
@@ -816,9 +803,9 @@ New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event 
 
 New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.
 
-### PAN-6160 (rank 1)
+### PAN-6168 (rank 1)
 
-New in-pipeline issue pinned at rank 1; a CI timeout on main blocks every merge, so it is high importance.
+New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.
 
 ### PAN-5567 (rank 5)
 
@@ -1104,6 +1091,18 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
+### PAN-4675 (rank 22)
+
+New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
+
+### PAN-4705 (rank 23)
+
+New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
+
+### PAN-6093 (rank 24)
+
+New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1111,24 +1110,11 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T00:35:52Z",
+  "generatedAt": "2026-12-06T01:30:00Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 776,
+  "openCount": 775,
   "nodes": [
-    {
-      "issue": "PAN-6034",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
-      "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6109",
       "rank": 1,
@@ -1141,19 +1127,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       ],
       "why": "In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086.",
       "rationale": "New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6130",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago.",
-      "rationale": "New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1184,19 +1157,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "planning": "auto"
     },
     {
-      "issue": "PAN-6144",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever.",
-      "rationale": "New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6151",
       "rank": 1,
       "size": "M",
@@ -1223,15 +1183,15 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "planning": "auto"
     },
     {
-      "issue": "PAN-6160",
+      "issue": "PAN-6168",
       "rank": 1,
-      "size": "XS",
-      "importance": "high",
-      "score": 72,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline: route-auth-policy PAN-5747 test is O(targets x routes) and times out on CI, reddening main as routes are added.",
-      "rationale": "New in-pipeline issue pinned at rank 1; a CI timeout on main blocks every merge, so it is high importance.",
+      "why": "In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px.",
+      "rationale": "New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7062,6 +7022,19 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "planning": "auto"
     },
     {
+      "issue": "PAN-6166",
+      "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item.",
+      "rationale": "New CodeRabbit follow-up on the merged false Needs-you fix; both findings can still mis-report planner turn-end state, so it ranks beside comparable minor follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5560",
       "rank": 456,
       "size": "S",
@@ -10947,6 +10920,19 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6144",
+      "rank": 911,
+      "size": "XS",
+      "importance": "low",
+      "score": 5,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Fix merged in PR #6163 and labeled closed-out; only the tracker close is pending. Nothing to pick up.",
+      "rationale": "Left the pipeline after PR #6163 merged and the issue got the closed-out label, so it drops from the pinned rank-1 slot to the bottom; its two unsettled CodeRabbit findings moved to PAN-6166.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -11938,13 +11924,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "confidence": 0.5
     },
     {
-      "from": "PAN-6034",
-      "to": "PAN-6126",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
       "from": "PAN-6035",
       "to": "PAN-6039",
       "type": "contains",
@@ -12190,13 +12169,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "confidence": 0.8
     },
     {
-      "from": "PAN-6130",
-      "to": "PAN-6158",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-6131",
       "to": "PAN-6132",
       "type": "unblocks",
@@ -12398,6 +12370,20 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6168",
+      "to": "PAN-5976",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-6168",
+      "to": "PAN-6126",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
