@@ -20,6 +20,7 @@ describe('config-yaml browser block (PAN-6037)', () => {
       sandbox: true,
       maxTabs: 32,
       memorySaver: { enabled: true, idleHours: 4 },
+      agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
     });
     expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
   });
@@ -34,6 +35,7 @@ describe('config-yaml browser block (PAN-6037)', () => {
       sandbox: false,
       maxTabs: 8,
       memorySaver: { enabled: true, idleHours: 4 },
+      agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
     });
   });
 
@@ -50,6 +52,21 @@ describe('config-yaml browser block (PAN-6037)', () => {
     expect(config.browser?.memorySaver).toEqual({ enabled: false, idleHours: 4 });
   });
 
+  it('parses browser.agent_access (PAN-6042)', () => {
+    const { config } = mergeConfigs({
+      browser: { agent_access: { enabled: false, projects: { acme: true, beta: false }, private_network: 'none' } },
+    });
+    expect(config.browser?.agentAccess).toEqual({
+      enabled: false,
+      enabledSet: true,
+      projects: { acme: true, beta: false },
+      privateNetwork: 'none',
+    });
+    expect(mergeConfigs({ browser: { agent_access: {} } }).config.browser?.agentAccess).toEqual(
+      DEFAULT_NORMALIZED_BROWSER.agentAccess,
+    );
+  });
+
   it('throws on an unknown engine', () => {
     expect(() => mergeConfigs({ browser: { engine: 'chrome' } } as unknown as YamlConfig)).toThrow(
       'config.yaml: browser.engine must be one of auto, bundled, external',
@@ -63,6 +80,11 @@ describe('config-yaml browser block (PAN-6037)', () => {
     [{ max_tabs: 65 }, /browser\.max_tabs must be a whole number from 1 to 64/],
     [{ memory_saver: { idle_hours: 'often' } }, /browser\.memory_saver\.idle_hours must be a number/],
     [{ memory_saver: [] }, /browser\.memory_saver must be a mapping/],
+    [{ agent_access: { private_network: 'lan' } }, /browser\.agent_access\.private_network must be one of loopback, all, none/],
+    [{ agent_access: { enabled: 'no' } }, /browser\.agent_access\.enabled must be true or false/],
+    [{ agent_access: { projects: { acme: 'off' } } }, /browser\.agent_access\.projects\.acme must be true or false/],
+    [{ agent_access: { projects: [] } }, /browser\.agent_access\.projects must be a mapping/],
+    [{ agent_access: 'on' }, /browser\.agent_access must be a mapping/],
   ])('throws on invalid %j', (browser, message) => {
     expect(() => mergeConfigs({ browser } as unknown as YamlConfig)).toThrow(message);
   });
