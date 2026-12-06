@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6235",
   "created": "2026-12-06T22:32:25.980Z",
-  "updated": "2026-12-06T22:45:18.789Z",
+  "updated": "2026-12-06T22:46:12.482Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,26 @@
       "doneAt": "2026-12-06T22:45:17.022Z"
     },
     "codex-marketplace": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6235",
-      "claimedAt": "2026-12-06T22:45:18.789Z"
+      "claimedAt": "2026-12-06T22:45:18.789Z",
+      "doneAt": "2026-12-06T22:46:12.482Z"
+    },
+    "codex-marketplace.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:46:12.482Z"
+    },
+    "codex-marketplace.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:46:12.482Z"
+    },
+    "codex-marketplace.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:46:12.482Z"
+    },
+    "codex-marketplace.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:46:12.482Z"
     }
   }
 }
