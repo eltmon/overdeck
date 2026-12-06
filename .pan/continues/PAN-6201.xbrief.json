@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6201",
   "created": "2026-12-06T15:56:42.396Z",
-  "updated": "2026-12-06T15:56:42.396Z",
+  "updated": "2026-12-06T16:09:07.449Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6201",
       "claimedAt": "2026-12-06T15:56:42.396Z"
+    },
+    "backfill-estimate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6201",
+      "claimedAt": "2026-12-06T16:09:07.449Z"
     }
   }
 }
