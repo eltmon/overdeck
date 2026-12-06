@@ -503,10 +503,13 @@ export const BrowserAutomationEffects = Schema.Struct({
   consoleErrors: Schema.Array(Schema.String),
   dialog: Schema.NullOr(Schema.Struct({ type: Schema.String, message: Schema.String })),
   fileChooser: Schema.NullOr(BrowserAutomationFileChooserState),
-  page: Schema.Union([
-    Schema.Literal("unchanged"),
-    Schema.Struct({ added: Schema.Array(Schema.String), removed: Schema.Array(Schema.String) }),
-  ]),
+  /** Omitted while the page is still loading or could not be read; take a snapshot then. */
+  page: Schema.optional(
+    Schema.Union([
+      Schema.Literal("unchanged"),
+      Schema.Struct({ added: Schema.Array(Schema.String), removed: Schema.Array(Schema.String) }),
+    ]),
+  ),
   loading: Schema.Boolean,
   settled: Schema.Boolean,
 })
