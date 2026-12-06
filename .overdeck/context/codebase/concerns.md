@@ -204,12 +204,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   timer was one-shot, unlike `net.Socket`, which also defeats pool expiry after one mid-request
   timeout. Any new pooled agent over channels needs both an explicit `timeout` and re-arming
   socket timeouts.
-- **A workspace's `feature/<id>` branch tracks `origin/main`** (`branch.<b>.merge =
-  refs/heads/main`), so a bare `git push` from a workspace fails ("upstream branch
-  does not match") and `pushPlanArtifacts` (`overdeck/plan-artifact-commit.ts`)
-  would push to `main`. Push a feature branch with an explicit refspec
-  (`git push origin HEAD:refs/heads/feature/<id>`) and never `-u`: `@{u}` readers
-  (`workspaces/git-state.ts`, `xbrief/continue-state.ts`, `lanes/*`) assume it.
+- **Issue feature branches track their same-named branch on `origin`** — standard
+  creation uses `--no-track`, then writes `branch.<b>.remote = origin` and
+  `branch.<b>.merge = refs/heads/<b>` for the monorepo or each writable polyrepo
+  member. Agent launch repairs legacy base-branch upstreams only when the checkout
+  is on its exact expected feature branch; detached, different and degraded roots
+  are untouched. A plain first push can create the remote branch, while maintained
+  explicit-refspec push paths remain deterministic and do not change `@{u}`.
   A planned issue's spec lives on that branch, not on the primary checkout, so
   "is it planned?" must check the workspace or the branch ref (PAN-4683).
 - **Primary checkouts have a stale local `main`** — nobody pulls `main` in a project's
