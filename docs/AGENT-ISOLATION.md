@@ -227,7 +227,8 @@ browser must not become a way around isolation:
   working directory, or `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`.
 - **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
   in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
-  profile's tab.
+  profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route
+  takes the caller from the credential and answers `tab_not_found` for any other tab.
 
 Residual: a harness's own loopback server on an ephemeral port (for example OpenCode `serve`) is
 not named by any rule; `browser.agent_access.private_network: none` blocks all loopback.
