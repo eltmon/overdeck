@@ -72,7 +72,9 @@ export async function resolveAgentWritePath(
   caller: BrowserCaller,
   requested: string,
 ): Promise<string> {
-  if (!path.isAbsolute(requested)) throw new BrowserAgentError('bad_request', `The path must be absolute: ${requested}`);
+  if (!path.isAbsolute(requested)) {
+    throw new BrowserAgentError('browser_write_path_denied', `${WRITE_DENIED} Give an absolute path; ${requested} is relative.`);
+  }
   const realpath = rt.realpath ?? ((target: string) => fsRealpath(target));
   const dir = await realpath(path.dirname(requested)).catch(() => {
     throw new BrowserAgentError('bad_request', `The folder does not exist: ${path.dirname(requested)}`);

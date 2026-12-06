@@ -67,7 +67,7 @@ describe('resolveAgentWritePath (D-16)', () => {
 
   it('refuses a path outside the roots, a relative path and a symlinked folder that escapes', async () => {
     await expect(resolveAgentWritePath({}, agentCaller(), '/etc/x')).rejects.toMatchObject({ code: 'browser_write_path_denied' });
-    await expect(resolveAgentWritePath({}, agentCaller(), 'out.bin')).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(resolveAgentWritePath({}, agentCaller(), 'out.bin')).rejects.toMatchObject({ code: 'browser_write_path_denied' });
     const outside = path.join(root, 'outside');
     await mkdir(outside);
     await symlink(outside, path.join(workspace, 'escape'));
