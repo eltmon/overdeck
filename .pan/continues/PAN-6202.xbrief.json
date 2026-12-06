@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:38:18.540Z",
+  "updated": "2026-12-06T15:38:26.426Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "readiness-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "catalog-claude-optional": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:38:26.426Z"
     }
   }
 }
