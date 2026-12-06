@@ -47,7 +47,6 @@ import { pickerEffortLevels } from '../shared/ModelPicker';
 import { ensureDefaultConversationModel, getDefaultConversationModel } from '../chat/defaultConversationModel';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { NO_PROJECT_KEY } from '../CommandDeck/projectsData';
-import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import type { UiMode } from '../../lib/simple/uiMode';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { FallbackModelNotice } from '../chat/FallbackModelNotice';
@@ -162,13 +161,6 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const projectKey = projectChoice === undefined ? initialProjectKey(projects) : (projectChoice ?? undefined);
   const selectedProject = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
   const selectedProjectLabel = projectKey ? (selectedProject?.name ?? projectKey) : undefined;
-
-  // D-9: one agents-working read, grouped by project for the chip's "<n> active".
-  const { rows: workingRows } = useAgentsWorking();
-  const activeCounts: Record<string, number> = {};
-  for (const row of workingRows) {
-    if (row.projectKey) activeCounts[row.projectKey] = (activeCounts[row.projectKey] ?? 0) + 1;
-  }
 
   const prerequisitesQuery = useQuery({
     queryKey: ['prerequisites'],
@@ -404,7 +396,6 @@ export function HomeComposer({ mode }: HomeComposerProps) {
               projects={projects}
               value={projectKey}
               onChange={(key) => setProjectChoice(key ?? null)}
-              activeCounts={activeCounts}
               disabled={spawn.isPending}
             />
           </div>

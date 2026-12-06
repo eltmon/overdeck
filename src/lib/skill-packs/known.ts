@@ -11,6 +11,7 @@
  */
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from './adapters.js';
 import { listPackGroups } from './groups.js';
+import { packMetadata } from './pack-metadata.js';
 import { addPack, buildsOx, listPacks, PACK_ID_PATTERN, type PackPreview } from './sources.js';
 
 export type NotAddableReason = 'needs-ref' | 'runs-build';
@@ -21,6 +22,11 @@ export interface AvailablePack {
   ref: string | null;
   adapter: PackAdapterId | null;
   disclosure: string | null;
+  /** Pack metadata (PAN-6152): null and [] for a pack outside KNOWN_PACKS. */
+  displayName: string | null;
+  author: string | null;
+  aliases: string[];
+  summary: string | null;
   /** The pack has a registry entry. */
   added: boolean;
   dashboardAddable: boolean;
@@ -82,6 +88,7 @@ export async function listAvailablePacks(): Promise<AvailablePackListing> {
         ref: known.ref ?? null,
         adapter: known.adapter ?? null,
         disclosure: known.disclosure ?? null,
+        ...packMetadata(id),
         added: added.has(id),
         dashboardAddable: reason === null,
         reason,

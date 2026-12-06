@@ -5,6 +5,7 @@ export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
 
 export const TAB_PATHS: Record<Tab, string> = {
   home: '/',
+  loop: '/loop',
   pipeline: '/pipeline',
   kanban: '/board',
   'command-deck': '/command-deck',

@@ -53,6 +53,7 @@ describe('event-loop-monitor', () => {
       unit: 'ms',
       sampledAt: '2026-07-03T12:00:00.000Z',
       windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
+      childSpawns: { git: 0, gh: 0, glab: 0, other: 0 },
     });
     expect(getEventLoopDelaySample()).toEqual(sample);
   });
@@ -66,9 +67,25 @@ describe('event-loop-monitor', () => {
       warn,
     });
 
-    expect(warn).toHaveBeenCalledWith('[event-loop-monitor] Dashboard event loop p99 delay 101ms exceeded 100ms');
+    expect(warn).toHaveBeenCalledWith(
+      '[event-loop-monitor] Dashboard event loop p99 delay 101ms exceeded 100ms; '
+      + 'child processes spawned in the last 60s: git=0 gh=0 glab=0 other=0',
+    );
     // The sample stays available for the Health metrics endpoint.
     expect(getEventLoopDelaySample().p99).toBe(101);
+  });
+
+  it('appends the window\'s child-spawn counts to the warning and the sample (PAN-6151)', () => {
+    const histogram = makeHistogram({ p50Ms: 20, p99Ms: 250, maxMs: 400 });
+    const warn = vi.fn();
+    const counts = { git: 12, gh: 3, glab: 0, other: 7 };
+
+    const sample = sampleEventLoopDelay(histogram, { warn, takeChildSpawnCounts: () => counts });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/; child processes spawned in the last 60s: git=12 gh=3 glab=0 other=7$/);
+    expect(sample.childSpawns).toEqual(counts);
+    expect(getEventLoopDelaySample().childSpawns).toEqual(counts);
   });
 
   it('resets the histogram after each completed sample window', () => {

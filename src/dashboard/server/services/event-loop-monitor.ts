@@ -8,9 +8,21 @@
  * `onEventLoopStall` listeners. The link heartbeat sends the last stall as
  * `{ durationMs, endedAgoMs }` so another machine can tell "this dashboard
  * froze" from "the network dropped" without sharing a clock.
+ *
+ * PAN-6151: each sample also carries how many child processes started in its
+ * window, by source (`childSpawns`), and the p99 warning line appends them.
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { IntervalHistogram } from 'node:perf_hooks';
+import {
+  _resetChildSpawnCounterForTests,
+  emptyChildSpawnCounts,
+  formatChildSpawnCounts,
+  startChildSpawnCounter,
+  stopChildSpawnCounter,
+  takeChildSpawnCounts,
+  type ChildSpawnCounts,
+} from './child-spawn-counter.js';
 
 export const EVENT_LOOP_MONITOR_WINDOW_MS = 60_000;
 export const EVENT_LOOP_P99_WARN_THRESHOLD_MS = 100;
@@ -28,6 +40,8 @@ export interface EventLoopDelaySample {
   unit: 'ms';
   sampledAt: string | null;
   windowMs: number;
+  /** Child processes started in this window, by source (PAN-6151). */
+  childSpawns: ChildSpawnCounts;
 }
 
 export interface EventLoopMonitorDeps {
@@ -41,6 +55,8 @@ export interface EventLoopMonitorDeps {
   setInterval?: (callback: () => void, ms: number) => IntervalHandle;
   clearInterval?: (handle: IntervalHandle) => void;
   probeIntervalMs?: number;
+  /** The window's spawn counts; `takeChildSpawnCounts` by default. */
+  takeChildSpawnCounts?: () => ChildSpawnCounts;
 }
 
 export type IntervalHandle = { unref?: () => unknown } | NodeJS.Timeout;
@@ -61,6 +77,7 @@ const EMPTY_SAMPLE: EventLoopDelaySample = {
   unit: 'ms',
   sampledAt: null,
   windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
+  childSpawns: emptyChildSpawnCounts(),
 };
 
 let lastSample: EventLoopDelaySample = EMPTY_SAMPLE;
@@ -146,6 +163,7 @@ export function sampleEventLoopDelay(
     unit: 'ms',
     sampledAt: now().toISOString(),
     windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
+    childSpawns: (deps.takeChildSpawnCounts ?? takeChildSpawnCounts)(),
   };
 
   lastSample = sample;
@@ -154,7 +172,10 @@ export function sampleEventLoopDelay(
     // PAN-2908 C-FRESH: event-loop diagnostics are a Health concern, not an
     // operator-feed event. No activity entry — the console line and the
     // /api/metrics sample (getEventLoopDelaySample) carry it.
-    warn(`[event-loop-monitor] Dashboard event loop p99 delay ${sample.p99}ms exceeded ${warnThresholdMs}ms`);
+    warn(
+      `[event-loop-monitor] Dashboard event loop p99 delay ${sample.p99}ms exceeded ${warnThresholdMs}ms; `
+      + `child processes spawned in the last 60s: ${formatChildSpawnCounts(sample.childSpawns)}`,
+    );
   }
 
   histogram.reset();
@@ -179,6 +200,7 @@ export function startEventLoopMonitor(deps: EventLoopMonitorDeps = {}): void {
   }, intervalMs);
   timer.unref?.();
   startStallProbe(deps);
+  startChildSpawnCounter();
 }
 
 export function stopEventLoopMonitor(): void {
@@ -189,6 +211,7 @@ export function stopEventLoopMonitor(): void {
   activeHistogram?.disable();
   activeHistogram = null;
   stopStallProbe();
+  stopChildSpawnCounter();
 }
 
 export function resetEventLoopMonitorForTests(): void {
@@ -197,4 +220,5 @@ export function resetEventLoopMonitorForTests(): void {
   lastStall = null;
   stallListeners.clear();
   stallNow = () => Date.now();
+  _resetChildSpawnCounterForTests();
 }

@@ -11,6 +11,7 @@
  * supplementary: while loading, on error, or with nothing to show it renders
  * nothing.
  */
+import { packMetadataMatches, packSearchNeedle } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
 import formStyles from '../shared/ModalForm.module.css';
 import {
@@ -29,12 +30,18 @@ const REASON_LABELS: Record<NotAddableReason, string> = {
 
 const shortRef = (ref: string) => (/^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : ref);
 
-function groupMatches(group: AvailableGroup, search: string): boolean {
-  return group.name.toLowerCase().includes(search) || group.missing.some(id => id.toLowerCase().includes(search));
+/** A group matches on its name, or on a missing member's id or pack metadata (PAN-6152). */
+function groupMatches(group: AvailableGroup, search: string, packsById: ReadonlyMap<string, AvailablePack>): boolean {
+  if (group.name.toLowerCase().includes(search)) return true;
+  return group.missing.some(id => {
+    const pack = packsById.get(id);
+    return pack ? packMetadataMatches(pack, search) : id.toLowerCase().includes(search);
+  });
 }
 
+/** PAN-6152 FR-6: pack id, name, author or alias, or the disclosure text. */
 function packMatches(pack: AvailablePack, search: string): boolean {
-  return pack.id.toLowerCase().includes(search) || (pack.disclosure ?? '').toLowerCase().includes(search);
+  return packMetadataMatches(pack, search) || (pack.disclosure ?? '').toLowerCase().includes(search);
 }
 
 /** What the add dialog opens with: its title and the pack ids to preview and add. */
@@ -51,8 +58,9 @@ export interface AvailablePacksSectionProps {
 export function AvailablePacksSection({ search = '', onAdd }: AvailablePacksSectionProps) {
   const { data } = useAvailablePacks();
   if (!data) return null;
-  const query = search.toLowerCase();
-  const groups = data.groups.filter(group => group.missing.length > 0 && (!query || groupMatches(group, query)));
+  const query = packSearchNeedle(search);
+  const packsById = new Map(data.packs.map(pack => [pack.id, pack]));
+  const groups = data.groups.filter(group => group.missing.length > 0 && (!query || groupMatches(group, query, packsById)));
   const packs = data.packs.filter(pack => !pack.added && (!query || packMatches(pack, query)));
   if (groups.length === 0 && packs.length === 0) return null;
 
@@ -94,10 +102,12 @@ export function AvailablePacksSection({ search = '', onAdd }: AvailablePacksSect
           >
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-mono-ui text-[13px] text-foreground">{pack.id}</span>
+              {pack.author && <span className="text-muted-foreground">by {pack.author}</span>}
               {onAdd && pack.dashboardAddable && (
                 <AddButton label={`Add ${pack.id}`} onClick={() => onAdd({ title: `Add ${pack.id}`, packIds: [pack.id] })} />
               )}
             </div>
+            {pack.summary && <p className="max-w-[96ch] text-body-foreground" data-testid="available-pack-summary">{pack.summary}</p>}
             {pack.disclosure && <p className="max-w-[96ch] text-body-foreground">{pack.disclosure}</p>}
             {pack.url && (
               <p className="truncate font-mono text-muted-foreground" title={pack.url}>

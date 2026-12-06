@@ -15,6 +15,7 @@ import {
   hotApplyPrecheck,
   hotApplyRun,
   launchWiredChange,
+  mountedMatchesSelection,
   QUEUED_WARNING,
   readReloadLines,
   RELOAD_COMMAND,
@@ -68,6 +69,21 @@ describe('launchWiredChange', () => {
       [],
       mounted({ deft: ['glossary'] }),
     )).toEqual([]);
+  });
+});
+
+describe('mountedMatchesSelection (PAN-6152)', () => {
+  it('is true for the same packs and skill names, and for two empty mounts', () => {
+    expect(mountedMatchesSelection(mounted({ pstack: ['unslop', 'poteto-mode'] }), { packs: [pack('pstack', ['poteto-mode', 'unslop'])] })).toBe(true);
+    expect(mountedMatchesSelection(mounted({}), { packs: [] })).toBe(true);
+    expect(mountedMatchesSelection(mounted({ pstack: [] }), { packs: [] })).toBe(true);
+  });
+
+  it('is false when a skill or a pack is added or removed', () => {
+    expect(mountedMatchesSelection(mounted({ pstack: ['poteto-mode'] }), { packs: [pack('pstack', ['poteto-mode', 'unslop'])] })).toBe(false);
+    expect(mountedMatchesSelection(mounted({ pstack: ['poteto-mode', 'unslop'] }), { packs: [pack('pstack', ['poteto-mode'])] })).toBe(false);
+    expect(mountedMatchesSelection(mounted({}), { packs: [pack('pstack', ['unslop'])] })).toBe(false);
+    expect(mountedMatchesSelection(mounted({ pstack: ['unslop'] }), { packs: [] })).toBe(false);
   });
 });
 
