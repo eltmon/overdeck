@@ -4,17 +4,17 @@
     "created": "2026-12-06T20:35:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6221: Live cost capture never records Claude Code subagent requests: they reach the cost log only through pan cost backfill",
-    "updated": "2026-12-06T20:51:03.137Z"
+    "updated": "2026-12-06T20:52:27.422Z"
   },
   "plan": {
     "id": "pan-6221",
     "title": "Live cost capture never records Claude Code subagent requests: they reach the cost log only through pan cost backfill",
-    "status": "proposed",
+    "status": "running",
     "uid": "5e97dd8a-2d67-4862-9e37-7c4997969651",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T20:35:37Z",
-    "updated": "2026-12-06T20:51:03.137Z",
+    "updated": "2026-12-06T20:52:27.422Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6221",
@@ -478,5 +478,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
