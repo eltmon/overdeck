@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T22:37:32.704Z",
+  "updated": "2026-12-06T22:37:37.581Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "backend-test-fixtures.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:37:32.704Z"
+    },
+    "mockups-and-design-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6230",
+      "claimedAt": "2026-12-06T22:37:37.581Z"
     }
   }
 }
