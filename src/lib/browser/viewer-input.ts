@@ -145,6 +145,9 @@ export const dispatchViewerInput = async (
       }
       const guarded = left && message.action === 'down' ? viewer.selectPress : null;
       const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
+      // PAN-6219 (D-6): stamped before the release, because Chromium raises the click (and the
+      // dashboard hand-off script reports it) while it processes this input.
+      if (left && message.action === 'up') viewer.activatedAt = Date.now();
       try {
         await session.send('Input.dispatchMouseEvent', {
           type,
@@ -189,6 +192,8 @@ export const dispatchViewerInput = async (
         return;
       }
       const text = message.text;
+      // PAN-6219 (D-6): Enter on a focused link raises its click while Chromium handles this key-down.
+      if (key === 'Enter') viewer.activatedAt = Date.now();
       await session.send('Input.dispatchKeyEvent', {
         type: text ? 'keyDown' : 'rawKeyDown',
         key,
