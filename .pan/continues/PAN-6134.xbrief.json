@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6134",
   "created": "2026-12-06T10:15:22.011Z",
-  "updated": "2026-12-06T10:36:23.791Z",
+  "updated": "2026-12-06T10:36:33.226Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "repair-upstream-on-launch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T10:36:23.791Z"
+    },
+    "guard-unborn-upstream-delegation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6134",
+      "claimedAt": "2026-12-06T10:36:33.226Z"
     }
   }
 }
