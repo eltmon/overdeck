@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T15:42:46.237Z",
+  "updated": "2026-12-06T15:42:53.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "agent-sessions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T15:42:46.237Z"
+    },
+    "effects": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6042",
+      "claimedAt": "2026-12-06T15:42:53.392Z"
     }
   }
 }
