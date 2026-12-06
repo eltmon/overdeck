@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T22:42:32.973Z",
+  "updated": "2026-12-06T22:42:49.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,11 @@
     "expired-signin-entry.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:42:32.972Z"
+    },
+    "hosted-app-steps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6236",
+      "claimedAt": "2026-12-06T22:42:49.499Z"
     }
   }
 }
