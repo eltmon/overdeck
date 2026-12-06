@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:57:10.230Z",
+  "updated": "2026-12-06T15:59:58.039Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,9 +194,22 @@
       "doneAt": "2026-12-06T15:57:04.739Z"
     },
     "playwright-home-states": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6202",
-      "claimedAt": "2026-12-06T15:57:10.230Z"
+      "claimedAt": "2026-12-06T15:57:10.230Z",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "playwright-home-states.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "playwright-home-states.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "playwright-home-states.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:59:58.039Z"
     }
   }
 }
