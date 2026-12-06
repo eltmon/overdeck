@@ -9,10 +9,13 @@
  * certificate whose serial this machine did not record in `issued.json`. Each unknown
  * certificate is persisted in `ct-watch.json` and produces one `error` activity entry,
  * ever. A failed lookup changes nothing on disk and emits nothing.
+ *
+ * W-4 adds `RelayCtWatch`, which runs that check once a day while the relay service
+ * runs, and `createDefaultRelayCtWatch`, the production factory.
  */
-import type { ActivityEmitOutcome, EmitActivityOptions } from '../../activity-logger.js';
-import { readIssuedCertificates } from './cert-store.js';
-import { normalizeSerial, zoneWildcard, type CtLogEntry, type CtLookup } from './ct-log.js';
+import { emitActivityEntryOnce, type ActivityEmitOutcome, type EmitActivityOptions } from '../../activity-logger.js';
+import { readIssuedCertificates, relayCertDir } from './cert-store.js';
+import { lookupCtLog, normalizeSerial, zoneWildcard, type CtLogEntry, type CtLookup } from './ct-log.js';
 import { ctStateAlert, readCtWatchState, writeCtWatchState, type CtUnknownCertificate } from './ct-state.js';
 
 export interface CtWatchDeps {
@@ -108,3 +111,94 @@ export async function runCtCheck(deps: CtWatchDeps): Promise<CtRunResult> {
   log('ct=clean');
   return 'clean';
 }
+
+// ---------------------------------------------------------------------------
+// W-4 (FR-5, FR-6, D-6): the schedule. A tick every CT_TICK_MS reads issued.json and
+// ct-watch.json and runs a check when one is due, so the due time survives restarts.
+
+export const CT_TICK_MS = 10 * 60_000;
+export const CT_FIRST_RUN_DELAY_MS = 10 * 60_000;
+export const CT_CHECK_INTERVAL_MS = 24 * 60 * 60_000;
+export const CT_FAILURE_RETRY_MS = 60 * 60_000;
+
+export interface RelayCtWatchHandle {
+  start(): void;
+  stop(): void;
+}
+
+export type RelayCtWatchFactory = (opts: { hostname: string }) => RelayCtWatchHandle;
+
+export class RelayCtWatch implements RelayCtWatchHandle {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped by start() and stop(); a tick from an older generation neither schedules nor re-arms. */
+  private generation = 0;
+  private started = false;
+  private inFlight = false;
+  /** In memory only (D-6): after a restart the first due tick may retry at once. */
+  private failureRetryAt = 0;
+  private current: Promise<void> = Promise.resolve();
+
+  constructor(private readonly deps: CtWatchDeps) {}
+
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.generation += 1;
+    this.arm(this.generation);
+  }
+
+  stop(): void {
+    this.started = false;
+    this.generation += 1;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Resolves once the tick that is running (if any) has finished and re-armed. */
+  settled(): Promise<void> {
+    return this.current;
+  }
+
+  private arm(generation: number): void {
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.current = this.tick(generation).finally(() => {
+        if (this.started && generation === this.generation) this.arm(generation);
+      });
+    }, CT_TICK_MS);
+    this.timer.unref?.();
+  }
+
+  private async tick(generation: number): Promise<void> {
+    if (this.inFlight) return;
+    const now = (this.deps.now ?? Date.now)();
+    if (now < this.failureRetryAt) return;
+    this.inFlight = true;
+    let result: CtRunResult | null = null;
+    try {
+      const { dir, hostname } = this.deps;
+      const issued = (await readIssuedCertificates(dir)).filter((entry) => entry.hostname === hostname);
+      if (issued.length === 0) return;
+      const state = await readCtWatchState(dir, hostname);
+      if (now < dueAt(state.checkedAt, issued.map((entry) => entry.obtainedAt), now)) return;
+      result = await runCtCheck(this.deps);
+    } catch (error) {
+      (this.deps.log ?? defaultLog)(`ct=failed reason=${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`);
+      result = 'failed';
+    } finally {
+      this.inFlight = false;
+    }
+    if (generation === this.generation && result === 'failed') this.failureRetryAt = now + CT_FAILURE_RETRY_MS;
+  }
+}
+
+/** FR-5: 24 h after the last successful run, else 10 min after the first certificate was obtained. */
+function dueAt(checkedAt: string | null, obtainedAt: string[], now: number): number {
+  if (checkedAt !== null) return Date.parse(checkedAt) + CT_CHECK_INTERVAL_MS;
+  const times = obtainedAt.map((value) => Date.parse(value)).filter((ms) => !Number.isNaN(ms));
+  return times.length === 0 ? now : Math.min(...times) + CT_FIRST_RUN_DELAY_MS;
+}
+
+/** D-9: the production watch; only startAnywhere passes it, so tests never reach crt.sh. */
+export const createDefaultRelayCtWatch: RelayCtWatchFactory = ({ hostname }) =>
+  new RelayCtWatch({ hostname, dir: relayCertDir(), lookup: (name) => lookupCtLog(name), emit: emitActivityEntryOnce });
