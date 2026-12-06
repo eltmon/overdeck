@@ -364,6 +364,16 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6039: browser history (P3). admin until P6.
+  { method: 'GET', path: '/api/browser/history', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/history', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/history', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/history/:entryId', scope: 'admin' },
+  // PAN-6039: browser downloads (P3). admin until P6.
+  { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/reveal', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
   // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
   { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },

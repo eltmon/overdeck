@@ -1,0 +1,139 @@
+/* Omnibox (PAN-6039 WI-21, SPEC pane.omnibox). Quiet field; the highlighted row is told by
+   surface, not colour; the load bar is blue (the machine is working). */
+
+.omnibox {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.field {
+  position: relative;
+}
+
+.input {
+  width: 100%;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 12px;
+}
+
+.input:disabled {
+  color: var(--muted-foreground);
+}
+
+.loadBar {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 0 0 6px 6px;
+}
+
+.loadBar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: var(--info);
+  animation: load 1.2s ease-in-out infinite;
+}
+
+@keyframes load {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+.list {
+  position: absolute;
+  z-index: 20;
+  top: 30px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  box-shadow: var(--shadow-floating, 0 8px 24px rgb(0 0 0 / 18%));
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--foreground);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.active,
+.row:hover {
+  background: var(--accent);
+}
+
+.rowTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowUrl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.rowIcon {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+
+.favicon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.remove {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: var(--background);
+  color: var(--foreground);
+}

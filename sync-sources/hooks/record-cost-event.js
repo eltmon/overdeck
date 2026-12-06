@@ -13323,6 +13323,31 @@ const makeFilter = makeFilter$1;
 */
 const isPattern = isPattern$1;
 /**
+* Validates at runtime that a string starts with the specified literal prefix.
+*
+* **Details**
+*
+* Notes:
+* The JSON Schema and arbitrary metadata are built from `^${startsWith}` without
+* escaping regexp metacharacters. If the prefix contains regexp syntax, generated
+* patterns may not be equivalent to the runtime `startsWith` check.
+*
+* @category String checks
+* @since 4.0.0
+*/
+function isStartsWith(startsWith, annotations) {
+	return makeFilter((s) => s.startsWith(startsWith), {
+		expected: `a string starting with ${JSON.stringify(startsWith)}`,
+		meta: {
+			_tag: "isStartsWith",
+			startsWith,
+			regExp: new globalThis.RegExp(`^${startsWith}`)
+		},
+		toArbitraryConstraint: { string: { patterns: [`^${startsWith}`] } },
+		...annotations
+	});
+}
+/**
 * Validates that a number is finite (not `Infinity`, `-Infinity`, or `NaN`).
 *
 * **Details**
@@ -20144,7 +20169,7 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonEmptyString$3 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -20176,15 +20201,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$2
+		projectKey: NonEmptyString$3
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$2
+		issueId: NonEmptyString$3
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$2
+		name: NonEmptyString$3
 	})
 ]);
 Struct({
@@ -20231,6 +20256,25 @@ const BrowserAppearance = Literals([
 	"light",
 	"dark"
 ]);
+const BROWSER_ZOOM_PERCENTS = [
+	25,
+	33,
+	50,
+	67,
+	75,
+	80,
+	90,
+	100,
+	110,
+	125,
+	150,
+	175,
+	200,
+	250,
+	300,
+	400,
+	500
+];
 const BrowserSitePermissionRow = Struct({
 	origin: String$1,
 	permission: BrowserSitePermission,
@@ -20291,13 +20335,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$1 = String$1.check(isMinLength(1));
-const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$1.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$2.check(isMaxLength(128));
 const BrowserViewportDimension = Int.check(isBetween({
 	minimum: 240,
 	maximum: 3840
@@ -20308,18 +20352,65 @@ const BrowserViewportSize = Struct({
 	width: BrowserViewportDimension,
 	height: BrowserViewportDimension
 }).check(viewportAreaFilter);
+/** t3code's 17 device presets (Chromium DevTools order) plus Orca's three desktop widths. */
+const BROWSER_VIEWPORT_PRESET_IDS = [
+	"iphone-se",
+	"iphone-xr",
+	"iphone-12-pro",
+	"iphone-14-pro-max",
+	"pixel-7",
+	"samsung-galaxy-s8-plus",
+	"samsung-galaxy-s20-ultra",
+	"ipad-mini",
+	"ipad-air",
+	"ipad-pro",
+	"surface-pro-7",
+	"surface-duo",
+	"galaxy-z-fold-5",
+	"asus-zenbook-fold",
+	"samsung-galaxy-a51-71",
+	"nest-hub",
+	"nest-hub-max",
+	"laptop",
+	"laptop-small",
+	"desktop"
+];
+const BrowserViewportPresetId = Literals(BROWSER_VIEWPORT_PRESET_IDS);
+const BrowserViewportOrientation = Literals(["portrait", "landscape"]);
+/**
+* How a tab sizes its page: `Fill` follows the controller's pane (P2), `Preset` a device in
+* the given orientation, `Freeform` a fixed size. `fixedViewportSize` (browser-chrome.ts)
+* turns a setting into a size.
+*/
+const BrowserViewportSetting = Union([
+	TaggedStruct("Fill", {}),
+	TaggedStruct("Preset", {
+		presetId: BrowserViewportPresetId,
+		orientation: BrowserViewportOrientation
+	}),
+	TaggedStruct("Freeform", {
+		width: BrowserViewportDimension,
+		height: BrowserViewportDimension
+	}).check(viewportAreaFilter)
+]);
+const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:image/png;base64,"));
+/** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
+const BrowserTabPdf = Struct({
+	url: Url$1,
+	fileName: NonEmptyString$2.check(isMaxLength(255))
+});
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
 	TaggedStruct("Loading", {
-		url: Url,
+		url: Url$1,
 		title: Title
 	}),
 	TaggedStruct("Success", {
-		url: Url,
+		url: Url$1,
 		title: Title
 	}),
 	TaggedStruct("LoadFailed", {
-		url: Url,
+		url: Url$1,
 		title: Title,
 		code: Int,
 		description: String$1
@@ -20349,20 +20440,23 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$1
+		name: NonEmptyString$2
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$1
+		issueId: NonEmptyString$2
 	}),
-	Struct({ kind: Literal("floating") })
+	Struct({
+		kind: Literal("floating"),
+		group: optional(NonEmptyString$2.check(isMaxLength(128)))
+	})
 ]);
 const BrowserTabLifecycle = Union([
 	TaggedStruct("Live", {}),
 	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
 	TaggedStruct("Crashed", {
-		url: Url,
-		crashCount: PositiveInt$2
+		url: Url$1,
+		crashCount: PositiveInt$3
 	}),
 	TaggedStruct("Unavailable", {
 		reason: BrowserEngineFailureReason,
@@ -20374,7 +20468,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$1,
+	profileId: NonEmptyString$2,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -20388,21 +20482,38 @@ const BrowserTabSnapshot = Struct({
 	certificateError: optional(BrowserCertificateError),
 	/** PAN-6044: a page asked for a site permission and waits for an answer. */
 	permissionRequest: optional(BrowserPermissionRequest),
+	/** Absent: Fill. */
+	viewportSetting: optional(BrowserViewportSetting),
+	/** The page zoom of the tab's site, in percent. Absent: 100. */
+	zoomPercent: optional(Int.check(isBetween({
+		minimum: 25,
+		maximum: 500
+	}))),
+	/** Absent: system. */
+	appearance: optional(BrowserAppearance),
+	/** The tab's media is muted (persisted). Absent: false. */
+	muted: optional(Boolean$1),
+	/** The page is playing unmuted media. Absent: false. */
+	audible: optional(Boolean$1),
+	/** The page's icon as a PNG data URL. Absent or null: none. */
+	favicon: optional(NullOr(FaviconDataUrl)),
+	/** The PDF the tab shows. Absent or null: not a PDF. */
+	pdf: optional(NullOr(BrowserTabPdf)),
 	createdAt: String$1,
 	updatedAt: String$1
 });
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$1,
-	revision: NonNegativeInt$2
+	serverEpoch: NonEmptyString$2,
+	revision: NonNegativeInt$3
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$1,
+	serverEpoch: NonEmptyString$2,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt$2
+	revision: PositiveInt$3
 });
 Union([
 	Struct({
@@ -20418,7 +20529,7 @@ Union([
 	Struct({
 		...BrowserTabEventBaseSchema.fields,
 		type: Literal("failed"),
-		url: Url,
+		url: Url$1,
 		title: Title,
 		code: Int,
 		description: String$1
@@ -20443,10 +20554,14 @@ Union([
 		type: Literal("siteState"),
 		certificateError: NullOr(BrowserCertificateError),
 		permissionRequest: NullOr(BrowserPermissionRequest)
+	}),
+	Struct({
+		...BrowserTabEventBaseSchema.fields,
+		type: Literal("chrome")
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$1,
+	serverEpoch: NonEmptyString$2,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -20463,14 +20578,260 @@ Struct({
 	})]),
 	warnings: ArraySchema(Literals(["no_fonts"])),
 	tabs: Struct({
-		total: NonNegativeInt$2,
-		live: NonNegativeInt$2,
-		maxTabs: PositiveInt$2
+		total: NonNegativeInt$3,
+		live: NonNegativeInt$3,
+		maxTabs: PositiveInt$3
 	}),
 	memorySaver: Struct({
 		enabled: Boolean$1,
-		idleHours: PositiveInt$2
+		idleHours: PositiveInt$3
 	})
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-chrome.ts
+const NonEmptyString$1 = String$1.check(isMinLength(1));
+const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
+const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
+const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const BROWSER_FIND_MAX_MATCHES = 1e3;
+/** Longest find query. */
+const BROWSER_FIND_MAX_TEXT = 1e3;
+/** Most selected characters a `contextMenu` output carries. */
+const BROWSER_CONTEXT_MENU_SELECTION_MAX = 2e3;
+const BROWSER_CLIPBOARD_MAX_TEXT = 1e6;
+const BROWSER_CLIPBOARD_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const BROWSER_VIEWPORT_PRESET_DEFINITIONS = {
+	"iphone-se": {
+		label: "iPhone SE",
+		category: "Phone",
+		detail: "375 × 667",
+		width: 375,
+		height: 667
+	},
+	"iphone-xr": {
+		label: "iPhone XR",
+		category: "Phone",
+		detail: "414 × 896",
+		width: 414,
+		height: 896
+	},
+	"iphone-12-pro": {
+		label: "iPhone 12 Pro",
+		category: "Phone",
+		detail: "390 × 844",
+		width: 390,
+		height: 844
+	},
+	"iphone-14-pro-max": {
+		label: "iPhone 14 Pro Max",
+		category: "Phone",
+		detail: "430 × 932",
+		width: 430,
+		height: 932
+	},
+	"pixel-7": {
+		label: "Pixel 7",
+		category: "Phone",
+		detail: "412 × 915",
+		width: 412,
+		height: 915
+	},
+	"samsung-galaxy-s8-plus": {
+		label: "Samsung Galaxy S8+",
+		category: "Phone",
+		detail: "360 × 740",
+		width: 360,
+		height: 740
+	},
+	"samsung-galaxy-s20-ultra": {
+		label: "Samsung Galaxy S20 Ultra",
+		category: "Phone",
+		detail: "412 × 915",
+		width: 412,
+		height: 915
+	},
+	"ipad-mini": {
+		label: "iPad Mini",
+		category: "Tablet",
+		detail: "768 × 1024",
+		width: 768,
+		height: 1024
+	},
+	"ipad-air": {
+		label: "iPad Air",
+		category: "Tablet",
+		detail: "820 × 1180",
+		width: 820,
+		height: 1180
+	},
+	"ipad-pro": {
+		label: "iPad Pro",
+		category: "Tablet",
+		detail: "1024 × 1366",
+		width: 1024,
+		height: 1366
+	},
+	"surface-pro-7": {
+		label: "Surface Pro 7",
+		category: "Tablet",
+		detail: "912 × 1368",
+		width: 912,
+		height: 1368
+	},
+	"surface-duo": {
+		label: "Surface Duo",
+		category: "Phone",
+		detail: "540 × 720",
+		width: 540,
+		height: 720
+	},
+	"galaxy-z-fold-5": {
+		label: "Galaxy Z Fold 5",
+		category: "Phone",
+		detail: "344 × 882",
+		width: 344,
+		height: 882
+	},
+	"asus-zenbook-fold": {
+		label: "Asus Zenbook Fold",
+		category: "Tablet",
+		detail: "853 × 1280",
+		width: 853,
+		height: 1280
+	},
+	"samsung-galaxy-a51-71": {
+		label: "Samsung Galaxy A51/71",
+		category: "Phone",
+		detail: "412 × 914",
+		width: 412,
+		height: 914
+	},
+	"nest-hub": {
+		label: "Nest Hub",
+		category: "Tablet",
+		detail: "1024 × 600",
+		width: 1024,
+		height: 600
+	},
+	"nest-hub-max": {
+		label: "Nest Hub Max",
+		category: "Tablet",
+		detail: "1280 × 800",
+		width: 1280,
+		height: 800
+	},
+	laptop: {
+		label: "Laptop",
+		category: "Desktop",
+		detail: "1440 × 900",
+		width: 1440,
+		height: 900
+	},
+	"laptop-small": {
+		label: "Small laptop",
+		category: "Desktop",
+		detail: "1024 × 768",
+		width: 1024,
+		height: 768
+	},
+	desktop: {
+		label: "Desktop",
+		category: "Desktop",
+		detail: "1920 × 1080",
+		width: 1920,
+		height: 1080
+	}
+};
+Object.keys(BROWSER_VIEWPORT_PRESET_DEFINITIONS).map((id) => ({
+	id,
+	...BROWSER_VIEWPORT_PRESET_DEFINITIONS[id]
+}));
+const BrowserSearchEngine = Literals([
+	"duckduckgo",
+	"google",
+	"bing",
+	"brave",
+	"kagi",
+	"ecosia",
+	"custom"
+]);
+function fillSearchUrlTemplate(template, query) {
+	return template.replaceAll("%s", encodeURIComponent(query));
+}
+/**
+* Whether a custom search URL is an http(s) URL with `%s` where the query goes.
+* `%s` in the host or credentials is rejected: the query would never reach a
+* search page, and a query with spaces would make the host unreachable.
+*/
+function isValidSearchUrlTemplate(template) {
+	if (!template.includes("%s")) return false;
+	try {
+		const authority = (url) => `${url.username}:${url.password}@${url.host}`;
+		const url = new URL(fillSearchUrlTemplate(template, "a"));
+		const other = new URL(fillSearchUrlTemplate(template, "b"));
+		return (url.protocol === "http:" || url.protocol === "https:") && authority(url) === authority(other);
+	} catch {
+		return false;
+	}
+}
+Struct({
+	entries: ArraySchema(Struct({
+		entryId: NonEmptyString$1,
+		url: Url,
+		title: String$1,
+		/** null: a floating tab's visit, or a visit no project claimed. */
+		projectKey: NullOr(String$1),
+		profileId: NonEmptyString$1,
+		visitCount: PositiveInt$2,
+		/** ISO timestamp. */
+		lastVisitedAt: String$1,
+		favicon: NullOr(String$1)
+	})),
+	nextCursor: NullOr(String$1)
+});
+const BrowserDownloadItem = Struct({
+	id: NonEmptyString$1,
+	fileName: NonEmptyString$1,
+	url: Url,
+	state: Literals([
+		"inProgress",
+		"completed",
+		"cancelled",
+		"failed"
+	]),
+	/** Known once the file is saved. */
+	sizeBytes: NullOr(NonNegativeInt$2),
+	/** ISO timestamps. */
+	startedAt: String$1,
+	completedAt: NullOr(String$1),
+	error: NullOr(String$1)
+});
+/** The payload of the `findResult` output. */
+const BrowserFindResult = Struct({
+	text: String$1.check(isMaxLength(BROWSER_FIND_MAX_TEXT)),
+	/** 0-based; -1 when nothing matches. */
+	activeIndex: Int.check(isGreaterThanOrEqualTo(-1)),
+	total: Int.check(isBetween({
+		minimum: 0,
+		maximum: BROWSER_FIND_MAX_MATCHES
+	})),
+	/** More matches exist than `total` counts. */
+	capped: Boolean$1
+});
+const BrowserOpenLinksIn = Literals(["overdeck", "system"]);
+const BrowserZoomPercent = Literals(BROWSER_ZOOM_PERCENTS);
+Struct({
+	searchEngine: BrowserSearchEngine,
+	/** Empty, or a template `isValidSearchUrlTemplate` accepts. */
+	customSearchUrl: String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)),
+	openLinksIn: BrowserOpenLinksIn,
+	/** null: the new-tab page. */
+	homePage: NullOr(Url),
+	defaultZoom: BrowserZoomPercent,
+	defaultAppearance: BrowserAppearance,
+	defaultViewport: BrowserViewportSetting,
+	/** Absolute path on the server. */
+	downloadsDir: NonEmptyString$1
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-design.ts
@@ -20911,6 +21272,55 @@ Union([
 		id: String$1,
 		open: Boolean$1
 	}),
+	Struct({
+		type: Literal("adjust"),
+		viewport: optional(BrowserViewportSetting),
+		zoom: optional(Literals([
+			"in",
+			"out",
+			"reset"
+		])),
+		appearance: optional(BrowserAppearance),
+		muted: optional(Boolean$1)
+	}),
+	Struct({
+		type: Literal("dropStart"),
+		x: Finite,
+		y: Finite,
+		count: Int.check(isBetween({
+			minimum: 1,
+			maximum: 20
+		}))
+	}),
+	Struct({
+		type: Literal("find"),
+		text: String$1.check(isMinLength(1), isMaxLength(BROWSER_FIND_MAX_TEXT)),
+		forward: Boolean$1,
+		/** Move to the next match of the same text instead of starting a new search. */
+		findNext: Boolean$1
+	}),
+	Struct({ type: Literal("findStop") }),
+	Struct({
+		type: Literal("editCommand"),
+		command: Literals([
+			"undo",
+			"redo",
+			"cut",
+			"copy",
+			"paste",
+			"selectAll"
+		])
+	}),
+	Struct({
+		type: Literal("contextAction"),
+		menuId: String$1,
+		action: Literals(["copyImage", "saveImage"])
+	}),
+	Struct({
+		type: Literal("paste"),
+		text: String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
+		html: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
+	}),
 	...BROWSER_DESIGN_STREAM_INPUTS
 ]);
 /** The one pending modal page prompt of a tab. */
@@ -21015,6 +21425,54 @@ Union([
 		message: String$1,
 		fixCommand: NullOr(String$1),
 		libraries: optional(ArraySchema(String$1))
+	}),
+	Struct({
+		type: Literal("tabs"),
+		tabs: ArraySchema(BrowserTabSnapshot)
+	}),
+	Struct({
+		type: Literal("linkHover"),
+		url: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)))
+	}),
+	Struct({
+		type: Literal("shortcut"),
+		action: Literals([
+			"find",
+			"zoomIn",
+			"zoomOut",
+			"zoomReset"
+		])
+	}),
+	Struct({
+		type: Literal("contextMenu"),
+		id: String$1,
+		x: Finite,
+		y: Finite,
+		linkUrl: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))),
+		imageUrl: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))),
+		selectionText: String$1.check(isMaxLength(BROWSER_CONTEXT_MENU_SELECTION_MAX)),
+		editable: Boolean$1
+	}),
+	Struct({
+		type: Literal("clipboard"),
+		text: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT))),
+		image: optional(Struct({
+			mime: String$1,
+			base64: String$1.check(isMaxLength(Math.ceil(BROWSER_CLIPBOARD_MAX_IMAGE_BYTES / 3) * 4))
+		}))
+	}),
+	Struct({
+		type: Literal("findResult"),
+		...BrowserFindResult.fields
+	}),
+	Struct({
+		type: Literal("downloads"),
+		items: ArraySchema(BrowserDownloadItem).check(isMaxLength(20))
+	}),
+	Struct({
+		type: Literal("dropTicket"),
+		id: String$1,
+		expiresAt: String$1
 	}),
 	...BROWSER_DESIGN_VIEWER_OUTPUTS
 ]);
@@ -33879,6 +34337,55 @@ const BROWSER_PROFILE_SCOPES = [
 	"workspace"
 ];
 const BROWSER_IDENTITY_MODES = ["standard", "chrome"];
+const BROWSER_SEARCH_ENGINES = [
+	"duckduckgo",
+	"google",
+	"bing",
+	"brave",
+	"kagi",
+	"ecosia",
+	"custom"
+];
+const BROWSER_OPEN_LINKS_IN = ["overdeck", "system"];
+const BROWSER_APPEARANCES = [
+	"system",
+	"light",
+	"dark"
+];
+/** Parses a `default_viewport` value; null when it is not one. */
+function parseBrowserViewportSetting(text) {
+	const value = text.trim().toLowerCase();
+	if (value === "fill") return { _tag: "Fill" };
+	const preset = /^preset:([a-z0-9-]+)(?::(portrait|landscape))?$/.exec(value);
+	if (preset) {
+		const presetId = preset[1];
+		if (!BROWSER_VIEWPORT_PRESET_IDS.includes(presetId)) return null;
+		return {
+			_tag: "Preset",
+			presetId,
+			orientation: preset[2] === "landscape" ? "landscape" : "portrait"
+		};
+	}
+	const freeform = /^freeform:(\d+)x(\d+)$/.exec(value);
+	if (freeform) {
+		const width = Number(freeform[1]);
+		const height = Number(freeform[2]);
+		const inRange = (side) => side >= 240 && side <= 3840;
+		if (!inRange(width) || !inRange(height) || width * height > 8294400) return null;
+		return {
+			_tag: "Freeform",
+			width,
+			height
+		};
+	}
+	return null;
+}
+/** An absolute http(s) URL of at most 2048 characters. */
+function isBrowserHomePage(value) {
+	if (typeof value !== "string" || value.length > 2048) return false;
+	const url = URL.parse(value);
+	return url !== null && (url.protocol === "http:" || url.protocol === "https:");
+}
 const DEFAULT_NORMALIZED_BROWSER = {
 	engine: "auto",
 	executable: null,
@@ -33890,7 +34397,15 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	},
 	defaultProfile: "default",
 	profileScope: "shared",
-	identity: "standard"
+	identity: "standard",
+	searchEngine: "duckduckgo",
+	customSearchUrl: "",
+	openLinksIn: "overdeck",
+	homePage: null,
+	defaultZoom: 100,
+	defaultAppearance: "system",
+	defaultViewport: { _tag: "Fill" },
+	downloadsDir: join$1(homedir$1(), "Downloads")
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33963,6 +34478,39 @@ function normalizeBrowserConfig(raw, current) {
 	if (identity !== void 0) {
 		if (!isIdentityMode(identity)) throw new Error(`config.yaml: browser.identity must be one of standard, chrome (got: ${String(identity)})`);
 		next.identity = identity;
+	}
+	return normalizeGeneralSettings(block, next);
+}
+/** PAN-6039 §6.5: the General keys. Invalid values throw at load, like the keys above. */
+function normalizeGeneralSettings(block, next) {
+	const oneOf = (key, value, allowed) => {
+		if (!allowed.includes(value)) throw new Error(`config.yaml: browser.${key} must be one of ${allowed.join(", ")} (got: ${String(value)})`);
+		return value;
+	};
+	if (block.search_engine !== void 0) next.searchEngine = oneOf("search_engine", block.search_engine, BROWSER_SEARCH_ENGINES);
+	const custom = block.custom_search_url;
+	if (custom !== void 0 && custom !== null) {
+		if (typeof custom !== "string" || custom.trim() !== "" && !isValidSearchUrlTemplate(custom.trim())) throw new Error(`config.yaml: browser.custom_search_url must be an http(s) URL with %s where the query goes (got: ${String(custom)})`);
+		next.customSearchUrl = custom.trim();
+	}
+	if (block.open_links_in !== void 0) next.openLinksIn = oneOf("open_links_in", block.open_links_in, BROWSER_OPEN_LINKS_IN);
+	const homePage = block.home_page;
+	if (homePage !== void 0) {
+		if (homePage !== null && !isBrowserHomePage(homePage)) throw new Error(`config.yaml: browser.home_page must be an http(s) URL of at most ${BROWSER_URL_MAX_LENGTH} characters (got: ${String(homePage)})`);
+		next.homePage = homePage;
+	}
+	if (block.default_zoom !== void 0) next.defaultZoom = oneOf("default_zoom", block.default_zoom, BROWSER_ZOOM_PERCENTS);
+	if (block.default_appearance !== void 0) next.defaultAppearance = oneOf("default_appearance", block.default_appearance, BROWSER_APPEARANCES);
+	const viewport = block.default_viewport;
+	if (viewport !== void 0) {
+		const setting = typeof viewport === "string" ? parseBrowserViewportSetting(viewport) : null;
+		if (setting === null) throw new Error(`config.yaml: browser.default_viewport must be fill, preset:<id>[:landscape] or freeform:<width>x<height> (got: ${String(viewport)})`);
+		next.defaultViewport = setting;
+	}
+	const downloads = block.downloads_dir;
+	if (downloads !== void 0) {
+		if (typeof downloads !== "string" || !isAbsolute(downloads)) throw new Error(`config.yaml: browser.downloads_dir must be an absolute path (got: ${String(downloads)})`);
+		next.downloadsDir = downloads;
 	}
 	return next;
 }

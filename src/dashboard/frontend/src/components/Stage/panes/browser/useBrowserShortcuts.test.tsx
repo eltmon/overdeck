@@ -1,0 +1,68 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { fakeBrowserChrome, type FakeBrowserChrome } from '../../../../test-utils/browserChrome'
+import { installShortcutListener, resetShortcutsForTests } from '../../../../lib/shortcuts/registry'
+import { usePanesStore } from '../../../../lib/panesStore'
+import { useStageShortcuts } from '../../useStageShortcuts'
+import { useBrowserShortcuts } from './useBrowserShortcuts'
+
+const DECK = 'browser-shortcut-deck'
+let chrome: FakeBrowserChrome
+
+function Host() {
+  useEffect(() => installShortcutListener(), [])
+  useStageShortcuts(DECK)
+  useBrowserShortcuts(chrome)
+  return (
+    <>
+      <div data-browser-pane={chrome.paneId}><button type="button">Inside browser</button></div>
+      <button type="button">Outside browser</button>
+    </>
+  )
+}
+
+const pressCtrlAlt = (name: string, key: string) =>
+  fireEvent.keyDown(screen.getByRole('button', { name }), { key, ctrlKey: true, altKey: true })
+
+beforeEach(() => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64')
+  localStorage.clear()
+  usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  usePanesStore.getState().addPane(DECK, {
+    paneType: 'browser',
+    label: 'Browser',
+    browserOwner: { kind: 'issue', issueId: 'PAN-6039' },
+  })
+  chrome = fakeBrowserChrome({ deckKey: DECK, paneId: 'browser-pane', tabId: 'tab-7' })
+})
+
+afterEach(() => {
+  resetShortcutsForTests()
+  vi.restoreAllMocks()
+})
+
+describe('useBrowserShortcuts', () => {
+  it('closes the browser tab instead of the Stage pane when focus is inside', () => {
+    render(<Host />)
+    pressCtrlAlt('Inside browser', 'w')
+
+    expect(chrome.actions.closeTab).toHaveBeenCalledWith('tab-7')
+    expect(usePanesStore.getState().panesByWorkspace[DECK]).toHaveLength(2)
+  })
+
+  it('leaves Ctrl+Alt+W to Stage when focus is outside the browser pane', () => {
+    render(<Host />)
+    pressCtrlAlt('Outside browser', 'w')
+
+    expect(chrome.actions.closeTab).not.toHaveBeenCalled()
+    expect(usePanesStore.getState().panesByWorkspace[DECK]).toHaveLength(1)
+  })
+
+  it('opens a new browser tab for Ctrl+Alt+N inside the pane', () => {
+    render(<Host />)
+    pressCtrlAlt('Inside browser', 'n')
+    expect(chrome.actions.newTab).toHaveBeenCalledOnce()
+  })
+})

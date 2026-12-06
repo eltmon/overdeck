@@ -32,6 +32,7 @@ import {
   type BrowserProfileScope,
   type BrowserProfileView,
   type BrowserAppearance,
+  type BrowserGeneralSettings,
   type BrowserSitePermission,
   type BrowserSiteSettings,
   type BrowserTabSnapshot,
@@ -139,12 +140,27 @@ export type BrowserProfilesError =
   | BrowserSiteInputError
   | BrowserSettingsError;
 
-/** The settings as the routes, CLI and Settings page name them. */
-export interface BrowserProfileSettingsView {
+/** The settings as the routes, CLI and Settings page name them; PAN-6039 adds the General keys and `executable`. */
+export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly defaultProfileId: string;
   readonly scope: BrowserProfileScope;
   readonly identity: BrowserIdentityMode;
+  /** Absolute path of an external Chromium, or null for the bundled engine. */
+  readonly executable: string | null;
 }
+
+/** PAN-6039: the settings keys the routes pass to the door under their own names. */
+export const BROWSER_GENERAL_SETTING_KEYS = [
+  'searchEngine',
+  'customSearchUrl',
+  'openLinksIn',
+  'homePage',
+  'defaultZoom',
+  'defaultAppearance',
+  'defaultViewport',
+  'downloadsDir',
+  'executable',
+] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
   readonly profiles: ProfileStore;
@@ -396,6 +412,15 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     defaultProfileId: settings.defaultProfile,
     scope: settings.profileScope,
     identity: settings.identity,
+    searchEngine: settings.searchEngine,
+    customSearchUrl: settings.customSearchUrl,
+    openLinksIn: settings.openLinksIn,
+    homePage: settings.homePage,
+    defaultZoom: settings.defaultZoom as BrowserProfileSettingsView['defaultZoom'],
+    defaultAppearance: settings.defaultAppearance,
+    defaultViewport: settings.defaultViewport,
+    downloadsDir: settings.downloadsDir,
+    executable: settings.executable,
   });
 
   /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
@@ -523,6 +548,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         ...(input.defaultProfileId === undefined ? {} : { defaultProfile: input.defaultProfileId }),
         ...(input.scope === undefined ? {} : { profileScope: input.scope }),
         ...(input.identity === undefined ? {} : { identity: input.identity }),
+        ...Object.fromEntries(BROWSER_GENERAL_SETTING_KEYS.filter((key) => input[key] !== undefined).map((key) => [key, input[key]])),
       });
       return settingsView(saved);
     });

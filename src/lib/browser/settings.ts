@@ -1,12 +1,24 @@
 /**
- * Browser profile settings door (PAN-6044, PRD §5.3): a path-scoped writer for
+ * Browser settings door (PAN-6044, PRD §5.3): a path-scoped writer for
  * config.yaml's `browser.default_profile`, `browser.profile_scope` and
  * `browser.identity`, copied from src/lib/computer-use/settings.ts. Only those
  * paths are edited with `setIn`, so comments and every other node in the file
  * keep their text. The `browser:` block stays global-layer-only.
+ *
+ * PAN-6039 (D-11, §6.5) adds the General keys (search engine, links, home page,
+ * default zoom, appearance and viewport, downloads folder) and `executable`. Each
+ * is validated by the config normalizer itself, and an error names the field.
  */
 import { readFile } from 'node:fs/promises';
-import type { BrowserIdentityMode, BrowserProfileScope } from '@overdeck/contracts';
+import {
+  BrowserViewportSetting,
+  type BrowserAppearance,
+  type BrowserIdentityMode,
+  type BrowserOpenLinksIn,
+  type BrowserProfileScope,
+  type BrowserSearchEngine,
+} from '@overdeck/contracts';
+import { Option, Schema } from 'effect';
 import { isMap, parseDocument, type Document } from 'yaml';
 import { clearConfigCache, getGlobalConfigPath } from '../config-yaml/load.js';
 import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
@@ -16,6 +28,10 @@ import {
   BROWSER_IDENTITY_MODES,
   BROWSER_PROFILE_SCOPES,
   DEFAULT_NORMALIZED_BROWSER,
+  formatBrowserViewportSetting,
+  normalizeBrowserConfig,
+  type NormalizedBrowserConfig,
+  type YamlBrowserConfig,
 } from '../config-yaml/browser.js';
 
 export interface BrowserSettingsDeps {
@@ -26,6 +42,16 @@ export interface BrowserProfileSettings {
   readonly defaultProfile: string;
   readonly profileScope: BrowserProfileScope;
   readonly identity: BrowserIdentityMode;
+  // PAN-6039 General settings and the engine's executable.
+  readonly searchEngine: BrowserSearchEngine;
+  readonly customSearchUrl: string;
+  readonly openLinksIn: BrowserOpenLinksIn;
+  readonly homePage: string | null;
+  readonly defaultZoom: number;
+  readonly defaultAppearance: BrowserAppearance;
+  readonly defaultViewport: BrowserViewportSetting;
+  readonly downloadsDir: string;
+  readonly executable: string | null;
 }
 
 export type BrowserProfileSettingsInput = Partial<BrowserProfileSettings>;
@@ -50,7 +76,63 @@ const KEY_PATHS = {
   defaultProfile: 'default_profile',
   profileScope: 'profile_scope',
   identity: 'identity',
-} as const satisfies Record<keyof BrowserProfileSettings, string>;
+  searchEngine: 'search_engine',
+  customSearchUrl: 'custom_search_url',
+  openLinksIn: 'open_links_in',
+  homePage: 'home_page',
+  defaultZoom: 'default_zoom',
+  defaultAppearance: 'default_appearance',
+  defaultViewport: 'default_viewport',
+  downloadsDir: 'downloads_dir',
+  executable: 'executable',
+} as const satisfies Record<keyof BrowserProfileSettings, keyof YamlBrowserConfig>;
+
+/** PAN-6039: keys the config normalizer validates; their view reads the normalized value. */
+const GENERAL_KEYS = [
+  'searchEngine',
+  'customSearchUrl',
+  'openLinksIn',
+  'homePage',
+  'defaultZoom',
+  'defaultAppearance',
+  'defaultViewport',
+  'downloadsDir',
+  'executable',
+] as const satisfies ReadonlyArray<keyof BrowserProfileSettings & keyof NormalizedBrowserConfig>;
+type GeneralKey = (typeof GENERAL_KEYS)[number];
+
+/** One key's normalized value, or its default when the stored value is invalid. */
+function normalizedKey<K extends GeneralKey>(key: K, raw: Record<string, unknown>): NormalizedBrowserConfig[K] {
+  const yamlKey = KEY_PATHS[key];
+  if (raw[yamlKey] === undefined) return DEFAULT_NORMALIZED_BROWSER[key];
+  try {
+    return normalizeBrowserConfig({ [yamlKey]: raw[yamlKey] } as YamlBrowserConfig, DEFAULT_NORMALIZED_BROWSER)[key];
+  } catch {
+    return DEFAULT_NORMALIZED_BROWSER[key];
+  }
+}
+
+const decodeViewport = Schema.decodeUnknownOption(BrowserViewportSetting);
+
+/** The YAML value a General key's input writes (null deletes the key), or throws naming the field. */
+function yamlValueOf(key: GeneralKey, value: unknown): unknown {
+  let yamlValue: unknown = value;
+  if (key === 'defaultViewport') {
+    const setting = decodeViewport(value);
+    if (Option.isNone(setting)) {
+      throw new BrowserSettingsValidationError('defaultViewport must be { _tag: Fill }, a Preset or a Freeform viewport');
+    }
+    yamlValue = formatBrowserViewportSetting(setting.value);
+  }
+  if (yamlValue === null && (key === 'homePage' || key === 'executable')) return null;
+  try {
+    normalizeBrowserConfig({ [KEY_PATHS[key]]: yamlValue } as YamlBrowserConfig, DEFAULT_NORMALIZED_BROWSER);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.replace(/^config\.yaml: browser\.[a-z_]+ /, '') : String(error);
+    throw new BrowserSettingsValidationError(`${key} ${reason}`);
+  }
+  return typeof yamlValue === 'string' ? yamlValue.trim() : yamlValue;
+}
 
 function resolveConfigPath(deps: BrowserSettingsDeps | undefined): string {
   return deps?.configPath ?? getGlobalConfigPath();
@@ -86,7 +168,20 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
   const identity = (BROWSER_IDENTITY_MODES as readonly unknown[]).includes(raw.identity)
     ? (raw.identity as BrowserIdentityMode)
     : DEFAULT_NORMALIZED_BROWSER.identity;
-  return { defaultProfile, profileScope, identity };
+  return {
+    defaultProfile,
+    profileScope,
+    identity,
+    searchEngine: normalizedKey('searchEngine', raw),
+    customSearchUrl: normalizedKey('customSearchUrl', raw),
+    openLinksIn: normalizedKey('openLinksIn', raw),
+    homePage: normalizedKey('homePage', raw),
+    defaultZoom: normalizedKey('defaultZoom', raw),
+    defaultAppearance: normalizedKey('defaultAppearance', raw),
+    defaultViewport: normalizedKey('defaultViewport', raw),
+    downloadsDir: normalizedKey('downloadsDir', raw),
+    executable: normalizedKey('executable', raw),
+  };
 }
 
 /** Reads the three profile settings. A missing config.yaml reads as the defaults. */
@@ -94,20 +189,31 @@ export async function readBrowserProfileSettings(deps?: BrowserSettingsDeps): Pr
   return viewFromDocument(await readConfigDocument(resolveConfigPath(deps)));
 }
 
-function validateInput(input: unknown): BrowserProfileSettingsInput {
+/** Validated input: the profile keys' values and each General key's YAML value (null deletes it). */
+interface ValidatedInput {
+  readonly profile: { -readonly [K in 'defaultProfile' | 'profileScope' | 'identity']?: BrowserProfileSettings[K] };
+  readonly general: Partial<Record<GeneralKey, unknown>>;
+}
+
+function validateInput(input: unknown): ValidatedInput {
+  const expected = Object.keys(KEY_PATHS).join(', ');
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    throw new BrowserSettingsValidationError('body must be an object: { defaultProfile?, profileScope?, identity? }');
+    throw new BrowserSettingsValidationError(`body must be an object with any of ${expected}`);
   }
   const keys = Object.keys(input);
   if (keys.length === 0) {
-    throw new BrowserSettingsValidationError('body must set at least one of defaultProfile, profileScope, identity');
+    throw new BrowserSettingsValidationError(`body must set at least one of ${expected}`);
   }
   const unknownKey = keys.find((key) => !(key in KEY_PATHS));
   if (unknownKey !== undefined) {
-    throw new BrowserSettingsValidationError(`unknown key ${unknownKey}; expected defaultProfile, profileScope or identity`);
+    throw new BrowserSettingsValidationError(`unknown key ${unknownKey}; expected one of ${expected}`);
   }
   const body = input as Record<string, unknown>;
-  const out: { -readonly [K in keyof BrowserProfileSettings]?: BrowserProfileSettings[K] } = {};
+  const out: ValidatedInput['profile'] = {};
+  const general: ValidatedInput['general'] = {};
+  for (const key of GENERAL_KEYS) {
+    if (body[key] !== undefined) general[key] = yamlValueOf(key, body[key]);
+  }
   if (body.defaultProfile !== undefined) {
     if (typeof body.defaultProfile !== 'string' || body.defaultProfile.trim() === '') {
       throw new BrowserSettingsValidationError('defaultProfile must be a non-empty profile id');
@@ -126,12 +232,13 @@ function validateInput(input: unknown): BrowserProfileSettingsInput {
     }
     out.identity = body.identity as BrowserIdentityMode;
   }
-  return out;
+  return { profile: out, general };
 }
 
 /**
- * Writes `browser.default_profile`, `browser.profile_scope` and `browser.identity`
- * for the keys `input` sets. Runs inside `runSettingsWriteSerialized` and re-reads
+ * Writes `browser.default_profile`, `browser.profile_scope`, `browser.identity` and,
+ * since PAN-6039, the General keys and `browser.executable`, for the keys `input` sets
+ * (a null home page or executable removes the key). Runs inside `runSettingsWriteSerialized` and re-reads
  * the file so the edit lands on the latest text. Throws without writing on bad
  * input or a YAML syntax error.
  */
@@ -142,9 +249,15 @@ export function saveBrowserProfileSettings(input: unknown, deps?: BrowserSetting
     const doc = await readConfigDocument(path);
     assertNoSyntaxError(doc);
     if (!isMap(doc.getIn(['browser']))) doc.setIn(['browser'], doc.createNode({}));
-    for (const key of Object.keys(KEY_PATHS) as Array<keyof BrowserProfileSettings>) {
-      const value = values[key];
+    for (const key of ['defaultProfile', 'profileScope', 'identity'] as const) {
+      const value = values.profile[key];
       if (value !== undefined) doc.setIn(['browser', KEY_PATHS[key]], value);
+    }
+    for (const key of GENERAL_KEYS) {
+      if (!(key in values.general)) continue;
+      const value = values.general[key];
+      if (value === null) doc.deleteIn(['browser', KEY_PATHS[key]]);
+      else doc.setIn(['browser', KEY_PATHS[key]], value);
     }
     await writeFileAtomic(path, doc.toString({ lineWidth: 120 }), 0o600);
     clearConfigCache();

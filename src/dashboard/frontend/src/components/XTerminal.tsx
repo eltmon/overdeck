@@ -18,6 +18,7 @@ import {
 import { ensureDashboardSession } from '../lib/wsTransport';
 import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError';
 import { parseTerminalControlFrame, TERMINAL_CONTROL_PREFIX, TERMINAL_PONG_MESSAGE } from './terminal/terminalControlFrames';
+import { attachWebLinks } from '../lib/terminalWebLinks';
 
 // xterm's ITheme keys are named identically to TerminalPalette's (PAN-4644),
 // so this is a direct pass-through — the active color theme's effective
@@ -467,6 +468,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       fit = new FitAddon();
 
       term.loadAddon(fit);
+      attachWebLinks(term, sessionName);
       term.open(terminalRef.current);
       // Fit terminal to container immediately so it uses the full width
       try { fit.fit(); } catch { /* element may not be sized yet */ }

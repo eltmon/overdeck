@@ -41,7 +41,10 @@ const browserVersion = { product: 'HeadlessChrome/153.0.8010.12', userAgent: 'Mo
 const setup = async (display: SiteDisplaySetting | null = null, overrides: Partial<NavigationGateDeps> = {}) => {
   const cdp = new GateCdp();
   const page = new GatePage();
-  const tab = { cdp, page, zoomFactor: 1 };
+  const outputs: unknown[] = [];
+  // PAN-6039: the gate's zoom reaches the tab's viewers as a `viewport` output.
+  const viewer = { id: 'v', canOperate: true, selectMenu: null, push: (output: unknown) => void outputs.push(output) };
+  const tab = { cdp, page, zoomFactor: 1, viewerSet: new Set([viewer]), closing: false, control: { controller: 'v' } };
   const warn = vi.fn();
   const siteDisplay = vi.fn(async () => display);
   const gate = await installNavigationGate(tab as never, {
@@ -50,6 +53,8 @@ const setup = async (display: SiteDisplaySetting | null = null, overrides: Parti
     browserVersion,
     host: { platform: 'linux', arch: 'x64' },
     warn,
+    // PAN-6039: fixed defaults, so the operator's config.yaml never reaches these tests.
+    displayDefaults: () => ({ zoomPercent: 100, appearance: 'system' }),
     ...overrides,
   });
   cdp.sent.length = 0;
@@ -57,7 +62,7 @@ const setup = async (display: SiteDisplaySetting | null = null, overrides: Parti
     cdp.emit('Fetch.requestPaused', { requestId: `r-${url}`, request: { url, headers }, frameId });
     for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
   };
-  return { cdp, page, tab, warn, siteDisplay, gate, pause };
+  return { cdp, page, tab, warn, siteDisplay, gate, pause, outputs };
 };
 
 const methods = (cdp: GateCdp) => cdp.sent.map((call) => call.method);
@@ -96,6 +101,23 @@ describe('installNavigationGate (PAN-6044, §5.8)', () => {
     expect(continued.requestId).toBe('r-http://localhost:6006/x');
     expect(continued.headers).toContainEqual({ name: 'Accept', value: '*/*' });
     expect(continued.headers.find((header) => header.name === 'User-Agent')!.value).toBe('Mozilla/5.0 Chrome/153.0.0.0 Safari/537.36');
+  });
+
+  it("sends viewers the layout size at the site's stored zoom (PAN-6039 D-6)", async () => {
+    const { pause, outputs, warn } = await setup({ zoomPercent: 200, appearance: null });
+    await pause('https://zoomed.test/');
+    expect(outputs).toEqual([{ type: 'viewport', width: 640, height: 400 }]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('uses the default zoom and appearance for a site with no display row (PAN-6039)', async () => {
+    const { cdp, pause } = await setup(null, { displayDefaults: () => ({ zoomPercent: 125, appearance: 'light' }) });
+    await pause('https://example.com/');
+    expect(cdp.sent.find((call) => call.method === 'Emulation.setEmulatedMedia')!.params).toEqual({
+      features: [{ name: 'prefers-color-scheme', value: 'light' }],
+    });
+    // 125 % at the render scale of 2.
+    expect(cdp.sent.find((call) => call.method === 'Emulation.setDeviceMetricsOverride')!.params).toMatchObject({ deviceScaleFactor: 2.5 });
   });
 
   it('still continues the request exactly once when Emulation.setUserAgentOverride throws', async () => {

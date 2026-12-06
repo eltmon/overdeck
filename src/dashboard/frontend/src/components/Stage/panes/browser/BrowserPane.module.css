@@ -71,6 +71,15 @@
   flex-direction: column;
 }
 
+/* PAN-6039: the new-tab page or PDF view drawn over the stream, which stays connected beneath. */
+.bodyCover {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: auto;
+  background: var(--background);
+}
+
 .stream {
   position: relative;
   flex: 1;
@@ -139,7 +148,7 @@
   font-size: 13px;
 }
 
-/* Toolbar (WI-15): back, forward, reload/stop, address field, popup return link. */
+/* Toolbar (WI-15; PAN-6039 §6.6): back, forward, reload menu, omnibox, profile chip, ⋯ menu. */
 .toolbar {
   flex: 0 0 auto;
   display: flex;
@@ -166,15 +175,26 @@
   color: var(--muted-foreground);
 }
 
-.returnLink {
-  border: none;
+/* The tab's profile; P8b attaches its menu here. Neutral: it states, it does not signal. */
+.profileChip {
+  flex: 0 1 auto;
+  max-width: 140px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   background: transparent;
-  color: var(--foreground);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: 12.5px;
-  text-decoration: underline;
-  cursor: pointer;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.profileChip:hover {
+  color: var(--foreground);
 }
 
 /* Control strip and agent strip (WI-16). Agent presence is blue; "You have control" is neutral. */

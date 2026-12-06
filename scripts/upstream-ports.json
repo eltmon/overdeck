@@ -1258,5 +1258,83 @@
     "upstream": "orca",
     "path": "src/main/browser/element-grab/browser-grab-screenshot.ts",
     "commit": "7ea5734d99f"
+  },
+  {
+    "local": "packages/contracts/src/browser-chrome.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/previewViewport.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "packages/contracts/src/browser-chrome.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/preview.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "packages/contracts/src/browser-chrome.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/hostClassification.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "packages/contracts/src/browser-chrome.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/settings.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "packages/contracts/src/browser-chrome.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/guest-lifecycle/browser-viewport-presets.ts",
+    "commit": "c74bba1b32dcd616da65d19526589d3d52e2afdb"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/address-bar/browser-address-bar-suggestions.ts",
+    "commit": "c74bba1b32dcd616da65d19526589d3d52e2afdb"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserFindBar.tsx",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/preview/PreviewFindBar.tsx",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserDeviceToolbar.tsx",
+    "upstream": "t3code",
+    "path": "apps/web/src/browser/BrowserDeviceToolbar.tsx",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.ts",
+    "upstream": "t3code",
+    "path": "apps/web/src/browser/serverPictureInPicture.ts",
+    "commit": "412e22335cdf32d082a5acc826ccb790976e7985"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/BrowserFloatingPlayer.tsx",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/preview/previewMiniPlayerLayout.ts",
+    "commit": "412e22335cdf32d082a5acc826ccb790976e7985"
+  },
+  {
+    "local": "src/lib/browser/tab-downloads.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "src/lib/browser/tab-downloads.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
+  },
+  {
+    "local": "src/lib/browser/tab-favicon.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/FaviconCapture.ts",
+    "commit": "797fc4471c1cffa7e78329e5451d072d374ff737"
   }
 ]

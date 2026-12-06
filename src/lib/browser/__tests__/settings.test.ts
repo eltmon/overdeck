@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { DEFAULT_NORMALIZED_BROWSER } from '../../config-yaml/browser.js';
 import {
   BrowserConfigSyntaxError,
   BrowserSettingsValidationError,
@@ -11,6 +12,19 @@ import {
 } from '../settings.js';
 
 // PAN-6044 WI-2: the path-scoped writer for browser.default_profile, profile_scope and identity.
+// PAN-6039 WI-5 adds the General keys and executable.
+
+const GENERAL_DEFAULTS = {
+  searchEngine: DEFAULT_NORMALIZED_BROWSER.searchEngine,
+  customSearchUrl: DEFAULT_NORMALIZED_BROWSER.customSearchUrl,
+  openLinksIn: DEFAULT_NORMALIZED_BROWSER.openLinksIn,
+  homePage: DEFAULT_NORMALIZED_BROWSER.homePage,
+  defaultZoom: DEFAULT_NORMALIZED_BROWSER.defaultZoom,
+  defaultAppearance: DEFAULT_NORMALIZED_BROWSER.defaultAppearance,
+  defaultViewport: DEFAULT_NORMALIZED_BROWSER.defaultViewport,
+  downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
+  executable: null,
+};
 
 describe('browser profile settings door (PAN-6044)', () => {
   let dir: string;
@@ -30,6 +44,7 @@ describe('browser profile settings door (PAN-6044)', () => {
       defaultProfile: 'default',
       profileScope: 'shared',
       identity: 'standard',
+      ...GENERAL_DEFAULTS,
     });
   });
 
@@ -52,7 +67,7 @@ describe('browser profile settings door (PAN-6044)', () => {
       { defaultProfile: 'p-0a1b2c3d', profileScope: 'workspace', identity: 'chrome' },
       { configPath },
     );
-    expect(view).toEqual({ defaultProfile: 'p-0a1b2c3d', profileScope: 'workspace', identity: 'chrome' });
+    expect(view).toEqual({ defaultProfile: 'p-0a1b2c3d', profileScope: 'workspace', identity: 'chrome', ...GENERAL_DEFAULTS });
 
     const text = await readFile(configPath, 'utf8');
     expect(text).toContain('# keep me');
@@ -73,6 +88,7 @@ describe('browser profile settings door (PAN-6044)', () => {
       defaultProfile: 'p-11111111',
       profileScope: 'project',
       identity: 'chrome',
+      ...GENERAL_DEFAULTS,
     });
   });
 
@@ -109,5 +125,87 @@ describe('browser profile settings door (PAN-6044)', () => {
       BrowserConfigSyntaxError,
     );
     expect(await readFile(configPath, 'utf8')).toBe(broken);
+  });
+});
+
+describe('browser General settings door (PAN-6039, §6.5)', () => {
+  let dir: string;
+  let configPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6039-settings-'));
+    configPath = join(dir, 'config.yaml');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('sets only browser.search_engine and keeps the comment', async () => {
+    const before = ['# keep me', 'browser:', '  # engine comment', '  engine: bundled', ''].join('\n');
+    await writeFile(configPath, before);
+    const view = await saveBrowserProfileSettings({ searchEngine: 'kagi' }, { configPath });
+    expect(view.searchEngine).toBe('kagi');
+    const text = await readFile(configPath, 'utf8');
+    expect(text.split('\n').filter((line) => !before.split('\n').includes(line))).toEqual(['  search_engine: kagi']);
+    expect(text).toContain('# keep me');
+    expect(text).toContain('# engine comment');
+  });
+
+  it('writes each General key and executable, and a null home page or executable removes the key', async () => {
+    const view = await saveBrowserProfileSettings(
+      {
+        searchEngine: 'custom',
+        customSearchUrl: 'https://s.example/?q=%s',
+        openLinksIn: 'system',
+        homePage: 'https://start.example/',
+        defaultZoom: 125,
+        defaultAppearance: 'dark',
+        defaultViewport: { _tag: 'Preset', presetId: 'ipad-mini', orientation: 'landscape' },
+        downloadsDir: '/data/downloads',
+        executable: '/usr/bin/chromium',
+      },
+      { configPath },
+    );
+    expect(view).toMatchObject({
+      searchEngine: 'custom',
+      customSearchUrl: 'https://s.example/?q=%s',
+      openLinksIn: 'system',
+      homePage: 'https://start.example/',
+      defaultZoom: 125,
+      defaultAppearance: 'dark',
+      defaultViewport: { _tag: 'Preset', presetId: 'ipad-mini', orientation: 'landscape' },
+      downloadsDir: '/data/downloads',
+      executable: '/usr/bin/chromium',
+    });
+    expect(await readFile(configPath, 'utf8')).toContain('default_viewport: preset:ipad-mini:landscape');
+    const cleared = await saveBrowserProfileSettings({ homePage: null, executable: null }, { configPath });
+    expect(cleared).toMatchObject({ homePage: null, executable: null, searchEngine: 'custom' });
+    const text = await readFile(configPath, 'utf8');
+    expect(text).not.toContain('home_page');
+    expect(text).not.toContain('executable');
+  });
+
+  it.each([
+    [{ defaultZoom: 33.3 }, 'defaultZoom'],
+    [{ searchEngine: 'altavista' }, 'searchEngine'],
+    [{ customSearchUrl: 'https://s.example/?q=' }, 'customSearchUrl'],
+    [{ homePage: 'ftp://x.example/' }, 'homePage'],
+    [{ defaultViewport: { _tag: 'Freeform', width: 10, height: 10 } }, 'defaultViewport'],
+    [{ downloadsDir: 'relative' }, 'downloadsDir'],
+    [{ executable: 'chromium' }, 'executable'],
+  ])('rejects %j naming the field, without writing', async (input, field) => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    expect(() => saveBrowserProfileSettings(input, { configPath })).toThrow(new RegExp(`^${field} `));
+    expect(await readFile(configPath, 'utf8')).toBe('browser:\n  engine: auto\n');
+  });
+
+  it('reads a stored invalid General value as its default', async () => {
+    await writeFile(configPath, 'browser:\n  default_zoom: 34\n  search_engine: bing\n  default_viewport: sideways\n');
+    expect(await readBrowserProfileSettings({ configPath })).toMatchObject({
+      defaultZoom: 100,
+      searchEngine: 'bing',
+      defaultViewport: { _tag: 'Fill' },
+    });
   });
 });

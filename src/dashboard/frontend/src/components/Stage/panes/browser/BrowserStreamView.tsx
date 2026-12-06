@@ -12,6 +12,9 @@
  * counter, the size observer, the keyboard sentinel) without touch gestures and the mobile
  * keyboard probe (P15), the agent cursor (P6), clipboard copy-out and downloads (P3), and with
  * Overdeck's pane UI in place of t3code's components.
+ *
+ * PAN-6039 (P3): optional handlers run before the stream's own handling: Ctrl/⌘+wheel (zoom),
+ * Ctrl/⌘+C and X (edit commands), rich paste and dropped files; the handle exposes the canvas.
  */
 import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import {
@@ -70,6 +73,8 @@ export interface BrowserStreamHandle {
   readonly send: (input: BrowserStreamInput) => boolean
   /** Maps a page box to px within the stream element, for menus drawn over the page; null before the first frame. */
   readonly pageBoxToLocal: (box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => StreamBox | null
+  /** PAN-6039: the canvas the frames paint into (picture-in-picture). */
+  readonly canvas: () => HTMLCanvasElement | null
 }
 
 export interface BrowserStreamViewProps {
@@ -83,6 +88,17 @@ export interface BrowserStreamViewProps {
   readonly onUnauthorized?: () => void
   /** Prompts and menus drawn over the stream (WI-17, WI-18, WI-19). */
   readonly overlay?: ReactNode
+  // PAN-6039 chrome handlers; each runs before the stream's own handling.
+  /** Ctrl/⌘+wheel; true when handled, so no `wheel` is sent. */
+  readonly onCtrlWheel?: (deltaY: number) => boolean
+  /** Ctrl/⌘+C or X while controlling; true when handled, so no key is sent. */
+  readonly onEditShortcut?: (command: 'copy' | 'cut') => boolean
+  /** A paste; true when handled, so no `text` is sent. */
+  readonly onRichPaste?: (data: DataTransfer) => boolean
+  /** Files dropped on the stream, at a page point. */
+  readonly onDropFiles?: (files: File[], point: { readonly x: number; readonly y: number }) => void
+  /** Files are dragged over the stream, or left it. */
+  readonly onDragState?: (over: boolean) => void
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -102,8 +118,15 @@ export function BrowserStreamView({
   onUnavailable,
   onUnauthorized,
   overlay,
+  onCtrlWheel,
+  onEditShortcut,
+  onRichPaste,
+  onDropFiles,
+  onDragState,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  /** The key whose keydown went out as an edit command; its keyup is not sent either. */
+  const editKeyRef = useRef<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const clientRef = useRef<BrowserStreamClient | null>(null)
   const controlRef = useRef<BrowserStreamControl | null>(null)
@@ -185,6 +208,7 @@ export function BrowserStreamView({
 
   useImperativeHandle(ref, () => ({
     send,
+    canvas: () => canvasRef.current,
     // Port of t3code's `selectMenuAnchor`; the canvas fills the stream element.
     pageBoxToLocal: (pageBox) => {
       const box = imageBox()
@@ -320,6 +344,7 @@ export function BrowserStreamView({
       const point = pagePoint(event.clientX, event.clientY, false)
       if (!point) return
       event.preventDefault()
+      if ((event.ctrlKey || event.metaKey) && onCtrlWheel?.(event.deltaY)) return
       const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? (viewportRef.current?.height ?? 0) : 1
       const pending = pendingWheelRef.current
@@ -427,6 +452,18 @@ export function BrowserStreamView({
     const shortcut = event.ctrlKey || event.metaKey
     // Paste arrives as a paste event and becomes a `text` input.
     if (shortcut && event.key.toLowerCase() === 'v') return
+    // PAN-6039 D-10: a copy or cut the chrome sends as an edit command sends neither key event.
+    if (action === 'up' && editKeyRef.current === event.code) {
+      editKeyRef.current = null
+      event.preventDefault()
+      return
+    }
+    const edit = shortcut && !event.altKey ? ({ c: 'copy', x: 'cut' } as const)[event.key.toLowerCase() as 'c' | 'x'] : undefined
+    if (action === 'down' && edit && onEditShortcut?.(edit)) {
+      editKeyRef.current = event.code
+      event.preventDefault()
+      return
+    }
     if (event.shiftKey && event.key === 'Insert') return
     // Enter carries "\r" like Puppeteer's key table, so forms submit and textareas break lines.
     const text = shortcut ? undefined : [...event.key].length === 1 ? event.key : event.key === 'Enter' ? '\r' : undefined
@@ -462,7 +499,28 @@ export function BrowserStreamView({
   }
 
   return (
-    <div className={styles.stream} data-browser-stream={tabId} onMouseUp={handleMouseUp}>
+    <div
+      className={styles.stream}
+      data-browser-stream={tabId}
+      onMouseUp={handleMouseUp}
+      onDragOver={(event) => {
+        if (!onDropFiles || !event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        onDragState?.(true)
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+        onDragState?.(false)
+      }}
+      onDrop={(event) => {
+        if (!onDropFiles) return
+        event.preventDefault()
+        onDragState?.(false)
+        const point = pagePoint(event.clientX, event.clientY, true)
+        const files = [...event.dataTransfer.files]
+        if (point && files.length > 0) onDropFiles(files, point)
+      }}
+    >
       <canvas
         ref={canvasRef}
         className={styles.canvas}
@@ -496,6 +554,7 @@ export function BrowserStreamView({
         }}
         onPaste={(event) => {
           event.preventDefault()
+          if (onRichPaste?.(event.clipboardData)) return
           const text = event.clipboardData.getData('text/plain')
           if (text) send({ type: 'text', text: text.slice(0, 10_000) })
         }}

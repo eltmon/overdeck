@@ -1,0 +1,286 @@
+/**
+ * Builds a browser pane's chrome context value (PAN-6039 WI-6, PRD §6.6). It keeps what the
+ * chrome outputs say (the owner's tabs, the hovered link, downloads, the find result, the
+ * context-menu offer) and the pane's chrome UI state, and implements every action against the
+ * stream (`send`), the tab routes (browserTabsApi), panesStore and browserFloatingStore.
+ *
+ * Closed tabs: up to 10 per pane, in memory, for "Reopen closed tab". Closing the shown tab shows
+ * its right neighbour (else the left one); closing the owner's last tab closes the pane.
+ */
+import {
+  resolveAddressInput,
+  resolveSearchUrlTemplate,
+  type BrowserDownloadItem,
+  type BrowserFindResult,
+  type BrowserGeneralSettings,
+  type BrowserStreamInput,
+  type BrowserTabOwner,
+  type BrowserTabSnapshot,
+  type BrowserViewerOutput,
+} from '@overdeck/contracts'
+import { useReducer, useState, type RefObject } from 'react'
+
+import { useBrowserFloatingStore } from '../../../../lib/browserFloatingStore'
+import type { BrowserStreamControl } from '../../../../lib/browserStream'
+import { closeBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
+import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
+import { openSettingsSection } from '../../../../lib/settingsSection'
+import { useBrowserSettings } from '../../../Settings/browser/browserSettingsApi'
+import type {
+  BrowserChromeActions,
+  BrowserChromeContextValue,
+  BrowserChromePanel,
+  BrowserChromeUi,
+  BrowserContextMenuOffer,
+} from './browserChromeContext'
+import { startPictureInPicture } from './browserPictureInPicture'
+import type { BrowserStreamHandle } from './BrowserStreamView'
+
+/** Most closed tabs a pane can reopen. */
+export const BROWSER_CLOSED_TABS_KEPT = 10
+
+export interface UseBrowserChromeInput {
+  readonly deckKey: string
+  readonly pane: WorkspacePane
+  readonly owner: BrowserTabOwner
+  /** The tab the pane streams. */
+  readonly tabId: string | null
+  readonly snapshot: BrowserTabSnapshot | null
+  readonly control: BrowserStreamControl | null
+  readonly streamRef: RefObject<BrowserStreamHandle | null>
+  /** Shows a failed action's message in the pane. */
+  readonly onError: (message: string) => void
+  /** Ends tab-bound UI, such as Design Mode, before the pane switches streams. */
+  readonly onBeforeTabChange?: () => void
+}
+
+export interface BrowserChrome {
+  readonly value: BrowserChromeContextValue
+  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`). */
+  readonly handleOutput: (output: BrowserViewerOutput) => void
+}
+
+type UiAction =
+  | { readonly type: 'panel'; readonly panel: BrowserChromePanel }
+  | { readonly type: 'toggleDownloads' }
+  | { readonly type: 'openDownloads' }
+  | { readonly type: 'contextMenu'; readonly menu: BrowserContextMenuOffer | null }
+  | { readonly type: 'focusOmnibox' }
+  | { readonly type: 'toggleDictation' }
+
+const INITIAL_UI: BrowserChromeUi = {
+  panel: null,
+  downloadsOpen: false,
+  contextMenu: null,
+  omniboxFocusToken: 0,
+  dictating: false,
+}
+
+function uiReducer(ui: BrowserChromeUi, action: UiAction): BrowserChromeUi {
+  switch (action.type) {
+    case 'panel':
+      return { ...ui, panel: action.panel }
+    case 'toggleDownloads':
+      return { ...ui, downloadsOpen: !ui.downloadsOpen }
+    case 'openDownloads':
+      return ui.downloadsOpen ? ui : { ...ui, downloadsOpen: true }
+    case 'contextMenu':
+      return { ...ui, contextMenu: action.menu }
+    case 'focusOmnibox':
+      return { ...ui, omniboxFocusToken: ui.omniboxFocusToken + 1 }
+    case 'toggleDictation':
+      return { ...ui, dictating: !ui.dictating }
+  }
+}
+
+const urlOf = (snapshot: BrowserTabSnapshot | undefined | null): string | null =>
+  snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.url : null
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const DEFAULT_SEARCH = { searchEngine: 'duckduckgo', customSearchUrl: '' } as const
+
+export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
+  const { deckKey, pane, owner, tabId, snapshot, control, streamRef, onError, onBeforeTabChange } = input
+  const paneId = pane.paneId
+  const [ownerTabs, setOwnerTabs] = useState<readonly BrowserTabSnapshot[]>([])
+  const [linkHover, setLinkHover] = useState<string | null>(null)
+  const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([])
+  const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
+  const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
+  const [ui, dispatch] = useReducer(uiReducer, INITIAL_UI)
+  // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
+  const [pendingMute, setPendingMute] = useState<{ readonly tabId: string; readonly muted: boolean } | null>(null)
+  const settingsQuery = useBrowserSettings()
+  const settings: BrowserGeneralSettings | null = settingsQuery.data ?? null
+
+  // What belongs to one tab's stream starts over when the pane shows another tab.
+  const [streamedTab, setStreamedTab] = useState(tabId)
+  if (streamedTab !== tabId) {
+    setStreamedTab(tabId)
+    setLinkHover(null)
+    setDownloads([])
+    setFindResult(null)
+    dispatch({ type: 'contextMenu', menu: null })
+  }
+
+  const send = (message: BrowserStreamInput) => streamRef.current?.send(message) ?? false
+  const updatePane = (patch: Partial<WorkspacePane>) => usePanesStore.getState().updatePane(deckKey, paneId, patch)
+
+  const activateTab = (next: string) => {
+    if (next === tabId) return
+    onBeforeTabChange?.()
+    updatePane({ browserTabId: next })
+  }
+
+  const newTab: BrowserChromeActions['newTab'] = (url, options) => {
+    const target = url ?? settings?.homePage ?? undefined
+    openBrowserTab({ owner, ...(target ? { url: target } : {}) }).then(
+      (opened) => {
+        setOwnerTabs((tabs) => (tabs.some((tab) => tab.tabId === opened.tabId) ? tabs : [...tabs, opened]))
+        if (options?.background !== true) activateTab(opened.tabId)
+      },
+      (error: unknown) => onError(`Could not open a tab: ${messageOf(error)}`),
+    )
+  }
+
+  const closeTab = (closing: string) => {
+    const index = ownerTabs.findIndex((tab) => tab.tabId === closing)
+    const closed = ownerTabs[index] ?? (closing === tabId ? snapshot : null)
+    setClosedTabs((stack) => [...stack, { url: urlOf(closed), owner }].slice(-BROWSER_CLOSED_TABS_KEPT))
+    void closeBrowserTab(closing).catch((error: unknown) => onError(`Could not close the tab: ${messageOf(error)}`))
+    const remaining = ownerTabs.filter((tab) => tab.tabId !== closing)
+    setOwnerTabs(remaining)
+    if (closing !== tabId) return
+    // The right neighbour, else the left one; none left closes the pane.
+    const next = remaining[Math.max(0, index)] ?? remaining[index - 1] ?? remaining[0]
+    if (!next) {
+      usePanesStore.getState().closePane(deckKey, paneId)
+      return
+    }
+    activateTab(next.tabId)
+  }
+
+  const actions: BrowserChromeActions = {
+    newTab,
+    activateTab,
+    closeTab,
+    reopenClosedTab: () => {
+      const last = closedTabs.at(-1)
+      if (!last) return
+      setClosedTabs((stack) => stack.slice(0, -1))
+      newTab(last.url ?? undefined)
+    },
+    duplicateTab: (source) => {
+      const tab = ownerTabs.find((candidate) => candidate.tabId === source) ?? (source === tabId ? snapshot : undefined)
+      newTab(urlOf(tab) ?? undefined)
+    },
+    moveTabToPane: (moving) =>
+      void usePanesStore.getState().addPane(deckKey, {
+        paneType: 'browser',
+        label: 'Browser',
+        browserOwner: owner,
+        browserTabId: moving,
+        browserPinnedTab: true,
+      }),
+    // The stream reaches only the shown tab: another tab is shown first, then muted.
+    setMuted: (target, muted) => {
+      if (target === tabId && send({ type: 'adjust', muted })) return
+      setPendingMute({ tabId: target, muted })
+      activateTab(target)
+    },
+    focusOmnibox: () => dispatch({ type: 'focusOmnibox' }),
+    navigate: (text) => {
+      const template = resolveSearchUrlTemplate(settings ?? DEFAULT_SEARCH)
+      const { url } = resolveAddressInput(text, template)
+      if (tabId === null) newTab(url)
+      else send({ type: 'navigate', url })
+    },
+    back: () => void send({ type: 'history', delta: -1 }),
+    forward: () => void send({ type: 'history', delta: 1 }),
+    reload: (hard) => void send({ type: 'reload', ...(hard ? { ignoreCache: true } : {}) }),
+    stop: () => void send({ type: 'stopLoading' }),
+    openPanel: (panel) => dispatch({ type: 'panel', panel }),
+    toggleDownloads: () => dispatch({ type: 'toggleDownloads' }),
+    zoom: (step) => void send({ type: 'adjust', zoom: step }),
+    setAppearance: (appearance) => void send({ type: 'adjust', appearance }),
+    setViewport: (setting) => void send({ type: 'adjust', viewport: setting }),
+    // The desktop app's own browser opener when present, else a new tab of this browser.
+    openInSystemBrowser: (url) => {
+      const target = url ?? urlOf(snapshot)
+      if (!target) return
+      const bridge = window.overdeckBridge
+      if (bridge?.isDesktopApp()) void bridge.openExternal(target).catch((error: unknown) => onError(`Could not open the page: ${messageOf(error)}`))
+      else window.open(target, '_blank', 'noopener,noreferrer')
+    },
+    pictureInPicture: () => {
+      const canvas = streamRef.current?.canvas() ?? null
+      if (!canvas) return onError('Picture in picture needs the page on screen first.')
+      startPictureInPicture(canvas).catch((error: unknown) => onError(`Picture in picture failed: ${messageOf(error)}`))
+    },
+    floatTab: () => {
+      if (tabId) useBrowserFloatingStore.getState().float(deckKey, tabId, owner)
+    },
+    toggleDictation: () => dispatch({ type: 'toggleDictation' }),
+    openBrowserSettings: () => openSettingsSection('browser'),
+    closeContextMenu: () => dispatch({ type: 'contextMenu', menu: null }),
+  }
+
+  const handleOutput = (output: BrowserViewerOutput) => {
+    switch (output.type) {
+      case 'tabs':
+        setOwnerTabs(output.tabs)
+        return
+      case 'linkHover':
+        setLinkHover(output.url)
+        return
+      case 'downloads':
+        // A download the pane has not seen opens the shelf.
+        if (output.items.some((item) => !downloads.some((known) => known.id === item.id))) dispatch({ type: 'openDownloads' })
+        setDownloads(output.items)
+        return
+      case 'findResult':
+        setFindResult({ text: output.text, activeIndex: output.activeIndex, total: output.total, capped: output.capped })
+        return
+      case 'contextMenu': {
+        const { type: _type, ...menu } = output
+        const anchor = streamRef.current?.pageBoxToLocal({ x: menu.x, y: menu.y, width: 0, height: 0 }) ?? null
+        dispatch({ type: 'contextMenu', menu: { ...menu, anchor } })
+        return
+      }
+      case 'control':
+        if (pendingMute && pendingMute.tabId === tabId && output.canOperate && send({ type: 'adjust', muted: pendingMute.muted })) {
+          setPendingMute(null)
+        }
+        return
+      case 'shortcut':
+        if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
+        else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
+        return
+      default:
+        return
+    }
+  }
+
+  return {
+    value: {
+      deckKey,
+      paneId,
+      owner,
+      tabId,
+      snapshot,
+      ownerTabs,
+      control,
+      canOperate: control?.controller === 'you',
+      linkHover,
+      downloads,
+      findResult,
+      settings,
+      send,
+      stream: () => streamRef.current,
+      ui,
+      actions,
+    },
+    handleOutput,
+  }
+}

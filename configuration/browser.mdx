@@ -129,6 +129,14 @@ browser:
   default_profile: default        # the profile new tabs use when no rule picks another
   profile_scope: shared           # shared | project | workspace
   identity: standard              # standard | chrome
+  search_engine: duckduckgo       # duckduckgo | google | bing | brave | kagi | ecosia | custom
+  custom_search_url: ""            # required for custom; include %s for the query
+  open_links_in: overdeck         # overdeck | system
+  home_page: null                 # null for the new-tab page, or an absolute http(s) URL
+  default_zoom: 100               # one of Chromium's zoom steps, 25-500
+  default_appearance: system      # system | light | dark
+  default_viewport: fill          # fill | preset:<id>[:landscape] | freeform:<width>x<height>
+  downloads_dir: /home/you/Downloads
 ```
 
 | Key | Default | Range | What it does |
@@ -142,9 +150,21 @@ browser:
 | `default_profile` | `default` | a profile id | The profile new tabs use when no binding and no scope rule picks another. A profile that no longer exists counts as `default`. See [Profiles](#profiles). |
 | `profile_scope` | `shared` | `shared`, `project`, `workspace` | "New tabs use": the default profile, one profile per project, or one per issue workspace. |
 | `identity` | `standard` | `standard`, `chrome` | What the browser tells sites it is. See [Browser identity](#browser-identity). |
+| `search_engine` | `duckduckgo` | `duckduckgo`, `google`, `bing`, `brave`, `kagi`, `ecosia`, `custom` | The address bar's search engine. |
+| `custom_search_url` | empty | an empty string or a valid URL containing `%s` | The search URL template used when `search_engine` is `custom`; `%s` receives the encoded query. |
+| `open_links_in` | `overdeck` | `overdeck`, `system` | Where conversation and terminal links open. Shift-click uses the other destination for one link. |
+| `home_page` | `null` | `null` or an absolute HTTP(S) URL up to 2048 characters | What a new tab opens. `null` shows Overdeck's new-tab page. |
+| `default_zoom` | `100` | a Chromium zoom step from 25 to 500 | The zoom for a site that has no saved per-site value. |
+| `default_appearance` | `system` | `system`, `light`, `dark` | The appearance for a site that has no saved per-site value. |
+| `default_viewport` | `fill` | `fill`, `preset:<id>[:landscape]`, `freeform:<width>x<height>` | The viewport for new tabs. Freeform sides are 240–3840 pixels and the area is at most 3840×2160. |
+| `downloads_dir` | `~/Downloads` | an absolute path | Where the dashboard host saves browser downloads. The default is the current user's Downloads directory. |
 
 An invalid value stops the config from loading with a message such as
 `config.yaml: browser.engine must be one of auto, bundled, external`.
+
+The same settings are available in **Settings → Browser**. **Engine** controls the browser binary,
+sandbox and Memory Saver. **General** controls search, link routing, the home page, default zoom,
+appearance, viewport and downloads folder. Settings writes preserve comments in `config.yaml`.
 
 ## When the engine cannot start
 

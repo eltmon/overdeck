@@ -35,8 +35,81 @@ Engine setup, config and Memory Saver are covered in
 - **Control strip:** who controls the tab, the **Take control** or **Release control** button, and
   `Streamed · N ms`, the measured delay of the stream.
 
-When the page opens a popup (a sign-in window, for example), the pane switches to it and shows
-**Return to** the page that opened it. When the popup closes itself, the pane goes back.
+## Tabs
+
+Each pane has a tab strip for the tabs owned by the same conversation, issue or floating pane.
+Use **+** to open a tab, click a tab to show it, and use its close button or middle-click to close
+it. A tab's menu can duplicate it, move it to its own pane, mute it or close it. **Reopen closed
+tab** restores the latest closed tab. Page popups, including sign-in windows, appear as ordinary
+tabs in the same strip and become active when they open.
+
+## Address bar and search
+
+The address bar shows the current host until you focus it, then shows the full URL. Enter a URL,
+host or search. Schemeless loopback hosts use HTTP; other hosts use HTTPS. Start text with `?` to
+force a search. Suggestions can include history, another open tab, the owner's development servers
+and a search row. Configure DuckDuckGo, Google, Bing, Brave, Kagi, Ecosia or a custom `%s` search
+URL under **Settings → Browser → General**.
+
+## History
+
+Open **⋯ → History** to search visits from all persistent browser profiles. Visits are grouped by
+date. You can remove one row and undo it, or clear the current project's history. Incognito and
+other ephemeral profiles never add history.
+
+## New tab page
+
+A tab without a page shows development servers for its issue or conversation, recent pages and the
+browser engine status. Project Home also shows running workspace servers in its Browser card. Set a
+home-page URL under **Settings → Browser → General** to open that URL instead.
+
+## Find, zoom and appearance
+
+Use Ctrl/Command+F or **⋯ → Find on page** to search the page, move between matches and see the
+current match count. Zoom with Ctrl/Command plus `=`, `−` or `0`, or use the **⋯** menu. Zoom and
+System/Light/Dark appearance are saved per site and profile; their defaults are in Browser settings.
+
+## Device sizes
+
+**⋯ → Viewport size…** opens the device toolbar. Choose Fill, a phone, tablet or desktop preset,
+rotate it, enter a freeform size, or drag the viewport edges. Preset and freeform sizes stay fixed
+when the pane changes size. The tab remembers its setting.
+
+## Menus
+
+The toolbar **⋯** menu keeps every pane action, including find, history, zoom, appearance, viewport,
+downloads, reload, system-browser, mute, picture-in-picture and floating-player actions. Right-click
+a page for editing, link, image, navigation and page actions. A page that handles its own context
+menu keeps it. **Inspect** is disabled until DevTools support arrives.
+
+## Downloads
+
+Downloads appear in a shelf at the bottom of the pane and are saved to `browser.downloads_dir` on
+the dashboard host. Cancel an active download, save a completed file to the viewing device, reveal
+it in the host's file manager, or dismiss the row. The shelf keeps the latest 20 rows per tab.
+
+## PDFs
+
+PDF URLs open in Chromium's built-in viewer inside the pane. They keep their URL and the browser
+streams the rendered document like any other page.
+
+## Copy, paste, drop and dictation
+
+Copy and cut place page text on the viewing device's clipboard. Rich paste can send text and HTML
+back to the page. Drop up to 20 files, totalling at most 100 MiB, onto the stream to deliver them to
+the page. **⋯ → Dictate into page** types speech into the focused field.
+
+## Picture in picture and the floating player
+
+**⋯ → Picture in picture** puts the streamed tab in the browser's picture-in-picture window.
+**⋯ → Float over the Stage** creates one draggable, resizable player over the current Stage deck;
+from it you can reopen the tab in a pane, enter picture-in-picture or close the player.
+
+## Opening links in the browser
+
+Links from conversations and terminals follow **Settings → Browser → General → Open links in**.
+Choose the Overdeck browser or the system browser; Shift-click uses the other destination for one
+link. Ctrl/Command-click opens an Overdeck-browser link in a background tab.
 
 ## Control
 
@@ -47,6 +120,25 @@ sent. **Take control** in any pane moves control to that pane; **Release control
 When an agent controls a tab, a blue strip names it: "Work agent ACME-42 is using this tab. Your
 clicks and keys are paused." **Take control** hands the tab back to you. Agents get browser tools
 in a later release, so this strip appears once they do.
+
+## Keyboard shortcuts
+
+The dashboard uses browser-safe shortcuts because Chromium reserves common browser keys. GNOME
+also reserves Ctrl+Alt+T for a terminal, so Linux and Windows use Ctrl+Alt+N for a new tab.
+
+| Action | Linux and Windows | macOS browser tab |
+| --- | --- | --- |
+| New tab | Ctrl+Alt+N | Control+Option+T |
+| Close tab | Ctrl+Alt+W | Control+Option+W |
+| Reopen closed tab | Ctrl+Alt+Shift+T | Control+Option+Shift+T |
+| Focus address bar | Ctrl+Alt+L | Control+Option+L |
+| Reload / hard reload | Ctrl+Alt+R / Ctrl+Alt+Shift+R | Control+Option+R / Control+Option+Shift+R |
+| Back / forward | Alt+Left / Alt+Right | Command+[ / Command+] |
+| Find | Ctrl+F | Command+F |
+| Zoom in / out / reset | Ctrl+= / Ctrl+− / Ctrl+0 | Command+= / Command+− / Command+0 |
+| Design Mode | Ctrl+Alt+D | Control+Option+D |
+
+In Design Mode, V, G, R, D and E select its tools, and Escape exits.
 
 ## Page prompts
 
@@ -129,9 +221,6 @@ a later release. Use **Copy all** for now.
 
 ## Limits in this release
 
-- A pane shows one tab at a time; browser tabs inside the pane come in a later release.
-- Copying text out of the page to your own clipboard is not available yet. Pasting into the page
-  works.
 - Agents cannot use the browser yet; agent browser tools come in a later release.
 - Decisions about external-app links are not remembered per site.
 - Design Mode notes cannot be sent to an agent yet; copy them with **Copy all**. Design Mode does not

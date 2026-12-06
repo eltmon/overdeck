@@ -7,6 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   BrowserAppearance,
+  BrowserGeneralSettings,
   BrowserIdentityMode,
   BrowserProfileBindingScope,
   BrowserProfileList,
@@ -22,10 +23,13 @@ export const BROWSER_PROFILES_KEY = ['browser', 'profiles'] as const;
 export const BROWSER_SETTINGS_KEY = ['browser', 'settings'] as const;
 export const browserSitesKey = (profileId: string) => ['browser', 'sites', profileId] as const;
 
-export interface BrowserSettingsView {
+/** `GET /api/browser/settings`; PAN-6039 adds the General settings and the engine's executable. */
+export interface BrowserSettingsView extends BrowserGeneralSettings {
   readonly defaultProfileId: string;
   readonly scope: BrowserProfileScope;
   readonly identity: BrowserIdentityMode;
+  /** Absolute path of an external Chromium, or null for the bundled engine. */
+  readonly executable: string | null;
 }
 
 /** A browser route answered with an error. */

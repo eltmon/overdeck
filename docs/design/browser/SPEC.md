@@ -234,11 +234,11 @@ The Settings nav gains "Browser" (Globe icon) between "Terminal" and "TTS". The 
 
 ## Shortcut table
 
-Chrome never delivers Ctrl+N/T/W (and their Shift variants) to a page, nor Ctrl/Alt+1..9 on Linux; Chrome on macOS likewise keeps ⌘T, ⌘W and ⌘N. The dashboard in a browser tab therefore uses Ctrl+Alt forms, shown as ⌃⌥ on macOS. The mockup renders the Linux/Windows column when `os` is `linux` or `win` and the macOS browser-tab column when `os` is `mac`. The desktop-app column appears only in SPEC.md, never in rendered text.
+Chrome never delivers Ctrl+N/T/W (and their Shift variants) to a page, nor Ctrl/Alt+1..9 on Linux; Chrome on macOS likewise keeps ⌘T, ⌘W and ⌘N. GNOME also reserves Ctrl+Alt+T for opening a terminal, so the shipped Linux/Windows new-tab binding is Ctrl+Alt+N. The dashboard in a browser tab otherwise uses Ctrl+Alt forms, shown as ⌃⌥ on macOS. The mockup renders the Linux/Windows column when `os` is `linux` or `win` and the macOS browser-tab column when `os` is `mac`. The desktop-app column appears only in SPEC.md, never in rendered text.
 
 | Action | Browser tab: Linux, Windows | Browser tab: macOS | Desktop app: macOS (SPEC.md only) |
 |---|---|---|---|
-| New browser tab | Ctrl+Alt+T | ⌃⌥T | ⌘T |
+| New browser tab | Ctrl+Alt+N | ⌃⌥T | ⌘T |
 | Close browser tab (pane focused; closing the last tab closes the pane) | Ctrl+Alt+W | ⌃⌥W | ⌘W |
 | Reopen closed tab | Ctrl+Alt+Shift+T | ⌃⌥⇧T | ⌘⇧T |
 | Focus the address bar | Ctrl+Alt+L | ⌃⌥L | ⌘L |
@@ -258,6 +258,14 @@ browser swallows is replaced, and this table is updated. The mockup renders
 the Linux/Windows column, or the macOS browser-tab column when the OS control
 is macOS; `tools/shoot.mjs` fails if any rendered text, title or label
 contains a Chrome-reserved binding (Ctrl+T/W/N, Ctrl/Alt+1..9, ⌘T/W/N).
+
+## P3 implementation deviations
+
+- The shipped **⋯** menu includes the approved actions plus Mute tab, Picture in picture, Float
+  over the Stage and Dictate into page. These actions were required by the P3 scope but were not
+  shown in the original `pane.menu` state.
+- Page popups become ordinary tabs and activate in the same strip. The proposed **Return to
+  opener** control was removed because the opener remains directly selectable as a tab.
 
 ## Terminology
 

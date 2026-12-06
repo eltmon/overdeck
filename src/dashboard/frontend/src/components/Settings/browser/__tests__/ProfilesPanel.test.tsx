@@ -53,7 +53,18 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
       return new Response(JSON.stringify({ profileId: 'default', permissions: [], display: [], certificates: [] }), { status: 200 });
     }
     if (method === 'GET' && url === '/api/browser/settings') {
-      return new Response(JSON.stringify({ defaultProfileId: 'default', scope: 'shared', identity: 'standard' }), { status: 200 });
+      return new Response(JSON.stringify({
+        defaultProfileId: 'default', scope: 'shared', identity: 'standard', executable: null,
+        searchEngine: 'duckduckgo', customSearchUrl: '', openLinksIn: 'overdeck', homePage: null,
+        defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads',
+      }), { status: 200 });
+    }
+    if (method === 'GET' && url === '/api/browser/status') {
+      return new Response(JSON.stringify({
+        serverEpoch: 'epoch',
+        engine: { ok: true, provider: 'bundled', executablePath: '/engine', version: '153', running: false, sandbox: true },
+        warnings: [], tabs: { total: 0, live: 0, maxTabs: 32 }, memorySaver: { enabled: true, idleHours: 2 },
+      }), { status: 200 });
     }
     const answer = onWrite?.(method, url, init?.body ? JSON.parse(init.body as string) : undefined);
     return answer ?? new Response(JSON.stringify({}), { status: 200 });
@@ -84,6 +95,8 @@ describe('ProfilesPanel (PAN-6044)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Browser' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Profiles' })).toHaveAttribute('href', '#browser-profiles');
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Engine',
+      'General',
       'Profiles',
       'Session & cookies',
       'Site settings',

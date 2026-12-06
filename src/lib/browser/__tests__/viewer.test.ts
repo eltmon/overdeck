@@ -241,7 +241,9 @@ describe('stream viewer (fake timers)', () => {
     expect(ofType(outputs, 'frame')).toEqual([]);
     expect(outputs[0]).toMatchObject({ type: 'control', controller: 'you' });
     expect(outputs[1]).toEqual({ type: 'viewport', width: 1280, height: 800 });
-    expect(outputs.slice(2).every((output) => output.type === 'tab')).toBe(true);
+    // PAN-6039: the owner's tabs are latest-only state too.
+    expect(outputs.slice(2).every((output) => output.type === 'tab' || output.type === 'tabs')).toBe(true);
+    expect(ofType(outputs, 'tabs')).toHaveLength(1);
     const tabs = ofType(outputs, 'tab');
     expect(tabs.at(-1)?.snapshot.navStatus).toMatchObject({ url: 'https://b.test/' });
     await vi.advanceTimersByTimeAsync(70 * 33);

@@ -141,10 +141,11 @@ describe('Design Mode session (PAN-6040 WI-11)', () => {
     expect(pageWorldInstalls()).toEqual([{ source: PAGE_WORLD_INSTALL }]);
     expect(sent(cdp, 'Page.createIsolatedWorld')).toContainEqual({ frameId: 'main-frame', worldName: DESIGN_WORLD });
     const evaluations = sent(cdp, 'Runtime.evaluate').filter((params) => params.contextId === 7);
-    expect(evaluations[0]!.expression).toBe(OVERLAY_SOURCE);
-    expect(evaluations[1]!.expression).toBe(
-      `globalThis.__overdeckDesignOverlay.start(${JSON.stringify({ tool: 'select', theme: THEME })})`,
-    );
+    const expressions = evaluations.map((params) => params.expression);
+    const startExpression = `globalThis.__overdeckDesignOverlay.start(${JSON.stringify({ tool: 'select', theme: THEME })})`;
+    expect(expressions).toContain(OVERLAY_SOURCE);
+    expect(expressions).toContain(startExpression);
+    expect(expressions.indexOf(OVERLAY_SOURCE)).toBeLessThan(expressions.indexOf(startExpression));
 
     // A repeated start (a reconnected viewer) re-sends the state and adds no second binding.
     await controller.send({ ...START, tool: 'grab' });

@@ -47,6 +47,7 @@ import { PlanPane } from './panes/PlanPane'
 import { DocsPane } from './panes/DocsPane'
 import { AgentPane } from './panes/AgentPane'
 import { BrowserPane } from './panes/BrowserPane'
+import { BrowserFloatingPlayer } from './BrowserFloatingPlayer'
 import { EditorPane } from './panes/EditorPane'
 import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
 import type { StageContext, PaneWrapperProps, StageApi } from './types'
@@ -840,6 +841,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
           {terminalOpen && <TerminalDrawer threadId={deckKey} cwd={terminalCwd} />}
         </div>
         <WorkDock deckKey={deckKey} activePane={activePane} layoutLeafIds={layoutLeafIds} panesById={panesById} conversations={conversations} />
+        <BrowserFloatingPlayer deckKey={deckKey} />
 
         {tabMenu && tabMenuConv && (
           <ConversationActionMenu

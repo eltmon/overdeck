@@ -22,45 +22,37 @@
  * partition close is not an engine loss unless it is the default partition closing unasked
  * (D-4). Idle and incognito closes live in partition-lifecycle.ts.
  */
-import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Context, Effect, Layer, type Scope, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
-import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { parseIssueId } from '../issue-id.js';
-import { readBrowserConfig } from './config.js';
 import {
   assertLaunchHeadroom,
   BrowserEngineError,
   classifyLaunchFailure,
-  defaultEngineDeps,
   resolveEngine,
-  type BrowserEngineDeps,
   type BrowserEngineFailure,
   type BrowserEngineReady,
 } from './engine.js';
-import { acquireHostLock, browserProfilesDir, defaultHostLockDeps, releaseHostLock, type HostLockDeps } from './host-lock.js';
+import { acquireHostLock, releaseHostLock } from './host-lock.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
-import { NO_SANDBOX_SIGNATURE, sandboxBlocked } from './preview-browser-host.js';
+import { NO_SANDBOX_SIGNATURE } from './preview-browser-host.js';
 import {
   createMemorySaver,
   defaultMemorySaverOptions,
   installDiscardProtectionTracking,
   memorySaverPolicyFrom,
-  type MemorySaverOptions,
 } from './memory-saver.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
 import { readHostStatus } from './host-status.js';
 import { createPartitionLifecycle } from './partition-lifecycle.js';
 import { createPopupAdopter } from './popups.js';
-import { profileExists, resolveProfileForOwner } from './profile-resolution.js';
-import { createRecovery, type RecoveryOptions } from './recovery.js';
-import { hostHasFonts } from './setup.js';
+import { createRecovery } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
-import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity, ServerBrowserContexts } from './server-browser-contexts.js';
-import { readStoredTabs, type StoredTab, type StoredTabPatch, type TabStore } from './stored-tabs.js';
+import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity } from './server-browser-contexts.js';
+import { readStoredTabs, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
   BrowserTabManager,
@@ -74,15 +66,15 @@ import { designOnNavigated, designTabClosed, designTabGone, makeWithTab, type Wi
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
-import { installTabGuards, type SitePermissionStore } from './tab-guards.js';
+import { installTabGuards } from './tab-guards.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
+import { disposeTabChrome, initialTabChrome, installTabChrome } from './tab-chrome.js';
 import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
-import { createSqliteTabStore } from './tab-store.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
 
@@ -101,6 +93,11 @@ import {
 
 // The host's typed errors live in host-errors.ts (re-exported for callers of this module).
 export * from './host-errors.js';
+
+import { defaultServerBrowserDeps, type BrowserContextsPool, type ServerBrowserDeps } from './server-browser-deps.js';
+
+// The host's dependencies live in server-browser-deps.ts (re-exported for callers of this module).
+export * from './server-browser-deps.js';
 
 export interface BrowserOpenTabInput {
   readonly owner: BrowserTabOwner;
@@ -159,77 +156,6 @@ export class ServerBrowser extends Context.Service<
     readonly events: Stream.Stream<BrowserTabEvent>;
   } & ServerBrowserSiteSeams
 >()('overdeck/browser/ServerBrowser') {}
-
-/** The contexts pool the host uses (ServerBrowserContexts, or a test double). */
-export interface BrowserContextsPool {
-  contextFor(profileId: string, isolationKey?: string): Promise<BrowserContext>;
-  /** Closes one partition without deleting files (PAN-6044). */
-  closeContext(profileId: string): Promise<unknown>;
-  close(): Promise<void>;
-}
-
-export type BrowserContextsOptions = ConstructorParameters<typeof ServerBrowserContexts>[0];
-
-export interface ServerBrowserDeps {
-  readonly readConfig: () => NormalizedBrowserConfig;
-  readonly engineDeps: (config: NormalizedBrowserConfig) => BrowserEngineDeps;
-  readonly lockDeps: () => HostLockDeps;
-  readonly profilesDir: () => string;
-  readonly createContexts: (options: BrowserContextsOptions) => BrowserContextsPool;
-  readonly store: TabStore;
-  /** D-11: whether a conversation owner exists. */
-  readonly conversationExists: (name: string) => boolean | Promise<boolean>;
-  /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
-  readonly hasFonts: () => Promise<boolean>;
-  /** Linux: user namespaces restricted and no AppArmor profile (status pre-check). */
-  readonly sandboxBlocked: (executable: string) => Promise<boolean>;
-  readonly now: () => number;
-  readonly warn: (message: string, error?: unknown) => void;
-  readonly host: { readonly platform: NodeJS.Platform; readonly arch: string };
-  /** Memory Saver sources (tests inject the clock, memory level, samples and probes). */
-  readonly memorySaver?: Partial<MemorySaverOptions>;
-  /** Recovery sources (tests inject the resume registry and the clock read). */
-  readonly recovery?: Omit<RecoveryOptions, 'isStopping'>;
-  /** PAN-6044 §5.4: the profile a new tab of this (normalized) owner uses. */
-  readonly resolveProfile: (owner: BrowserTabOwner) => Promise<string>;
-  /** PAN-6044: whether an explicit profile id exists. */
-  readonly profileExists: (profileId: string) => Promise<boolean>;
-  /** PAN-6044: the stored display (zoom, appearance) of a site in a profile, for the navigation gate. */
-  readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
-  /** PAN-6044: stored site permission decisions, for the permission shim and partition grants. */
-  readonly sitePermissions: SitePermissionStore;
-  /** PAN-6044: certificate trust records and the fingerprint probe (§5.10). */
-  readonly certificates: CertificateDeps;
-}
-
-export async function defaultConversationExists(name: string): Promise<boolean> {
-  const { getConversationByName } = await import('../overdeck/conversations.js');
-  return getConversationByName(name) !== null;
-}
-
-export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> = {}): ServerBrowserDeps {
-  const sites = createSqliteSiteStore();
-  return {
-    readConfig: readBrowserConfig,
-    engineDeps: (config) => defaultEngineDeps(config),
-    lockDeps: () => defaultHostLockDeps(),
-    profilesDir: browserProfilesDir,
-    createContexts: (options) => new ServerBrowserContexts(options),
-    store: createSqliteTabStore(),
-    conversationExists: defaultConversationExists,
-    sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
-    hasFonts: hostHasFonts,
-    now: Date.now,
-    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
-    host: { platform: process.platform, arch: process.arch },
-    resolveProfile: (owner) => resolveProfileForOwner(owner),
-    profileExists: (profileId) => profileExists(profileId),
-    siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
-    sitePermissions: sites,
-    certificates: { probe: createCertificateProbe() },
-    ...overrides,
-  };
-}
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, ServerBrowserError> =>
@@ -451,6 +377,7 @@ export const make = (deps: ServerBrowserDeps) =>
           design: null,
           zoomFactor: 1,
           certificateCancels: new Map(),
+          chrome: initialTabChrome(snapshot, previous?.chrome),
         };
         // §5.8–§5.10: navigation gate, permission shim, certificate handler; never fail the tab.
         await installTabGuards(tab, {
@@ -544,6 +471,12 @@ export const make = (deps: ServerBrowserDeps) =>
       rememberDormant: (tabId, state) => void dormant.set(tabId, state),
       persistNewTab,
       warn: deps.warn,
+      readConfig: deps.readConfig,
+      siteDisplay: deps.siteDisplay,
+      setSiteDisplay: async (profileId, site, value) => void (await deps.setSiteDisplay?.(profileId, site, value)),
+      recordVisit: async (visit) => void (await deps.recordVisit?.(visit)),
+      faviconFor: async (origin) => (await deps.favicons?.get(origin)) ?? null,
+      storeFavicon: async (origin, dataUrl) => void (await deps.favicons?.set(origin, dataUrl)),
     };
 
     const adoptPopup = createPopupAdopter(internals);
@@ -560,6 +493,7 @@ export const make = (deps: ServerBrowserDeps) =>
         recovery.onTabLive(tab);
         memorySaver.onTabLive(tab);
         partitions.onTabLive(tab);
+        void installTabChrome(tab, internals).catch((error) => internals.warn('[browser] chrome install failed:', error));
       },
       onTabGone: (tab, closedTab) => {
         designTabGone(tab, closedTab, deps.warn);
@@ -567,6 +501,7 @@ export const make = (deps: ServerBrowserDeps) =>
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
         partitions.onTabGone(tab, closedTab);
+        disposeTabChrome(tab);
       },
       onNavigated: (tab) => {
         void designOnNavigated(tab);
@@ -811,6 +746,7 @@ export const make = (deps: ServerBrowserDeps) =>
           canGoBack: saved.history !== null && saved.history.index > 0,
           canGoForward: saved.history !== null && saved.history.index < saved.history.entries.length - 1,
           createdAt: new Date(saved.createdAt).toISOString(),
+          ...(saved.chrome === undefined ? {} : { chrome: saved.chrome }),
         });
       });
       // One bad row is skipped; building the host never fails (it is in the boot layer graph).
