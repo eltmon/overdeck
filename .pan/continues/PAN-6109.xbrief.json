@@ -1,0 +1,185 @@
+{
+  "version": "1",
+  "issueId": "PAN-6109",
+  "created": "2026-12-05T20:56:01.580Z",
+  "updated": "2026-12-05T23:08:50.087Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "archive-append-many": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6109",
+      "claimedAt": "2026-12-05T20:56:01.580Z",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "paced-batch-writer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6109",
+      "claimedAt": "2026-12-05T21:00:14.809Z",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "costwriter-record-all": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "reconcile-loops-batched": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:26.376Z"
+    },
+    "claude-reconciler-batched": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:33.460Z"
+    },
+    "dashboard-sweep-batched": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
+    },
+    "backfill-cli-estimate-progress": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "docs-paced-backfill": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "archive-append-many.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "archive-append-many.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "archive-append-many.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "archive-append-many.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:07.333Z"
+    },
+    "paced-batch-writer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "paced-batch-writer.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "costwriter-record-all.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "reconcile-loops-batched.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:26.376Z"
+    },
+    "reconcile-loops-batched.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:26.376Z"
+    },
+    "reconcile-loops-batched.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:26.376Z"
+    },
+    "reconcile-loops-batched.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:26.376Z"
+    },
+    "claude-reconciler-batched.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:33.460Z"
+    },
+    "claude-reconciler-batched.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:33.460Z"
+    },
+    "claude-reconciler-batched.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:33.460Z"
+    },
+    "dashboard-sweep-batched.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
+    },
+    "dashboard-sweep-batched.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
+    },
+    "dashboard-sweep-batched.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:39.510Z"
+    },
+    "backfill-cli-estimate-progress.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "backfill-cli-estimate-progress.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "backfill-cli-estimate-progress.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "backfill-cli-estimate-progress.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "backfill-cli-estimate-progress.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:45.150Z"
+    },
+    "docs-paced-backfill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "docs-paced-backfill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "docs-paced-backfill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    },
+    "docs-paced-backfill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:50.087Z"
+    }
+  }
+}

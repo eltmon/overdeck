@@ -12,12 +12,12 @@
  * Manage usage link shows only when the provider has one.
  */
 import type { PlanUsageBalance, PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
-import { ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ExternalLink, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { AccountsSection } from './AccountsSection';
 import { ResetCreditsBlock } from './ResetCreditsBlock';
-import { minutesSince, PlanUsageLogo, PopoverFooter, UnitToggle } from './planUsageShared';
+import { fetchPlanUsageEmails, minutesSince, PACE_ICON, PlanUsageLogo, PopoverFooter, UnitToggle } from './planUsageShared';
 import {
   activeAccount,
   evenPaceLeft,
@@ -32,7 +32,6 @@ import {
   paceTick,
   shownPercent,
   unitWord,
-  type PaceKey,
   type UsageUnit,
 } from './usageFormat';
 
@@ -46,7 +45,6 @@ export interface ProviderUsageDetailProps {
   readOnly?: boolean;
 }
 
-const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
 
 function windowName(window: PlanUsageWindow): string {
   if (window.kind === 'session') return '5h';
@@ -172,16 +170,12 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [emailError, setEmailError] = useState(false);
   const revealEmail = async (key: string) => {
-    // No throw inside try/catch: the React Compiler cannot compile it.
-    const res = await fetch('/api/plan-usage/emails').catch(() => null);
-    const body = res?.ok
-      ? ((await res.json().catch(() => null)) as { emails?: Record<string, string | null> } | null)
-      : null;
-    if (!body) {
+    const emails = await fetchPlanUsageEmails();
+    if (!emails) {
       setEmailError(true);
       return;
     }
-    setEmail(body.emails?.[key] ?? null);
+    setEmail(emails[key] ?? null);
     setEmailError(false);
   };
   const account = activeAccount(provider);

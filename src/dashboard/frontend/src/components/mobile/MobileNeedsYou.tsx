@@ -12,12 +12,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDecisions, type Decision } from '../../lib/useDecisions';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
-import { buildPendingAnswerRequest, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
+import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
-
-type PendingQuestion = NonNullable<Decision['pendingAskUserQuestion']>;
 
 const GIB = 1024 ** 3;
 
@@ -42,120 +40,6 @@ function answerableQuestion(decision: Decision): PendingQuestion | null {
 function openConversation(id: string): void {
   window.history.pushState({}, '', `/m?conversation=${encodeURIComponent(id)}`);
   window.dispatchEvent(new PopStateEvent('popstate'));
-}
-
-function QuestionCard({ decision, pending, error, onError }: {
-  decision: Decision;
-  pending: PendingQuestion;
-  /** Held by the list: marking the question answered unmounts this card until a failure un-marks it. */
-  error: string | undefined;
-  onError: (toolUseId: string, message: string | undefined) => void;
-}) {
-  const markAnswered = useAskUserQuestionUiStore((s) => s.markAnswered);
-  const unmarkAnswered = useAskUserQuestionUiStore((s) => s.unmarkAnswered);
-  const { questions, toolUseId } = pending;
-  const isCodexApproval = toolUseId.startsWith('codex-approval:');
-  const [selections, setSelections] = useState<string[]>(() => questions.map(() => ''));
-  const [typing, setTyping] = useState(false);
-  const [customText, setCustomText] = useState('');
-  const [sending, setSending] = useState(false);
-
-  const custom = customText.trim();
-  const allSelected = selections.every((s) => s.length > 0);
-  const canSend = !sending && (custom.length > 0 || allSelected);
-
-  const send = async () => {
-    if (!canSend) return;
-    const target: PendingAnswerTarget = {
-      kind: decision.source === 'agent' ? 'agent' : 'conv',
-      id: decision.id,
-      // Typed text replaces the selection, as in the desktop dialog.
-      answers: custom.length > 0 ? [custom] : selections,
-      questions,
-      harness: decision.harness,
-      toolUseId,
-    };
-    const request = buildPendingAnswerRequest(target);
-    if ('error' in request) {
-      onError(toolUseId, request.error);
-      return;
-    }
-    onError(toolUseId, undefined);
-    setSending(true);
-    markAnswered(toolUseId);
-    try {
-      await postPendingAnswer(request, 'Failed to deliver answer');
-    } catch (err) {
-      onError(toolUseId, err instanceof Error ? err.message : String(err));
-      setSending(false);
-      unmarkAnswered(toolUseId);
-    }
-  };
-
-  return (
-    <div className="space-y-4 px-4 pb-4">
-      {questions.map((q, qIdx) => (
-        <fieldset key={`q-${qIdx}`} className="space-y-2">
-          {q.header ? <legend className="text-xs text-muted-foreground">{q.header}</legend> : null}
-          <p className="text-sm font-medium text-foreground">{q.question}</p>
-          {q.context ? (
-            <p className="whitespace-pre-line text-sm text-muted-foreground">{q.context}</p>
-          ) : null}
-          {q.options.map((opt, oIdx) => {
-            const selected = custom.length === 0 && selections[qIdx] === opt.label;
-            return (
-              <button
-                key={`q-${qIdx}-opt-${oIdx}`}
-                type="button"
-                aria-pressed={selected}
-                disabled={sending}
-                onClick={() => {
-                  setSelections((prev) => prev.map((s, i) => (i === qIdx ? opt.label : s)));
-                  setCustomText('');
-                }}
-                className={`block min-h-11 w-full rounded-sm border px-3 py-2 text-left text-sm disabled:opacity-60 ${
-                  selected ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-foreground'
-                }`}
-              >
-                <span className="font-medium">{opt.label}</span>
-                {opt.description ? <span className="mt-0.5 block text-xs text-muted-foreground">{opt.description}</span> : null}
-              </button>
-            );
-          })}
-        </fieldset>
-      ))}
-      {!isCodexApproval && (
-        typing ? (
-          <textarea
-            aria-label="Your answer"
-            value={customText}
-            onChange={(e) => setCustomText(e.target.value)}
-            disabled={sending}
-            rows={3}
-            placeholder="Typed text is sent instead of the selected options."
-            className="w-full rounded-sm border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setTyping(true)}
-            className="min-h-11 min-w-11 text-sm text-muted-foreground underline"
-          >
-            Type an answer
-          </button>
-        )
-      )}
-      <button
-        type="button"
-        onClick={() => void send()}
-        disabled={!canSend}
-        className="min-h-11 w-full rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
-      >
-        {sending ? 'Sending…' : 'Send'}
-      </button>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    </div>
-  );
 }
 
 function ReadOnlyAction({ decision }: { decision: Decision }) {
@@ -283,7 +167,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
                   </span>
                   <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(decision.since, now)}</span>
                 </button>
-                {pending ? (open ? <QuestionCard key={pending.toolUseId} decision={decision} pending={pending} error={errors[pending.toolUseId]} onError={setError} /> : null) : <ReadOnlyAction decision={decision} />}
+                {pending ? (open ? <PendingQuestionForm key={pending.toolUseId} target={{ kind: decision.source === 'agent' ? 'agent' : 'conv', id: decision.id, harness: decision.harness }} pending={pending} error={errors[pending.toolUseId]} onError={setError} density="phone" /> : null) : <ReadOnlyAction decision={decision} />}
               </li>
             );
           })}

@@ -5,16 +5,22 @@
  * Missing TURN secrets are not a 503: the directory and direct connections still work, the relay
  * answers `turn_unavailable`, and /healthz reports `turn: false`. Missing push secrets are not a
  * 503 either: that platform's pushes answer `delivery_failed` (push/config.ts, PAN-4830).
+ * Missing Linear secrets (PAN-6140) are not a 503: the Linear routes answer `integration_not_configured`
+ * and /healthz reports `linear: false`.
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from './account-types.ts';
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace;
+  /** PAN-6140: one IntegrationInstall Durable Object per provider workspace. */
+  INSTALLS: DurableObjectNamespace;
   ACCOUNT: AccountBinding;
   /** Absent ⇒ no limit (Miniflare and unit tests); the production wrangler config always binds both. */
   INBOX_LIMIT?: RateLimit;
   CONNECT_LIMIT?: RateLimit;
+  /** PAN-6140: limits Linear webhooks per organizationId (120 per 60 s); absent ⇒ no limit. */
+  INTEGRATION_LIMIT?: RateLimit;
   PUBLIC_BASE_URL?: string;
   /** Comma-separated STUN URLs handed to machines for direct connections. */
   STUN_URLS?: string;
@@ -31,6 +37,12 @@ export interface Env {
   /** Worker secrets for Android push (PAN-4830): the service-account JSON and the Firebase project id. */
   FCM_SERVICE_ACCOUNT_JSON?: string;
   FCM_PROJECT_ID?: string;
+  /** Worker secrets for the Linear app (PAN-6140): OAuth client id and secret, and the webhook signing secret. */
+  LINEAR_CLIENT_ID?: string;
+  LINEAR_CLIENT_SECRET?: string;
+  LINEAR_WEBHOOK_SECRET?: string;
+  /** Worker secret (PAN-6140): `<id>:<base64 32-byte key>` entries, comma-separated, newest first (token-crypto.ts). */
+  INTEGRATION_TOKEN_KEYS?: string;
 }
 
 /** Time, outbound HTTP and randomness are injected so tests control all three without waiting. */
@@ -71,6 +83,27 @@ export function parseTurnConfig(env: Env): TurnConfig | null {
   return { keyId: env.TURN_KEY_ID.trim(), apiToken: env.TURN_KEY_API_TOKEN.trim() };
 }
 
+export interface LinearConfig {
+  clientId: string;
+  clientSecret: string;
+  webhookSecret: string;
+  /** Unparsed; integrations/token-crypto.ts parses the key set. */
+  tokenKeysRaw: string;
+}
+
+/** PAN-6140: the Linear app secrets, or null unless all four are set. */
+export function parseLinearConfig(env: Env): LinearConfig | null {
+  if (!present(env.LINEAR_CLIENT_ID) || !present(env.LINEAR_CLIENT_SECRET) || !present(env.LINEAR_WEBHOOK_SECRET) || !present(env.INTEGRATION_TOKEN_KEYS)) {
+    return null;
+  }
+  return {
+    clientId: env.LINEAR_CLIENT_ID.trim(),
+    clientSecret: env.LINEAR_CLIENT_SECRET.trim(),
+    webhookSecret: env.LINEAR_WEBHOOK_SECRET.trim(),
+    tokenKeysRaw: env.INTEGRATION_TOKEN_KEYS.trim(),
+  };
+}
+
 export function parseConfig(env: Env): ConfigResult {
   if (!present(env.PUBLIC_BASE_URL)) return { ok: false, missing: ['PUBLIC_BASE_URL'] };
   return {
@@ -90,11 +123,28 @@ export function parseConfig(env: Env): ConfigResult {
  * - `GET /socket` (upgrade) with `HDR_IDENTITY`: a machine's directory socket.
  * - `POST /inbox` with `HDR_INBOX_SECRET_HASH` and `HDR_INBOX_HEADERS`, body = the raw event (≤ 256 KiB):
  *   a webhook event for one of the account's inboxes. The answer is the public answer.
+ * - `POST /integration-*` (PAN-6140): the account DO paths the install DO and the OAuth routes call;
+ *   request and answer bodies are in PRD PAN-6140 section 8.
  */
 export const INTERNAL = {
   socket: '/socket',
   inbox: '/inbox',
+  /** PAN-6140: account DO paths the install DO and the OAuth routes call. */
+  integrationState: '/integration-state',
+  integrationInstalled: '/integration-installed',
+  integrationRemoved: '/integration-removed',
+  integrationNotify: '/integration-notify',
+  integrationEvent: '/integration-event',
 } as const;
+
+/** PAN-6140: install DO paths (integrations/install.ts). Reachable only through a DO stub. */
+export const INSTALL_PATHS = {
+  install: '/install', event: '/event', revoked: '/revoked', token: '/token', status: '/status',
+  allowlist: '/allowlist', uninstall: '/uninstall', expired: '/expired',
+} as const;
+
+/** The calling account DO's id (hex), sent on every account DO → install DO request. */
+export const HDR_ACCOUNT_DO = 'X-Connect-Account-Do';
 
 /** SHA-256 hex of the inbox secret from the URL; the secret itself never reaches the Durable Object. */
 export const HDR_INBOX_SECRET_HASH = 'X-Connect-Inbox-Secret-Hash';

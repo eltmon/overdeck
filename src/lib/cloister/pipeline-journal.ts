@@ -47,7 +47,7 @@ export type PipelineJournalEntryType =
   | 'strike.landed'
   | 'conflict.repair-requested' | 'conflict.repair-escalated'
   | 'blocked.declared' | 'blocked.woken'
-  | 'handoff.requested' | 'handoff.deferred' | 'handoff.retried' | 'handoff.started' | 'handoff.abandoned'
+  | 'handoff.requested' | 'handoff.deferred' | 'handoff.retried' | 'handoff.started' | 'handoff.abandoned' | 'planning.finalized'
   | 'workspace.adopted' | 'workspace.adoption-failed' | 'workspace.synced-to-pr-head'
   | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn'
   | 'stack.reclaimed' | 'stack.restored';
@@ -181,10 +181,19 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
   return entry.type.startsWith('stack.');
 }
 
-/** The last entry that is a pipeline step (housekeeping entries skipped), or null. */
+/**
+ * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
+ * housekeeping and `planning.finalized` (a planner fact written at finalize)
+ * are journaled beside the pipeline and never end or replace a step.
+ */
+export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
+  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized';
+}
+
+/** The last entry that is a pipeline step (non-step entries skipped), or null. */
 export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    if (!isHousekeepingEntry(entries[index])) return entries[index];
+    if (isPipelineStepEntry(entries[index])) return entries[index];
   }
   return null;
 }
@@ -259,7 +268,7 @@ export function reclaimedInEpisode(entries: readonly PipelineJournalEntry[], epi
   return entries.some((entry) => entry.type === 'stack.reclaimed' && entry.data?.episodeSince === episodeSince);
 }
 
-/** The last pipeline step (housekeeping entries skipped), or the last entry whose type starts with `prefix`. */
+/** The last pipeline step (non-step entries skipped), or the last entry whose type starts with `prefix`. */
 export function lastPipelineEntry(
   workspacePath: string,
   prefix?: string,
@@ -267,7 +276,7 @@ export function lastPipelineEntry(
   const entries = readPipelineJournal(workspacePath);
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (prefix ? entry.type.startsWith(prefix) : !isHousekeepingEntry(entry)) return entry;
+    if (prefix ? entry.type.startsWith(prefix) : isPipelineStepEntry(entry)) return entry;
   }
   return null;
 }

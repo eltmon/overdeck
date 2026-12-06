@@ -47,10 +47,18 @@ export async function getBrowserTab(tabId: string): Promise<BrowserTabSnapshot |
   }
 }
 
-/** The owner's tabs, hidden ones excluded. A floating owner has no listing. */
+/**
+ * The owner's tabs, hidden ones excluded. A floating owner lists its group's tabs (PAN-6039
+ * D-18); one without a group (a pane from before P3) has no listing.
+ */
 export async function listOwnerTabs(owner: BrowserTabOwner): Promise<readonly BrowserTabSnapshot[]> {
-  if (owner.kind === 'floating') return []
-  const query = owner.kind === 'conversation' ? `conversation=${encodeURIComponent(owner.name)}` : `issue=${encodeURIComponent(owner.issueId)}`
+  if (owner.kind === 'floating' && owner.group === undefined) return []
+  const query =
+    owner.kind === 'conversation'
+      ? `conversation=${encodeURIComponent(owner.name)}`
+      : owner.kind === 'issue'
+        ? `issue=${encodeURIComponent(owner.issueId)}`
+        : `floatingGroup=${encodeURIComponent(owner.group ?? '')}`
   return (await call<BrowserTabListResult>(`/api/browser/tabs?${query}`)).tabs
 }
 
@@ -68,6 +76,19 @@ export function closeBrowserTab(tabId: string): Promise<void> {
 /** Gives an Unloaded, Crashed or Unavailable tab a live page again. */
 export function loadBrowserTab(tabId: string): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>(`${tabPath(tabId)}/load`, { method: 'POST', body: '{}' })
+}
+
+/** PAN-6039: where a finished download is fetched (Save to this device). */
+export const browserDownloadPath = (tabId: string, downloadId: string) => `${tabPath(tabId)}/downloads/${encodeURIComponent(downloadId)}`
+
+/** Cancels a download in progress. */
+export function cancelBrowserDownload(tabId: string, downloadId: string): Promise<void> {
+  return call<void>(`${browserDownloadPath(tabId, downloadId)}/cancel`, { method: 'POST', body: '{}' })
+}
+
+/** Shows a finished download in its folder on the server's machine. */
+export function revealBrowserDownload(tabId: string, downloadId: string): Promise<void> {
+  return call<void>(`${browserDownloadPath(tabId, downloadId)}/reveal`, { method: 'POST', body: '{}' })
 }
 
 export function getBrowserHostStatus(): Promise<BrowserHostStatus> {

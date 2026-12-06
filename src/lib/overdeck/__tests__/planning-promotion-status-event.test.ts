@@ -65,6 +65,9 @@ vi.mock('../../pan-dir/index.js', () => ({
     });
   },
 }));
+vi.mock('../../planning/planner-handoff.js', () => ({
+  recordPlanningFinalized: vi.fn(),
+}));
 vi.mock('../../planning/plan-critique-io.js', () => ({
   applyCritiqueGateForPromotion: vi.fn(async () => (testState.critiqueRefusal
     ? { ok: false, message: testState.critiqueRefusal, result: { ok: false, kind: 'missing', nextRound: 1, reason: testState.critiqueRefusal } }
@@ -113,6 +116,7 @@ vi.mock('../issue-reads.js', () => ({
 import { getAgentState } from '../../agents.js';
 import { saveAgentStateAndEmitEvent } from '../../../dashboard/server/services/agent-projection.js';
 import { readPipelineJournal } from '../../cloister/pipeline-journal.js';
+import { recordPlanningFinalized } from '../../planning/planner-handoff.js';
 import { completePlanningForIssue } from '../planning-promotion.js';
 
 const roots: string[] = [];
@@ -259,6 +263,26 @@ describe('completePlanningForIssue status event (PAN-3338)', () => {
 
     expect(response.status).toBe(422);
     expect(saveAgentStateAndEmitEvent).not.toHaveBeenCalled();
+  });
+
+  it('journals planning.finalized once after a successful finalize (PAN-6144)', async () => {
+    const { workspacePath } = createWorkspace();
+    const deps = serviceDependencies();
+
+    await completePlanningForIssue(deps);
+
+    expect(recordPlanningFinalized).toHaveBeenCalledTimes(1);
+    expect(recordPlanningFinalized).toHaveBeenCalledWith(workspacePath, 'PAN-3230', 'planning-pan-3230');
+  });
+
+  it('does not journal planning.finalized when the PRD gate rejects the finalize (PAN-6144)', async () => {
+    createWorkspace();
+    testState.prdGateOk = false;
+    const deps = serviceDependencies();
+
+    await completePlanningForIssue(deps);
+
+    expect(recordPlanningFinalized).not.toHaveBeenCalled();
   });
 
   it('returns 422 before writing the spec when the plan critique gate refuses (PAN-4341)', async () => {

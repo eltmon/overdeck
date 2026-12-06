@@ -95,6 +95,7 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { createRecoveryBranchFromStash, dropStash, isSalvageableStash, listStashes } from '../../../lib/stashes.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
 import { getWorkspacePathForIssue } from '../workspace-paths.js';
+import { readDockerContainerNames } from '../services/workspace-status-reader.js';
 import { containerOpsRouteLayer } from './workspaces/container-ops.js';
 import { workspaceDataRouteLayer } from './workspaces/workspace-data.js';
 import { stashCleanRouteLayer } from './workspaces/stash-clean.js';
@@ -505,17 +506,14 @@ export interface WorkspaceContainerStatus {
 
 export async function getContainerStatusAsync(
   issueId: string,
-  projectPath?: string
+  projectPath?: string,
+  options: { fresh?: boolean } = {}
 ): Promise<Record<string, WorkspaceContainerStatus>> {
   const result: Record<string, WorkspaceContainerStatus> = {};
   try {
-    const { stdout } = await execFileAsync('docker', ['ps', '-a', '--format', '{{.Names}}\t{{.Status}}'], { encoding: 'utf-8' });
     const search = issueId.toLowerCase();
-    const lines = stdout.trim().split('\n').filter(Boolean);
-    for (const line of lines) {
-      if (!line.toLowerCase().includes(search)) continue;
-      const [name, ...statusParts] = line.split('\t');
-      const statusStr = statusParts.join('\t');
+    for (const { name, status: statusStr } of await readDockerContainerNames(options)) {
+      if (!name.toLowerCase().includes(search)) continue;
       const running = statusStr.toLowerCase().startsWith('up');
       const uptimeMatch = statusStr.match(/Up (.+)/);
       result[name] = {

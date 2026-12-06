@@ -17,6 +17,8 @@ import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
 import { captureCheckpoint, diffCheckpointFiles, isCheckpointTargetDisabled, listCheckpoints } from '../../../lib/checkpoint/checkpoint-manager.js';
+import { handleConversationActivityForSnapshots } from '../../../lib/conversations/turn-snapshots.js';
+import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { formatUsd, isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
 import { randomUUID } from 'crypto';
 
@@ -283,6 +285,9 @@ export const EventStoreServiceLive = Layer.effect(
         }
       })();
     });
+
+    // PAN-6022: a conversation's idle edge ends its turn; snapshot the tree for change attribution.
+    store.subscribe((event) => handleConversationActivityForSnapshots(event, { lookupConversation: getConversationByTmuxSession }));
 
     // PAN-1635: bridge Claude-native compaction to the conversation "compacting"
     // flag. Only the Overdeck-native path emits conversation.compacting_changed

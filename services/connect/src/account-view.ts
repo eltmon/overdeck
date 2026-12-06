@@ -23,6 +23,10 @@ export const ACCOUNT_TABLES = [
   'client_activities',
   'activity_reports',
   'turn_mints',
+  // PAN-6140: the integration intake (integrations/account-store.ts).
+  'integration_installs',
+  'integration_states',
+  'integration_events',
 ] as const;
 
 export interface AccountViewMachine {

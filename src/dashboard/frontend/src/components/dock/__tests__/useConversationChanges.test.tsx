@@ -17,7 +17,7 @@ vi.mock('../../explorer/explorer-rpc', async (importOriginal) => ({
   listDir: rpc.listDir,
 }))
 
-import { useConversationChanges, useScopeChangedPaths } from '../useConversationChanges'
+import { CHANGES_SETTLE_REFETCH_MS, useConversationChanges, useScopeChangedPaths } from '../useConversationChanges'
 import { useExplorerStore } from '../../explorer/explorerStore'
 import type { DockScope } from '../dockScope'
 import type { Conversation } from '../../CommandDeck/ConversationList'
@@ -75,6 +75,70 @@ describe('useConversationChanges', () => {
     })
     expect(changesCalls()).toHaveLength(1)
     expect(changesCalls()[0][0]).toBe('/api/conversations/c1/changes?scope=conversation')
+  })
+
+  it('refetches 3 s and 10 s after the conversation stops working', async () => {
+    expect(CHANGES_SETTLE_REFETCH_MS).toEqual([3000, 10000])
+    const { rerender } = renderHook(
+      ({ isWorking }: { isWorking: boolean }) =>
+        useConversationChanges({ name: 'c1', isWorking }, 'conversation', { rootId: null, enabled: true }),
+      { wrapper, initialProps: { isWorking: true } },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(changesCalls()).toHaveLength(1)
+
+    rerender({ isWorking: false })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_999)
+    })
+    expect(changesCalls()).toHaveLength(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(changesCalls()).toHaveLength(2)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7_000)
+    })
+    expect(changesCalls()).toHaveLength(3)
+  })
+
+  it('does not add settle refetches when the conversation starts working', async () => {
+    const { rerender } = renderHook(
+      ({ isWorking }: { isWorking: boolean }) =>
+        useConversationChanges({ name: 'c1', isWorking }, 'conversation', { rootId: null, enabled: true }),
+      { wrapper, initialProps: { isWorking: false } },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    rerender({ isWorking: true })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    // Initial fetch plus the existing 5 s working polls; no 3 s settle fetch.
+    expect(changesCalls()).toHaveLength(3)
+  })
+
+  it('cancels settle refetches when the hook unmounts', async () => {
+    const { rerender, unmount } = renderHook(
+      ({ isWorking }: { isWorking: boolean }) =>
+        useConversationChanges({ name: 'c1', isWorking }, 'conversation', { rootId: null, enabled: true }),
+      { wrapper, initialProps: { isWorking: true } },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    rerender({ isWorking: false })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    unmount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(changesCalls()).toHaveLength(1)
   })
 
   it('refetches on an explorer watch batch for the root', async () => {

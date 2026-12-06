@@ -13,7 +13,7 @@
     "test": "vitest run --configLoader runner",
     "test:ui": "vitest --configLoader runner --ui",
     "test:watch": "vitest --configLoader runner",
-    "test:playwright": "playwright test tests/command-deck-resource-strip.spec.ts tests/pan-4523-river-bands.spec.ts tests/pan-2355-mobile.spec.ts tests/pan-4661-mobile-pipeline.spec.ts tests/pan-5045-mobile-conversation-groups.spec.ts tests/pan-5131-god-view-honesty.spec.ts tests/pan-5208-mobile-screens.spec.ts tests/pan-5219-mobile-issue-sheet.spec.ts tests/pan-5283-flywheel-board.spec.ts tests/pan-5767-silent-reconnect.spec.ts tests/pan-5803-restart-recovery-dialog.spec.ts tests/pan-5844-resources-page.spec.ts tests/pan-5759-desktop-csp.spec.ts tests/pan-6011-resume-topbar.spec.ts tests/pan-6033-home-sheet.spec.ts"
+    "test:playwright": "playwright test tests/command-deck-resource-strip.spec.ts tests/pan-4523-river-bands.spec.ts tests/pan-2355-mobile.spec.ts tests/pan-4661-mobile-pipeline.spec.ts tests/pan-5045-mobile-conversation-groups.spec.ts tests/pan-5131-god-view-honesty.spec.ts tests/pan-5208-mobile-screens.spec.ts tests/pan-5219-mobile-issue-sheet.spec.ts tests/pan-5283-flywheel-board.spec.ts tests/pan-5767-silent-reconnect.spec.ts tests/pan-5803-restart-recovery-dialog.spec.ts tests/pan-5844-resources-page.spec.ts tests/pan-5759-desktop-csp.spec.ts tests/pan-6011-resume-topbar.spec.ts tests/pan-6033-home-sheet.spec.ts tests/pan-6056-usage-page.spec.ts tests/pan-6152-skill-packs.spec.ts tests/pan-6168-home-composer-row.spec.ts"
   },
   "dependencies": {
     "@betteroffice/docx": "0.5.1",
@@ -40,6 +40,7 @@
     "@visx/scale": "^4.0.0",
     "@visx/shape": "^4.0.0",
     "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
     "chart.js": "^4.5.1",

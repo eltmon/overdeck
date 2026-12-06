@@ -1,0 +1,69 @@
+/* Voice dictation under the note comment (PAN-6040, FR-12). */
+.dictation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mic {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--body-foreground);
+  cursor: pointer;
+}
+
+.recording {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 16px;
+}
+
+.bar {
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ring);
+}
+
+.elapsed {
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  color: var(--muted-foreground);
+}
+
+.partial {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+.button {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.error {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--destructive);
+}

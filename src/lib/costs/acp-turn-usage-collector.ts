@@ -10,6 +10,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { EffortLevel } from '@overdeck/contracts';
+import type { AccountKey } from './account-key.js';
 import type { AcpTurnUsage } from '../acp/transcript.js';
 import type { IssueId } from '../overdeck/issues.js';
 import { acpTranscriptPath } from '../runtimes/storage/acp.js';
@@ -31,6 +32,7 @@ export interface AcpCollectedCostEvent<SessionType extends string, Provider exte
   requestId: string;
   sourceFile: string;
   effort: EffortLevel | null;
+  accountKey: AccountKey;
 }
 
 export interface AcpTurnUsageCollection<SessionType extends string, Provider extends string> {
@@ -136,6 +138,7 @@ export async function collectAcpTurnUsageCostEvents<SessionType extends string, 
         requestId: `${options.requestIdPrefix}:${entry.sessionId}:${entry.promptId}`,
         sourceFile: file,
         effort: effortFor(entry.sessionId) ?? null,
+        accountKey: 'unknown',
       });
     }
   }

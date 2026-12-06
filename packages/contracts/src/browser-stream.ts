@@ -22,7 +22,20 @@ import {
   BrowserEngineFailureReason,
   BrowserTabId,
   BrowserTabSnapshot,
+  BrowserViewportSetting,
 } from "./browser"
+import {
+  BROWSER_CLIPBOARD_MAX_IMAGE_BYTES,
+  BROWSER_CLIPBOARD_MAX_TEXT,
+  BROWSER_CONTEXT_MENU_SELECTION_MAX,
+  BROWSER_DOWNLOADS_PER_TAB,
+  BROWSER_DROP_MAX_FILES,
+  BROWSER_FIND_MAX_TEXT,
+  BrowserDownloadItem,
+  BrowserFindResult,
+} from "./browser-chrome"
+import { BrowserAppearance } from "./browser-profile"
+import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -169,6 +182,55 @@ const ExternalAppInput = Schema.Struct({
   open: Schema.Boolean,
 })
 
+// ── PAN-6039 (P3) chrome inputs ───────────────────────────────────────────
+
+/** Changes the tab's viewport, its site's zoom or appearance, or its mute; any viewer that can operate. */
+const AdjustInput = Schema.Struct({
+  type: Schema.Literal("adjust"),
+  viewport: Schema.optional(BrowserViewportSetting),
+  zoom: Schema.optional(Schema.Literals(["in", "out", "reset"])),
+  appearance: Schema.optional(BrowserAppearance),
+  muted: Schema.optional(Schema.Boolean),
+})
+
+/** Asks for a drop ticket before the files are POSTed (D-19); `x`/`y` in page CSS px. */
+const DropStartInput = Schema.Struct({
+  type: Schema.Literal("dropStart"),
+  x: Schema.Finite,
+  y: Schema.Finite,
+  count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: BROWSER_DROP_MAX_FILES })),
+})
+
+const FindInput = Schema.Struct({
+  type: Schema.Literal("find"),
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BROWSER_FIND_MAX_TEXT)),
+  forward: Schema.Boolean,
+  /** Move to the next match of the same text instead of starting a new search. */
+  findNext: Schema.Boolean,
+})
+
+const FindStopInput = Schema.Struct({ type: Schema.Literal("findStop") })
+
+/** Runs an edit command in the page as a real keystroke (D-10). */
+const EditCommandInput = Schema.Struct({
+  type: Schema.Literal("editCommand"),
+  command: Schema.Literals(["undo", "redo", "cut", "copy", "paste", "selectAll"]),
+})
+
+/** An image action of the context menu `menuId`. */
+const ContextActionInput = Schema.Struct({
+  type: Schema.Literal("contextAction"),
+  menuId: Schema.String,
+  action: Schema.Literals(["copyImage", "saveImage"]),
+})
+
+/** A rich paste from the viewer's clipboard. */
+const PasteInput = Schema.Struct({
+  type: Schema.Literal("paste"),
+  text: Schema.String.check(Schema.isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
+  html: Schema.optional(Schema.String.check(Schema.isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT))),
+})
+
 export const BrowserStreamInput = Schema.Union([
   AckInput,
   TakeControlInput,
@@ -185,6 +247,15 @@ export const BrowserStreamInput = Schema.Union([
   StopLoadingInput,
   SelectMenuInput,
   ExternalAppInput,
+  AdjustInput,
+  DropStartInput,
+  FindInput,
+  FindStopInput,
+  EditCommandInput,
+  ContextActionInput,
+  PasteInput,
+  // PAN-6040: Design Mode commands (browser-design.ts).
+  ...BROWSER_DESIGN_STREAM_INPUTS,
 ])
 export type BrowserStreamInput = typeof BrowserStreamInput.Type
 
@@ -306,6 +377,67 @@ const UnavailableOutput = Schema.Struct({
   libraries: Schema.optional(Schema.Array(Schema.String)),
 })
 
+// ── PAN-6039 (P3) chrome outputs ──────────────────────────────────────────
+
+/** The owner's non-hidden tabs, oldest first (D-3). */
+const TabsOutput = Schema.Struct({
+  type: Schema.Literal("tabs"),
+  tabs: Schema.Array(BrowserTabSnapshot),
+})
+
+/** The link under the pointer, or null when it left the link. */
+const LinkHoverOutput = Schema.Struct({
+  type: Schema.Literal("linkHover"),
+  url: Schema.NullOr(Schema.String.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH))),
+})
+
+/** A page-first shortcut the page did not handle; the pane runs the browser action. */
+const ShortcutOutput = Schema.Struct({
+  type: Schema.Literal("shortcut"),
+  action: Schema.Literals(["find", "zoomIn", "zoomOut", "zoomReset"]),
+})
+
+/** The page did not handle a right-click; `x`/`y` in page CSS px. */
+const ContextMenuOutput = Schema.Struct({
+  type: Schema.Literal("contextMenu"),
+  id: Schema.String,
+  x: Schema.Finite,
+  y: Schema.Finite,
+  linkUrl: Schema.NullOr(Schema.String.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH))),
+  imageUrl: Schema.NullOr(Schema.String.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH))),
+  selectionText: Schema.String.check(Schema.isMaxLength(BROWSER_CONTEXT_MENU_SELECTION_MAX)),
+  editable: Schema.Boolean,
+})
+
+/** Text or an image the page copied, for the controller's clipboard. */
+const ClipboardOutput = Schema.Struct({
+  type: Schema.Literal("clipboard"),
+  text: Schema.optional(Schema.String.check(Schema.isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT))),
+  image: Schema.optional(
+    Schema.Struct({
+      mime: Schema.String,
+      base64: Schema.String.check(Schema.isMaxLength(Math.ceil(BROWSER_CLIPBOARD_MAX_IMAGE_BYTES / 3) * 4)),
+    }),
+  ),
+})
+
+const FindResultOutput = Schema.Struct({
+  type: Schema.Literal("findResult"),
+  ...BrowserFindResult.fields,
+})
+
+const DownloadsOutput = Schema.Struct({
+  type: Schema.Literal("downloads"),
+  items: Schema.Array(BrowserDownloadItem).check(Schema.isMaxLength(BROWSER_DOWNLOADS_PER_TAB)),
+})
+
+/** Answers `dropStart`: POST the files to `/api/browser/tabs/:tabId/drop/:id` before `expiresAt`. */
+const DropTicketOutput = Schema.Struct({
+  type: Schema.Literal("dropTicket"),
+  id: Schema.String,
+  expiresAt: Schema.String,
+})
+
 /** The JSON text messages the server sends a viewer. Frames travel as binary messages. */
 export const BrowserViewerOutput = Schema.Union([
   TabOutput,
@@ -320,5 +452,15 @@ export const BrowserViewerOutput = Schema.Union([
   PopupOutput,
   StatsOutput,
   UnavailableOutput,
+  TabsOutput,
+  LinkHoverOutput,
+  ShortcutOutput,
+  ContextMenuOutput,
+  ClipboardOutput,
+  FindResultOutput,
+  DownloadsOutput,
+  DropTicketOutput,
+  // PAN-6040: Design Mode state, grab text and Grab clicks (browser-design.ts), controller only.
+  ...BROWSER_DESIGN_VIEWER_OUTPUTS,
 ])
 export type BrowserViewerOutput = typeof BrowserViewerOutput.Type

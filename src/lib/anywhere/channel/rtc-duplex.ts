@@ -23,11 +23,16 @@ export class RtcDuplex extends Duplex {
   bytesOut = 0;
   private channelClosed = false;
 
+  /** PAN-6156 FR-5: the signalling session id that created this channel's peer connection, or null for probes outside `RtcTransport`. */
+  readonly session: string | null;
+
   constructor(
     private readonly channel: RTCDataChannel,
     peerEnvironmentId: string,
+    session?: string,
   ) {
     super({ allowHalfOpen: false });
+    this.session = session ?? null;
     this.remoteAddress = `rtc:${peerEnvironmentId.replace(/-/g, '').slice(0, 16)}`;
     channel.bufferedAmountLowThreshold = RTC_LOW_WATER_BYTES;
     channel.onMessage.subscribe((data) => {

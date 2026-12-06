@@ -3,6 +3,7 @@
 
 export type Tab =
   | 'home'
+  | 'loop'
   | 'pipeline'
   | 'kanban'
   | 'command-deck'
@@ -17,7 +18,7 @@ export type Tab =
   | 'health'
   | 'activity'
   | 'metrics'
-  | 'costs'
+  | 'usage'
   | 'autopreso'
   | 'settings'
   | 'god-view'

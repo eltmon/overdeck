@@ -9,6 +9,7 @@
  */
 
 import { capturePane } from '../../../lib/tmux.js'
+import { tmuxSessionNameSnapshot } from '../../../lib/tmux-session-snapshot.js'
 import {
   captureLiveAgentPaneText,
   listLiveAgentPanes,
@@ -63,8 +64,12 @@ function hasAgentInterest(state: AgentOutputServiceState, agentId: string): bool
   return state.allInterestCount > 0 || (state.interestCounts.get(agentId) ?? 0) > 0
 }
 
-async function captureAgentPane(agentId: string, pane: LiveAgentPane | undefined): Promise<string> {
+async function captureAgentPane(agentId: string, pane: LiveAgentPane | undefined, inventoryKnown: boolean): Promise<string> {
   if (pane) return (await captureLiveAgentPaneText(pane, 50)) ?? ''
+  // PAN-6174: the inventory was read and does not list this agent, and tmux has
+  // no such session either, so a capture can only fail. A legacy tmux agent on a
+  // Herdr host is in the snapshot, so it is still captured.
+  if (inventoryKnown && !(await tmuxSessionNameSnapshot()).has(agentId)) return ''
   return capturePane(agentId, 50)
 }
 
@@ -72,6 +77,7 @@ async function captureInterestedAgent(
   state: AgentOutputServiceState,
   agentId: string,
   pane?: LiveAgentPane,
+  inventoryKnown = false,
 ): Promise<void> {
   if (!hasAgentInterest(state, agentId) || state.inFlight.has(agentId)) return
   state.inFlight.add(agentId)
@@ -88,10 +94,10 @@ async function captureInterestedAgent(
         const { getRemoteAgentOutput } = await import('../../../lib/remote/remote-agents.js')
         stdout = await getRemoteAgentOutput(agentId, remoteState.vmName, 50)
       } else {
-        stdout = await captureAgentPane(agentId, pane)
+        stdout = await captureAgentPane(agentId, pane, inventoryKnown)
       }
     } catch {
-      stdout = await captureAgentPane(agentId, pane).catch(() => '')
+      stdout = await captureAgentPane(agentId, pane, inventoryKnown).catch(() => '')
     }
 
     if (!hasAgentInterest(state, agentId)) return
@@ -137,7 +143,7 @@ export async function pollOnce(state: AgentOutputServiceState): Promise<void> {
 
     if (interestedIds.size === 0) return
     await withConcurrencyLimit(
-      [...interestedIds].map((agentId) => () => captureInterestedAgent(state, agentId, paneById.get(agentId))),
+      [...interestedIds].map((agentId) => () => captureInterestedAgent(state, agentId, paneById.get(agentId), panes !== null)),
       4,
     )
   } finally {
@@ -181,7 +187,7 @@ export function retainAgentOutputInterest(agentId: string): () => void {
   if (serviceState.started && previousCount === 0) {
     void listLiveAgentPanes()
       .catch(() => null)
-      .then((panes) => captureInterestedAgent(serviceState, agentId, panes?.find((pane) => pane.agentId === agentId)))
+      .then((panes) => captureInterestedAgent(serviceState, agentId, panes?.find((pane) => pane.agentId === agentId), panes != null))
       .catch(() => undefined)
   }
 

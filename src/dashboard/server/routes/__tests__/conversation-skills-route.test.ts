@@ -9,6 +9,11 @@ import type { DashboardCredential } from '../dashboard-auth.js';
 const mocks = vi.hoisted(() => ({
   getConversationByName: vi.fn(),
   applyConversationSkills: vi.fn(),
+  listRunningSkillConversations: vi.fn(),
+}));
+
+vi.mock('../../../../lib/overdeck/running-skill-conversations.js', () => ({
+  listRunningSkillConversations: mocks.listRunningSkillConversations,
 }));
 
 vi.mock('../../../../lib/overdeck/conversations.js', async importOriginal => ({
@@ -58,6 +63,16 @@ describe('conversation skill routes', () => {
     expect(requiredScopeFor('GET', '/api/conversations/conv-a/skills')).toBe('read:conversations');
     expect(requiredScopeFor('POST', '/api/conversations/conv-a/skills')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/self/skills')).toBe('operate');
+    expect(requiredScopeFor('GET', '/api/skills/running-conversations')).toBe('read:conversations');
+  });
+
+  it('GET running-conversations passes the scope and answers the list (PAN-6152)', async () => {
+    const conversations = [{ name: 'conv-a', title: null, harness: 'claude-code', apply: 'hot' }];
+    mocks.listRunningSkillConversations.mockResolvedValue(conversations);
+    expect(await request('GET', '/api/skills/running-conversations?project=p1&issue=PAN-7')).toEqual({ status: 200, body: { conversations } });
+    expect(mocks.listRunningSkillConversations).toHaveBeenCalledWith({ projectKey: 'p1', issueId: 'PAN-7' });
+    await request('GET', '/api/skills/running-conversations');
+    expect(mocks.listRunningSkillConversations).toHaveBeenLastCalledWith({ projectKey: undefined, issueId: undefined });
   });
 
   it('GET of an unknown conversation answers 404', async () => {
@@ -74,7 +89,14 @@ describe('conversation skill routes', () => {
   it('POST applies the parsed body to the named conversation', async () => {
     const result = await request('POST', '/api/conversations/conv-a/skills', { packs: ['mattpocock'], restart: true });
     expect(result).toEqual({ status: 200, body: { outcome: 'queued', added: ['mattpocock/tdd'], warnings: [] } });
-    expect(mocks.applyConversationSkills).toHaveBeenCalledWith('conv-a', { skills: [], packs: ['mattpocock'], off: [], restart: true }, { self: false });
+    expect(mocks.applyConversationSkills).toHaveBeenCalledWith('conv-a', { skills: [], packs: ['mattpocock'], off: [], restart: true, refresh: false }, { self: false });
+  });
+
+  it('POST passes a refresh apply through, and rejects refresh with packs (PAN-6152)', async () => {
+    await request('POST', '/api/conversations/conv-a/skills', { refresh: true });
+    expect(mocks.applyConversationSkills).toHaveBeenCalledWith('conv-a', { skills: [], packs: [], off: [], restart: false, refresh: true }, { self: false });
+    const refused = await request('POST', '/api/conversations/conv-a/skills', { refresh: true, packs: ['mattpocock'] });
+    expect(refused).toEqual({ status: 400, body: { error: 'refresh takes no skills, packs or off' } });
   });
 });
 
@@ -88,9 +110,9 @@ describe('POST /api/self/skills', () => {
   it('applies to the token conversation with self: true, and an empty body parses as {}', async () => {
     const result = await handleSelfSkillsAdd(CONVERSATION_TOKEN, { packs: ['mattpocock'] }, { caller: callerDeps });
     expect(result).toEqual({ status: 200, body: { outcome: 'queued', added: ['mattpocock/tdd'], warnings: [] } });
-    expect(mocks.applyConversationSkills).toHaveBeenCalledWith('conv-a', { skills: [], packs: ['mattpocock'], off: [], restart: false }, { self: true });
+    expect(mocks.applyConversationSkills).toHaveBeenCalledWith('conv-a', { skills: [], packs: ['mattpocock'], off: [], restart: false, refresh: false }, { self: true });
     await handleSelfSkillsAdd(CONVERSATION_TOKEN, null, { caller: callerDeps });
-    expect(mocks.applyConversationSkills).toHaveBeenLastCalledWith('conv-a', { skills: [], packs: [], off: [], restart: false }, { self: true });
+    expect(mocks.applyConversationSkills).toHaveBeenLastCalledWith('conv-a', { skills: [], packs: [], off: [], restart: false, refresh: false }, { self: true });
   });
 
   it('refuses a non-agent credential with 403', async () => {

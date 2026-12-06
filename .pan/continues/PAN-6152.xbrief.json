@@ -1,0 +1,318 @@
+{
+  "version": "1",
+  "issueId": "PAN-6152",
+  "created": "2026-12-05T23:54:54.275Z",
+  "updated": "2026-12-06T01:55:29.631Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T01:55Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T01:55:29.631Z"
+    }
+  ],
+  "items": {
+    "pack-metadata": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-05T23:54:54.275Z",
+      "doneAt": "2026-12-06T00:00:46.417Z"
+    },
+    "pack-metadata.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:00:46.417Z"
+    },
+    "pack-metadata.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:00:46.417Z"
+    },
+    "pack-metadata.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:00:46.417Z"
+    },
+    "pack-metadata.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:00:46.417Z"
+    },
+    "pack-search-matcher": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:01:06.515Z",
+      "doneAt": "2026-12-06T00:08:00.465Z"
+    },
+    "pack-search-matcher.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:00.465Z"
+    },
+    "pack-search-matcher.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:00.465Z"
+    },
+    "pack-search-matcher.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:00.465Z"
+    },
+    "skills-page-search": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:08:10.564Z",
+      "doneAt": "2026-12-06T00:11:46.334Z"
+    },
+    "skills-page-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:11:46.334Z"
+    },
+    "skills-page-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:11:46.334Z"
+    },
+    "skills-page-search.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:11:46.334Z"
+    },
+    "skills-page-search.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:11:46.334Z"
+    },
+    "available-packs-search": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:11:53.291Z",
+      "doneAt": "2026-12-06T00:15:41.558Z"
+    },
+    "available-packs-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:41.558Z"
+    },
+    "available-packs-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:41.558Z"
+    },
+    "available-packs-search.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:41.558Z"
+    },
+    "add-skills-modal-search": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:15:42.760Z",
+      "doneAt": "2026-12-06T00:16:55.114Z"
+    },
+    "add-skills-modal-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:55.114Z"
+    },
+    "add-skills-modal-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:55.114Z"
+    },
+    "list-skill-packs-query": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:17:01.147Z",
+      "doneAt": "2026-12-06T00:20:55.807Z"
+    },
+    "list-skill-packs-query.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:20:55.807Z"
+    },
+    "list-skill-packs-query.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:20:55.807Z"
+    },
+    "list-skill-packs-query.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:20:55.807Z"
+    },
+    "list-skill-packs-query.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:20:55.807Z"
+    },
+    "add-skills-alias": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:20:57.447Z",
+      "doneAt": "2026-12-06T00:23:55.075Z"
+    },
+    "add-skills-alias.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:23:55.075Z"
+    },
+    "add-skills-alias.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:23:55.075Z"
+    },
+    "add-skills-alias.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:23:55.075Z"
+    },
+    "toggle-optimistic-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:24:01.875Z",
+      "doneAt": "2026-12-06T00:29:31.466Z"
+    },
+    "toggle-optimistic-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:29:31.466Z"
+    },
+    "toggle-optimistic-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:29:31.466Z"
+    },
+    "toggle-optimistic-packs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:29:31.466Z"
+    },
+    "toggle-optimistic-native": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:29:33.993Z",
+      "doneAt": "2026-12-06T00:37:26.612Z"
+    },
+    "toggle-optimistic-native.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:37:26.612Z"
+    },
+    "toggle-optimistic-native.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:37:26.612Z"
+    },
+    "toggle-optimistic-native.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:37:26.612Z"
+    },
+    "opt-in-row-reason": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:37:41.696Z",
+      "doneAt": "2026-12-06T00:40:56.722Z"
+    },
+    "opt-in-row-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:40:56.722Z"
+    },
+    "opt-in-row-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:40:56.722Z"
+    },
+    "refresh-apply": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:40:58.595Z",
+      "doneAt": "2026-12-06T00:49:50.864Z"
+    },
+    "refresh-apply.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:49:50.864Z"
+    },
+    "refresh-apply.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:49:50.864Z"
+    },
+    "refresh-apply.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:49:50.864Z"
+    },
+    "refresh-apply.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:49:50.864Z"
+    },
+    "running-conversations-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:49:59.611Z",
+      "doneAt": "2026-12-06T00:56:10.264Z"
+    },
+    "running-conversations-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:56:10.264Z"
+    },
+    "running-conversations-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:56:10.264Z"
+    },
+    "running-conversations-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:56:10.264Z"
+    },
+    "live-load-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:56:17.587Z",
+      "doneAt": "2026-12-06T00:58:39.393Z"
+    },
+    "live-load-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:58:39.393Z"
+    },
+    "live-load-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:58:39.393Z"
+    },
+    "live-load-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:58:39.393Z"
+    },
+    "live-load-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:58:39.393Z"
+    },
+    "playwright-skill-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:58:48.290Z",
+      "doneAt": "2026-12-06T01:06:07.364Z"
+    },
+    "playwright-skill-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:06:07.364Z"
+    },
+    "playwright-skill-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:06:07.364Z"
+    },
+    "playwright-skill-packs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:06:07.364Z"
+    },
+    "playwright-skill-packs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:06:07.364Z"
+    },
+    "docs-skill-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T01:06:15.921Z",
+      "doneAt": "2026-12-06T01:11:47.813Z"
+    },
+    "docs-skill-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:47.813Z"
+    },
+    "docs-skill-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:47.813Z"
+    },
+    "docs-skill-packs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:47.813Z"
+    },
+    "docs-skill-packs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:47.813Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T01:55:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6152\n\nPull request: https://github.com/eltmon/overdeck/pull/6171 (head `66dacbdb`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145908614995/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47594626032/job/145908614995  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/skills/LiveLoadNotice.tsx: 1 skip(s), baseline none (`try`/`finally` without `catch` is not supported by React Compiler)\n  src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx: 6 skip(s), baseline 4 ((BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern)\n  src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx: 5 skip(s), baseline 3 ((BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[32m-   \"raised\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/skills/LiveLoadNotice.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[31m+   \"raised\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx\",\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m746 passed\u001b[39m\u001b[22m\u001b[90m (747)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

@@ -13,6 +13,8 @@ import type { Tab } from '../../Header';
 
 let flywheelRunning = false;
 vi.mock('../../../lib/flywheelApi', () => ({ useFlywheelRunning: () => flywheelRunning }));
+let needsYouCount = 0;
+vi.mock('../../../lib/selectors/needsYou', () => ({ useNeedsYouItems: () => Array.from({ length: needsYouCount }, (_, i) => ({ key: `k${i}` })) }));
 
 let onTabChange: ReturnType<typeof vi.fn>;
 let onOpenProjectHome: ReturnType<typeof vi.fn>;
@@ -37,6 +39,7 @@ function renderNav({ selectedProject = 'overdeck', experimental = false, activeT
 
 beforeEach(() => {
   flywheelRunning = false;
+  needsYouCount = 0;
   onTabChange = vi.fn();
   onOpenProjectHome = vi.fn();
   onOpenProjectDeck = vi.fn();
@@ -83,6 +86,17 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     fireEvent.click(screen.getByTestId('sidebar-flywheel'));
     fireEvent.click(screen.getByTestId('sidebar-orders'));
     expect(onTabChange.mock.calls).toEqual([['flywheel'], ['orders']]);
+  });
+
+  it('Usage follows Order books and is the current page on the usage tab (PAN-6056)', () => {
+    renderNav({ activeTab: 'usage' });
+    const orders = screen.getByTestId('sidebar-orders');
+    const usage = screen.getByTestId('sidebar-usage');
+    expect(orders.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(usage).toHaveAttribute('aria-current', 'page');
+    expect(orders).not.toHaveAttribute('aria-current');
+    fireEvent.click(usage);
+    expect(onTabChange).toHaveBeenCalledWith('usage');
   });
 
   it('More lists every group with its items; Context and Skills sit under System; Pipeline changes tab', () => {
@@ -223,5 +237,29 @@ describe('LeftNav Files item (PAN-5448)', () => {
     useWorkDockStore.getState().openDock('overdeck', { tab: 'changes' });
     renderNav({ activeTab: 'command-deck' });
     expect(screen.getByTestId('left-nav-files')).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('LeftNav Loop item (PAN-6143 FR-2)', () => {
+  it('sits first after the project items, before Flywheel, with the Needs-you count', () => {
+    needsYouCount = 2;
+    renderNav();
+    const ids = Array.from(screen.getByTestId('left-nav').querySelectorAll('[data-testid]'), (el) => el.getAttribute('data-testid'));
+    expect(ids.indexOf('sidebar-loop')).toBeGreaterThan(ids.indexOf('left-nav-files'));
+    expect(ids.indexOf('sidebar-loop')).toBeLessThan(ids.indexOf('sidebar-flywheel'));
+    expect(screen.getByTestId('sidebar-loop-count')).toHaveTextContent('2');
+  });
+
+  it('shows no count when nothing needs you', () => {
+    renderNav();
+    expect(screen.getByTestId('sidebar-loop')).toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-loop-count')).not.toBeInTheDocument();
+  });
+
+  it('opens the Loop tab on click and marks it active', () => {
+    renderNav({ activeTab: 'loop' });
+    fireEvent.click(screen.getByTestId('sidebar-loop'));
+    expect(onTabChange).toHaveBeenCalledWith('loop');
+    expect(screen.getByTestId('sidebar-loop').className).toContain('bg-accent');
   });
 });

@@ -71,10 +71,16 @@ Each card has:
   running, flagged by review (with the reviewer's summary), waits for UAT,
   merging, or approved, and a **Merge** button where a merge can start.
 - **The queue**: "Waiting to merge (N)" in an auto project, "Not in a batch
-  yet (N)" in a hold project. Each row has a status pill: cooling down with a
-  countdown and **Cancel**, merging with the step it is on, blocked (with the
-  first reason), last merge failed (with **Retry**), waiting for batch, or
-  ready (with **Merge**). In an auto project with the train on, a line says
+  yet (N)" in a hold project. Each row shows the issue id and the issue's
+  title (the PR title with its issue-id prefix stripped, or the issue title
+  when the PR has none — pipeline PRs are opened titled with the bare issue
+  id, so the row never shows it twice). Each row has a status pill: cooling
+  down with a countdown and **Cancel**, merging with the step it is on,
+  blocked (with the first reason), last merge failed (with **Retry**),
+  waiting for batch, or ready (with **Merge**). "ready N ago" only appears
+  once every check on the head has finished — a still-running check, or a
+  zero-time check completion gh reports for one, hides it instead of showing
+  a bogus age. In an auto project with the train on, a line says
   when the next batch assembles. Expand a row for its branch, PR link, how
   long it has been ready, its merge policy, every blocker, the reviewer's UAT
   notes, and a nine-step merge tracker. On a GitHub-tracked project the merge

@@ -23,6 +23,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Search } from 'lucide-react';
+import { packMetadataMatches, type PackSearchFields } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
 import { AddPacksDialog } from '../skills/AddPacksDialog';
 import { missingLabel, useAvailablePacks, type AvailableGroup } from '../skills/availablePacks';
@@ -39,6 +40,8 @@ export interface SkillGroup {
   key: string;
   label: string;
   rows: SkillRow[];
+  /** A pack group's search metadata (PAN-6152): a metadata match keeps every row. */
+  pack?: PackSearchFields;
 }
 
 interface SkillOverridesResponse {
@@ -50,7 +53,14 @@ interface SkillOverridesResponse {
     description?: string;
     origin?: 'overdeck' | 'personal' | 'project';
   }>;
-  packs?: Array<{ id: string; skills?: Array<{ id: string; enabled: boolean; source: string; description?: string }> }>;
+  packs?: Array<{
+    id: string;
+    displayName?: string | null;
+    author?: string | null;
+    aliases?: string[];
+    summary?: string | null;
+    skills?: Array<{ id: string; enabled: boolean; source: string; description?: string }>;
+  }>;
 }
 
 const ORIGIN_GROUPS: ReadonlyArray<['overdeck' | 'personal' | 'project', string]> = [
@@ -102,7 +112,14 @@ async function fetchSkillGroups(projectKey?: string, issueId?: string): Promise<
   }
   for (const pack of body.packs ?? []) {
     const rows = (pack.skills ?? []).map(toRow);
-    if (rows.length) groups.push({ key: `pack:${pack.id}`, label: pack.id, rows: rows.sort((a, b) => a.id.localeCompare(b.id)) });
+    if (rows.length) {
+      groups.push({
+        key: `pack:${pack.id}`,
+        label: pack.id,
+        rows: rows.sort((a, b) => a.id.localeCompare(b.id)),
+        pack: { id: pack.id, displayName: pack.displayName, author: pack.author, aliases: pack.aliases, summary: pack.summary },
+      });
+    }
   }
   return groups;
 }
@@ -153,7 +170,8 @@ export function ConversationSkillsField({ projectKey, issueId, value, onChange }
     return (groups ?? [])
       .map(group => ({
         group,
-        rows: filtering
+        // PAN-6152 FR-7: a pack group whose metadata matches keeps every row.
+        rows: filtering && !(group.pack && packMetadataMatches(group.pack, needle))
           ? group.rows.filter(row => row.id.toLowerCase().includes(needle) || row.description.toLowerCase().includes(needle))
           : group.rows,
       }))

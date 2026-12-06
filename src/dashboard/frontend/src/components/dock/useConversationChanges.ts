@@ -17,6 +17,7 @@ import { changedPathsOf } from './changes-model'
 import type { DockScope } from './dockScope'
 
 export const CHANGES_REFETCH_MS = 5000
+export const CHANGES_SETTLE_REFETCH_MS = [3000, 10000] as const
 const CHANGES_STALE_MS = 4000
 
 export function conversationChangesKey(name: string, scope: ChangeScope, turnId?: string): readonly unknown[] {
@@ -52,9 +53,22 @@ export function useConversationChanges(
   const keyRef = useRef(key)
   keyRef.current = key
   const enabled = opts.enabled && conversation !== null
+  const previousWorking = useRef({ name, isWorking: conversation?.isWorking ?? false })
   const refresh = (): void => {
     void queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true })
   }
+  useEffect(() => {
+    const current = { name, isWorking: conversation?.isWorking ?? false }
+    const previous = previousWorking.current
+    previousWorking.current = current
+    if (!enabled || previous.name !== name || !previous.isWorking || current.isWorking) return
+    const timers = CHANGES_SETTLE_REFETCH_MS.map((ms) => setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true })
+    }, ms))
+    return () => {
+      for (const timer of timers) clearTimeout(timer)
+    }
+  }, [conversation?.isWorking, enabled, name, queryClient])
   // Watch the root only while the query runs: a closed dock subscribes to nothing.
   useExplorerWatch(enabled ? (opts.rootId ?? undefined) : undefined, { onDirsChanged: refresh, onResync: refresh })
   return query

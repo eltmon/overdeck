@@ -13,6 +13,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getTrackerIssue: vi.fn(),
   getBackendPanes: vi.fn(),
+  readFeatureBranchCached: vi.fn(),
+  projectPath: null as string | null,
 }));
 
 vi.mock('../issue-service-singleton.js', () => ({
@@ -21,6 +23,20 @@ vi.mock('../issue-service-singleton.js', () => ({
 vi.mock('../backend-inventory.js', () => ({
   getBackendPanes: mocks.getBackendPanes,
 }));
+// PAN-6151: the server door's default branch reader is the cached branch map.
+vi.mock('../../../../lib/overdeck/feature-branch-cache.js', () => ({
+  readFeatureBranchCached: mocks.readFeatureBranchCached,
+  readFeatureBranchesCached: async () => new Map(),
+}));
+vi.mock('../../../../lib/projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/projects.js')>();
+  return {
+    ...actual,
+    resolveProjectFromIssueSync: (issueId: string) => (mocks.projectPath
+      ? { projectKey: 'test', projectName: 'test', projectPath: mocks.projectPath }
+      : actual.resolveProjectFromIssueSync(issueId)),
+  };
+});
 
 import { getDerivedIssueState, loadIssueStatesForProject } from '../derived-issue-state.js';
 
@@ -34,6 +50,8 @@ const offline = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getBackendPanes.mockResolvedValue([]);
+  mocks.readFeatureBranchCached.mockResolvedValue(null);
+  mocks.projectPath = null;
 });
 
 describe('getDerivedIssueState reads the tracker through the shared issue cache', () => {
@@ -67,6 +85,40 @@ describe('getDerivedIssueState reads the tracker through the shared issue cache'
 
     expect(derived.trackerUnknown).toBe(true);
     expect(derived.state).not.toBe('closed');
+  });
+});
+
+describe('getDerivedIssueState reads branch facts from the cached branch map (PAN-6151)', () => {
+  const { readBranch: _injected, ...offlineNoBranch } = offline;
+
+  it('routes the branch read to readFeatureBranchCached by default (ac1)', async () => {
+    mocks.getTrackerIssue.mockReturnValue({ open: true, labels: [] });
+    mocks.projectPath = '/projects/example';
+    mocks.readFeatureBranchCached.mockResolvedValue({ name: 'feature/pan-3917', aheadOfMain: 2, pushed: false });
+
+    const derived = await getDerivedIssueState('PAN-3917', offlineNoBranch);
+
+    expect(mocks.readFeatureBranchCached).toHaveBeenCalledWith('/projects/example', 'feature/pan-3917');
+    expect(derived.branch).toEqual({ name: 'feature/pan-3917', aheadOfMain: 2, pushed: false });
+  });
+
+  it('lets an injected readBranch win (ac2)', async () => {
+    mocks.getTrackerIssue.mockReturnValue({ open: true, labels: [] });
+    const readBranch = vi.fn(async () => ({ name: 'feature/pan-3917', aheadOfMain: 5, pushed: true }));
+
+    const derived = await getDerivedIssueState('PAN-3917', { ...offlineNoBranch, readBranch });
+
+    expect(readBranch).toHaveBeenCalledTimes(1);
+    expect(mocks.readFeatureBranchCached).not.toHaveBeenCalled();
+    expect(derived.branch).toEqual({ name: 'feature/pan-3917', aheadOfMain: 5, pushed: true });
+  });
+
+  it('uses the cached branch map when the caller supplies the tracker row', async () => {
+    mocks.projectPath = '/projects/example';
+
+    await getDerivedIssueState('PAN-3917', { ...offlineNoBranch, issue: { open: true, labels: [] } });
+
+    expect(mocks.readFeatureBranchCached).toHaveBeenCalledWith('/projects/example', 'feature/pan-3917');
   });
 });
 

@@ -13,6 +13,12 @@
  * close codes 4001, 4003, 4010, 4011, 4012 and 4013 stop retrying. Keepalive: the text `ping` every
  * 30 s; 75 s without `pong` drops the socket and reconnects.
  *
+ * `start()` sets state `connecting` synchronously, before it awaits the account token, so `off`
+ * means "stopped" or "no account token" (PAN-6156 D-8). `failedAttempts` counts connection attempts
+ * that ended without `welcome-client` since the last `start()` or welcome, reset to 0 on either and
+ * incremented on every `scheduleReconnect()`, which also notifies state listeners on each failure
+ * even though the state itself (`connecting`) does not change.
+ *
  * `onStateChange` listeners hear every state change and every machine-list update (`welcome-client`,
  * `directory`), so one subscription keeps a screen current (PAN-4837 WI-4).
  */
@@ -103,6 +109,7 @@ export class DirectoryWebClient {
   private socket: WebSocket | null = null;
   private stopped = true;
   private backoffMs = BACKOFF_INITIAL_MS;
+  private _failedAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private lastPongAt = 0;
@@ -131,10 +138,17 @@ export class DirectoryWebClient {
     return this._relayAllowed;
   }
 
+  /** Connection attempts that ended without `welcome-client` since the last `start()` or welcome (PAN-6156 D-8). */
+  get failedAttempts(): number {
+    return this._failedAttempts;
+  }
+
   async start(): Promise<void> {
     if (!this.stopped) return;
     this.stopped = false;
     this.backoffMs = BACKOFF_INITIAL_MS;
+    this._failedAttempts = 0;
+    this.setState('connecting');
     await this.connect();
   }
 
@@ -293,6 +307,7 @@ export class DirectoryWebClient {
       case 'welcome-client':
         this._refusal = null;
         this.backoffMs = BACKOFF_INITIAL_MS;
+        this._failedAttempts = 0;
         this._plan = frame.plan;
         this._relayAllowed = frame.relayAllowed;
         this._machines = [...frame.machines];
@@ -348,7 +363,8 @@ export class DirectoryWebClient {
 
   private scheduleReconnect(): void {
     if (this.stopped) return;
-    this.setState('connecting');
+    this._failedAttempts += 1;
+    this.setState('connecting', true);
     this.clearReconnect();
     const random = this.deps.random ?? Math.random;
     const jitter = 1 + (random() * 2 - 1) * BACKOFF_JITTER;

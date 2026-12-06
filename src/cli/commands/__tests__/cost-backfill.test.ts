@@ -133,4 +133,119 @@ describe('pan cost backfill', () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  // PAN-6109: --write counts first, prints the expected write time, then writes paced batches.
+  function logLines(log: { mock: { calls: unknown[][] } }): string[] {
+    return log.mock.calls.map((call) => call.map(String).join(' '));
+  }
+
+  function countRequestRows(infra: { getOverdeckDatabase: () => { prepare: (sql: string) => { get: (...a: unknown[]) => unknown } } }): number {
+    const row = infra.getOverdeckDatabase()
+      .prepare('SELECT COUNT(*) AS n FROM cost_events WHERE request_id = ?')
+      .get('req-pan-2389-backfill-1') as { n: number };
+    return Number(row.n);
+  }
+
+  it('--write prints the new-event count and expected write time before the first row is written', async () => {
+    const home = makeFixtureHome();
+    try {
+      const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
+      const infra = await import('../../../lib/overdeck/infra.js');
+      let rowsWhenAnnounced: number | null = null;
+      const log = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+        if (rowsWhenAnnounced === null && String(args[0]).startsWith('Writing 1 new cost events')) {
+          rowsWhenAnnounced = countRequestRows(infra);
+        }
+      });
+
+      await runCostBackfill({ write: true });
+      const rows = countRequestRows(infra);
+      closeOverdeckDatabase();
+
+      expect(rowsWhenAnnounced).toBe(0);
+      expect(logLines(log).some((line) => line.startsWith('Expected database write time: about '))).toBe(true);
+      expect(rows).toBe(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('--write rerun prints that there is nothing new and keeps one row', async () => {
+    const home = makeFixtureHome();
+    try {
+      const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
+      const infra = await import('../../../lib/overdeck/infra.js');
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      await runCostBackfill({ write: true });
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+      await runCostBackfill({ write: true });
+      const rows = countRequestRows(infra);
+      closeOverdeckDatabase();
+
+      expect(logLines(log)).toContain('No new cost events to write.');
+      expect(rows).toBe(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('--write announces and inserts a request id repeated across two transcripts once', async () => {
+    const home = makeFixtureHome();
+    const projectDir = join(home, '.claude', 'projects', '-home-eltmon-Projects-overdeck-workspaces-feature-pan-2389');
+    writeFileSync(
+      join(projectDir, '33333333-3333-4333-8333-333333333333.jsonl'),
+      JSON.stringify({
+        type: 'assistant',
+        requestId: 'req-pan-2389-backfill-1',
+        timestamp: '2026-06-17T12:34:56Z',
+        message: { model: 'claude-sonnet-4-6', usage: { input_tokens: 1000, output_tokens: 500 } },
+      }) + '\n',
+    );
+    try {
+      const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
+      const infra = await import('../../../lib/overdeck/infra.js');
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+      await runCostBackfill({ write: true });
+      const rows = countRequestRows(infra);
+      closeOverdeckDatabase();
+
+      expect(logLines(log).some((line) => line.startsWith('Writing 1 new cost events'))).toBe(true);
+      expect(rows).toBe(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('--write reports the actual count when a counted event is inserted between the passes', async () => {
+    const home = makeFixtureHome();
+    try {
+      const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
+      const infra = await import('../../../lib/overdeck/infra.js');
+      const log = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+        if (String(args[0]).startsWith('Expected database write time:')) {
+          infra.getOverdeckDatabase()
+            .prepare('INSERT INTO cost_events (ts, request_id) VALUES (?, ?)')
+            .run(Date.now(), 'req-pan-2389-backfill-1');
+        }
+      });
+
+      await runCostBackfill({ write: true });
+      const rows = countRequestRows(infra);
+      closeOverdeckDatabase();
+
+      const finished = logLines(log).find((line) => line.startsWith('[claude] finished:'));
+      expect(finished).toMatch(/^\[claude\] finished: 0 new events written in \d+ s \(estimated 1\)$/);
+      expect(rows).toBe(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('formats a progress line with percentage, elapsed and time left', async () => {
+    const { formatBackfillProgress } = await import('../cost.js');
+    expect(formatBackfillProgress('claude', { inserted: 50, duplicates: 0, transactions: 1, elapsedMs: 10_000 }, 200))
+      .toBe('[claude] 50 / 200 new events written (25.0%) · 10 s elapsed · about 30 s left');
+  });
 });

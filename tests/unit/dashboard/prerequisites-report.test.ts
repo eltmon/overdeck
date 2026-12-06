@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   buildPrerequisitesReport,
+  PREREQUISITE_CATALOG_TTL_MS,
   type PrerequisitesReportDeps,
 } from '../../../src/dashboard/server/routes/misc/prerequisites-report.js';
 import type { PrerequisitesReport } from '../../../src/lib/system-prerequisites.js';
@@ -128,5 +129,72 @@ describe('buildPrerequisitesReport', () => {
     const report = await buildPrerequisitesReport({ refresh: false }, makeDeps({ checkIsolation: vi.fn().mockRejectedValue(new Error('boom')) }));
     expect(report.isolation).toBeNull();
     expect(report.backend.available).toBe(true);
+  });
+});
+
+// PAN-6151: the host-tool catalog is cached for five minutes, single-flight.
+describe('the prerequisite catalog cache', () => {
+  it('reuses the catalog until refresh is requested (ac1)', async () => {
+    const deps = makeDeps();
+
+    await buildPrerequisitesReport({ refresh: false }, deps);
+    await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(1);
+
+    await buildPrerequisitesReport({ refresh: true }, deps);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(2);
+
+    await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one in-flight check and re-reads at the TTL (ac2)', async () => {
+    let clock = 1_000;
+    const deps = makeDeps({ now: () => clock });
+
+    await Promise.all([
+      buildPrerequisitesReport({ refresh: false }, deps),
+      buildPrerequisitesReport({ refresh: false }, deps),
+    ]);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(1);
+
+    clock += PREREQUISITE_CATALOG_TTL_MS - 1;
+    await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(1);
+
+    clock += 1;
+    await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(deps.checkPrerequisites).toHaveBeenCalledTimes(2);
+  });
+
+  it('never caches a failed check (ac3)', async () => {
+    const checkPrerequisites = vi.fn()
+      .mockRejectedValueOnce(new Error('probe failed'))
+      .mockResolvedValue(catalogReport());
+    const deps = makeDeps({ checkPrerequisites });
+
+    await expect(buildPrerequisitesReport({ refresh: false }, deps)).rejects.toThrow('probe failed');
+    const report = await buildPrerequisitesReport({ refresh: false }, deps);
+
+    expect(checkPrerequisites).toHaveBeenCalledTimes(2);
+    expect(report.checks).toHaveLength(2);
+  });
+
+  it('a failed forced refresh keeps the last good report (PAN-6174)', async () => {
+    let clock = 0;
+    const checkPrerequisites = vi.fn()
+      .mockResolvedValueOnce(catalogReport())
+      .mockRejectedValueOnce(new Error('probe failed'));
+    const deps = makeDeps({ checkPrerequisites, now: () => clock });
+
+    const good = await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(good.checks).toHaveLength(2);
+
+    await expect(buildPrerequisitesReport({ refresh: true }, deps)).rejects.toThrow('probe failed');
+
+    clock = 1_000;
+    const report = await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(checkPrerequisites).toHaveBeenCalledTimes(2);
+    expect(report).toEqual(good);
   });
 });

@@ -248,6 +248,52 @@ describe('DirectoryWebClient', () => {
     expect(c.send({ type: 'forget-client' })).toBe(false);
   });
 
+  describe('connecting on start and failedAttempts (PAN-6156 D-8)', () => {
+    it('start sets connecting before the token resolves', () => {
+      let resolveToken: (token: string | null) => void = () => {};
+      const c = client({ token: () => new Promise((resolve) => { resolveToken = resolve; }) });
+      void c.start();
+      expect(c.state).toBe('connecting');
+      resolveToken(null);
+    });
+
+    it('a socket close increments failedAttempts and notifies listeners', async () => {
+      const c = client();
+      await c.start();
+      const states: string[] = [];
+      c.onStateChange((state) => states.push(state));
+      expect(c.failedAttempts).toBe(0);
+      latest().serverClose(1006);
+      expect(c.failedAttempts).toBe(1);
+      expect(states).toEqual(['connecting']);
+      c.stop();
+    });
+
+    it('welcome-client resets failedAttempts', async () => {
+      const c = client();
+      await c.start();
+      latest().serverClose(1006);
+      expect(c.failedAttempts).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      latest().open();
+      latest().receive(WELCOME);
+      expect(c.state).toBe('online');
+      expect(c.failedAttempts).toBe(0);
+      c.stop();
+    });
+
+    it('stop then start goes off then connecting in the same tick', async () => {
+      const c = client();
+      await online(c);
+      const states: string[] = [];
+      c.onStateChange((state) => states.push(state));
+      c.stop();
+      void c.start();
+      expect(states).toEqual(['off', 'connecting']);
+      c.stop();
+    });
+  });
+
   describe('onStateChange', () => {
     it('hears connecting, then online after welcome-client', async () => {
       const c = client();

@@ -232,6 +232,8 @@ describe('GET /ws/browser auth and errors', () => {
     attachBehavior = 'crashed';
     const client = await connect(await adminToken());
     expect(JSON.parse(text(await client.next()))).toEqual({ type: 'tab', snapshot: CRASHED });
+    // PAN-6039 D-3: the strip's owner tabs follow (a group-less floating tab is alone).
+    expect(JSON.parse(text(await client.next()))).toEqual({ type: 'tabs', tabs: [CRASHED] });
     await quiet();
     expect(client.ws.readyState).toBe(WsClient.OPEN);
     Effect.runSync(

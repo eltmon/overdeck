@@ -16,6 +16,13 @@ export interface AvailablePack {
   ref: string | null;
   adapter: string | null;
   disclosure: string | null;
+  /** Pack metadata (PAN-6152); undefined is treated as null. */
+  displayName?: string | null;
+  author?: string | null;
+  aliases?: string[];
+  summary?: string | null;
+  /** Only with `?q=` (PAN-6152 D-5): the matching `pack/skill` ids. */
+  skills?: string[];
   added: boolean;
   dashboardAddable: boolean;
   reason: NotAddableReason | null;

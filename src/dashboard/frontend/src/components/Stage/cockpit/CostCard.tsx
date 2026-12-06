@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useIssueCostsQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { Money } from '../../shared/Money'
 import { CockpitCard } from './CockpitCard'
+import { OpenInUsageLink } from '../../usage/OpenInUsageLink'
 
 function tokensShort(n: number | undefined): string {
   if (!n || n <= 0) return '0'
@@ -80,6 +81,10 @@ export function CostCard({ issueId }: { issueId: string }) {
           <Bars rows={byStage} max={maxStage} />
         </div>
       )}
+
+      <div className="mt-3 flex justify-end">
+        <OpenInUsageLink issueId={issueId} />
+      </div>
     </CockpitCard>
   )
 }

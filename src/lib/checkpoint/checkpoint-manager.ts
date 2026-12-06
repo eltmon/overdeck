@@ -272,27 +272,121 @@ async function diffCheckpointFilesBody(
   return files.sort((a, b) => a.path.localeCompare(b.path))
 }
 
-async function getCheckpointTimestampBody(cwd: string, agentId: string, turnId: string): Promise<string> {
-  assertSafeAgentId(agentId)
-  try {
-    const commit = await resolveCheckpointCommit(cwd, agentId, turnId)
-    if (!commit) return new Date().toISOString()
-    const { stdout } = await execFileAsync('git', [
-      'log', '-1', '--format=%cI', commit,
-    ], { cwd, encoding: 'utf-8' })
-    const ts = stdout.trim()
-    return ts || new Date().toISOString()
-  } catch {
-    return new Date().toISOString()
-  }
-}
-
 async function listCheckpointsBody(cwd: string, agentId: string): Promise<string[]> {
   assertSafeAgentId(agentId)
   const { stdout } = await execFileAsync('git', [
     'for-each-ref', '--format=%(refname:strip=4)', `${CHECKPOINT_REF_PREFIX}/${agentId}/`,
   ], { cwd, encoding: 'utf-8' })
   return stdout.split('\n').filter(Boolean).sort()
+}
+
+export interface CheckpointSummary {
+  turnId: string
+  /** Committer date, ISO 8601 (same as `git log -1 --format=%cI`). */
+  completedAt: string
+  files: TurnDiffFileChange[]
+  /** Absolute, 1-based. */
+  checkpointTurnCount: number
+}
+
+const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+/**
+ * PAN-6151: an agent's newest `maxRetained` turn summaries in two git spawns:
+ * one `for-each-ref` for every checkpoint's sha and committer date, and one
+ * `diff-tree --stdin` for the file changes of every retained consecutive pair.
+ * The first-ever checkpoint has no predecessor, so its `files` are empty.
+ * A failed listing throws (not a git repo); a failed diff leaves every pair
+ * with empty `files`.
+ */
+export async function readCheckpointSummaries(
+  cwd: string,
+  agentId: string,
+  maxRetained: number,
+): Promise<CheckpointSummary[]> {
+  assertSafeAgentId(agentId)
+  const { stdout: refs } = await execFileAsync('git', [
+    'for-each-ref',
+    '--format=%(refname:strip=4)%09%(objectname)%09%(committerdate:iso-strict)',
+    `${CHECKPOINT_REF_PREFIX}/${agentId}/`,
+  ], { cwd, encoding: 'utf-8' })
+  const entries: Array<{ turnId: string; sha: string; date: string }> = []
+  for (const line of refs.split('\n')) {
+    const [turnId, sha, date] = line.split('\t')
+    if (!turnId || !sha || !OBJECT_ID_LINE_RE.test(sha)) continue
+    entries.push({ turnId, sha, date: date ?? '' })
+  }
+  // The same order `listCheckpointsBody` returns.
+  entries.sort((a, b) => (a.turnId < b.turnId ? -1 : a.turnId > b.turnId ? 1 : 0))
+
+  const retained = entries.length > maxRetained ? entries.slice(-maxRetained) : entries
+  const offset = entries.length - retained.length
+  const pairs: Array<{ index: number; from: string; to: string }> = []
+  retained.forEach((_entry, index) => {
+    const abs = offset + index
+    if (abs > 0) pairs.push({ index, from: entries[abs - 1]!.sha, to: entries[abs]!.sha })
+  })
+
+  const filesByIndex = new Map<number, TurnDiffFileChange[]>()
+  if (pairs.length > 0) {
+    let stdout = ''
+    try {
+      // `diff-tree --stdin` reads `<commit> <parent>` and diffs parent -> commit,
+      // so `<to> <from>` describes the changes from `from` to `to`.
+      const input = pairs.map((pair) => `${pair.to} ${pair.from}`).join('\n') + '\n'
+      const run = execFileAsync('git', ['diff-tree', '--stdin', '--always', '-r', '-M', '--raw', '--numstat', '--no-color'], {
+        cwd,
+        encoding: 'utf-8',
+        maxBuffer: 50 * 1024 * 1024,
+      })
+      run.child?.stdin?.end(input)
+      stdout = (await run).stdout
+    } catch {
+      stdout = ''
+    }
+    // Blocks arrive in pair order, each opened by its commit id; a pair git
+    // could not diff prints no block and keeps empty `files`.
+    let cursor = 0
+    let current: { index: number; numstat: string[]; nameStatus: string[] } | null = null
+    const close = (): void => {
+      if (!current) return
+      filesByIndex.set(current.index, parseNumstatWithStatus(current.numstat.join('\n'), current.nameStatus.join('\n')))
+      current = null
+    }
+    for (const line of stdout.split('\n')) {
+      if (OBJECT_ID_LINE_RE.test(line)) {
+        close()
+        let found = cursor
+        while (found < pairs.length && pairs[found]!.to !== line) found += 1
+        if (found < pairs.length) {
+          current = { index: pairs[found]!.index, numstat: [], nameStatus: [] }
+          cursor = found + 1
+        }
+        continue
+      }
+      if (!current || line.length === 0) continue
+      if (line.startsWith(':')) {
+        // `:<mode> <mode> <sha> <sha> <status>\t<path>[\t<path>]` -> `<status>\t<path>...`
+        const tab = line.indexOf('\t')
+        const meta = tab === -1 ? line : line.slice(0, tab)
+        const status = meta.split(' ')[4]
+        if (status && tab !== -1) current.nameStatus.push(`${status}${line.slice(tab)}`)
+      } else {
+        current.numstat.push(line)
+      }
+    }
+    close()
+  }
+
+  return retained.map((entry, index) => {
+    const abs = offset + index
+    return {
+      turnId: entry.turnId,
+      completedAt: entry.date || new Date().toISOString(),
+      files: abs === 0 ? [] : filesByIndex.get(index) ?? [],
+      checkpointTurnCount: abs + 1,
+    }
+  })
 }
 
 /** Delete all checkpoint refs for a set of agent IDs. */
@@ -521,18 +615,6 @@ export function diffCheckpointFiles(
       catch: (cause) =>
         new CheckpointError({ agentId, operation: 'diff-files', message: String(cause), cause }),
     })
-  })
-}
-
-/** Get the committer date (ISO 8601) of a checkpoint commit. */
-export function getCheckpointTimestamp(
-  cwd: string,
-  agentId: string,
-  turnId: string,
-): Effect.Effect<string, InvalidAgentIdError> {
-  return Effect.gen(function* () {
-    yield* assertSafeAgentIdProgram(agentId)
-    return yield* Effect.promise(() => getCheckpointTimestampBody(cwd, agentId, turnId))
   })
 }
 

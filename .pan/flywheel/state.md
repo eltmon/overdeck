@@ -980,3 +980,26 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 - The 20:20-21:37 UTC dashboard restart loop was NOT the transcript re-parse (PAN-6128). `/api/health` hung because the PAN-5754 isolation peer rule scans every live isolation root's process tree (task children + every fd readlink, ~10k fs ops) once per credential-less loopback connection, on the 4-thread libuv pool. Watchdog probes and agent hooks arrive faster than it drains. Credentialed browser requests kept working, which is why it looked "alive but slow".
 - It ran with `agents.isolation.enabled: false`, because records of agents launched while isolation was on stay in `~/.overdeck/isolation/roots/` while those agents live. Mitigation: moved them to `~/.overdeck/isolation/roots-parked-20261205/`; health recovered on the next probe. Fix in flight: PAN-6136.
 - Diagnosis recipe for "listening but health times out": `kill -USR1 <pid>` opens the inspector; wrap the server's `request` listener to see which URLs never finish; `process.getActiveResourcesInfo()` shows a pending fs queue. A request that never finishes while others answer means a per-request await, not a blocked event loop.
+
+## 2026-12-05 ~23:00 UTC: slowness, false Needs-you, slow spawn gate
+
+- **Slowness root cause (PAN-6151):** a live profile showed ~50% of the dashboard main thread in `child_process.spawn`, mostly `readBranchWithGit` (3 git spawns per issue) called per issue by the health sampler (`specialistLifecycles`, every 15 s) and the metrics route. The same cost keeps the spawn gate in "System health is still measuring" for ~14 min after each restart, which is why every post-planning work start today waited 15-45 min. Deferred starts do retry by themselves; `pan start <id>` once health is fresh is the shortcut.
+- **False "waiting for your answer" (PAN-6144):** a planner that finalizes its own plan stays alive by design (skipKill, PAN-3338) and the PAN-2765 turn-ended detector flags it. Until the fix lands: `pan kill planning-pan-<id> --force` (the planning agent id, never the bare issue id, which stops the work agent too).
+- `pan start` can take more than 4 minutes under load (workspace setup). Run it in the background instead of with a short timeout; a timeout kill can leave the issue labeled `planning` with no workspace.
+
+## 2026-12-06 overnight: deploys, classes found, weekly limit
+
+- **Spawn storm** fixed in two rounds (PAN-6151 #6167, PAN-6174). Event-loop p99 fell from 0.6-2.5 s to 0.14-0.28 s. The event-loop monitor line now names the top spawn callers. Next hotspot: conversation Changes, `git diff-tree` in `listCommitFiles`, about 380 a minute. PAN-6022 carries that constraint.
+- **Deploy sequencing:** every merge cancels main's in-progress CI. Hold approved merges until the current main run completes, deploy, then merge. Otherwise deploys starve. Before approving a `pan reload` restart, check that the built commit differs from the green one only by `.pan` bookkeeping.
+- **Pipeline-approved does not mean issue complete:** PAN-6151's plan dropped scope added in an issue comment while planning ran. Have an independent review compare the diff with the issue's full scope for high-blast-radius work.
+- **Old-policy sandboxes (launched before PAN-6110)** recreate a 0-byte read-only `.git/config.lock` and leave root placeholder files (PAN-6162). Remove the lock (literal path), exclude the placeholders in the worktree's `info/overdeck-exclude`, and resume the agent with isolation off (`pan kill agent-<id>`, then `pan resume <id>`).
+- **Verification keeps a stale failed check_run** after a green re-run (PAN-6178, pipeline machinery, needs a supervised handoff). Close out with `--accept-verification`, citing the green check runs.
+- **Desktop CSP e2e (PAN-6182)** failed on 2 of 3 main runs. Re-run before believing it.
+- **Claude weekly limit** hit at 2026-12-06 04:55 UTC; resets 2026-12-08 19:00 UTC. The usage-limit hold auto-resumes blocked agents. Switching them to another provider is the operator's call.
+
+## 2026-12-06 morning: running on GPT/Codex while Claude is weekly-limited
+
+- **Move blocked agents to GPT.** Work agents blocked by the Claude weekly limit move to GPT with `pan kill agent-<id>` then `pan start <id> --model gpt-5.6-sol --harness codex --fresh`. They restart from their committed code and xBRIEF checklist. Reviewers on `claude-opus-5-5` kept running through the limit, so some Claude capacity remained in the pool.
+- **Review verdicts do not reach Codex agents (PAN-6190).** This happened 4 times: PAN-6022, PAN-6039, PAN-6134 and PAN-4593. After every `review.verdict CHANGES_REQUESTED` on a Codex agent, relay the review.md path and findings with `pan tell`. It also helps to tell the agent to run `pan review request` after pushing.
+- **Codex push approvals (PAN-5567).** A Codex agent may stop and ask for approval to push its own feature branch. Approve it once with `pan tell`, scoped to that branch.
+- **Plan critic must be cross-family.** A GPT planner with the default `roles.plan.sub.critic.model: gpt-6-sol` blocks finalize. To finalize a GPT plan, set the critic to `claude-opus-5-5` for the duration, then restore `gpt-6-sol`. Expect thorough critics to run past the 540 s cap and retry once.

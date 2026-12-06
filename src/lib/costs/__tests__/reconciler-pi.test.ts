@@ -137,9 +137,12 @@ describe('PAN-1935: pi-harness cost capture', () => {
       expect(extractPiCostEvents(content, 'a', 'PAN-1', 'work', sessionId)).toHaveLength(0);
     });
 
-    it('skips models with no pricing row (does not insert $0 junk)', () => {
+    it('records models with no pricing row at $0 with an unpriced-model warning (PAN-6056)', () => {
       const content = piMessage('mystery-model-9999', 'unknown', { input: 1000, output: 500, cacheRead: 0, cacheWrite: 0, totalTokens: 1500 }, 'm1', 'm1');
-      expect(extractPiCostEvents(content, 'a', 'PAN-1', 'work', sessionId)).toHaveLength(0);
+      const events = extractPiCostEvents(content, 'a', 'PAN-1', 'work', sessionId);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({ model: 'mystery-model-9999', cost: 0, input: 1000, output: 500 });
+      expect(events[0]!.warnings).toEqual([{ type: 'unpriced-model', provider: 'custom', model: 'mystery-model-9999', reason: 'unpriced-model' }]);
     });
 
     it('falls back to session-scoped requestId when responseId is absent (idempotent dedup)', () => {

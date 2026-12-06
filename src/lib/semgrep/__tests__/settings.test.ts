@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -20,8 +20,13 @@ describe('semgrep settings door (PAN-4594)', () => {
   });
 
   it('reads defaults when config.yaml has no security block', async () => {
-    const view = await readSemgrepSettings({ configPath });
-    expect(view).toEqual({ ...DEFAULT_NORMALIZED_SECURITY.semgrep, pinnedVersion: SEMGREP_VERSION });
+    const view = await readSemgrepSettings({ configPath, env: {} });
+    expect(view).toEqual({
+      ...DEFAULT_NORMALIZED_SECURITY.semgrep,
+      pinnedVersion: SEMGREP_VERSION,
+      tokenConfigured: false,
+      tokenSource: 'none',
+    });
   });
 
   it('preserves comments and unrelated keys', async () => {
@@ -105,5 +110,61 @@ describe('semgrep settings door (PAN-4594)', () => {
     await expect(saveSemgrepSettings({ configs: [' -bad'] }, { configPath })).rejects.toBeInstanceOf(SemgrepSettingsValidationError);
 
     expect(await readFile(configPath, 'utf8')).toBe(original);
+  });
+
+  it('returns only safe token state for literal and environment-reference credentials', async () => {
+    const token = 'a'.repeat(64);
+    await writeFile(configPath, `api_keys:\n  semgrep: ${token}\n`);
+    const literalView = await readSemgrepSettings({ configPath, env: {} });
+    expect(literalView).toMatchObject({ tokenConfigured: true, tokenSource: 'config' });
+    expect(JSON.stringify(literalView)).not.toContain(token);
+
+    await writeFile(configPath, 'api_keys:\n  semgrep: $SEMGREP_TOKEN_FOR_TEST\n');
+    const referenceView = await readSemgrepSettings({ configPath, env: { SEMGREP_TOKEN_FOR_TEST: token } });
+    expect(referenceView).toMatchObject({ tokenConfigured: true, tokenSource: 'config' });
+    expect(JSON.stringify(referenceView)).not.toContain(token);
+  });
+
+  it('atomically saves tier and token, preserves comments and unrelated keys, and writes mode 0600', async () => {
+    const token = 'b'.repeat(64);
+    await writeFile(configPath, '# keep\napi_keys:\n  github: existing\nsecurity:\n  semgrep:\n    enabled: true\n', { mode: 0o644 });
+
+    const view = await saveSemgrepSettings({ tier: 'platform', token }, { configPath, env: {} });
+
+    const text = await readFile(configPath, 'utf8');
+    expect(text).toContain('# keep');
+    expect(text).toContain('github: existing');
+    expect(text).toContain('tier: platform');
+    expect(text).toContain(`semgrep: ${token}`);
+    expect(view).toMatchObject({ tier: 'platform', tokenConfigured: true, tokenSource: 'config' });
+    expect(JSON.stringify(view)).not.toContain(token);
+    expect((await stat(configPath)).mode & 0o777).toBe(0o600);
+  });
+
+  it.each([
+    ['upper-case', 'A'.repeat(64)],
+    ['short', 'a'.repeat(63)],
+    ['long', 'a'.repeat(65)],
+    ['non-string', 42],
+    ['undefined', undefined],
+  ])('rejects a %s token before writing', async (_name, token) => {
+    await writeFile(configPath, 'security:\n  semgrep:\n    tier: local\n');
+    const original = await readFile(configPath, 'utf8');
+    expect(() => saveSemgrepSettings({ token }, { configPath, env: {} })).toThrow(SemgrepSettingsValidationError);
+    expect(await readFile(configPath, 'utf8')).toBe(original);
+  });
+
+  it('deletes only the file-held token and reports an environment fallback', async () => {
+    const fileToken = 'c'.repeat(64);
+    const environmentToken = 'd'.repeat(64);
+    await writeFile(configPath, `api_keys:\n  github: keep\n  semgrep: ${fileToken}\nsecurity:\n  semgrep:\n    tier: platform\n`);
+
+    const view = await saveSemgrepSettings({ token: null }, { configPath, env: { SEMGREP_APP_TOKEN: environmentToken } });
+
+    const text = await readFile(configPath, 'utf8');
+    expect(text).toContain('github: keep');
+    expect(text).not.toContain(fileToken);
+    expect(text).not.toContain(environmentToken);
+    expect(view).toMatchObject({ tier: 'platform', tokenConfigured: true, tokenSource: 'environment' });
   });
 });

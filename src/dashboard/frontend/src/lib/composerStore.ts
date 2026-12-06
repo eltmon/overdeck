@@ -31,6 +31,7 @@ import {
   sendFailureDetails,
   type SendFailureDetails,
 } from './composerSend';
+import { attachmentEndpoint } from './attachmentEndpoint';
 import { reconcileComposerEchoes, type SendIdentity } from './composerEchoes';
 import { enqueueConversationSend, resetConversationSendQueues } from './composerSendQueue';
 import { create } from 'zustand';
@@ -207,7 +208,7 @@ async function uploadConversationAttachment(conversationName: string, file: File
   formData.append('mimeType', kind === 'image' && file.type ? file.type : inferAttachmentMime(file));
 
   const res = await fetch(
-    `/api/conversations/${encodeURIComponent(conversationName)}/upload-image`,
+    `${attachmentEndpoint(conversationName)}/upload-image`,
     { method: 'POST', body: formData },
   );
   if (!res.ok) {
@@ -234,7 +235,7 @@ async function uploadConversationAttachment(conversationName: string, file: File
 
 async function deleteConversationAttachment(conversationName: string, path: string): Promise<void> {
   const res = await fetch(
-    `/api/conversations/${encodeURIComponent(conversationName)}/delete-image`,
+    `${attachmentEndpoint(conversationName)}/delete-image`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

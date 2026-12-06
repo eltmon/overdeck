@@ -13,7 +13,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Effect } from 'effect';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const isolated = await vi.hoisted(async () => {
   const fs = await import('node:fs');
@@ -46,11 +47,13 @@ import {
   type ConversationChangesDependencies,
 } from '../../../../src/lib/overdeck/conversation-changes.js';
 import { __resetRepoStateForTests } from '../../../../src/lib/overdeck/conversation-change-repo-state.js';
+import { resetTurnEvidenceCacheForTests } from '../../../../src/lib/overdeck/conversation-turn-evidence.js';
 import type { ConversationDiffParseResult } from '../../../../src/lib/overdeck/conversation-diffs.js';
 import { getCachedMessages, peekCachedMessages } from '../../../../src/lib/overdeck/conversation-reads.js';
 import { createConversation, listConversations, type LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../../src/lib/overdeck/infra.js';
 import { claudeProjectDir, claudeProjectsRoot } from '../../../../src/lib/runtimes/storage/claude-code.js';
+import { captureTurnSnapshot, resetTurnSnapshotState } from '../../../../src/lib/conversations/turn-snapshots.js';
 
 let root: string;
 let home: string;
@@ -78,6 +81,21 @@ function git(args: string[]): string {
   return execFileSync('git', args, {
     cwd: seed.repoPath,
     env: { ...process.env, OVERDECK_PAN_GIT_OP: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgSign', GIT_CONFIG_VALUE_0: 'false' },
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+function gitAt(cwd: string, args: string[]): string {
+  return execFileSync('git', args, {
+    cwd,
+    env: {
+      ...process.env,
+      OVERDECK_PAN_GIT_OP: '1',
+      GIT_AUTHOR_NAME: 'changes', GIT_AUTHOR_EMAIL: 'changes@example.test',
+      GIT_COMMITTER_NAME: 'changes', GIT_COMMITTER_EMAIL: 'changes@example.test',
+      GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgSign', GIT_CONFIG_VALUE_0: 'false',
+    },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
@@ -112,8 +130,14 @@ afterAll(() => {
 
 beforeEach(() => {
   resetConversationChangesCachesForTests();
+  resetTurnEvidenceCacheForTests();
+  resetTurnSnapshotState();
   __resetRepoStateForTests();
   clock = Date.now();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('getConversationChanges on the workflow fixture', () => {
@@ -135,21 +159,21 @@ describe('getConversationChanges on the workflow fixture', () => {
     expect(changes.uncommitted[0]).toMatchObject({
       path: 'docs/shared.md',
       status: 'M',
-      additions: 6,
+      additions: 4,
       attribution: 'lines',
       otherLines: 2,
       otherConversations: [{ name: 'fixture-2', title: 'Second fixture conversation' }],
     });
     expect(changes.totals).toEqual({
       files: 2,
-      additions: 3 + 1 + 6,
+      additions: 3 + 1 + 4,
       deletions: 1,
       commitsPushed: 1,
       commitsLocal: 1,
       uncommittedFiles: 1,
     });
     expect(getChangeTotals('fixture-1')?.totals).toEqual({
-      files: 2, additions: 10, deletions: 1, uncommittedFiles: 1, commitsLocal: 1,
+      files: 2, additions: 8, deletions: 1, uncommittedFiles: 1, commitsLocal: 1,
     });
   });
 
@@ -158,7 +182,7 @@ describe('getConversationChanges on the workflow fixture', () => {
     expect(changes.scope).toBe('uncommitted');
     expect(changes.commits).toEqual([]);
     expect(changes.uncommitted.map((f) => f.path)).toEqual(['docs/shared.md']);
-    expect(changes.totals).toEqual({ files: 1, additions: 6, deletions: 0, commitsPushed: 0, commitsLocal: 0, uncommittedFiles: 1 });
+    expect(changes.totals).toEqual({ files: 1, additions: 4, deletions: 0, commitsPushed: 0, commitsLocal: 0, uncommittedFiles: 1 });
   });
 
   it("scope main lists today's commits on HEAD and marks this conversation's own", async () => {
@@ -243,6 +267,69 @@ describe('getConversationChanges on the workflow fixture', () => {
     const fourth = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
     expect(fourth).not.toBe(third);
   });
+
+  it('recomputes inside the TTL when a new turn snapshot supplies git evidence', async () => {
+    const repo = join(root, 'snapshot-generation-repo');
+    mkdirSync(repo, { recursive: true });
+    gitAt(repo, ['init', '--quiet', '-b', 'main']);
+    writeFileSync(join(repo, 'shell.txt'), 'base\n');
+    gitAt(repo, ['add', 'shell.txt']);
+    gitAt(repo, ['commit', '--quiet', '-m', 'base']);
+
+    const name = 'snapshot-generation';
+    const tmuxSession = 'conv-snapshot-generation';
+    createConversation({ name, tmuxSession, cwd: repo });
+    const sessionFile = join(root, 'snapshot-generation.jsonl');
+    writeFileSync(sessionFile, '{}\n');
+    const parsed: ConversationDiffParseResult = {
+      messages: [
+        { role: 'user', id: 'u-snapshot', createdAt: new Date(1_100).toISOString() },
+        { role: 'assistant', id: 'a-snapshot', createdAt: new Date(3_000).toISOString() },
+      ],
+      workLog: [],
+      fileEditsByAssistantId: new Map(),
+    };
+    const snapshotDeps = deps({
+      resolveSessionFile: async () => sessionFile,
+      getCachedMessages: async () => parsed,
+    });
+
+    await captureTurnSnapshot({ cwd: repo, tmuxSession }, 'begin', {}, { now: () => 1_000 });
+    writeFileSync(join(repo, 'shell.txt'), 'base\nshell line\n');
+    const first = body(await getConversationChanges(name, { scope: 'conversation' }, snapshotDeps));
+    expect(first.uncommitted).toEqual([]);
+
+    await captureTurnSnapshot({ cwd: repo, tmuxSession }, 'end', {}, { now: () => 4_000 });
+    const second = body(await getConversationChanges(name, { scope: 'conversation' }, snapshotDeps));
+    expect(second).not.toBe(first);
+    expect(second.uncommitted).toMatchObject([{
+      path: 'shell.txt', additions: 1, attribution: 'lines', turnIds: ['a-snapshot'], otherLines: 0,
+    }]);
+  });
+
+  it('waits for an in-flight end snapshot before answering', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const conv = listConversations().find((row) => row.name === 'fixture-1')!;
+    const capture = captureTurnSnapshot(
+      { cwd: conv.cwd, tmuxSession: conv.tmuxSession },
+      'end',
+      { budgetMs: 5_000 },
+      { now: () => clock, captureCheckpoint: () => Effect.promise(() => gate) },
+    );
+    const resolveSessionFile = vi.fn(async (row: LegacyConversation) => transcriptPath(row));
+
+    const request = getConversationChanges('fixture-1', { scope: 'conversation' }, deps({ resolveSessionFile }));
+    await Promise.resolve();
+    expect(resolveSessionFile).not.toHaveBeenCalled();
+
+    release();
+    await capture;
+    expect(body(await request).conversation).toBe('fixture-1');
+    expect(resolveSessionFile).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });
 
 describe('rootIdForConversationRow', () => {
@@ -320,7 +407,7 @@ describe('stampChangeTotals', () => {
     stampChangeTotals([row], deps());
     await whenChangeTotalsIdle();
     const next = stampChangeTotals([row], deps());
-    expect(next[0]?.changeTotals).toEqual({ files: 2, additions: 10, deletions: 1, uncommittedFiles: 1, commitsLocal: 1 });
+    expect(next[0]?.changeTotals).toEqual({ files: 2, additions: 8, deletions: 1, uncommittedFiles: 1, commitsLocal: 1 });
   });
 
   it('never mutates its input rows', async () => {

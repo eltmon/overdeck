@@ -417,6 +417,12 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   fingerprint, whether it is online (with the time it was last seen) and the LAN and Tailscale
   addresses it advertises. It also passes the short connection setup messages between two of
   your machines. It never carries your conversations and never vouches for a key.
+- **Linear installs:** if you install Overdeck's Linear app, overdeck.ai keeps that Linear
+  workspace's access and refresh tokens, encrypted, plus its id and name, the installing and
+  allowlisted Linear users' ids and names, and which machine receives its events. It uses the
+  tokens to refresh them, to post short status replies such as "Queued: your machine is
+  offline", and to refuse users who are not on the allowlist. Events for your machine are stored
+  only sealed to its key, for at most 24 hours.
 - **The Account card** (**Settings → Anywhere → Account**) shows the GitHub account this machine
   is signed in as, the plan (Free account or Tester), the relay line ("Not included in the free
   account" on the free plan, otherwise this month's relay use against the 50 GB allowance with

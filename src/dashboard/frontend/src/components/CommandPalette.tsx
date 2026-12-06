@@ -37,6 +37,7 @@ import {
   MessageSquarePlus,
   Clock,
   Power,
+  Repeat,
 } from 'lucide-react';
 import { triggerEmergencyStop } from './EmergencyStopOverlay';
 import { triggerShutdownDialog } from './ShutdownDialog';
@@ -45,7 +46,9 @@ import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { usagePaletteActions } from './palette-usage-actions';
 import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
+import { useBrowserPaletteActions } from './palette-browser-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
@@ -514,6 +517,12 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
     },
+    { // PAN-6143: the Loop page
+      id: 'open-loop', label: 'Open Loop', icon: Repeat, group: 'Actions',
+      description: 'Issues, the Needs-you queue and pull requests across all projects',
+      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you'],
+      onSelect: () => onNavigate('loop'),
+    },
     { // PAN-3964: the Flywheel page
       id: 'pan-flywheel', label: 'Open Flywheel', icon: RefreshCw, group: 'Actions',
       description: 'The /pan-flywheel loop: status, controls, and its conversation',
@@ -622,6 +631,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['agents', 'workers'],
       onSelect: () => onNavigate('agents'),
     },
+    ...usagePaletteActions(onNavigate),
     ...anywherePaletteActions(onNavigate),
     ...computerUsePaletteActions(onNavigate),
     ...restartRecoveryPaletteActions(),
@@ -836,7 +846,9 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
 
   const fleetActions = useFleetSearchActions(isOpen, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
   const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
+  const browserActions = useBrowserPaletteActions(onNavigate);
   const allActions = useMemo<PaletteAction[]>(() => [
+    ...browserActions,
     ...staticActions,
     ...commandActions,
     ...workspaceActions,
@@ -845,7 +857,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     ...memoryActions,
     ...fleetActions,
     ...fileActions,
-  ], [staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
+  ], [browserActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
 
   const filtered = useMemo(() => {
     const trimmed = query.trim();

@@ -28,6 +28,7 @@ import { ReadModelService } from '../read-model.js';
 import { clearConversationFailureState, getConversationByClaudeSessionId, getConversationByTmuxSession, markConversationActive, updateConversationTitle, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { memoryIdentityForConversation } from '../../../lib/memory/conversation-identity.js';
 import { derivePromptTitle } from '../../../lib/conversations/transcript-summary.js';
+import { captureTurnSnapshot, TURN_BEGIN_DEDUP_MS } from '../../../lib/conversations/turn-snapshots.js';
 import { generateAiTitle, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { handleTurnComplete } from '../../../lib/overdeck/title-refinement.js';
 import { clearPermissionRequest, listPermissionRequests, recordPermissionRequest } from '../../../lib/overdeck/conversation-permission-registry.js';
@@ -639,7 +640,11 @@ export async function handlePermissionEventBody(
 export interface HandleUserPromptSubmitBodyOptions {
   resolveSessionFile?: (conv: LegacyConversation) => Promise<string | null>;
   generateAiTitle?: typeof generateAiTitle;
+  /** PAN-6022: the turn's begin snapshot, awaited before the hook is answered. */
+  captureTurnBegin?: (conv: LegacyConversation) => Promise<unknown>;
 }
+
+const defaultCaptureTurnBegin = (conv: LegacyConversation) => captureTurnSnapshot(conv, 'begin', { budgetMs: 3_000, skipIfBeganWithinMs: TURN_BEGIN_DEDUP_MS });
 
 export async function handleUserPromptSubmitBody(
   body: Record<string, unknown>,
@@ -657,6 +662,8 @@ export async function handleUserPromptSubmitBody(
   }
 
   healFailedForkVerdictOnLiveActivity(conv);
+  // PAN-6022: Claude Code blocks on this hook, so a snapshot taken here precedes the turn's first tool call.
+  await (options.captureTurnBegin ?? defaultCaptureTurnBegin)(conv).catch(() => undefined);
 
   if (conv.titleSource === 'default') {
     const derivedTitle = derivePromptTitle(prompt);
