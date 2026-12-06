@@ -14,6 +14,27 @@ import { execFile as nodeExecFile } from 'node:child_process';
 
 export type GitRunner = (args: readonly string[], cwd: string, timeoutMs: number) => Promise<{ stdout: string }>;
 
+interface GitProcessError extends Error {
+  code?: number | string;
+}
+
+function isMissingConfigValue(error: unknown): boolean {
+  return (error as GitProcessError | undefined)?.code === 1;
+}
+
+async function readConfigValue(
+  git: GitRunner,
+  cwd: string,
+  key: string,
+): Promise<string> {
+  try {
+    return (await git(['config', '--get-all', key], cwd, 10_000)).stdout.trim();
+  } catch (error) {
+    if (isMissingConfigValue(error)) return '';
+    throw error;
+  }
+}
+
 export const runGit: GitRunner = (args, cwd, timeoutMs) =>
   new Promise((resolve, reject) => {
     nodeExecFile('git', [...args], { cwd, timeout: timeoutMs, windowsHide: true }, (error, stdout) => {
@@ -43,8 +64,9 @@ export async function checkUnpushedCommits(cwd: string, options: PushCheckOption
       if (!branch) {
         return { ok: true, note: `This branch has no upstream; ${options.label} starts from origin's default branch state.` };
       }
-      const merge = (await git(['config', '--get-all', `branch.${branch}.merge`], cwd, 10_000)).stdout.trim();
-      if (!merge) {
+      const remote = await readConfigValue(git, cwd, `branch.${branch}.remote`);
+      const merge = await readConfigValue(git, cwd, `branch.${branch}.merge`);
+      if (!remote || !merge) {
         return { ok: true, note: `This branch has no upstream; ${options.label} starts from origin's default branch state.` };
       }
       count = Number.parseInt(
@@ -54,7 +76,7 @@ export async function checkUnpushedCommits(cwd: string, options: PushCheckOption
     } catch (error) {
       return {
         ok: false,
-        message: `Could not check commits absent from origin, so nothing was started on ${options.label}: ${(error as Error).message.split('\n')[0]}`,
+        message: `Could not check commits absent from origin, so nothing was started on ${options.label}: ${(error as Error).message.split('\n')[0]}. Re-run with --ignore-unpushed to bypass this check.`,
       };
     }
   }

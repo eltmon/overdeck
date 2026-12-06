@@ -1,7 +1,18 @@
 /** PAN-4651 WI-13 (D-4651-7): unpushed commits before delegating to another machine. */
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 
 import { checkUnpushedCommits, type GitRunner } from '../../../src/cli/commands/delegation-push-check.js';
+
+const execFileAsync = promisify(execFile);
+
+function gitError(message: string, code: number): Error & { code: number } {
+  return Object.assign(new Error(message), { code });
+}
 
 function git(answers: {
   count?: string | Error;
@@ -111,13 +122,53 @@ describe('checkUnpushedCommits (D-4651-7)', () => {
     }));
     const unconfigured = await checkUnpushedCommits('/ws', { label: 'desk' }, git({
       count: new Error('no upstream configured'),
-      merge: '',
+      merge: gitError('missing branch merge config', 1),
     }));
 
     expect(detached).toMatchObject({ ok: true });
     expect((detached as { note: string }).note).toContain('no upstream');
     expect(unconfigured).toMatchObject({ ok: true });
     expect((unconfigured as { note: string }).note).toContain('no upstream');
+  });
+
+  it('fails closed on other config errors and names the bypass option', async () => {
+    const result = await checkUnpushedCommits('/ws', { label: 'desk' }, git({
+      count: new Error('no upstream configured'),
+      merge: gitError('config permission denied', 128),
+    }));
+
+    expect(result).toEqual({
+      ok: false,
+      message: 'Could not check commits absent from origin, so nothing was started on desk: config permission denied. Re-run with --ignore-unpushed to bypass this check.',
+    });
+  });
+
+  it('keeps the no-upstream note for a real Git branch with no merge config', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'delegation-push-check-'));
+    try {
+      await execFileAsync('git', ['init', '--initial-branch=main', repo]);
+      await execFileAsync('git', ['-C', repo, 'config', 'user.name', 'Test User']);
+      await execFileAsync('git', ['-C', repo, 'config', 'user.email', 'test@example.com']);
+      await writeFile(join(repo, 'README.md'), 'fixture\n');
+      await execFileAsync('git', ['-C', repo, 'add', 'README.md']);
+      await execFileAsync('git', ['-C', repo, 'commit', '-m', 'fixture']);
+      await execFileAsync('git', ['-C', repo, 'checkout', '-b', 'local-only']);
+
+      const result = await checkUnpushedCommits(repo, { label: 'desk' });
+
+      expect(result).toEqual({
+        ok: true,
+        note: "This branch has no upstream; desk starts from origin's default branch state.",
+      });
+
+      await execFileAsync('git', ['-C', repo, 'config', 'branch.local-only.merge', 'refs/heads/local-only']);
+      await expect(checkUnpushedCommits(repo, { label: 'desk' })).resolves.toEqual({
+        ok: true,
+        note: "This branch has no upstream; desk starts from origin's default branch state.",
+      });
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
   });
 
   it('keeps the ordinary resolved-upstream path on @{u}..HEAD', async () => {

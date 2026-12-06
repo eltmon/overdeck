@@ -93,6 +93,22 @@ describe('configureFeatureBranchUpstream', () => {
     );
   });
 
+  it('normalizes an expected value followed by an empty config value', async () => {
+    execFileAsyncMock.mockImplementation(async (_command: string, args: string[]) => {
+      if (args[1] === '--get-all' && args[2] === remoteKey) return result('origin\n\n');
+      if (args[1] === '--get-all' && args[2] === mergeKey) return result(`${expectedMerge}\n`);
+      return result();
+    });
+
+    await configureFeatureBranchUpstream(repoRoot, branch);
+
+    expect(execFileAsyncMock).toHaveBeenCalledWith(
+      'git',
+      ['config', '--replace-all', remoteKey, 'origin'],
+      { cwd: repoRoot, encoding: 'utf-8' },
+    );
+  });
+
   it('retries transient config lock contention after a fake-timer delay', async () => {
     let remoteReads = 0;
     let remoteWrites = 0;

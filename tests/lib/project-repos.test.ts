@@ -81,6 +81,26 @@ describe('project-repos', () => {
     expect(repos[2].forge).toBe('github');
   });
 
+  it('does not classify symlink members as writable repo roots', () => {
+    const projectConfig: ProjectConfig = {
+      name: 'Mind Your Now',
+      path: '/tmp/myn',
+      gitlab_repo: 'eltmon/mind-your-now',
+      workspace: {
+        type: 'polyrepo',
+        repos: [
+          { name: 'api', path: 'api' },
+          { name: 'docs', path: 'docs', link_type: 'symlink' },
+        ],
+      },
+    };
+
+    const repos = resolveConfiguredRepos('mind-your-now', '/tmp/myn', projectConfig, 'MIN-632');
+
+    expect(repos[0].required).toBe(true);
+    expect(repos[1].required).toBe(false);
+  });
+
   it('resolves a monorepo project as a single repo target', () => {
     const projectConfig: ProjectConfig = {
       name: 'Overdeck',

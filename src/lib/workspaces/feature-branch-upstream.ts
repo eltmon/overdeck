@@ -38,7 +38,8 @@ async function readConfigValues(repoRoot: string, key: string): Promise<string[]
       ['config', '--get-all', key],
       { cwd: repoRoot, encoding: 'utf-8' },
     );
-    return stdout.split('\n').filter((value) => value.length > 0);
+    const values = stdout.endsWith('\n') ? stdout.slice(0, -1) : stdout;
+    return values.split('\n');
   } catch (error) {
     if (isMissingConfigValue(error)) return [];
     throw error;
