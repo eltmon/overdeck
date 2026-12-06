@@ -318,7 +318,8 @@ Go and Zen to `opencode`, Grok Build to `grok`, Meta to `muse`, and Ollama and
 QuantumLlama to `claude-code`. A provider's Default harness in
 Settings → Providers (`models.providers.<provider>.harness`) overrides that
 built-in default, and an explicit `--harness` or picker choice overrides
-both. See [Model routing](/configuration/model-routing#which-harness-runs-a-model).
+both. The provider default is read from `~/.overdeck/config.yaml` only; a
+project `.pan.yaml` cannot set it. See [Model routing](/configuration/model-routing#which-harness-runs-a-model).
 
 pi is oh-my-pi's upstream, so Overdeck drives both the same way: RPC mode
 (`pi --mode rpc`) over the `rpc.in` named pipe for work agents, the TUI for
@@ -519,6 +520,9 @@ acp:
 
 The provider setting (`models.providers.kimi.harness`) is stored internally as
 `providerHarnesses.kimi`.
+`models.providers.<provider>.harness`, `acp.permissionMode` and
+`acp.kimi.binaryPath` live in `~/.overdeck/config.yaml` only. A project
+`.pan.yaml` cannot set them.
 Version one supports only `acp.permissionMode: auto`: Overdeck chooses an
 allow option the ACP agent actually advertised, preferring a session-scoped
 allow and then a one-shot allow. A configured ACP route fails loudly when its
@@ -581,6 +585,9 @@ somewhere else:
 kimiCode:
   binaryPath: /opt/kimi-code/bin/kimi
 ```
+
+`kimiCode.binaryPath` lives in `~/.overdeck/config.yaml` only. A project
+`.pan.yaml` cannot set it.
 
 Then complete the one-time interactive login before starting a `kimi-code`
 session:

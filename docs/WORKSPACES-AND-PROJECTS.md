@@ -528,7 +528,7 @@ sync variant.
 **Open — `POST /:id/open` with `{target: 'file-manager' | 'editor'}`.**
 `openPath` reveals the path with the platform opener. The editor entry is gated
 on `ui.open_in_editor_command` in `~/.overdeck/config.yaml` (e.g.
-`cursor {path}`): unset means the route answers 409 and the detail route reports
+`cursor {path}`; a project `.pan.yaml` cannot set it): unset means the route answers 409 and the detail route reports
 `openInEditorConfigured: false`, so the band hides the button rather than
 offering one that cannot work. `openInEditor` splits the template into an
 argument vector **before** substituting `{path}`, so a path with spaces or shell

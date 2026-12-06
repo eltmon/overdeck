@@ -80,13 +80,17 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
  * PAN-4947 D-2: the same holds for `mcp.public` (public MCP through Tailscale Funnel).
  * PAN-5108 D13: and for `harnesses` (harness CLI auto-update is machine-wide).
  * PAN-5452: and for computer_use (desktop control is the operator's call), PAN-6037: and browser.
+ * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
+ * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
+ * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
  */
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
   // PAN-5108: harness CLI auto-update is machine-wide; a project file never sets it.
   const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
   // PAN-5754 D-2: agent isolation is the operator's switch; an agent can commit a .pan.yaml.
-  const rest = stripAgentIsolation(stripped);
+  // PAN-6231: the launched program and its permission mode are the operator's choice too.
+  const rest = stripLaunchKeys(stripAgentIsolation(stripped));
   // PAN-4947 D-2: public MCP (Tailscale Funnel) is operator-only too.
   if (rest.mcp?.public === undefined) return rest;
   const { public: _public, ...mcp } = rest.mcp;
@@ -97,6 +101,42 @@ function stripAgentIsolation(config: YamlConfig): YamlConfig {
   if (config.agents?.isolation === undefined) return config;
   const { isolation: _isolation, ...agents } = config.agents;
   return { ...config, agents };
+}
+
+function isYamlMap(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A copy of `block` without `key`. A value that is not a map, or has no such key, is returned as is. */
+function withoutKey<T>(block: T, key: string): T {
+  if (!isYamlMap(block) || !(key in block)) return block;
+  const copy = { ...block };
+  delete copy[key];
+  return copy;
+}
+
+/**
+ * PAN-6231: removes the keys that name a program to run, pick a provider's harness or set a
+ * permission mode. Sibling keys stay, so the global value and then the default apply.
+ */
+function stripLaunchKeys(config: YamlConfig): YamlConfig {
+  const next: YamlConfig = { ...config };
+  if (config.claude !== undefined) next.claude = withoutKey(config.claude, 'permissionMode');
+  if (config.codex !== undefined) next.codex = withoutKey(config.codex, 'permissionMode');
+  if (config.acp !== undefined) {
+    const acp = withoutKey(config.acp, 'permissionMode');
+    next.acp = isYamlMap(acp) && acp.kimi !== undefined ? { ...acp, kimi: withoutKey(acp.kimi, 'binaryPath') } : acp;
+  }
+  if (config.kimiCode !== undefined) next.kimiCode = withoutKey(config.kimiCode, 'binaryPath');
+  if (config.ui !== undefined) next.ui = withoutKey(config.ui, 'open_in_editor_command');
+  const providers = config.models?.providers;
+  if (isYamlMap(providers)) {
+    const stripped = Object.fromEntries(
+      Object.entries(providers).map(([provider, value]) => [provider, withoutKey(value, 'harness')]),
+    ) as typeof providers;
+    next.models = { ...config.models, providers: stripped };
+  }
+  return next;
 }
 
 /**
