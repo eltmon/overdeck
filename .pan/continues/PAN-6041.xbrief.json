@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-06T23:30:47.124Z",
+  "updated": "2026-12-06T23:30:55.944Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "cli-annotations.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T23:30:47.124Z"
+    },
+    "review-notes-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6041",
+      "claimedAt": "2026-12-06T23:30:55.944Z"
     }
   }
 }
