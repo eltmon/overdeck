@@ -1,0 +1,444 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T15:43:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6201: pan cost backfill --write stalls on an unindexed source_file dedup lookup",
+    "updated": "2026-12-06T15:53:42.263Z"
+  },
+  "plan": {
+    "id": "pan-6201",
+    "title": "pan cost backfill --write stalls on an unindexed cost_events.source_file dedup lookup (issue body's per-transcript CostDoorLive root cause is wrong)",
+    "status": "running",
+    "uid": "4c038abf-a307-4374-b3ce-878dd14c91ee",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T15:43:28Z",
+    "updated": "2026-12-06T15:53:42.263Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6201",
+        "label": "PAN-6201",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6205",
+        "label": "PAN-6205 (follow-up: requestId-less events collapse)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6201.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "costs",
+      "backfill",
+      "sqlite",
+      "performance",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "pan cost backfill --write wrote 456 of 597,813 events in ~13 minutes and starved the dashboard. Profiling on a scratch copy of OVERDECK_HOME showed the cause: cost_events.source_file has no index, so every dedup lookup for an event without a request id (cost-batch.ts bySourceFile, cost.ts checkDuplicate) full-scans ~1M rows (143-213 ms) inside BEGIN IMMEDIATE. Only write mode is slow because the dry pass memoizes keys in pacer.seenKeys. The issue body's root cause (per-transcript CostDoorLive re-parsing the 542 MB archive) is wrong: the archive key set loads once per process.",
+      "Proposal": "Add a full index cost_source_file_idx on cost_events(source_file) as a runtime top-up in ensureRuntimeIndexesSync, regenerate the record-cost-event hook bundle that inlines it, and guard it with EXPLAIN QUERY PLAN tests. Make the --write pre-write estimate add the dry pass's measured transcript-reading time, and show duplicates in progress lines. Document the behavior and record a concerns.md invariant that cost dedup lookups must be indexed. Measured effect on a copy: 240 s Claude write probe went from 14 to 180,694 inserted events. Pin the two GROUP BY source_file queries (getBackgroundCostBySource, byBackgroundSource) with GROUP BY +source_file, because the new index otherwise flips their plans from the ts range to a full index walk (9 ms to 78 ms on the live route). Verify end to end on a scratch copy: under a dashboard-like writer, p99 lock wait fell from 192 ms to 58 ms.",
+      "NonGoals": "- Changing the dedup rule (request_id, else source_file, never both null), adding AND request_id IS NULL, or using a partial source_file index\n- Fixing requestId-less Claude transcript events collapsing to one row per transcript (filed as PAN-6205)\n- Building CostDoorLive once per backfill, a ManagedRuntime, or refactoring pi-cost-reconciler.ts or sync-wal.ts per-call Effect.provide(CostDoorLive)\n- Tests that count loadSeen calls, or wall-clock timing smoke tests\n- Changing DEFAULT_COST_WRITE_PACING, ESTIMATED_INSERT_MS_PER_EVENT, or drizzle/overdeck/0000_overdeck_init.sql\n- Running pan cost backfill --write against the live ~/.overdeck (PAN-6086 does that after this lands)\n- Running ANALYZE or maintaining sqlite_stat1 statistics\n- Changing the progress line's time-left formula (only the duplicate count is added)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Rejected the issue body's root cause and fixes #1/#2 (shared CostDoorLive / ManagedRuntime per run).",
+        "rationale": "The owner's correction comment on the issue says the body is wrong, and a probe confirmed the archive loads once per process (first call 2,298 ms, later calls 6-12 ms). The measured bottleneck is the unindexed source_file lookup."
+      },
+      {
+        "summary": "Fix with a full (non-partial) index on cost_events(source_file).",
+        "rationale": "A full index keeps the dedup rule's meaning unchanged; a partial index would need the query to add AND request_id IS NULL, which changes which events count as duplicates."
+      },
+      {
+        "summary": "Create the index only as a runtime top-up, not in the init migration.",
+        "rationale": "Follows the idx_cost_issue_upper precedent; fresh databases get it from the same top-up right after the init migration, and existing databases need the top-up anyway."
+      },
+      {
+        "summary": "Accept a one-time 0.7-3.4 s write-lock hold to build the index on first writable open.",
+        "rationale": "Measured on a 1M-row copy; under the 5 s busy_timeout; runSchemaTopUp logs and continues on failure and the IF NOT EXISTS top-up retries on the next open."
+      },
+      {
+        "summary": "Replace the issue's loadSeen-count test and timing smoke test with EXPLAIN QUERY PLAN assertions.",
+        "rationale": "Those tests target the wrong cause and timing tests flake on loaded CI; a query-plan test fails mechanically if the index or query shape regresses, matching the existing idx_cost_agent_id test."
+      },
+      {
+        "summary": "The pre-write estimate adds the dry pass's measured wall time to the DB-write estimate; ESTIMATED_INSERT_MS_PER_EVENT stays 0.1 ms.",
+        "rationale": "The write pass re-reads every transcript the dry pass read, and indexed inserts measured 0.03-0.3 ms per row."
+      },
+      {
+        "summary": "Filed the requestId-less transcript collapse as PAN-6205 instead of fixing it here.",
+        "rationale": "It is a separate data-loss defect whose fix changes dedup keys; mixing it in would change which rows count as duplicates in the same release as a performance fix."
+      },
+      {
+        "summary": "Pin GROUP BY source_file queries with +source_file instead of running ANALYZE or choosing a different index shape.",
+        "rationale": "Measured: with the index and no statistics, SQLite walks cost_source_file_idx for GROUP BY (9 ms to 78 ms on getBackgroundCostBySource); +source_file restores the ts-range plan (12 ms) and the regression reproduces on an empty table, so a plan test guards it."
+      },
+      {
+        "summary": "Keep the progress line's time-left formula; only add the already-recorded count.",
+        "rationale": "With the index the estimate settled to 262 s by 83 s against 253 s actual; a processed-events formula needs a per-source total the dry pass does not report."
+      },
+      {
+        "summary": "Add a verification item that measures throughput and lock waits on a scratch copy and records them in the PR.",
+        "rationale": "The dashboard-starvation fix is only observable under contention with production-sized data, which CI cannot reproduce; planning measured p99 192 ms unindexed vs 58 ms indexed."
+      }
+    ],
+    "items": [
+      {
+        "id": "source-file-index",
+        "title": "Add cost_source_file_idx runtime top-up and regenerate the cost hook bundle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:43:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/__tests__/schema-topups.test.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/schema-topups.test.ts src/lib/overdeck/__tests__/cost-batch.test.ts",
+            "npm run lint:hook-bundles",
+            "grep -c cost_source_file_idx sync-sources/hooks/record-cost-event.js",
+            "npm run typecheck",
+            "OVERDECK_HOME=<scratch copy> PROBE_MS=150000 node_modules/.bin/tsx <scratchpad>/claude-write.mts (run from the workspace root; script verbatim from PRD Evidence; final line starts '[stop] ' on both timeout and completion)",
+            "node <scratchpad>/contender.mjs <scratch copy>/overdeck.db 120000"
+          ],
+          "expected_outputs": [
+            "schema-topups.test.ts and cost-batch.test.ts pass, including the two new PAN-6201 tests",
+            "lint:hook-bundles exits 0",
+            "grep prints a count of at least 1",
+            "typecheck completes without errors",
+            "claude-write.mts prints a final '[stop] {...}' line whose inserted field is greater than 100,000",
+            "contender JSON shows p99 below 100 ms"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Four ACs cover the index, plan, hook bundle and unchanged dedup rule; two more record the production-sized throughput and lock-wait measurement (PRD WI-6), which edits no files and so cannot be its own item."
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/overdeck/infra.ts ensureRuntimeIndexesSync, directly after the line runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `idx_cost_issue_upper` ON `cost_events` (UPPER(`issue_id`))'); add a PAN-6201 comment and runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `cost_source_file_idx` ON `cost_events` (`source_file`)'); exactly as the PRD's After snippet shows. In schema-topups.test.ts add two tests: (a) 'creates cost_source_file_idx in a fresh database and restores it after a drop (PAN-6201)' checking sqlite_master name and SQL, DROP INDEX, closeOverdeckDatabase(), reopen, present again; (b) 'uses cost_source_file_idx for the source_file dedup lookup (PAN-6201)' running EXPLAIN QUERY PLAN SELECT 1 FROM cost_events WHERE source_file = ? LIMIT 1 and asserting a detail row includes cost_source_file_idx. Do not modify costIndexRows or existing tests. Then run npm run build:scripts and commit the regenerated sync-sources/hooks/record-cost-event.js (and .d.ts if it changed) in the SAME commit as infra.ts, or lint:hook-bundles fails. Do not touch the dedup SQL, the init migration, or pacer defaults. After the commit, verify on a scratch copy (PRD WI-6): PRD WI-6. Never use the live ~/.overdeck. Make a scratch copy: sqlite3 -readonly ~/.overdeck/overdeck.db \".backup <scratch>/overdeck.db\", mkdir <scratch>/costs, cp ~/.overdeck/costs/events.jsonl <scratch>/costs/. Put claude-write.mts and contender.mjs (verbatim in the PRD Evidence section) in the session scratchpad, not the repo. Run the contender for 120 s beside the 150 s Claude write probe with OVERDECK_HOME=<scratch> from the workspace root (the probe's first DB open runs the branch's top-up and builds the index). Paste both outputs into the PR description under 'PAN-6201 verification'. Delete the scratch copy by its literal path afterwards. This item edits no source files; its commit may be an empty commit carrying the Item trailer if pan task requires one."
+        },
+        "items": [
+          {
+            "id": "source-file-index.ac1",
+            "title": "Given a fresh database path, when getOverdeckDatabase() opens it, then sqlite_master contains index cost_source_file_idx with SQL CREATE INDEX `cost_source_file_idx` ON `cost_events` (`source_file`); after DROP INDEX and a reopen it is created again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-file-index.ac2",
+            "title": "Given a top-upped database, EXPLAIN QUERY PLAN SELECT 1 FROM cost_events WHERE source_file = ? LIMIT 1 returns a detail row that names cost_source_file_idx (SEARCH, not SCAN cost_events)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-file-index.ac3",
+            "title": "npm run lint:hook-bundles exits 0 and the committed sync-sources/hooks/record-cost-event.js contains the string cost_source_file_idx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-file-index.ac4",
+            "title": "The existing cost-batch.test.ts test 'applies the record() dedup rule: request_id, else source_file, never when both are null' passes unmodified, so the dedup rule is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-file-index.ac5",
+            "title": "Given a scratch copy built with the branch's top-up, the claude-write probe run with PROBE_MS=150000 prints a final '[stop] {...}' line whose inserted field is greater than 100,000, and the PR description records that output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-file-index.ac6",
+            "title": "When the contender runs beside that probe, it prints a p99 wait below 100 ms, and the PR description records the contender JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backfill-estimate",
+        "title": "Count measured transcript-reading time in the pan cost backfill --write estimate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:43:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/cost.ts",
+            "src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/cost-backfill.test.ts src/cli/commands/__tests__/cost-backfill-streaming.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-backfill.test.ts and cost-backfill-streaming.test.ts pass, including the new formatBackfillEstimate test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/cli/commands/cost.ts runCostBackfill, record const dryStartedAt = performance.now() before const dryRun = await runBackfillPass(true, ...) and const dryPassMs = performance.now() - dryStartedAt after it. Add exported formatBackfillEstimate(dryPassMs, writeMs) next to formatBackfillProgress, returning exactly `Expected time: about ${formatCount(dryS + writeS)} s (${formatCount(dryS)} s for the dry pass, which the write pass repeats, plus about ${formatCount(writeS)} s of database writes).` where dryS = Math.ceil(dryPassMs/1000) and writeS = Math.ceil(writeMs/1000). Replace the console.log of 'Expected database write time: about ... plus transcript reading.' with console.log(formatBackfillEstimate(dryPassMs, estimateCostWriteDurationMs(total))). In cost-backfill.test.ts change both startsWith('Expected database write time:') checks to startsWith('Expected time: about ') and add a test that formatBackfillEstimate(1_380_000, 150_000) returns 'Expected time: about 1,530 s (1,380 s for the dry pass, which the write pass repeats, plus about 150 s of database writes).'"
+        },
+        "items": [
+          {
+            "id": "backfill-estimate.ac1",
+            "title": "formatBackfillEstimate(1_380_000, 150_000) returns exactly 'Expected time: about 1,530 s (1,380 s for the dry pass, which the write pass repeats, plus about 150 s of database writes).'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-estimate.ac2",
+            "title": "Given a fixture home with one new event, runCostBackfill({ write: true }) prints a line starting 'Expected time: about ' while the cost_events row count is still 0, and no line starting 'Expected database write time'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-estimate.ac3",
+            "title": "The existing test '--write reports the actual count when a counted event is inserted between the passes' passes with its trigger keyed on the new 'Expected time:' prefix and still emits '[claude] finished: 0 new events written in <n> s (estimated 1)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "progress-duplicates",
+        "title": "Show already-recorded event count in pan cost backfill --write progress lines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:43:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/cost.ts",
+            "src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/cost-backfill.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-backfill.test.ts passes with the updated progress-line assertion",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/cli/commands/cost.ts formatBackfillProgress, insert ` · ${formatCount(progress.duplicates)} already recorded` after the percentage segment so the line reads '[claude] 50 / 200 new events written (25.0%) · 120 already recorded · 10 s elapsed · about 30 s left'. Keep the time-left formula unchanged. Update the test 'formats a progress line with percentage, elapsed and time left' to pass duplicates: 120 and expect that exact string."
+        },
+        "items": [
+          {
+            "id": "progress-duplicates.ac1",
+            "title": "formatBackfillProgress('claude', { inserted: 50, duplicates: 120, transactions: 1, elapsedMs: 10_000 }, 200) returns exactly '[claude] 50 / 200 new events written (25.0%) · 120 already recorded · 10 s elapsed · about 30 s left'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "progress-duplicates.ac2",
+            "title": "Given inserted 0, the progress line still renders 'about ? s left' and includes the duplicate count, so a duplicate-only stretch shows moving progress",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the backfill estimate, progress line, index invariant, and changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:43:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "changelog.d/pan-6201.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'last-verified' .overdeck/context/codebase/concerns.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. (1) features/costs.mdx: in the paragraph beginning 'With `--write`, it first counts the new events and prints the expected write time', state that the expected time includes repeating the dry pass's transcript scan (measured by the dry pass itself) plus the database writes, and that each progress line shows new events written and events already recorded. (2) Create changelog.d/pan-6201.md with the exact '#### Fixed' bullet in the PRD WI-4 (full backfill finished in about 12 minutes in testing; slowest competing write in a measured run 134 ms instead of 253 ms; no 'at most' promise) (format per changelog.d/README.md; no raw dollar signs). (3) .overdeck/context/codebase/concerns.md: next to the 'Cost and session-index writers copy fields by explicit list' bullet, add a bullet: every cost_events dedup lookup must hit an index (cost_request_id_idx, cost_source_file_idx); an unindexed lookup scans ~1M rows inside BEGIN IMMEDIATE and starves the dashboard (PAN-6201). Keep exactly one <!-- last-verified: --> line, unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/costs.mdx contains a sentence saying the --write expected time includes repeating the dry pass's transcript scan, as measured by the dry pass, and a sentence saying progress lines show events already recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "changelog.d/pan-6201.md exists with a single '#### Fixed' heading and one bullet linking #6201, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": ".overdeck/context/codebase/concerns.md contains a bullet naming cost_source_file_idx and PAN-6201 that requires cost_events dedup lookups to be indexed, and the file still has exactly one last-verified line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pin-background-group-by",
+        "title": "Keep getBackgroundCostBySource and byBackgroundSource on the ts index with GROUP BY +source_file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:43:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-sync.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/overdeck/__tests__/cost-background-source-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-background-source-plan.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cost-background-source-plan.test.ts passes: plan test and grouping behavior test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/lib/overdeck/cost-sync.ts move the getBackgroundCostBySource SQL into exported BACKGROUND_COST_BY_SOURCE_SQL with GROUP BY +source_file (exact After snippet in the PRD) and prepare it. In src/lib/overdeck/cost.ts byBackgroundSource change .groupBy(costEventsTable.sourceFile) to .groupBy(sql`+${costEventsTable.sourceFile}`) with a one-line PAN-6201 comment. Create src/lib/overdeck/__tests__/cost-background-source-plan.test.ts with beforeEach creating a temp dir and setting process.env.OVERDECK_HOME to it, asserting getOverdeckDatabasePath() (src/lib/overdeck/paths.ts) equals <temp>/overdeck.db, opening only with the no-argument getOverdeckDatabase() (the top-up creates cost_source_file_idx), and afterEach calling closeOverdeckDatabase(), restoring the previous OVERDECK_HOME (delete if it was unset) and removing the temp dir — getBackgroundCostBySource itself calls getOverdeckDatabase() with no path, so the test must never resolve ~/.overdeck: (a) EXPLAIN QUERY PLAN + BACKGROUND_COST_BY_SOURCE_SQL with a cutoff returns details containing cost_ts_idx and none containing 'SCAN cost_events USING INDEX cost_source_file_idx'; confirm once that the test fails with plain GROUP BY source_file (planning verified the empty-table plan flips without the +). (b) insert background:a twice (cost 1 and 2) and background:b once (cost 4) at Date.now(); getBackgroundCostBySource(24) returns { 'background:a': 3, 'background:b': 4 }."
+        },
+        "items": [
+          {
+            "id": "pin-background-group-by.ac1",
+            "title": "Given a database opened through getOverdeckDatabase() with cost_source_file_idx present, EXPLAIN QUERY PLAN of BACKGROUND_COST_BY_SOURCE_SQL returns a detail naming cost_ts_idx and no detail containing 'SCAN cost_events USING INDEX cost_source_file_idx'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-background-group-by.ac2",
+            "title": "Given background:a rows costing 1 and 2 and a background:b row costing 4 inside the window, getBackgroundCostBySource(24) returns { 'background:a': 3, 'background:b': 4 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-background-group-by.ac3",
+            "title": "byBackgroundSource in src/lib/overdeck/cost.ts groups by sql`+${costEventsTable.sourceFile}` and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "backfill-estimate",
+        "to": "progress-duplicates",
+        "type": "blocks"
+      },
+      {
+        "from": "source-file-index",
+        "to": "pin-background-group-by",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-6201-pan-cost-backfill-write-stalls-on-an-unindexed-cost-events-source-file-dedup-lookup-issue-body-s-per-transcript-costdoorlive-root-cause-is-wrong.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

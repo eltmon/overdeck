@@ -550,6 +550,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
   install: there is no delete trigger.
+- **Every `cost_events` dedup lookup must hit an index** — `cost_request_id_idx`
+  for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
+  lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
+  dashboard (PAN-6201).
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
