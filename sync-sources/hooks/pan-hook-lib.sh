@@ -3,6 +3,7 @@
 # Provides:
 #   pan_resolve_agent_id     — sets AGENT_ID, returns 1 if cannot attribute
 #   pan_emit_event           — POST a heartbeat body; on failure buffer in pending-events.jsonl
+#   pan_record_cost_event    — run record-cost-event.js under the per-session cost lock (PAN-6221)
 #
 # Hooks that emit runtime events go through pan_emit_event. No hook directly
 # writes runtime.json — the SubscriptionRef inside AgentStateService is the
@@ -444,4 +445,51 @@ pan__drain_pending() {
     fi
     rm -f "$tempfile" 2>/dev/null || true
   } 200>"$lockfile"
+}
+
+# PAN-6221: record cost events for one Claude Code hook payload. Called by
+# heartbeat-hook (PostToolUse) and subagent-stop-hook (SubagentStop). Runs
+# record-cost-event.js under the per-session lock, and only when the lock is
+# acquired: a run that times out records nothing, and the next run on the
+# session catches up from the saved offsets. OVERDECK_COST_LOCK_WAIT_SECONDS
+# exists for tests. Uses the caller's SCRIPT_DIR. Always returns 0.
+pan_record_cost_event() {
+  local session_id="$1"
+  local payload="$2"
+  [ -n "$session_id" ] || return 0
+
+  local cost_script=""
+  if [ -f "$HOME/.overdeck/bin/record-cost-event.js" ]; then
+    cost_script="$HOME/.overdeck/bin/record-cost-event.js"
+  elif [ -f "$SCRIPT_DIR/record-cost-event.js" ]; then
+    cost_script="$SCRIPT_DIR/record-cost-event.js"
+  fi
+  [ -n "$cost_script" ] || return 0
+
+  local git_branch workspace
+  git_branch=$(git branch --show-current 2>/dev/null || echo "")
+  workspace=$(pwd)
+
+  if [ -z "$OVERDECK_ISSUE_ID" ]; then
+    if [[ "$git_branch" =~ (pan|min|aud|krux|cli|PAN|MIN|AUD|KRUX|CLI)[-]([0-9]+) ]]; then
+      OVERDECK_ISSUE_ID="${BASH_REMATCH[1]^^}-${BASH_REMATCH[2]}"
+    fi
+  fi
+  if [ -z "$OVERDECK_ISSUE_ID" ]; then
+    if [[ "$workspace" =~ (pan|min|aud|krux|cli|PAN|MIN|AUD|KRUX|CLI)[-]([0-9]+) ]]; then
+      OVERDECK_ISSUE_ID="${BASH_REMATCH[1]^^}-${BASH_REMATCH[2]}"
+    fi
+  fi
+  export OVERDECK_ISSUE_ID="${OVERDECK_ISSUE_ID:-UNKNOWN}"
+  export OVERDECK_SESSION_TYPE="${OVERDECK_SESSION_TYPE:-implementation}"
+
+  local state_dir="$HOME/.overdeck/costs/state"
+  mkdir -p "$state_dir" 2>/dev/null
+  local lock_file="$state_dir/${session_id}.lock"
+  {
+    if flock -x -w "${OVERDECK_COST_LOCK_WAIT_SECONDS:-30}" 200; then
+      printf '%s' "$payload" | node "$cost_script" 2>/dev/null || true
+    fi
+  } 200>"$lock_file"
+  return 0
 }

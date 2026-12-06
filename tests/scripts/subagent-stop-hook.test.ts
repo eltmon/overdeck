@@ -1,0 +1,146 @@
+/**
+ * Runs subagent-stop-hook and heartbeat-hook with the real pan-hook-lib.sh and
+ * a stub record-cost-event.js, and checks that pan_record_cost_event hands the
+ * hook payload to the cost script only under the per-session lock (PAN-6221).
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const HOOKS_DIR = join(process.cwd(), 'sync-sources', 'hooks')
+const SESSION = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+
+let tempDir: string
+let binDir: string
+let home: string
+
+beforeEach(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'subagent-stop-hook-'))
+  binDir = join(tempDir, 'bin')
+  home = join(tempDir, 'home')
+  mkdirSync(binDir, { recursive: true })
+  mkdirSync(join(home, '.overdeck', 'bin'), { recursive: true })
+  for (const name of ['pan-hook-lib.sh', 'subagent-stop-hook', 'heartbeat-hook']) {
+    copyFileSync(join(HOOKS_DIR, name), join(binDir, name))
+    chmodSync(join(binDir, name), 0o755)
+  }
+  // Stub cost script: writes its stdin to $HOME/stub-input.json.
+  writeFileSync(
+    join(home, '.overdeck', 'bin', 'record-cost-event.js'),
+    "require('fs').writeFileSync(require('path').join(process.env.HOME, 'stub-input.json'), require('fs').readFileSync(0));\n",
+  )
+})
+
+afterEach(() => {
+  rmSync(tempDir, { recursive: true, force: true })
+})
+
+function stubInput(): string {
+  return join(home, 'stub-input.json')
+}
+
+/** Inherited env minus OVERDECK_* and TMUX, pointed at the temp home and a closed dashboard port. */
+function hookEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.startsWith('OVERDECK_') || name === 'TMUX') continue
+    env[name] = value
+  }
+  return {
+    ...env,
+    HOME: home,
+    OVERDECK_HOME: join(home, '.overdeck'),
+    OVERDECK_DASHBOARD_URL: 'http://127.0.0.1:9',
+    ...extra,
+  }
+}
+
+function runHook(script: string, stdin: string, env: NodeJS.ProcessEnv): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('bash', [join(binDir, script)], { cwd: tempDir, env, stdio: ['pipe', 'ignore', 'ignore'] })
+    child.on('close', (code) => resolve(code ?? 1))
+    child.on('error', reject)
+    // A hook that exits before reading stdin makes this write EPIPE; the exit code is the answer.
+    child.stdin.on('error', () => {})
+    child.stdin.end(stdin)
+  })
+}
+
+function subagentStopPayload(): string {
+  return JSON.stringify({
+    hook_event_name: 'SubagentStop',
+    session_id: SESSION,
+    transcript_path: `/p/${SESSION}.jsonl`,
+    agent_id: 'a1',
+    agent_transcript_path: `/p/${SESSION}/subagents/agent-a1.jsonl`,
+  })
+}
+
+describe('subagent-stop-hook (PAN-6221)', () => {
+  it('passes the exact payload to the cost script under the session lock and writes no agent state', async () => {
+    const payload = subagentStopPayload()
+
+    const code = await runHook('subagent-stop-hook', payload, hookEnv({ OVERDECK_AGENT_ID: 'agent-test' }))
+
+    expect(code).toBe(0)
+    expect(readFileSync(stubInput(), 'utf-8')).toBe(payload)
+    expect(existsSync(join(home, '.overdeck', 'costs', 'state', `${SESSION}.lock`))).toBe(true)
+    const agentDir = join(home, '.overdeck', 'agents', 'agent-test')
+    for (const name of ['sessions.json', 'activity.jsonl', 'pending-events.jsonl']) {
+      expect(existsSync(join(agentDir, name))).toBe(false)
+    }
+  })
+
+  it('exits 0 without running the cost script when the agent cannot be resolved', async () => {
+    const code = await runHook('subagent-stop-hook', subagentStopPayload(), hookEnv({}))
+
+    expect(code).toBe(0)
+    expect(existsSync(stubInput())).toBe(false)
+  })
+
+  it('records nothing when another process holds the session lock', async () => {
+    const stateDir = join(home, '.overdeck', 'costs', 'state')
+    mkdirSync(stateDir, { recursive: true })
+    const holder: ChildProcessWithoutNullStreams = spawn('flock', [join(stateDir, `${SESSION}.lock`), '-c', 'echo locked; cat'])
+    const holderExited = new Promise<void>((resolve) => holder.on('close', () => resolve()))
+    try {
+      await new Promise<void>((resolve, reject) => {
+        holder.stdout.on('data', (chunk: Buffer) => {
+          if (chunk.toString().includes('locked')) resolve()
+        })
+        holder.on('error', reject)
+      })
+
+      const code = await runHook(
+        'subagent-stop-hook',
+        subagentStopPayload(),
+        hookEnv({ OVERDECK_AGENT_ID: 'agent-test', OVERDECK_COST_LOCK_WAIT_SECONDS: '0' }),
+      )
+
+      expect(code).toBe(0)
+      expect(existsSync(stubInput())).toBe(false)
+    } finally {
+      holder.stdin.end()
+      await holderExited
+    }
+  })
+})
+
+describe('heartbeat-hook cost path after the pan_record_cost_event extraction (PAN-6221)', () => {
+  it('passes the exact PostToolUse payload to the cost script', async () => {
+    const payload = JSON.stringify({
+      hook_event_name: 'PostToolUse',
+      session_id: SESSION,
+      transcript_path: `/p/${SESSION}.jsonl`,
+      tool_name: 'Bash',
+      tool_input: { command: 'true' },
+    })
+
+    const code = await runHook('heartbeat-hook', payload, hookEnv({ OVERDECK_AGENT_ID: 'agent-test' }))
+
+    expect(code).toBe(0)
+    expect(readFileSync(stubInput(), 'utf-8')).toBe(payload)
+  })
+})

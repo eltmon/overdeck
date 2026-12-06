@@ -132,6 +132,16 @@ describe('provisionClaudeHooks', () => {
       entry.hooks.some((hook) => hook.command === join(binDir, 'auto-approve-hook')))).toBe(true);
   });
 
+  it('registers the SubagentStop cost hook and copies its script (PAN-6221)', async () => {
+    const result = await provisionClaudeHooks({ settingsPath, binDir });
+
+    expect(result.ok).toBe(true);
+    expect(readdirSync(binDir)).toContain('subagent-stop-hook');
+    const written = JSON.parse(readFileSync(settingsPath, 'utf-8')) as ClaudeSettings;
+    const commands = (written.hooks?.SubagentStop ?? []).flatMap((entry) => entry.hooks.map((hook) => hook.command));
+    expect(commands.some((command) => command.endsWith('/bin/subagent-stop-hook'))).toBe(true);
+  });
+
   it('is a no-op on the second run (no write, no backup)', async () => {
     await provisionClaudeHooks({ settingsPath, binDir });
     const before = readFileSync(settingsPath, 'utf-8');
