@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T15:45:58.401Z",
+  "updated": "2026-12-06T15:46:07.191Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "wi6-flywheel-open-terminal.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T15:45:58.401Z"
+    },
+    "wi7-popout-view-toggle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:46:07.191Z"
     }
   }
 }
