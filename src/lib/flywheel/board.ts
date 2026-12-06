@@ -75,6 +75,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'handoff.deferred': 'handoff deferred',
   'handoff.retried': 'handoff retried',
   'handoff.started': 'handoff started',
+  'planning.finalized': 'plan finalized',
   'handoff.abandoned': 'handoff abandoned',
   'workspace.adopted': 'workspace adopted',
   'workspace.adoption-failed': 'workspace adoption failed',
