@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildSemgrepArgv,
+  buildSemgrepCiArgv,
   classifySemgrepExit,
   decideSastGate,
   detectSuppressionChanges,
@@ -9,6 +10,7 @@ import {
   localRulePaths,
   normalizeSemgrepSeverity,
   parseSemgrepJson,
+  parseSemgrepJsonReport,
   parseUnifiedDiff,
   resolveSastGateMode,
   sastFindingsForReview,
@@ -29,6 +31,7 @@ const finding = (over: Partial<SastFinding> = {}): SastFinding => ({
 });
 
 const input = (over: Partial<SastGateInput> = {}): SastGateInput => ({
+  tier: 'local',
   mode: 'advisory',
   severity: 'ERROR',
   configs: ['p/default'],
@@ -75,6 +78,34 @@ describe('buildSemgrepArgv', () => {
     const argv = buildSemgrepArgv(['p/default'], ['a.py']);
     expect(argv).not.toContain('--baseline-commit');
     expect(argv).not.toContain('--severity');
+  });
+});
+
+describe('buildSemgrepCiArgv', () => {
+  it('uses Platform policy mode with root-anchored includes and no positional roots', () => {
+    expect(buildSemgrepCiArgv([
+      'index.js',
+      'app/[id]/page.js',
+      '-leading.ts',
+      'src/a*b?.ts',
+      String.raw`win\path[1].js`,
+    ])).toEqual([
+      'ci', '--oss-only', '--json', '--no-suppress-errors',
+      '--include=/index.js',
+      String.raw`--include=/app/\[id\]/page.js`,
+      '--include=/-leading.ts',
+      String.raw`--include=/src/a\*b\?.ts`,
+      String.raw`--include=/win\\path\[1\].js`,
+    ]);
+  });
+
+  it('never supplies Local configs, dry-run, a separator, or positional targets', () => {
+    const argv = buildSemgrepCiArgv(['src/app.py']);
+    expect(argv).toEqual(['ci', '--oss-only', '--json', '--no-suppress-errors', '--include=/src/app.py']);
+    expect(argv).not.toContain('--config');
+    expect(argv).not.toContain('--dry-run');
+    expect(argv).not.toContain('--');
+    expect(argv).not.toContain('src/app.py');
   });
 });
 
@@ -141,6 +172,16 @@ describe('parseSemgrepJson', () => {
   it('skips malformed results', () => {
     expect(parseSemgrepJson(JSON.stringify({ results: [null, { path: 'a' }, { path: 'b', start: { line: 1 } }] })))
       .toEqual([{ path: 'b', startLine: 1, endLine: 1, ruleId: 'unknown-rule', severity: 'WARNING', message: '' }]);
+  });
+
+  it('retains top-level scanner errors for Platform mode', () => {
+    expect(parseSemgrepJsonReport(JSON.stringify({
+      results: [],
+      errors: [{ type: 'PartialParsing', message: 'failed' }],
+    }))).toEqual({
+      findings: [],
+      errors: [{ type: 'PartialParsing', message: 'failed' }],
+    });
   });
 });
 
@@ -323,12 +364,19 @@ describe('decideSastGate: advisory unless blocking', () => {
     expect(result.passed).toBe(true);
     expect(result.output).toContain('nosemgrep a.py:2: x()  # nosemgrep');
   });
+
+  it('describes Platform policy without listing unused Local configs', () => {
+    const result = decideSastGate(input({ tier: 'platform', configs: ['p/default'] }));
+    expect(result.output).toContain('Platform policy');
+    expect(result.output).not.toContain('p/default');
+  });
 });
 
 describe('sastFindingsForReview', () => {
   const record: SastLatestRecord = {
     version: 1,
     ranAt: '2026-11-16T00:00:00.000Z',
+    tier: 'local',
     mode: 'advisory',
     severity: 'ERROR',
     configs: ['p/default'],
