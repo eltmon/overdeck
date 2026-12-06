@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:48:41.811Z",
+  "updated": "2026-12-06T15:49:56.685Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,9 +126,18 @@
       "doneAt": "2026-12-06T15:48:36.967Z"
     },
     "doctor-claude-code-note": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6202",
-      "claimedAt": "2026-12-06T15:48:41.811Z"
+      "claimedAt": "2026-12-06T15:48:41.811Z",
+      "doneAt": "2026-12-06T15:49:56.684Z"
+    },
+    "doctor-claude-code-note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:49:56.684Z"
+    },
+    "doctor-claude-code-note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:49:56.684Z"
     }
   }
 }
