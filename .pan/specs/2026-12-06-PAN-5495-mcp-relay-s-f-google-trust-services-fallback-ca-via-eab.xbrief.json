@@ -4,17 +4,17 @@
     "created": "2026-12-06T20:06:30Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5495: MCP relay (S-F): Google Trust Services fallback CA via EAB",
-    "updated": "2026-12-06T20:10:55.224Z"
+    "updated": "2026-12-06T20:11:51.167Z"
   },
   "plan": {
     "id": "pan-5495",
     "title": "MCP relay (S-F): Google Trust Services fallback CA via EAB",
-    "status": "proposed",
+    "status": "running",
     "uid": "881d8600-6a0a-4d55-a364-3ce66089d7be",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T20:06:30Z",
-    "updated": "2026-12-06T20:10:55.224Z",
+    "updated": "2026-12-06T20:11:51.167Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5495",
@@ -741,5 +741,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
