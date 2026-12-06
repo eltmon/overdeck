@@ -5,8 +5,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MobileConversations } from '../MobileConversations';
 
 vi.mock('../../chat/ConversationPanel', () => ({
-  ConversationPanel: ({ conversation }: { conversation: { title: string; name: string; id: number; origin?: string } }) => (
-    <div data-testid="conversation-panel" data-name={conversation.name} data-id={String(conversation.id)} data-origin={conversation.origin ?? ''}>
+  ConversationPanel: ({ conversation, noTerminal }: { conversation: { title: string; name: string; id: number; origin?: string }; noTerminal?: boolean }) => (
+    <div data-testid="conversation-panel" data-name={conversation.name} data-id={String(conversation.id)} data-origin={conversation.origin ?? ''} data-no-terminal={String(Boolean(noTerminal))}>
       {conversation.title}
     </div>
   ),
@@ -207,7 +207,10 @@ describe('MobileConversations', () => {
     vi.stubGlobal('fetch', fetchMock);
     const onBack = vi.fn();
     renderWithQuery(<MobileConversations conversationId="7" onOpen={() => {}} onBack={onBack} />);
-    expect(await screen.findByTestId('conversation-panel')).toHaveTextContent('Seven');
+    const panel = await screen.findByTestId('conversation-panel');
+    expect(panel).toHaveTextContent('Seven');
+    // PAN-6195: the phone has no terminal at all, so the permission card always says "on a computer".
+    expect(panel).toHaveAttribute('data-no-terminal', 'true');
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe('/api/conversations/7');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalledTimes(1);

@@ -29,6 +29,8 @@ import { getHarnessBehavior, type ReviewerRoundMetadata } from '@overdeck/contra
 import { acceptsInput, ConversationMachineBanner, conversationHeaderStatus, conversationMachineState } from './ConversationMachineBanner';
 import { PendingAgentRequestCards } from './PendingAgentRequestCard';
 import { ConversationPermissionCard } from './ConversationPermissionCard';
+import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { useConversationViewRequest } from '../../lib/conversationViewRequest';
 import { ConversationHeader } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
@@ -115,6 +117,10 @@ interface ConversationPanelProps {
   onSendFailed?: () => void;
   /** Passed through to SubagentRail — starts the rail at this collapsed state instead of localStorage (PAN-4222). */
   subagentRailCollapsed?: boolean;
+  /** PAN-6195: show this conversation's terminal when the host owns its own Conversation | Terminal toggle (the Flywheel pane). */
+  onOpenTerminal?: () => void;
+  /** PAN-6195: the host has no terminal at all (the phone); the permission card then says to answer from a computer. */
+  noTerminal?: boolean;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -140,6 +146,8 @@ export function ConversationPanel({
   hideComposer = false,
   onSendFailed,
   subagentRailCollapsed,
+  onOpenTerminal,
+  noTerminal,
 }: ConversationPanelProps) {
   // PAN-5805: leave "Starting…" on the SessionStart hook, not the next list response.
   const conversation = useSessionStartedConversation(listedConversation);
@@ -370,6 +378,25 @@ export function ConversationPanel({
   const showTerminal = conversation.sessionAlive || resumedAwaitingConfirm;
   useNeedsTerminalAutoSwitch(!!conversation.needsTerminal && showTerminal, viewMode, onViewModeChange);
 
+  // PAN-6195: every desktop host offers the permission card an Open terminal; only the phone (noTerminal) does not.
+  const permissionOpenTerminal = noTerminal
+    ? undefined
+    : onOpenTerminal
+      ? () => { markTerminalClick(conversation.name); onOpenTerminal(); }
+      : showTerminal && onViewModeChange
+        ? () => handleViewMode('terminal')
+        : () => navigateToDecisionSubject({ id: conversation.name, source: 'conversation', view: 'terminal' });
+
+  // PAN-6195: a permission toast's Answer or a Needs-you click lands on the
+  // card even when this panel was left in Terminal mode for this conversation.
+  const viewRequestName = useConversationViewRequest((s) => s.name);
+  useEffect(() => {
+    if (viewRequestName !== conversation.name) return;
+    // Consume in any mode, so a stale request can never flip the view back after the operator opens the terminal.
+    if (!useConversationViewRequest.getState().consume(conversation.name)) return;
+    if (viewMode === 'terminal' && onViewModeChange) onViewModeChange('conversation');
+  }, [viewRequestName, conversation.name, viewMode, onViewModeChange]);
+
   const isForkingHeader = !!conversation.forkStatus && conversation.forkStatus !== 'failed';
   const isForkFailedHeader = conversation.forkStatus === 'failed';
   const isSpawnFailed = !!conversation.spawnError;
@@ -453,6 +480,7 @@ export function ConversationPanel({
               messagesLoading={messagesLoading}
               // PAN-6014: a host without onViewModeChange (the phone) cannot switch, so offer no button.
               onOpenTerminal={showTerminal && onViewModeChange ? () => handleViewMode('terminal') : undefined}
+              permissionOpenTerminal={permissionOpenTerminal}
               targetMessageId={mainTarget ? targetMessageId : undefined}
               targetMessageIndex={mainTarget ? targetMessageIndex : undefined}
               targetMessageNonce={mainTarget ? targetMessageNonce : undefined}
@@ -548,6 +576,8 @@ interface ConversationViewProps {
   messagesData?: MessagesResponse;
   /** PAN-3113 — switch the panel to terminal mode (pane choice card). */
   onOpenTerminal?: () => void;
+  /** PAN-6195: Open terminal for the permission card — resolved across every desktop host, unlike `onOpenTerminal` above. */
+  permissionOpenTerminal?: () => void;
   messagesLoading?: boolean;
   targetMessageId?: string;
   targetMessageIndex?: number;
@@ -557,7 +587,7 @@ interface ConversationViewProps {
 
 export type { FailedMessage } from './chat-types';
 
-function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, transcriptSource, messagesData, messagesLoading, onOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
+function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, transcriptSource, messagesData, messagesLoading, onOpenTerminal, permissionOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
   const isCompacting = useDashboardStore((s) => s.conversationsCompactingByName?.[conversation.name] ?? false);
   // PAN-5295 D2-5: one turn card per user turn, from the server messages (never
   // optimistic echoes) and the panel's shared changes query.
@@ -877,7 +907,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
       )}
       <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
-      <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={onOpenTerminal} />
+      <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={permissionOpenTerminal} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here

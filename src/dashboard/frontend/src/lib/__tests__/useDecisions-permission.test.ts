@@ -112,15 +112,15 @@ describe('pendingPermission decisions', () => {
     expect(result.current[0]).toMatchObject({ permissionCommand: 'S=/tmp/x; O=$S/od-cands' });
   });
 
-  // PAN-6014: the row says where the prompt is answered, so Needs you opens the right view.
-  it('a short prompt is answered inline; a safety warning in the terminal', () => {
+  // PAN-6195: a prompt with a safety warning is answered inline (PAN-6195).
+  it('a prompt with a safety warning is answered inline (PAN-6195)', () => {
     const warned = permissionRow('conv-warn', '2026-09-27T15:32:21.000Z');
     warned.pendingPermission!.reason = 'Dangerous rm operation on possibly-empty variable path: queue/*';
     const { result } = renderWithRows(() => useDecisions(), [permissionRow('conv-a', '2026-09-27T16:00:00.000Z'), warned]);
     expect(result.current.find((d) => d.id === 'conv-a')).toMatchObject({ permissionView: 'inline' });
-    expect(result.current.find((d) => d.id === 'conv-warn')).toMatchObject({ permissionView: 'terminal' });
+    expect(result.current.find((d) => d.id === 'conv-warn')).toMatchObject({ permissionView: 'inline' });
     const subjects = renderWithRows(() => usePendingInputSubjects(), [warned]);
-    expect(subjects.result.current[0]).toMatchObject({ permissionView: 'terminal' });
+    expect(subjects.result.current[0]).toMatchObject({ permissionView: 'inline' });
   });
 
   it('oldest permission sorts first', () => {
