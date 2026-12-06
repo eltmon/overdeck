@@ -4,17 +4,17 @@
     "created": "2026-12-06T21:12:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6223: Composer limits readout ('wk 23%' and its gauge icon) is clipped at the bottom in the composer toolbar",
-    "updated": "2026-12-06T21:14:45.940Z"
+    "updated": "2026-12-06T21:16:01.341Z"
   },
   "plan": {
     "id": "pan-6223",
     "title": "Composer limits readout ('wk 23%' and its gauge icon) is clipped at the bottom in the composer toolbar",
-    "status": "proposed",
+    "status": "running",
     "uid": "2c207dad-dabc-450d-9239-468eb82eeca6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T21:12:56Z",
-    "updated": "2026-12-06T21:14:45.940Z",
+    "updated": "2026-12-06T21:16:01.341Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6223",
@@ -361,5 +361,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
