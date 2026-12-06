@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T00:15:28.251Z",
+  "updated": "2026-12-06T00:15:41.025Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "initiator-responder-closed-cause.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:15:28.250Z"
+    },
+    "phone-retry-responder-closed": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6156",
+      "claimedAt": "2026-12-06T00:15:41.024Z"
     }
   }
 }
