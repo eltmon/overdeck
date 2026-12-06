@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6235",
   "created": "2026-12-06T22:32:25.980Z",
-  "updated": "2026-12-06T22:42:28.014Z",
+  "updated": "2026-12-06T22:42:29.853Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "claude-code-plugin.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T22:42:28.014Z"
+    },
+    "claude-marketplace": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6235",
+      "claimedAt": "2026-12-06T22:42:29.853Z"
     }
   }
 }
