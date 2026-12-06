@@ -4,17 +4,17 @@
     "created": "2026-12-06T20:13:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6219: Browser: a dashboard link clicked in the browser pane opens that page in the dashboard (hand-off for /bots)",
-    "updated": "2026-12-06T20:20:19.353Z"
+    "updated": "2026-12-06T20:22:07.901Z"
   },
   "plan": {
     "id": "pan-6219",
     "title": "Browser: a dashboard link clicked in the browser pane opens that page in the dashboard (hand-off for /bots)",
-    "status": "proposed",
+    "status": "running",
     "uid": "95345b68-73a8-4a97-9abd-1645ae0648a6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T20:13:31Z",
-    "updated": "2026-12-06T20:20:19.353Z",
+    "updated": "2026-12-06T20:22:07.901Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6219",
@@ -814,5 +814,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
