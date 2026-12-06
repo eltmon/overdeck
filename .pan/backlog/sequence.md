@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T07:44:31Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T08:22:13Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -108,7 +108,6 @@ _Last sequenced: 2026-12-06T07:44:31Z · model: claude-opus-5-5 · open: 773_
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 45 | PAN-6022 | L | high | ok |  |  | Change attribution misses Bash-made edits (edit records only), so no turn card and lines get credited to a sibling conversation. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 46 | PAN-6132 | L | high | ok |  | PAN-6131, PAN-6129 | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -778,6 +777,7 @@ _Last sequenced: 2026-12-06T07:44:31Z · model: claude-opus-5-5 · open: 773_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
+| 912 | PAN-6022 | L | low | ok |  |  | Merged via PR #6187 and closed 2026-12-06; still in this manifest only because it closed after the snapshot. |
 
 ## Rationale detail
 
@@ -1108,7 +1108,7 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T07:44:31Z",
+  "generatedAt": "2026-12-06T08:22:13Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 773,
@@ -2449,19 +2449,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm.",
       "rationale": "New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6022",
-      "rank": 45,
-      "size": "L",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Change attribution misses Bash-made edits (edit records only), so no turn card and lines get credited to a sibling conversation.",
-      "rationale": "Rank kept at 45; size raised to L. A new comment finds the root cause: the Changes panel and turn card read only Edit/Write records, so Bash edits are invisible and can be credited to another conversation. The fix needs turn-start/turn-end working-tree diffs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10892,6 +10879,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "condition": "ok",
       "dependsOn": [],
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6022",
+      "rank": 912,
+      "size": "L",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged via PR #6187 and closed 2026-12-06; still in this manifest only because it closed after the snapshot.",
+      "rationale": "Moved to the bottom: PR #6187 merged and the issue closed at 2026-12-06T08:21Z, so it must not be picked up; it drops off on the next pass.",
       "gate": "auto",
       "planning": "auto"
     }
