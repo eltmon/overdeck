@@ -150,6 +150,33 @@ describe('SkillPacksSection', () => {
     expect(within(optIn).getByText('Edits repo files; not turned on by the pack.')).toBeTruthy();
   });
 
+  it('says why an off opt-in skill in an on pack is off (PAN-6152 FR-13)', () => {
+    const skills = [
+      packSkill({ id: 'pstack/reflect', name: 'reflect', optIn: true, enabled: false }),
+      packSkill({ id: 'pstack/unslop', name: 'unslop', enabled: true, source: 'global-pack' }),
+    ];
+    renderSection({ level: 'global', packs: [pack({ id: 'pstack', enabled: true, global: true, skills })] });
+    fireEvent.click(within(packRow('pstack')).getByRole('button', { name: 'pstack' }));
+    const reflect = document.querySelector('[data-pack-skill="pstack/reflect"]') as HTMLElement;
+    const unslop = document.querySelector('[data-pack-skill="pstack/unslop"]') as HTMLElement;
+    expect(within(reflect).getByTestId('opt-in-reason').textContent)
+      .toBe("Opt-in: the pack switch does not turn this on. Use this skill's own switch.");
+    expect(within(unslop).queryByTestId('opt-in-reason')).toBeNull();
+  });
+
+  it('shows no opt-in reason when the opt-in skill is on or the pack is off', () => {
+    const on = [packSkill({ id: 'pstack/reflect', name: 'reflect', optIn: true, enabled: true, global: true, source: 'global' })];
+    const { unmount } = renderSection({ level: 'global', packs: [pack({ id: 'pstack', enabled: true, global: true, skills: on })] });
+    fireEvent.click(within(packRow('pstack')).getByRole('button', { name: 'pstack' }));
+    expect(screen.queryByTestId('opt-in-reason')).toBeNull();
+    unmount();
+
+    const off = [packSkill({ id: 'pstack/reflect', name: 'reflect', optIn: true, enabled: false })];
+    renderSection({ level: 'global', packs: [pack({ id: 'pstack', skills: off })] });
+    fireEvent.click(within(packRow('pstack')).getByRole('button', { name: 'pstack' }));
+    expect(screen.queryByTestId('opt-in-reason')).toBeNull();
+  });
+
   it('sends an issue-level pack Off', async () => {
     renderSection({ level: 'issue', issueId: 'PAN-1', packs: [pack()] });
     const group = within(packRow('mattpocock')).getByRole('group', { name: 'mattpocock pack at issue level' });

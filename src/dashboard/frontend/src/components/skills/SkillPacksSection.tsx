@@ -330,6 +330,11 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                             <div className="col-start-1 row-start-2 min-w-0 md:col-start-2 md:row-start-1">
                               {skill.description && <p className="line-clamp-2 text-xs leading-5 text-muted-foreground md:line-clamp-1" title={skill.description}>{skill.description}</p>}
                               {skill.bundledOverlap && <p className="text-xs leading-5 text-muted-foreground">Overdeck also bundles {skill.name}</p>}
+                              {skill.optIn && pack.enabled && !skill.enabled && (
+                                <p className="text-xs leading-5 text-body-foreground" data-testid="opt-in-reason">
+                                  Opt-in: the pack switch does not turn this on. Use this skill's own switch.
+                                </p>
+                              )}
                               {skillError && <SaveError message={skillError.message} onRetry={() => void save(skillError.target, skillError.enabled)} />}
                             </div>
                             <div className="col-start-2 row-span-2 row-start-1 flex justify-end self-center md:col-start-3 md:row-span-1">
