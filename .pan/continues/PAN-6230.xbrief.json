@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T23:19:04.631Z",
+  "updated": "2026-12-06T23:36:26.581Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -306,9 +306,30 @@
       "doneAt": "2026-12-06T23:19:02.816Z"
     },
     "rename-key-db-and-registry": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6230",
-      "claimedAt": "2026-12-06T23:19:04.631Z"
+      "claimedAt": "2026-12-06T23:19:04.631Z",
+      "doneAt": "2026-12-06T23:36:26.580Z"
+    },
+    "rename-key-db-and-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:36:26.580Z"
+    },
+    "rename-key-db-and-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:36:26.580Z"
+    },
+    "rename-key-db-and-registry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:36:26.580Z"
+    },
+    "rename-key-db-and-registry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:36:26.580Z"
+    },
+    "rename-key-db-and-registry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:36:26.580Z"
     }
   }
 }
