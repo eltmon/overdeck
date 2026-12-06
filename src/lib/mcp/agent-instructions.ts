@@ -13,6 +13,7 @@ export const OVERDECK_MCP_INSTRUCTIONS = [
   '- A secret you need: call `request_secret`. Never ask for one in chat and never put one in a tool argument.',
   '- A machine the operator names that is not linked: call `link_machine` with their words as `hint`. Never ask for a pairing code.',
   '- A PR you opened or were given: `link_pull_request`, then `watch_pull_request` if you must react to checks or reviews.',
+  '- A skill the operator names that is not in your skill list: call `list_skill_packs` with the name before you say it is unavailable; load it with `add_skills`.',
   "- Answering another conversation's prompt needs the `approve` scope; most agents lack it.",
   '- A web page to check or drive: the `browser_*` tools act on the same browser tab the operator sees in the dashboard. Read with `browser_snapshot`, act with `browser_act`; ask the operator to release control when a person holds the tab.',
 ].join('\n');
@@ -28,13 +29,14 @@ export const OVERDECK_CLI_INSTRUCTIONS = [
   '- Gauntlet lanes: `pan lane start`, then `pan lane wait`.',
   '- A PR you opened or were given: `pan conversations link-pr <conversation> <url>`.',
   '- A web page to check or drive: `pan browser snapshot`, then `pan browser click --element <ref>` (see `pan browser --help`).',
+  '- A skill the operator names that is not in your skill list: look for it in `pan skills list` before you say it is unavailable; load it with `pan skills add self --pack <id>`.',
   '- A secret or a machine link needs the operator. Ask them to link the machine in the Overdeck dashboard or to give you the secret outside this chat. Never ask for a secret value or a pairing code in chat.',
 ].join('\n');
 
 /** The tool names the MCP block mentions; the test checks each is in ALL_TOOLS. */
 export const INSTRUCTION_TOOL_NAMES: readonly string[] = [
   'delegate_task', 'task_claim', 'task_done', 'done', 'request_secret', 'link_machine', 'link_pull_request', 'watch_pull_request',
-  'browser_snapshot', 'browser_act',
+  'browser_snapshot', 'browser_act', 'list_skill_packs', 'add_skills',
 ];
 
 /** The tools block for a launch: the MCP block when it gets the `overdeck` server, else the CLI block. */

@@ -202,3 +202,26 @@ describe('set_skill_pack (PAN-5683 WI-6)', () => {
     expect(resultText(result)).toContain('(code: group-not-added)');
   });
 });
+
+describe('pack id descriptions (PAN-6211 WI-2)', () => {
+  const schemaDescription = (name: string, property: string): string => {
+    const tool = SKILL_PACK_TOOLS.find((t) => t.name === name)!;
+    const properties = (tool.inputSchema as { properties: Record<string, { description: string }> }).properties;
+    return properties[property]!.description;
+  };
+
+  it('set_skill_pack takes any added pack id', () => {
+    expect(schemaDescription('set_skill_pack', 'pack')).toContain('added pack id');
+  });
+
+  it('preview_skill_pack and add_skill_pack take a known pack id', () => {
+    expect(schemaDescription('preview_skill_pack', 'id')).toContain('known pack id');
+    expect(schemaDescription('add_skill_pack', 'id')).toContain('known pack id');
+  });
+
+  it('list_skill_packs says it lists custom packs', () => {
+    const tool = SKILL_PACK_TOOLS.find((t) => t.name === 'list_skill_packs')!;
+    expect(tool.description).toContain('known: false');
+    expect(tool.description).toContain('every pack added on this machine');
+  });
+});

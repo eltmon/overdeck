@@ -1,8 +1,9 @@
 /**
  * Skill-pack MCP tools (PAN-5683): each tool proxies one existing dashboard
- * route (`skill-packs.ts`, `skill-overrides.ts`). The routes accept known
- * pack ids only; the trust step is preview, then add at the previewed
- * commit (`preview_skill_pack`, `add_skill_pack`).
+ * route (`skill-packs.ts`, `skill-overrides.ts`). Preview and add accept known
+ * pack ids only; set accepts any added pack (PAN-6211). The trust step is
+ * preview, then add at the previewed commit (`preview_skill_pack`,
+ * `add_skill_pack`).
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -26,7 +27,7 @@ export function skillPackRouteResult(response: DashboardApiResponse, project: (j
 
 const listSkillPacks: OverdeckTool = {
   name: 'list_skill_packs',
-  description: 'List the known skill packs and pack groups: which are added, which you can add (dashboardAddable), and the CLI command for the rest. Pass query to find packs by name, author or alias (for example poteto finds pstack) or by skill name; each returned pack then lists its matching skill ids. Use it before preview_skill_pack.',
+  description: 'List the skill packs and pack groups: every known pack and every pack added on this machine (known: false marks a custom pack added from any git url), which are added, which you can add (dashboardAddable), and the CLI command for the rest. Pass query to find packs by name, author or alias (for example poteto finds pstack) or by skill name; each returned pack then lists its matching skill ids. Use it before preview_skill_pack, and before you tell the operator a named skill is unavailable.',
   scope: 'read:state',
   audience: 'any',
   inputSchema: {
@@ -47,14 +48,18 @@ const listSkillPacks: OverdeckTool = {
   },
 };
 
-const PACK_ID_PROPERTY = { type: 'string', description: 'A known pack id from list_skill_packs, such as remotion.' } as const;
+const KNOWN_PACK_ID_PROPERTY = { type: 'string', description: 'A known pack id from list_skill_packs, such as remotion.' } as const;
+const ADDED_PACK_ID_PROPERTY = {
+  type: 'string',
+  description: 'An added pack id from list_skill_packs (a known pack or a custom pack), such as remotion.',
+} as const;
 
 const previewSkillPack: OverdeckTool = {
   name: 'preview_skill_pack',
   description: 'Fetch a known skill pack and show what adding it would trust: commit, license, skills, executables, MCP servers and disclosure. Registers nothing; pass the returned commit to add_skill_pack.',
   scope: 'operate',
   audience: 'any',
-  inputSchema: { type: 'object', properties: { id: PACK_ID_PROPERTY }, required: ['id'] },
+  inputSchema: { type: 'object', properties: { id: KNOWN_PACK_ID_PROPERTY }, required: ['id'] },
   async run(args, ctx) {
     const id = requiredString(args, 'id');
     if (!id.ok) return id.error;
@@ -69,7 +74,7 @@ const addSkillPack: OverdeckTool = {
   audience: 'any',
   inputSchema: {
     type: 'object',
-    properties: { id: PACK_ID_PROPERTY, commit: { type: 'string', description: 'The 40-hex commit preview_skill_pack returned.' } },
+    properties: { id: KNOWN_PACK_ID_PROPERTY, commit: { type: 'string', description: 'The 40-hex commit preview_skill_pack returned.' } },
     required: ['id', 'commit'],
   },
   async run(args, ctx) {
@@ -99,7 +104,7 @@ const setSkillPack: OverdeckTool = {
   inputSchema: {
     type: 'object',
     properties: {
-      pack: PACK_ID_PROPERTY,
+      pack: ADDED_PACK_ID_PROPERTY,
       group: { type: 'string', description: 'A pack group name, such as video.' },
       state: { type: 'string', enum: ['on', 'off', 'inherit'], description: 'on, off or inherit.' },
       project: { type: 'string', description: 'A registered project key.' },

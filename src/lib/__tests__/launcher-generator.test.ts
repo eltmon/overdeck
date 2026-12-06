@@ -921,6 +921,7 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/plan-abc' && : > '<OVERDECK_HOME>/launch/plan-abc/available-skills.md'; } 2>/dev/null || true
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/plan-abc/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/plan-abc/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/plan-abc/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
@@ -1492,6 +1493,7 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/spec-123' && : > '<OVERDECK_HOME>/launch/spec-123/available-skills.md'; } 2>/dev/null || true
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/spec-123/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/spec-123/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/spec-123/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
@@ -1613,6 +1615,7 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/sess-xyz' && : > '<OVERDECK_HOME>/launch/sess-xyz/available-skills.md'; } 2>/dev/null || true
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --plugin-link '<OVERDECK_HOME>/launch/sess-xyz/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/sess-xyz/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/sess-xyz/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
@@ -1721,6 +1724,7 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/sess-conv' && : > '<OVERDECK_HOME>/launch/sess-conv/available-skills.md'; } 2>/dev/null || true
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/sess-conv/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/sess-conv/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/sess-conv/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
@@ -2329,6 +2333,7 @@ describe('generateLauncherWrapper', () => {
           'command -v mkcert >/dev/null 2>&1 && export NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem"',
           'export SKIP_DOCS_INDEX=1',
           ...panCliShimLauncherLines(),
+          `{ mkdir -p '${tempHome}/launch/sess-abc' && : > '${tempHome}/launch/sess-abc/available-skills.md'; } 2>/dev/null || true`,
           `if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --plugin-link '${tempHome}/launch/sess-abc/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi`,
           `case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac`,
           `if [ -d '${tempHome}/launch/sess-abc/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='${tempHome}/launch/sess-abc/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi`,
@@ -2990,6 +2995,41 @@ describe('generateLauncherScript — skill overrides (PAN-3942)', () => {
     expect(codexIndex).toBeGreaterThan(deftIndex);
     expect(script).not.toContain('--harness claude-code');
     expect(script).not.toContain(SETTINGS_ARG);
+  });
+
+  describe('Codex available-skills file (PAN-6211)', () => {
+    const CODEX_HOME = '/agents/a/codex-home-v2';
+    const AVAILABLE = `${CODEX_HOME}/overdeck-available-skills.md`;
+    const codexConfig = (overrides: Partial<LauncherConfig>): LauncherConfig => ({
+      ...DEFAULT_CONFIG,
+      role: 'work',
+      harness: 'codex',
+      model: 'codex-4o',
+      codexHome: CODEX_HOME,
+      appendSystemPromptFiles: ['/ctx/layers.md'],
+      ...overrides,
+    });
+
+    it('cats the file into developer_instructions and empties it before the skill step', () => {
+      const script = generateLauncherScript(codexConfig({ codexMode: 'tui' }));
+      expect(script).toContain(`"developer_instructions=$(cat '/ctx/layers.md' '${AVAILABLE}' 2>/dev/null)"`);
+      const reset = script.indexOf(': > "$CODEX_HOME/overdeck-available-skills.md"');
+      expect(reset).toBeGreaterThan(-1);
+      expect(script.indexOf('pan skills launch-settings --harness codex')).toBeGreaterThan(reset);
+    });
+
+    it('passes the file to the app-server host as optional', () => {
+      const script = generateLauncherScript(codexConfig({ codexMode: 'app-server', codexEffort: 'high' }));
+      expect(script).toContain(`--developer-instructions-file '/ctx/layers.md' --optional-developer-instructions-file '${AVAILABLE}'`);
+    });
+
+    it('leaves a remote Codex launch without the file or the flag', () => {
+      for (const codexMode of ['tui', 'app-server'] as const) {
+        const script = generateLauncherScript(codexConfig({ codexMode, codexEffort: 'high', spawnMode: 'remote' }));
+        expect(script).not.toContain('overdeck-available-skills.md');
+        expect(script).not.toContain('--optional-developer-instructions-file');
+      }
+    });
   });
 
   it('remote and ohmypi launchers get no skill-override step', () => {

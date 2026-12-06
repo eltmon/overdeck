@@ -63,6 +63,8 @@ Search on the Skills page matches a pack's id, its name, its author and its alia
 | `openmontage` | OpenMontage | `open montage`, `openmontageinc` |
 | `video-use` | Browser Use | `browser-use`, `browser use` |
 
+Packs added from any git url, not only the known packs above (for example `impeccable`, added with `pan skills pack add impeccable <url> --ref <ref>`), are listed and searchable too. `list_skill_packs` marks them `known: false`.
+
 Wherever you pass a pack id to add skills (`pan skills add --pack`, `pan handoff --pack`, the `add_skills` MCP tool), you can also pass an alias or the author when it has no spaces, for example `pan skills add self --pack poteto`. An exact pack id always wins, and a name that matches two added packs is refused with both ids. Packs outside this table (for example `impeccable`) match on their id and skills only.
 
 ## How packs turn on and off
@@ -835,6 +837,8 @@ The cache lives in `~/.overdeck/packs/` and can be rebuilt at any time, except t
 
 Packs apply to Overdeck-managed **Claude Code** and **Codex** sessions at their next launch, like other skill changes. A running Claude Code conversation can also load packs in place with `pan skills add` (see [Adding skills to a running conversation](#adding-skills-to-a-running-conversation)). Claude Code receives the pack as `--plugin-dir`; Codex gets a local `overdeck-packs` plugin marketplace in the agent's own `$CODEX_HOME`. Remote (Fly) launches and other harnesses get no packs. Pi gets no packs: it accepts `pan handoff --pack` and the dialog's Skills choices, but never applies them. A launch never touches the network: if the trusted commit is not cached, the launch skips that pack and prints `run pan skills pack sync <id>`. If Claude Code also has the same upstream plugin installed, the dashboard warns that its skills will appear twice. See [Authoring a skill pack](/guides/skill-pack-authoring) for what a mount contains.
 
+A managed Claude Code or Codex session also starts with a **Skills you can load** list: the added packs whose skills are off in that session, with each skill's name and a short description. An agent asked for one of those skills finds it there instead of saying it does not exist. A conversation loads the pack with the `add_skills` MCP tool (or `pan skills add self --pack <id>`); other agents ask you to turn the pack on, and it loads at their next launch. The list is taken when the session starts and is not updated after a pack loads in place.
+
 In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard turns packs on and off. On the Skills page it can also add the known packs listed under **Available packs** (see [Adding packs from the dashboard](#adding-packs-from-the-dashboard)); for any other pack it shows the `pan skills pack add` command. At project and issue level a pack and its skills keep the **Inherit / On / Off** control.
 
 ## Troubleshooting
@@ -843,6 +847,7 @@ In the dashboard, packs appear below the skill list on the Skills page, in proje
 |---|---|---|
 | Launch prints `[launcher] WARNING: skill pack <id> not cached; run pan skills pack sync <id>` and the pack is missing | The trusted commit is not in the cache; launches never fetch | `pan skills pack sync <id>`, then relaunch |
 | A pack skill is not visible to the agent | The pack or skill is off at the level that decides, the skill is opt-in, the harness is not Claude Code or Codex, or the launch is remote (Fly) | `pan skills list --project <key> --issue <id>`; turn on the pack (`--pack`) or the opt-in skill (`<pack>/<skill>`); packs apply only to Overdeck-managed Claude Code and Codex launches |
+| An agent says a skill from an added pack does not exist | The agent started before the pack was added, or its harness is not Claude Code or Codex | Ask it to call `list_skill_packs` with the skill name, or relaunch it |
 | A running agent did not pick up a change | Packs resolve at launch | `pan skills add <conversation> --pack <id>` loads them into a running Claude Code conversation in place; for Codex, or for packs that need launch-time settings, add `--restart` |
 | Skills appear twice (`video-edit` and `openmontage:video-edit`) | A copy of the skill is also installed in `~/.claude/skills` (for example a symlink into an OpenMontage clone, or an `npx skills` install), and that copy loads in every session | Remove the global copy, or keep the pack off |
 | The dashboard says the pack is also installed as a Claude plugin, so its skills will appear twice | Claude Code also has the same upstream plugin installed | Uninstall the Claude Code plugin, or keep the pack off |

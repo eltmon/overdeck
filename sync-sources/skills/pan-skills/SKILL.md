@@ -18,13 +18,17 @@ allowed-tools:
 
 ## When a skill you need is missing
 
-If the user asks for a skill that is not in your skill list (for example `hyperframes`, `remotion`, `media-use` or `video-use`), it may belong to a known pack that is not added on this machine. Run:
+If the user asks for a skill that is not in your skill list, do not say it does not exist until you have checked the skill packs. Check in this order:
 
-```bash
-pan skills pack list --offline
-```
+1. **A pack that is added but off.** The skill may be in a pack added on this machine that this session did not load. Run `pan skills list` (each pack skill shows as `pack/skill` with on or off), or call the `list_skill_packs` MCP tool with the skill name as `query`. A managed Claude Code or Codex session also starts with a "Skills you can load" list of these skills. In a conversation, load the pack with `pan skills add self --pack <id>` (or the `add_skills` tool). Other agents cannot load packs: tell the user which pack holds the skill; it loads at the next launch once it is turned on.
+2. **A custom pack.** A pack added from any git url (not a known pack, for example `impeccable`) shows in `list_skill_packs` with `known: false` and in `pan skills list`. It never appears under "Known packs not added".
+3. **A known pack that is not added** (for example `hyperframes`, `remotion`, `media-use` or `video-use`). Run:
 
-It prints "Known packs not added" with the exact command that adds each one, and each pack group's members that are not added. Tell the user which pack holds the skill and offer to add it. After they agree, run the command. Adding a pack trusts a pinned commit and turns nothing on.
+   ```bash
+   pan skills pack list --offline
+   ```
+
+   It prints "Known packs not added" with the exact command that adds each one, and each pack group's members that are not added. Tell the user which pack holds the skill and offer to add it. After they agree, run the command. Adding a pack trusts a pinned commit and turns nothing on.
 
 ## Known packs
 
