@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T23:16:24.135Z",
+  "updated": "2026-12-06T23:17:44.785Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -316,9 +316,18 @@
       "doneAt": "2026-12-06T23:16:15.847Z"
     },
     "docs-dashboard-auth-400": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6236",
-      "claimedAt": "2026-12-06T23:16:24.134Z"
+      "claimedAt": "2026-12-06T23:16:24.134Z",
+      "doneAt": "2026-12-06T23:17:44.785Z"
+    },
+    "docs-dashboard-auth-400.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:17:44.785Z"
+    },
+    "docs-dashboard-auth-400.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:17:44.785Z"
     }
   }
 }
