@@ -296,4 +296,26 @@ describe('tools/list titles and hints (PAN-6237)', () => {
       expect(listed.get(tool.name)?.annotations?.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
     }
   });
+
+  it('every tool has a unique, non-empty title of at most 40 characters and a name of at most 64', () => {
+    const titles = new Set<string>();
+    for (const tool of ALL_TOOLS) {
+      expect(tool.title.trim().length, tool.name).toBeGreaterThan(0);
+      expect(tool.title.length, tool.name).toBeLessThanOrEqual(40);
+      expect(titles.has(tool.title), `${tool.name}: duplicate title ${tool.title}`).toBe(false);
+      titles.add(tool.title);
+      expect(tool.name.length, tool.name).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it('every listed tool carries title equal to annotations.title and boolean hints', async () => {
+    const tools = await listAll();
+    expect(tools).toHaveLength(ALL_TOOLS.length);
+    for (const tool of tools) {
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.annotations?.title, tool.name).toBe(tool.title);
+      expect(typeof tool.annotations?.readOnlyHint, tool.name).toBe('boolean');
+      expect(typeof tool.annotations?.destructiveHint, tool.name).toBe('boolean');
+    }
+  });
 });

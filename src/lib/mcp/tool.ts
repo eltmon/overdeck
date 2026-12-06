@@ -21,7 +21,7 @@ export interface McpToolContext {
 export interface OverdeckTool {
   name: string;
   /** Display name for catalogs and clients (PAN-6237 D-2); emitted as Tool.title and annotations.title. */
-  title?: string;
+  title: string;
   description: string;
   inputSchema: Tool['inputSchema'];
   /** The scope of the route this tool calls; tools/list hides the tool from tokens without it (PAN-4927 D-14). */
