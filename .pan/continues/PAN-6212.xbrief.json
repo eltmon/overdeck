@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6212",
   "created": "2026-12-06T18:02:39.862Z",
-  "updated": "2026-12-06T19:03:08.550Z",
+  "updated": "2026-12-06T19:03:14.523Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "wire-subagents.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T19:03:14.522Z"
     }
   }
 }
