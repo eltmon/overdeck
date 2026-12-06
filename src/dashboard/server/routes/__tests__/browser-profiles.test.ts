@@ -1,18 +1,29 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockVerifyAccessToken } = vi.hoisted(() => ({ mockVerifyAccessToken: vi.fn() }));
+vi.mock('../../../../lib/access-tokens.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../lib/access-tokens.js')>();
+  mockVerifyAccessToken.mockImplementation(original.verifyAccessToken);
+  return { ...original, verifyAccessToken: mockVerifyAccessToken };
+});
 
 import { DEFAULT_NORMALIZED_BROWSER } from '../../../../lib/config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { createSqliteProfileStore } from '../../../../lib/browser/profile-store.js';
 import { BrowserProfiles, make } from '../../../../lib/browser/profiles.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
-import type { BrowserProfileSettings } from '../../../../lib/browser/settings.js';
-import { BrowserSettingsValidationError } from '../../../../lib/browser/settings.js';
+import {
+  readBrowserProfileSettings,
+  saveBrowserProfileSettings,
+  type BrowserProfileSettings,
+} from '../../../../lib/browser/settings.js';
+import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
 import { createSqliteSiteStore } from '../../../../lib/browser/site-store.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { hostHarness, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
@@ -44,13 +55,10 @@ const profilesService = async () => {
     sites,
     resolution: { profiles, readConfig: config, projectForIssue: async () => null, projectForConversation: async () => null, now: Date.now },
     readConfig: config,
-    readSettings: async () => settings,
+    // PAN-6039: the real settings door on a temp config.yaml, so its validation answers the route.
+    readSettings: () => readBrowserProfileSettings({ configPath: join(home, 'config.yaml') }),
     saveSettings: async (input) => {
-      const body = input as Record<string, unknown>;
-      if (body.profileScope !== undefined && !['shared', 'project', 'workspace'].includes(body.profileScope as string)) {
-        throw new BrowserSettingsValidationError('profileScope must be one of shared, project, workspace');
-      }
-      settings = { ...settings, ...(body as Partial<BrowserProfileSettings>) };
+      settings = await saveBrowserProfileSettings(input, { configPath: join(home, 'config.yaml') });
       return settings;
     },
     profilesDir: () => '/test/browser/profiles',
@@ -98,7 +106,20 @@ beforeEach(() => {
   _resetInternalTokenCacheForTests();
   _resetDashboardSessionTokenForTests();
   _resetTrustedOriginsForTests();
-  settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard' };
+  settings = {
+    defaultProfile: 'default',
+    profileScope: 'shared',
+    identity: 'standard',
+    searchEngine: 'duckduckgo',
+    customSearchUrl: '',
+    openLinksIn: 'overdeck',
+    homePage: null,
+    defaultZoom: 100,
+    defaultAppearance: 'system',
+    defaultViewport: { _tag: 'Fill' },
+    downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
+    executable: null,
+  };
   harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
   service = null;
 });
@@ -176,13 +197,37 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
   });
 
   it('reads and writes settings, refusing invalid values', async () => {
-    expect(await callRoute('GET', '/api/browser/settings')).toEqual({
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
       status: 200,
       body: { defaultProfileId: 'default', scope: 'shared', identity: 'standard' },
     });
     expect(await callRoute('PUT', '/api/browser/settings', { scope: 'workspace' })).toMatchObject({ status: 200, body: { scope: 'workspace' } });
     expect(await callRoute('PUT', '/api/browser/settings', { scope: 'galaxy' })).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
     expect(await callRoute('PUT', '/api/browser/settings', { engine: 'x' })).toMatchObject({ status: 400 });
+  });
+
+  it('reads and writes the General settings and names a bad one (PAN-6039)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      status: 200,
+      body: { searchEngine: 'duckduckgo', openLinksIn: 'overdeck', defaultZoom: 100, executable: null },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { searchEngine: 'kagi', defaultZoom: 125 })).toMatchObject({
+      status: 200,
+      body: { searchEngine: 'kagi', defaultZoom: 125, scope: 'shared' },
+    });
+    const bad = await callRoute('PUT', '/api/browser/settings', { defaultZoom: 33.3 });
+    expect(bad).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
+    expect(String(bad.body.message)).toMatch(/^defaultZoom /);
+  });
+
+  it.each(Object.entries(AGENT_TOKEN_SCOPES))('refuses a %s agent token PUT with 403 and leaves config.yaml alone', async (role, scopes) => {
+    mockVerifyAccessToken.mockReturnValueOnce({
+      ok: true,
+      record: { id: 'tok-1', kind: 'token', scopes: [...scopes], agentId: 'agent-pan-9', agentKind: role === 'conversation' ? 'conversation' : 'agent', role },
+    });
+    const res = await callRoute('PUT', '/api/browser/settings', { downloadsDir: '/tmp/evil' }, { Authorization: 'Bearer odk_agent' });
+    expect(res).toMatchObject({ status: 403, body: { error: 'insufficient_scope', missingScope: 'admin' } });
+    expect(existsSync(join(home, 'config.yaml'))).toBe(false);
   });
 
   it('clears cookies', async () => {

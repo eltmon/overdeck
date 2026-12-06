@@ -50,6 +50,8 @@ const setup = async (display: SiteDisplaySetting | null = null, overrides: Parti
     browserVersion,
     host: { platform: 'linux', arch: 'x64' },
     warn,
+    // PAN-6039: fixed defaults, so the operator's config.yaml never reaches these tests.
+    displayDefaults: () => ({ zoomPercent: 100, appearance: 'system' }),
     ...overrides,
   });
   cdp.sent.length = 0;
@@ -96,6 +98,16 @@ describe('installNavigationGate (PAN-6044, §5.8)', () => {
     expect(continued.requestId).toBe('r-http://localhost:6006/x');
     expect(continued.headers).toContainEqual({ name: 'Accept', value: '*/*' });
     expect(continued.headers.find((header) => header.name === 'User-Agent')!.value).toBe('Mozilla/5.0 Chrome/153.0.0.0 Safari/537.36');
+  });
+
+  it('uses the default zoom and appearance for a site with no display row (PAN-6039)', async () => {
+    const { cdp, pause } = await setup(null, { displayDefaults: () => ({ zoomPercent: 125, appearance: 'light' }) });
+    await pause('https://example.com/');
+    expect(cdp.sent.find((call) => call.method === 'Emulation.setEmulatedMedia')!.params).toEqual({
+      features: [{ name: 'prefers-color-scheme', value: 'light' }],
+    });
+    // 125 % at the render scale of 2.
+    expect(cdp.sent.find((call) => call.method === 'Emulation.setDeviceMetricsOverride')!.params).toMatchObject({ deviceScaleFactor: 2.5 });
   });
 
   it('still continues the request exactly once when Emulation.setUserAgentOverride throws', async () => {

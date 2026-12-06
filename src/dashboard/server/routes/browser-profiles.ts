@@ -11,8 +11,9 @@
  *   DELETE /api/browser/profiles/:profileId               → { closedTabs }
  *   POST   /api/browser/profiles/:profileId/clear-cookies { scope: 'all' | 'google' } → { removed, reloadedTabs }
  *   PUT    /api/browser/profile-bindings                  { scope, profileId: string | null } → { ok: true }
- *   GET    /api/browser/settings                          → { defaultProfileId, scope, identity }
- *   PUT    /api/browser/settings                          partial { defaultProfileId?, scope?, identity? } → same
+ *   GET    /api/browser/settings                          → { defaultProfileId, scope, identity, ...General, executable }
+ *   PUT    /api/browser/settings                          partial of the same → same (PAN-6039 adds the General keys
+ *                                                         and executable; a bad value is 400 invalid_settings naming it)
  *   POST   /api/browser/tabs/:tabId/reopen                { profileId } → 201 snapshot
  *
  * Errors: 400 invalid_name / same_profile / bad_request / invalid_settings, 404
@@ -31,6 +32,8 @@ import {
   BrowserProfiles,
   BrowserSameProfileError,
   BrowserSettingsError,
+  BROWSER_GENERAL_SETTING_KEYS,
+  type BrowserProfileSettingsView,
   type BrowserProfilesError,
 } from '../../../lib/browser/profiles.js';
 import { isServerBrowserError } from '../../../lib/browser/host-errors.js';
@@ -169,7 +172,7 @@ const getSettingsRoute = HttpRouter.add(
   })),
 );
 
-const SETTINGS_KEYS = ['defaultProfileId', 'scope', 'identity'];
+const SETTINGS_KEYS: readonly string[] = ['defaultProfileId', 'scope', 'identity', ...BROWSER_GENERAL_SETTING_KEYS];
 
 const putSettingsRoute = HttpRouter.add(
   'PUT',
@@ -179,7 +182,7 @@ const putSettingsRoute = HttpRouter.add(
     if (rejection) return rejection;
     const keys = Object.keys(body);
     if (keys.length === 0 || keys.some((key) => !SETTINGS_KEYS.includes(key))) {
-      return badRequest('Set at least one of defaultProfileId, scope, identity, and nothing else.');
+      return badRequest(`Set at least one of ${SETTINGS_KEYS.join(', ')}, and nothing else.`);
     }
     const profiles = yield* BrowserProfiles;
     return yield* answerProfiles(
@@ -187,6 +190,10 @@ const putSettingsRoute = HttpRouter.add(
         ...(body.defaultProfileId === undefined ? {} : { defaultProfileId: body.defaultProfileId as string }),
         ...(body.scope === undefined ? {} : { scope: body.scope as BrowserProfileScope }),
         ...(body.identity === undefined ? {} : { identity: body.identity as BrowserIdentityMode }),
+        // PAN-6039: the door validates these and names a bad one.
+        ...(Object.fromEntries(
+          BROWSER_GENERAL_SETTING_KEYS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]),
+        ) as Partial<BrowserProfileSettingsView>),
       }),
     );
   })),
