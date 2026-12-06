@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6212",
   "created": "2026-12-06T18:02:39.862Z",
-  "updated": "2026-12-06T18:13:58.637Z",
+  "updated": "2026-12-06T18:14:04.665Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "extract-line-events.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T18:13:58.637Z"
+    },
+    "line-stream": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:14:04.665Z"
     }
   }
 }
