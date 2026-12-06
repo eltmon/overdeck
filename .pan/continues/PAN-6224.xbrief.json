@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T21:45:20.057Z",
+  "updated": "2026-12-06T21:45:32.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "detector-fallthrough.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T21:45:20.057Z"
+    },
+    "detector-account-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6224",
+      "claimedAt": "2026-12-06T21:45:32.452Z"
     }
   }
 }
