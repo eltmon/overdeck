@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:13:39.384Z",
+  "updated": "2026-12-06T03:13:43.126Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "container-status-shared-ps.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T03:13:39.383Z"
+    },
+    "workspace-detail-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6174",
+      "claimedAt": "2026-12-06T03:13:43.126Z"
     }
   }
 }
