@@ -54,12 +54,18 @@ function setup() {
   const ctx = { storage: { sql }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
   const clock = { now: NOW };
   const accountCalls: AccountCall[] = [];
+  /** Every account DO and Linear request, in order. */
+  const order: string[] = [];
+  /** The account DO's answer to `/integration-event`. */
+  const eventAnswer: { next: () => Response | Promise<Response> } = { next: () => jsonAnswer({ delivered: true, label: 'Studio' }) };
   const DIRECTORY = {
     idFromString: (hex: string) => ({ hex }),
     get: (id: { hex: string }) => ({
       fetch: async (url: string, init?: RequestInit) => {
-        accountCalls.push({ doId: id.hex, path: new URL(url).pathname, body: JSON.parse(String(init?.body ?? 'null')) });
-        return jsonAnswer({ ok: true });
+        const path = new URL(url).pathname;
+        accountCalls.push({ doId: id.hex, path, body: JSON.parse(String(init?.body ?? 'null')) });
+        order.push(`account:${path}`);
+        return path === '/integration-event' ? eventAnswer.next() : jsonAnswer({ ok: true });
       },
     }),
   } as unknown as DurableObjectNamespace;
@@ -68,6 +74,7 @@ function setup() {
     graphql: [] as Answer[],
     tokenRequests: [] as URLSearchParams[],
     graphqlAuth: [] as Array<string | null>,
+    graphqlBodies: [] as Array<{ query: string; variables: Record<string, unknown> }>,
     revoked: [] as Array<string | null>,
   };
   async function take(queue: Answer[]): Promise<Response> {
@@ -79,12 +86,14 @@ function setup() {
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const body = typeof init?.body === 'string' ? init.body : '';
+    order.push(`linear:${new URL(url).pathname}`);
     if (url === LINEAR_TOKEN_URL) {
       linear.tokenRequests.push(new URLSearchParams(body));
       return take(linear.token);
     }
     if (url === LINEAR_GRAPHQL_URL) {
       linear.graphqlAuth.push(new Headers(init?.headers).get('authorization'));
+      linear.graphqlBodies.push(JSON.parse(body) as { query: string; variables: Record<string, unknown> });
       return take(linear.graphql);
     }
     if (url === LINEAR_REVOKE_URL) {
@@ -105,7 +114,7 @@ function setup() {
   function host(over: Partial<Env> = {}): IntegrationInstallHost {
     return new IntegrationInstallHost(ctx, { ...baseEnv, ...over } as unknown as Env, deps);
   }
-  return { db, waits, clock, accountCalls, linear, host, h: host() };
+  return { db, waits, clock, accountCalls, order, eventAnswer, linear, host, h: host() };
 }
 
 async function post(host: IntegrationInstallHost, path: string, body: unknown, accountDoId?: string): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -496,5 +505,252 @@ describe('IntegrationInstallHost /revoked (PAN-6140 WI-5, D-6140-20)', () => {
   it('answers not_installed when there is no install', async () => {
     const t = setup();
     expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'not_installed' } });
+  });
+});
+
+const SESSION = 'session-1';
+
+function createdEvent(over: { creatorId?: string | null; sessionId?: string; organizationId?: string } = {}): Record<string, unknown> {
+  const agentSession: Record<string, unknown> = { id: over.sessionId ?? SESSION, issue: { id: 'issue-1', title: 'Fix the thing' } };
+  if (over.creatorId !== null) agentSession['creatorId'] = over.creatorId ?? 'user-1';
+  return {
+    kind: 'created',
+    body: JSON.stringify({ type: 'AgentSessionEvent', action: 'created', organizationId: over.organizationId ?? 'org-1', agentSession }),
+  };
+}
+
+function promptedEvent(userId: string, activityId = 'activity-1'): Record<string, unknown> {
+  return {
+    kind: 'prompted',
+    body: JSON.stringify({
+      type: 'AgentSessionEvent',
+      action: 'prompted',
+      organizationId: 'org-1',
+      agentSession: { id: SESSION, creatorId: 'user-1' },
+      agentActivity: { id: activityId, userId, content: { type: 'prompt', body: 'please also do X' } },
+    }),
+  };
+}
+
+const ACTIVITY_OK = (): Response => jsonAnswer({ data: { agentActivityCreate: { success: true } } });
+
+/** The `content` of every agentActivityCreate the stub Linear API received. */
+function activities(t: ReturnType<typeof setup>): unknown[] {
+  return t.linear.graphqlBodies
+    .filter((b) => b.query.includes('agentActivityCreate'))
+    .map((b) => (b.variables['input'] as { content: unknown }).content);
+}
+
+async function installed(): Promise<ReturnType<typeof setup>> {
+  const t = setup();
+  await post(t.h, INSTALL_PATHS.install, installBody());
+  return t;
+}
+
+describe('IntegrationInstallHost /event (PAN-6140 WI-6)', () => {
+  it('forwards an allowed created event once, then posts "Sent to Studio." after the forward', async () => {
+    const t = await installed();
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    t.linear.graphql.push(ACTIVITY_OK());
+    t.order.length = 0;
+
+    const res = await post(t.h, INSTALL_PATHS.event, createdEvent({ creatorId: 'user-2' }));
+    expect(res).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    // The forward is the last request before the answer; Linear is not called on the response path.
+    expect(t.order).toEqual(['account:/integration-event']);
+    await Promise.all(t.waits);
+    expect(t.order).toEqual(['account:/integration-event', 'linear:/graphql']);
+    expect(activities(t)).toEqual([{ type: 'thought', body: 'Sent to Studio.' }]);
+    expect(t.linear.graphqlBodies[0]?.variables['input']).toMatchObject({ agentSessionId: SESSION });
+
+    const forwards = t.accountCalls.filter((c) => c.path === '/integration-event');
+    expect(forwards).toHaveLength(1);
+    const forward = forwards[0]?.body as Record<string, unknown>;
+    expect(forward).toMatchObject({ provider: 'linear', workspaceId: 'org-1', environmentId: ENV_1, sessionId: SESSION, kind: 'created' });
+    const envelope = JSON.parse(Buffer.from(String(forward['plaintextB64']), 'base64').toString('utf8')) as Record<string, unknown>;
+    expect(envelope).toMatchObject({ v: 1, provider: 'linear', workspaceId: 'org-1', receivedAt: NOW, kind: 'created', sessionId: SESSION, actorId: 'user-2' });
+    expect(envelope['eventId']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(envelope['body']).toBe(createdEvent({ creatorId: 'user-2' })['body']);
+  });
+
+  it('answers duplicate to a redelivery of the same session and forwards nothing', async () => {
+    const t = await installed();
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent())).body).toEqual({ outcome: 'forwarded' });
+    expect(await post(t.h, INSTALL_PATHS.event, createdEvent())).toEqual({ status: 200, body: { outcome: 'duplicate' } });
+    await Promise.all(t.waits);
+    expect(t.accountCalls.filter((c) => c.path === '/integration-event')).toHaveLength(1);
+    expect(activities(t)).toHaveLength(1);
+  });
+
+  it('answers duplicate to a delivery that arrives while the same event is still being forwarded', async () => {
+    const t = await installed();
+    let release!: (res: Response) => void;
+    t.eventAnswer.next = () => new Promise<Response>((resolve) => { release = resolve; });
+    t.linear.graphql.push(ACTIVITY_OK());
+    const first = post(t.h, INSTALL_PATHS.event, createdEvent());
+    await settle();
+    expect(await post(t.h, INSTALL_PATHS.event, createdEvent())).toEqual({ status: 200, body: { outcome: 'duplicate' } });
+    expect(t.accountCalls.filter((c) => c.path === '/integration-event')).toHaveLength(1);
+    release(jsonAnswer({ delivered: true, label: 'Studio' }));
+    expect((await first).body).toEqual({ outcome: 'forwarded' });
+  });
+
+  it('dedupes prompted events by activity id, not by session', async () => {
+    const t = await installed();
+    t.eventAnswer.next = () => jsonAnswer({ delivered: true, label: 'Studio' });
+    expect((await post(t.h, INSTALL_PATHS.event, promptedEvent('user-1', 'activity-1'))).body).toEqual({ outcome: 'forwarded' });
+    expect((await post(t.h, INSTALL_PATHS.event, promptedEvent('user-1', 'activity-2'))).body).toEqual({ outcome: 'forwarded' });
+    expect((await post(t.h, INSTALL_PATHS.event, promptedEvent('user-1', 'activity-1'))).body).toEqual({ outcome: 'duplicate' });
+    await Promise.all(t.waits);
+    // A delivered prompted event posts no status reply.
+    expect(activities(t)).toEqual([]);
+  });
+
+  it('forgets dedupe keys after 24 hours', async () => {
+    const t = await installed();
+    t.linear.graphql.push(ACTIVITY_OK(), ACTIVITY_OK());
+    await post(t.h, INSTALL_PATHS.event, createdEvent());
+    t.clock.now = NOW + 86_400_000;
+    // The stored access token is now expiring, so the status post refreshes it first.
+    t.linear.token.push(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent())).body).toEqual({ outcome: 'forwarded' });
+    await Promise.all(t.waits);
+  });
+
+  it('refuses a prompted event from a user who is not allowlisted and names the installer', async () => {
+    const t = await installed();
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect(await post(t.h, INSTALL_PATHS.event, promptedEvent('stranger'))).toEqual({ status: 200, body: { outcome: 'refused' } });
+    await Promise.all(t.waits);
+    expect(t.accountCalls.filter((c) => c.path === '/integration-event')).toHaveLength(0);
+    expect(activities(t)).toEqual([{
+      type: 'response',
+      body: "Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask Ada to add you in Overdeck Settings → Anywhere → Integrations.",
+    }]);
+    // The refusal is recorded, so a redelivery is a duplicate.
+    expect((await post(t.h, INSTALL_PATHS.event, promptedEvent('stranger'))).body).toEqual({ outcome: 'duplicate' });
+  });
+
+  it('refuses a created event with no creatorId', async () => {
+    const t = await installed();
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent({ creatorId: null }))).body).toEqual({ outcome: 'refused' });
+    await Promise.all(t.waits);
+    expect(t.accountCalls.filter((c) => c.path === '/integration-event')).toHaveLength(0);
+    expect(activities(t)).toEqual([{ type: 'response', body: expect.stringContaining('Ask Ada to add you') }]);
+  });
+
+  it('posts "Queued: Studio is offline" when a created event is held', async () => {
+    const t = await installed();
+    t.eventAnswer.next = () => jsonAnswer({ delivered: false, label: 'Studio' });
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent())).body).toEqual({ outcome: 'held' });
+    await Promise.all(t.waits);
+    expect(activities(t)).toEqual([{ type: 'thought', body: 'Queued: Studio is offline. Work starts when it reconnects (within 24 hours).' }]);
+  });
+
+  it('posts the prompted queued text when a prompted event is held', async () => {
+    const t = await installed();
+    t.eventAnswer.next = () => jsonAnswer({ delivered: false, label: 'Studio' });
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect((await post(t.h, INSTALL_PATHS.event, promptedEvent('user-1'))).body).toEqual({ outcome: 'held' });
+    await Promise.all(t.waits);
+    expect(activities(t)).toEqual([{ type: 'thought', body: 'Queued: Studio is offline. Your reply is delivered when it reconnects.' }]);
+  });
+
+  it('answers 500 forward_failed without recording the key, so a retry forwards', async () => {
+    const t = await installed();
+    t.eventAnswer.next = () => jsonAnswer({ error: 'boom' }, 500);
+    expect(await post(t.h, INSTALL_PATHS.event, createdEvent())).toEqual({ status: 500, body: { error: 'forward_failed' } });
+    expect(t.waits).toEqual([]);
+    t.eventAnswer.next = () => jsonAnswer({ delivered: true, label: 'Studio' });
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect(await post(t.h, INSTALL_PATHS.event, createdEvent())).toEqual({ status: 200, body: { outcome: 'forwarded' } });
+    expect(t.accountCalls.filter((c) => c.path === '/integration-event')).toHaveLength(2);
+    await Promise.all(t.waits);
+  });
+
+  it('answers 500 forward_failed when the account DO stub throws', async () => {
+    const t = await installed();
+    t.eventAnswer.next = () => { throw new Error('stub down'); };
+    expect(await post(t.h, INSTALL_PATHS.event, createdEvent())).toEqual({ status: 500, body: { error: 'forward_failed' } });
+  });
+
+  it('posts the unknown-machine error on 404 and the queue-full error on 429, recording the key', async () => {
+    const t = await installed();
+    t.eventAnswer.next = () => jsonAnswer({ error: 'unknown_machine' }, 404);
+    t.linear.graphql.push(ACTIVITY_OK(), ACTIVITY_OK());
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent({ sessionId: 'session-a' }))).body).toEqual({ outcome: 'no_machine' });
+    t.eventAnswer.next = () => jsonAnswer({ error: 'full', label: 'Studio' }, 429);
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent({ sessionId: 'session-b' }))).body).toEqual({ outcome: 'full' });
+    await Promise.all(t.waits);
+    expect(activities(t)).toEqual([
+      { type: 'error', body: 'The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations.' },
+      { type: 'error', body: "Overdeck's queue for Studio is full, so this was not delivered. Try again later." },
+    ]);
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent({ sessionId: 'session-a' }))).body).toEqual({ outcome: 'duplicate' });
+  });
+
+  it('answers not_installed with no install, a reconnect install or another organization', async () => {
+    const t = setup();
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent())).body).toEqual({ outcome: 'not_installed' });
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent({ organizationId: 'org-2' }))).body).toEqual({ outcome: 'not_installed' });
+    t.db.prepare(`UPDATE install SET status = 'reconnect', access_ct = NULL, refresh_ct = NULL, access_expires_at = NULL`).run();
+    expect((await post(t.h, INSTALL_PATHS.event, createdEvent())).body).toEqual({ outcome: 'not_installed' });
+    expect(t.accountCalls.filter((c) => c.path === '/integration-event')).toHaveLength(0);
+  });
+
+  it('answers 400 to a malformed event body', async () => {
+    const t = await installed();
+    for (const body of [{ kind: 'updated', body: '{}' }, { kind: 'created', body: 'not json' }, { kind: 'created', body: '{}' }, { kind: 'prompted', body: JSON.stringify({ agentSession: { id: SESSION } }) }]) {
+      expect((await post(t.h, INSTALL_PATHS.event, body)).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('retries a status post once with a refreshed token after a 401, and logs a failure without retrying', async () => {
+    const t = await installed();
+    t.linear.graphql.push(jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401), ACTIVITY_OK());
+    t.linear.token.push(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+    await post(t.h, INSTALL_PATHS.event, createdEvent({ sessionId: 'session-a' }));
+    await Promise.all(t.waits);
+    expect(t.linear.graphqlAuth).toEqual(['Bearer ACCESS-PLAIN-1', 'Bearer ACCESS-PLAIN-2']);
+    expect(t.linear.tokenRequests).toHaveLength(1);
+
+    t.linear.graphql.push(new Response('down', { status: 503 }));
+    const logs: string[] = [];
+    const original = console.log;
+    console.log = (line: string) => { logs.push(line); };
+    try {
+      await post(t.h, INSTALL_PATHS.event, createdEvent({ sessionId: 'session-b' }));
+      await Promise.all(t.waits);
+    } finally {
+      console.log = original;
+    }
+    expect(t.linear.graphqlAuth).toHaveLength(3);
+    expect(logs.some((l) => l.includes('linear-activity') && l.includes('failed_unavailable'))).toBe(true);
+    for (const line of logs) {
+      expect(line).not.toContain('Ada');
+      expect(line).not.toContain('ACCESS-PLAIN');
+      expect(line).not.toContain('Fix the thing');
+    }
+  });
+});
+
+describe('IntegrationInstallHost /expired (PAN-6140 WI-6, D-6140-9)', () => {
+  it('posts the expiry error naming the machine', async () => {
+    const t = await installed();
+    t.linear.graphql.push(ACTIVITY_OK());
+    expect(await post(t.h, INSTALL_PATHS.expired, { sessionId: SESSION, label: 'Studio' })).toEqual({ status: 200, body: { outcome: 'posted' } });
+    await Promise.all(t.waits);
+    expect(activities(t)).toEqual([{ type: 'error', body: 'Studio did not reconnect within 24 hours, so nothing ran. Delegate the issue again once it is online.' }]);
+    expect(t.linear.graphqlBodies[0]?.variables['input']).toMatchObject({ agentSessionId: SESSION });
+  });
+
+  it('posts nothing without an active install', async () => {
+    const t = setup();
+    expect((await post(t.h, INSTALL_PATHS.expired, { sessionId: SESSION, label: 'Studio' })).body).toEqual({ outcome: 'not_installed' });
+    expect(t.waits).toEqual([]);
   });
 });

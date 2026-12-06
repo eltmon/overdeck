@@ -7,18 +7,22 @@
  * is the only place that refreshes the workspace's tokens: one in-memory single-flight promise stops
  * two callers from spending one refresh token twice (FR-6).
  *
- * Paths (section 8): `/install`, `/token`, `/status`, `/allowlist`, `/uninstall` and `/revoked`.
+ * Paths (section 8): `/install`, `/token`, `/status`, `/allowlist`, `/uninstall`, `/revoked`, `/event`
+ * and `/expired`. `/event` answers before any Linear call (D-6140-5): it dedupes (D-6140-7),
+ * authorizes the actor (D-6140-4), forwards the envelope to the account DO, and only then posts the
+ * fixed status reply (FR-10) inside `ctx.waitUntil`.
  * `/token`, `/status`, `/allowlist` and `/uninstall` answer 404 `unknown_install` unless the caller's
  * `HDR_ACCOUNT_DO` names the owning account DO.
  */
-import type { IntegrationInstallView, IntegrationUser } from '../../../../packages/contracts/src/connect.ts';
-import { INTEGRATION_ALLOWLIST_MAX } from '../../../../packages/contracts/src/connect.ts';
+import type { IntegrationEventEnvelope, IntegrationInstallView, IntegrationUser } from '../../../../packages/contracts/src/connect.ts';
+import { INTEGRATION_ALLOWLIST_MAX, INTEGRATION_HOLD_MS } from '../../../../packages/contracts/src/connect.ts';
 import type { Deps, Env, LinearConfig } from '../env.ts';
 import { HDR_ACCOUNT_DO, INSTALL_PATHS, INTERNAL, parseLinearConfig } from '../env.ts';
 import { json } from '../http.ts';
+import { bytesToBase64 } from '../inbox.ts';
 import { logFrame } from '../log.ts';
-import type { LinearApiContext } from './linear-api.ts';
-import { graphql, LinearUnauthorized, LinearUnavailable, refreshTokens, revokeToken } from './linear-api.ts';
+import type { LinearActivityContent, LinearApiContext } from './linear-api.ts';
+import { createActivity, graphql, LinearGraphqlError, LinearUnauthorized, LinearUnavailable, refreshTokens, revokeToken } from './linear-api.ts';
 import type { TokenKeySet } from './token-crypto.ts';
 import { decryptToken, encryptToken, parseTokenKeys } from './token-crypto.ts';
 
@@ -75,8 +79,25 @@ type RefreshResult = TokenResult | { readonly ok: false; readonly error: 'invali
 
 class BadRequest extends Error {}
 
+/** FR-7 and FR-10: the fixed texts the Worker posts into a Linear agent session. */
+export const STATUS_TEXT = {
+  refused: (installer: string) =>
+    `Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask ${installer} to add you in Overdeck Settings → Anywhere → Integrations.`,
+  sent: (label: string) => `Sent to ${label}.`,
+  queuedCreated: (label: string) => `Queued: ${label} is offline. Work starts when it reconnects (within 24 hours).`,
+  queuedPrompted: (label: string) => `Queued: ${label} is offline. Your reply is delivered when it reconnects.`,
+  full: (label: string) => `Overdeck's queue for ${label} is full, so this was not delivered. Try again later.`,
+  unknownMachine: 'The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations.',
+  expired: (label: string) => `${label} did not reconnect within 24 hours, so nothing ran. Delegate the issue again once it is online.`,
+} as const;
+
+/** Used in a status text when the account DO's answer names no machine label. */
+const FALLBACK_LABEL = 'the target machine';
+
 export class IntegrationInstallHost {
   private refreshing: Promise<RefreshResult> | null = null;
+  /** Dedupe keys of events being processed right now (D-6140-7). */
+  private readonly inFlight = new Set<string>();
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -99,6 +120,8 @@ export class IntegrationInstallHost {
         case INSTALL_PATHS.allowlist: return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
         case INSTALL_PATHS.uninstall: return await this.uninstall(linear, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
         case INSTALL_PATHS.revoked: return await this.revoked(linear, await readBody(req));
+        case INSTALL_PATHS.event: return await this.event(linear, await readBody(req));
+        case INSTALL_PATHS.expired: return this.expired(linear, await readBody(req));
         default: return json({ error: 'not_found' }, 404);
       }
     } catch (err) {
@@ -339,6 +362,155 @@ export class IntegrationInstallHost {
     return json({ outcome: 'deleted' });
   }
 
+  /** One verified Linear AgentSessionEvent (section 8 `/event`, WI-6 steps 1-5). */
+  private async event(linear: Linear, request: Record<string, unknown>): Promise<Response> {
+    const kind = request['kind'];
+    const text = request['body'];
+    if ((kind !== 'created' && kind !== 'prompted') || typeof text !== 'string') throw new BadRequest();
+    const payload = parseJsonObject(text);
+    const session = payload['agentSession'];
+    if (!isObject(session)) throw new BadRequest();
+    const sessionId = field(session, 'id', ID_RE);
+    const activity = payload['agentActivity'];
+    let key: string;
+    let actor: unknown;
+    if (kind === 'created') {
+      key = `created:${sessionId}`;
+      actor = session['creatorId'];
+    } else {
+      if (!isObject(activity)) throw new BadRequest();
+      key = `prompted:${field(activity, 'id', ID_RE)}`;
+      actor = activity['userId'];
+    }
+
+    // Step 1: the install.
+    const row = this.row();
+    if (row === null || row.status !== 'active' || payload['organizationId'] !== row.workspace_id) return json({ outcome: 'not_installed' });
+
+    // Step 2: dedupe.
+    const now = this.deps.now();
+    this.ctx.storage.sql.exec('DELETE FROM seen_deliveries WHERE at <= ?', now - INTEGRATION_HOLD_MS);
+    const seen = this.ctx.storage.sql.exec<{ key: string }>('SELECT key FROM seen_deliveries WHERE key = ?', key).toArray().length > 0;
+    if (seen || this.inFlight.has(key)) return json({ outcome: 'duplicate' });
+    this.inFlight.add(key);
+    try {
+      // Step 3: authorize the actor (D-6140-4, D-6140-12).
+      if (typeof actor !== 'string' || !this.allowed(row, actor)) {
+        this.recordSeen(key, now);
+        this.postStatus(linear, row, sessionId, { type: 'response', body: STATUS_TEXT.refused(row.installer_name) });
+        logFrame('linear-event', row.environment_id, 'refused');
+        return json({ outcome: 'refused' });
+      }
+
+      // Step 4: forward to the account DO, which seals it to the target machine.
+      const envelope: IntegrationEventEnvelope = {
+        v: 1,
+        eventId: crypto.randomUUID(),
+        provider: PROVIDER,
+        workspaceId: row.workspace_id,
+        receivedAt: now,
+        kind,
+        sessionId,
+        actorId: actor,
+        body: text,
+      };
+      let res: Response;
+      try {
+        res = await this.callAccountRaw(row.account_do_id, INTERNAL.integrationEvent, {
+          provider: PROVIDER,
+          workspaceId: row.workspace_id,
+          environmentId: row.environment_id,
+          sessionId,
+          kind,
+          plaintextB64: bytesToBase64(new TextEncoder().encode(JSON.stringify(envelope))),
+        });
+      } catch {
+        logFrame('linear-event', row.environment_id, 'forward_failed');
+        return json({ error: 'forward_failed' }, 500);
+      }
+      const answer = await readAnswer(res);
+      const label = typeof answer['label'] === 'string' && answer['label'] !== '' ? answer['label'] : FALLBACK_LABEL;
+      if (res.status === 404) {
+        this.recordSeen(key, now);
+        this.postStatus(linear, row, sessionId, { type: 'error', body: STATUS_TEXT.unknownMachine });
+        logFrame('linear-event', row.environment_id, 'no_machine');
+        return json({ outcome: 'no_machine' });
+      }
+      if (res.status === 429) {
+        this.recordSeen(key, now);
+        this.postStatus(linear, row, sessionId, { type: 'error', body: STATUS_TEXT.full(label) });
+        logFrame('linear-event', row.environment_id, 'full');
+        return json({ outcome: 'full' });
+      }
+      if (res.status !== 200 || typeof answer['delivered'] !== 'boolean') {
+        logFrame('linear-event', row.environment_id, 'forward_failed');
+        return json({ error: 'forward_failed' }, 500);
+      }
+
+      // Step 5: forwarded; the status reply follows the answer.
+      const delivered = answer['delivered'];
+      this.recordSeen(key, now);
+      if (kind === 'created') {
+        this.postStatus(linear, row, sessionId, { type: 'thought', body: delivered ? STATUS_TEXT.sent(label) : STATUS_TEXT.queuedCreated(label) });
+      } else if (!delivered) {
+        this.postStatus(linear, row, sessionId, { type: 'thought', body: STATUS_TEXT.queuedPrompted(label) });
+      }
+      const outcome = delivered ? 'forwarded' : 'held';
+      logFrame('linear-event', row.environment_id, outcome);
+      return json({ outcome });
+    } finally {
+      this.inFlight.delete(key);
+    }
+  }
+
+  /** D-6140-9: a held `created` event expired, so tell the session nothing ran. */
+  private expired(linear: Linear, body: Record<string, unknown>): Response {
+    const sessionId = field(body, 'sessionId', ID_RE);
+    const label = name(body['label']);
+    const row = this.row();
+    if (row === null || row.status !== 'active') return json({ outcome: 'not_installed' });
+    this.postStatus(linear, row, sessionId, { type: 'error', body: STATUS_TEXT.expired(label) });
+    return json({ outcome: 'posted' });
+  }
+
+  private allowed(row: InstallRow, actor: string): boolean {
+    if (actor === row.installer_id) return true;
+    return this.ctx.storage.sql.exec<{ user_id: string }>('SELECT user_id FROM allowlist WHERE user_id = ?', actor).toArray().length > 0;
+  }
+
+  private recordSeen(key: string, now: number): void {
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO seen_deliveries (key, at) VALUES (?, ?)', key, now);
+  }
+
+  /** Posts one status activity after the answer (D-6140-5); a failure is logged and never retried. */
+  private postStatus(linear: Linear, row: InstallRow, sessionId: string, content: LinearActivityContent): void {
+    this.ctx.waitUntil(this.post(linear, row.environment_id, sessionId, content));
+  }
+
+  private async post(linear: Linear, environmentId: string, sessionId: string, content: LinearActivityContent): Promise<void> {
+    try {
+      let token = await this.currentToken(linear, false);
+      for (let attempt = 0; ; attempt++) {
+        if (!token.ok) {
+          logFrame('linear-activity', environmentId, `failed_${token.error}`);
+          return;
+        }
+        try {
+          await createActivity(linear.api, token.accessToken, sessionId, content);
+          return;
+        } catch (err) {
+          if (!(err instanceof LinearUnauthorized) || attempt > 0) throw err;
+        }
+        token = await this.currentToken(linear, true);
+      }
+    } catch (err) {
+      const reason = err instanceof LinearUnauthorized ? 'unauthorized'
+        : err instanceof LinearUnavailable ? 'unavailable'
+          : err instanceof LinearGraphqlError ? 'graphql' : 'error';
+      logFrame('linear-activity', environmentId, `failed_${reason}`);
+    }
+  }
+
   private view(row: InstallRow): IntegrationInstallView {
     return {
       provider: PROVIDER,
@@ -379,14 +551,18 @@ export class IntegrationInstallHost {
   }
 
   private async callAccount(accountDoId: string, path: string, body: unknown): Promise<void> {
+    const res = await this.callAccountRaw(accountDoId, path, body);
+    await res.body?.cancel();
+    if (!res.ok) throw new Error(`account DO ${path} answered ${res.status}`);
+  }
+
+  private callAccountRaw(accountDoId: string, path: string, body: unknown): Promise<Response> {
     const stub = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromString(accountDoId));
-    const res = await stub.fetch('https://directory' + path, {
+    return stub.fetch('https://directory' + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    await res.body?.cancel();
-    if (!res.ok) throw new Error(`account DO ${path} answered ${res.status}`);
   }
 
   private linear(): Linear | null {
@@ -408,8 +584,33 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
   } catch {
     throw new BadRequest();
   }
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new BadRequest();
-  return body as Record<string, unknown>;
+  if (!isObject(body)) throw new BadRequest();
+  return body;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseJsonObject(text: string): Record<string, unknown> {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new BadRequest();
+  }
+  if (!isObject(value)) throw new BadRequest();
+  return value;
+}
+
+/** The account DO's JSON answer, or {} when it has none. */
+async function readAnswer(res: Response): Promise<Record<string, unknown>> {
+  try {
+    const value: unknown = await res.json();
+    return isObject(value) ? value : {};
+  } catch {
+    return {};
+  }
 }
 
 function field(body: Record<string, unknown>, key: string, re: RegExp): string {
