@@ -12,6 +12,7 @@ import {
   ChannelOpenError,
   type InitiatorDone,
   type InitiatorOptions,
+  RESPONDER_CLOSED_CAUSE,
   runInitiatorHandshake,
   withDeadline,
 } from '../initiator.js';
@@ -145,6 +146,51 @@ describe('runInitiatorHandshake', () => {
     const done = await open(initiator, { mode: 'link', localKey, remoteKeyHex });
     expect(done.channel).toEqual({ mode: 'link', remoteKeyHex, pairingId: null });
     expect(done.leftover.byteLength).toBe(0);
+  });
+
+  it('a link responder that closes before message 2 rejects with identity-refused and cause responder-closed', async () => {
+    const [initiator, responder] = pair();
+    const remoteKeyHex = toHex(dh.generateKeyPair().publicKey);
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH);
+      await reader.readFrame();
+      reader.detach();
+      // end() reaches the initiator as 'end'; destroy() on a duplexPair end does not.
+      responder.end();
+    })();
+
+    const error = await open(initiator, { mode: 'link', localKey: dh.generateKeyPair(), remoteKeyHex }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('identity-refused');
+    expect((error as ChannelOpenError).detail.cause).toBe(RESPONDER_CLOSED_CAUSE);
+  });
+
+  it('a message 2 that does not decrypt rejects with identity-refused and no cause', async () => {
+    const [initiator, responder] = pair();
+    const localKey = dh.generateKeyPair();
+    const responderKey = dh.generateKeyPair();
+    const remoteKeyHex = toHex(responderKey.publicKey);
+
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH);
+      const handshake = ikResponder(responderKey, prologueFor('link', null));
+      const message1 = await reader.readFrame();
+      if (message1.kind !== 'message') throw new Error('expected message 1');
+      handshake.recv(message1.payload);
+      reader.detach();
+      // A genuine message 2, with its last byte flipped so the initiator's AEAD check fails
+      // (readFrame still succeeds: this is not a close).
+      const message2 = handshake.send();
+      message2[message2.length - 1] = (message2[message2.length - 1]! ^ 0xff) & 0xff;
+      responder.write(encodeFrame(message2));
+    })();
+
+    const error = await open(initiator, { mode: 'link', localKey, remoteKeyHex }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('identity-refused');
+    expect((error as ChannelOpenError).detail.cause).toBeUndefined();
   });
 
   it.each<[Refusal, string]>([

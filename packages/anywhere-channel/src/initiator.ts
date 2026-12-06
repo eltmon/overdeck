@@ -40,6 +40,9 @@ import {
 
 export const DEFAULT_OPEN_TIMEOUT_MS = 10_000;
 
+/** PAN-6156: `detail.cause` of a link-mode `identity-refused` that was a bare close, not a decrypt failure. */
+export const RESPONDER_CLOSED_CAUSE = 'responder-closed';
+
 export type ChannelOpenErrorCode =
   | 'unreachable'
   | 'timeout'
@@ -252,7 +255,9 @@ async function readMessage(reader: FrameReader, mode: ChannelMode, { first = fal
       // The responder dropped us without a refusal: in link mode it could not
       // decrypt message 1 (it does not hold the key we pinned).
       if (mode === 'link') {
-        throw new ChannelOpenError('identity-refused', 'Responder closed the connection before proving the pinned machine key');
+        // A machine that holds another key closes without a refusal, and so does a closed or replaced
+        // connection: the cause lets the phone retry before it blames the key (PAN-6156 D-2, D-3).
+        throw new ChannelOpenError('identity-refused', 'Responder closed the connection before proving the pinned machine key', { cause: RESPONDER_CLOSED_CAUSE });
       }
       if (mode === 'connector-request' && first) {
         throw new ChannelOpenError(
