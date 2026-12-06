@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:18:39.593Z",
+  "updated": "2026-12-06T03:18:43.419Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "workspace-detail-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T03:18:39.592Z"
+    },
+    "agents-listing-git-status": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6174",
+      "claimedAt": "2026-12-06T03:18:43.418Z"
     }
   }
 }
