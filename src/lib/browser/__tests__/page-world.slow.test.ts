@@ -76,6 +76,9 @@ describe('page-world script against real Chromium (PAN-6040 CP-3, CP-F)', () => 
       ).result.value as boolean;
     expect(await expandos(object.objectId!)).toBe(true);
     expect(await expandos(inIsolated.result.objectId!)).toBe(false);
+    // element-capture.ts resolves without a context id: the frame's default world must be the main one.
+    const byDefault = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendNodeId });
+    expect(await expandos(byDefault.object.objectId!)).toBe(true);
 
     const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', {
       objectId: object.objectId!,
