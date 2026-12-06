@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:24:09.194Z",
+  "updated": "2026-12-06T03:28:37.201Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,9 +134,22 @@
       "doneAt": "2026-12-06T03:24:04.730Z"
     },
     "tmux-inventory-one-list-panes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6174",
-      "claimedAt": "2026-12-06T03:24:09.194Z"
+      "claimedAt": "2026-12-06T03:24:09.194Z",
+      "doneAt": "2026-12-06T03:28:37.200Z"
+    },
+    "tmux-inventory-one-list-panes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:28:37.200Z"
+    },
+    "tmux-inventory-one-list-panes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:28:37.200Z"
+    },
+    "tmux-inventory-one-list-panes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:28:37.200Z"
     }
   }
 }
