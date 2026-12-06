@@ -12,6 +12,12 @@ import {
   paneHasBlockingChoiceMenu,
 } from '../../src/lib/pane-choice-menu.js'
 import { CLAUDE_TRUST_DIALOG_BACKSTOP, CLAUDE_TRUST_DIALOG_PLAIN } from '../fixtures/claude-trust-dialog.js'
+import {
+  CLAUDE_ACCOUNT_DIALOG,
+  CLAUDE_ACCOUNT_DIALOG_CURSOR_ON_COPY,
+  CLAUDE_ACCOUNT_DIALOG_BELOW_NUMBERED_LIST,
+  CLAUDE_COPY_CONFIRMATION,
+} from '../fixtures/claude-account-dialog.js'
 
 /** Verbatim resume-gate menu as rendered in the operator's pane. */
 const RESUME_GATE_MENU = [
@@ -348,5 +354,78 @@ describe('parsePaneChoiceMenu — Claude Code folder-trust dialog (PAN-4242)', (
     expect(menu).not.toBeNull()
     expect(menu!.options.map((option) => option.label))
       .toEqual(['No, exit', 'Yes, I trust this folder'])
+  })
+})
+
+describe('parsePaneChoiceMenu — Claude Code account dialog (PAN-6224)', () => {
+  it('parses the account dialog with title, labels, cursor and footer at high confidence', () => {
+    const menu = parsePaneChoiceMenu(CLAUDE_ACCOUNT_DIALOG)
+    expect(menu).not.toBeNull()
+    expect(menu!.title).toBe('This session belongs to another account')
+    expect(menu!.options.map((option) => option.label)).toEqual([
+      'Exit Claude Code',
+      'Change login',
+      'Copy to operator@example.com and continue',
+    ])
+    expect(menu!.selectedIndex).toBe(0)
+    expect(menu!.footerHint).toBe('Enter to confirm · Esc to exit')
+    expect(menu!.confidence).toBe('high')
+    expect(menu!.contextLines).toContain('Logged in as  operator@example.com')
+  })
+
+  it('tracks the cursor onto the Copy row', () => {
+    const menu = parsePaneChoiceMenu(CLAUDE_ACCOUNT_DIALOG_CURSOR_ON_COPY)
+    expect(menu!.selectedIndex).toBe(2)
+  })
+
+  it('still parses below a numbered list (proves the FR-3 fallthrough for this dialog)', () => {
+    const menu = parsePaneChoiceMenu(CLAUDE_ACCOUNT_DIALOG_BELOW_NUMBERED_LIST)
+    expect(menu!.options.map((option) => option.label)).toEqual([
+      'Exit Claude Code',
+      'Change login',
+      'Copy to operator@example.com and continue',
+    ])
+  })
+
+  it('parses the copy confirmation', () => {
+    const menu = parsePaneChoiceMenu(CLAUDE_COPY_CONFIRMATION)
+    expect(menu).not.toBeNull()
+    expect(menu!.title).toBe('Copy this session to operator@example.com?')
+    expect(menu!.options.map((option) => option.label)).toEqual(['Continue', 'Go Back'])
+    expect(menu!.selectedIndex).toBe(1)
+  })
+
+  it('is seen by paneHasBlockingChoiceMenu for all four fixtures', () => {
+    for (const fixture of [
+      CLAUDE_ACCOUNT_DIALOG,
+      CLAUDE_ACCOUNT_DIALOG_CURSOR_ON_COPY,
+      CLAUDE_ACCOUNT_DIALOG_BELOW_NUMBERED_LIST,
+      CLAUDE_COPY_CONFIRMATION,
+    ]) {
+      expect(paneHasBlockingChoiceMenu(fixture)).toBe(true)
+    }
+  })
+
+  it('rejects a lookalike title', () => {
+    const lookalike = CLAUDE_ACCOUNT_DIALOG.replace(
+      'This session belongs to another account',
+      'This session belongs to you',
+    )
+    expect(parsePaneChoiceMenu(lookalike)).toBeNull()
+  })
+
+  it('rejects a lookalike first row', () => {
+    const lookalike = CLAUDE_ACCOUNT_DIALOG.replace('❯ Exit Claude Code', '❯ Exit')
+    expect(parsePaneChoiceMenu(lookalike)).toBeNull()
+  })
+
+  it('rejects a copy confirmation lookalike label', () => {
+    const lookalike = CLAUDE_COPY_CONFIRMATION.replace('❯ Go Back', '❯ Back')
+    expect(parsePaneChoiceMenu(lookalike)).toBeNull()
+  })
+
+  it('rejects an account dialog with two cursor rows', () => {
+    const lookalike = CLAUDE_ACCOUNT_DIALOG.replace('    Change login', '  ❯ Change login')
+    expect(parsePaneChoiceMenu(lookalike)).toBeNull()
   })
 })
