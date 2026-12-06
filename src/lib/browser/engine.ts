@@ -123,25 +123,38 @@ export interface BrowserEngineDeps {
 }
 
 const VERSION_CACHE_TTL_MS = 10 * 60_000;
-const versionCache = new Map<string, { at: number; value: Promise<string> }>();
+/** How long a failed `--version` run is kept before the next spawn (PAN-6042 D-22). */
+export const VERSION_FAILURE_TTL_MS = 60_000;
 
 /**
- * `<executable> --version`, cached per path for 10 minutes: `GET /api/browser/status` is
- * read:state, so agents may poll it, and each read would otherwise spawn the binary.
+ * Cache `run` per executable path: a success for 10 minutes, a failure for
+ * 60 s. `GET /api/browser/status` is read:state, so agents may poll it; without
+ * the failure TTL a broken external engine would spawn on every poll.
  */
-function cachedExecVersion(executable: string, now: number = Date.now()): Promise<string> {
-  const cached = versionCache.get(executable);
-  if (cached && now - cached.at < VERSION_CACHE_TTL_MS) return cached.value;
-  const value = execFileAsync(executable, ['--version'], { timeout: VERSION_TIMEOUT_MS }).then(
-    ({ stdout, stderr }) => `${stdout}${stderr}`,
-  );
-  versionCache.set(executable, { at: now, value });
-  // A failed run is not cached.
-  value.catch(() => {
-    if (versionCache.get(executable)?.value === value) versionCache.delete(executable);
-  });
-  return value;
+export function createVersionCache(
+  run: (executable: string) => Promise<string>,
+): (executable: string) => Promise<string> {
+  const cache = new Map<string, { at: number; ttl: number; value: Promise<string> }>();
+  return (executable) => {
+    const now = Date.now();
+    const cached = cache.get(executable);
+    if (cached && now - cached.at < cached.ttl) return cached.value;
+    const value = run(executable);
+    cache.set(executable, { at: now, ttl: VERSION_CACHE_TTL_MS, value });
+    value.catch(() => {
+      if (cache.get(executable)?.value === value) {
+        cache.set(executable, { at: Date.now(), ttl: VERSION_FAILURE_TTL_MS, value });
+      }
+    });
+    return value;
+  };
 }
+
+const cachedExecVersion = createVersionCache((executable) =>
+  execFileAsync(executable, ['--version'], { timeout: VERSION_TIMEOUT_MS }).then(
+    ({ stdout, stderr }) => `${stdout}${stderr}`,
+  ),
+);
 
 function playwrightPackageDir(): string {
   return dirname(requirePlaywright.resolve('playwright-core/package.json'));
