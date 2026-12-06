@@ -92,9 +92,12 @@ export function fakeBrowserChrome(
   }
 }
 
-/** Renders `ui` inside the chrome context (and a QueryClient, for components that read settings). */
-export function renderWithBrowserChrome(ui: ReactElement, chrome: BrowserChromeContextValue = fakeBrowserChrome()): RenderResult {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })
+/** Renders `ui` inside the chrome context and a QueryClient (queries off unless the test passes its own client). */
+export function renderWithBrowserChrome(
+  ui: ReactElement,
+  chrome: BrowserChromeContextValue = fakeBrowserChrome(),
+  client: QueryClient = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } }),
+): RenderResult {
   return render(
     <QueryClientProvider client={client}>
       <BrowserChromeContext.Provider value={chrome}>{ui}</BrowserChromeContext.Provider>
