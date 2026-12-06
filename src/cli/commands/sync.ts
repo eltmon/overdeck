@@ -142,6 +142,8 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   if (!options.dryRun && !options.backupOnly) await runOperatorMemorySyncStep();
   // PAN-5743: the Overdeck home, its agent and conversation dirs and their launchers are owner-only.
   if (!options.dryRun && !options.backupOnly) await timeAsync('home-permissions', () => import('../../lib/home-permissions.js').then((m) => m.tightenOverdeckHome(getOverdeckHome())));
+  // PAN-6196: Settings never shows an implicit default, so write agents.isolation.enabled when absent.
+  if (!options.dryRun && !options.backupOnly) await timeAsync('isolation-default', () => import('../../lib/agent-isolation/explicit-default.js').then((m) => m.ensureAgentIsolationEnabledExplicit()));
 
   // Startup-only shortcut: skip the expensive full sync when inputs are unchanged.
   if (options.ifChanged && !options.force) {

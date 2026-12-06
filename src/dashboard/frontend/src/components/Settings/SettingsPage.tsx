@@ -20,6 +20,7 @@ import { ConversationSettingsSection } from './sections/ConversationSettingsSect
 import { PROVIDER_ROW_ID_PREFIX, ProviderManagementSection, type ProviderFocusRequest } from './sections/ProviderManagementSection';
 import { PermissionsSection } from './sections/PermissionsSection';
 import { SecuritySection } from './sections/SecuritySection';
+import { AgentIsolationSection } from './sections/AgentIsolationSection';
 import { ComputerUseSection } from './sections/ComputerUseSection';
 import { HarnessesSection } from './sections/HarnessesSection';
 import { CurrencySection } from './sections/CurrencySection';
@@ -545,6 +546,7 @@ export function SettingsPage() {
       />
 
       <SecuritySection />
+      <AgentIsolationSection />
       <ComputerUseSection />
 
       <HarnessesSection formData={formData} onSettingsChange={applySettings} />

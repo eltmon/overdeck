@@ -1,3 +1,6 @@
+/** The code default for `agents.isolation.enabled` (PAN-6196 D-2). The operator decides the shipped default. */
+export const AGENT_ISOLATION_DEFAULT_ENABLED = true;
+
 /**
  * Raw `agents.isolation:` block in ~/.overdeck/config.yaml (PAN-5754 D-2).
  * Global layer only: `stripProjectSecurity` drops it from `.pan.yaml`.
